@@ -96,8 +96,10 @@ class PluginsCase(unittest.TestCase):
     keep_datapower = True
 
     def use(self, *entry_points):
+        # Of the plugins that are installed, only DataPower: the others
+        # (linux) are what the fake plugins stand in for
         real = [ep for ep in importlib.metadata.entry_points(group=plugins.GROUP)
-                if self.keep_datapower]
+                if self.keep_datapower and ep.name == "datapower"]
         found = real + list(entry_points)
         patch = mock.patch.object(
             importlib.metadata, "entry_points",

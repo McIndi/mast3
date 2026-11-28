@@ -91,7 +91,13 @@ def params(name, appliance):
     Return the parameters of the job that tests the credential `name`
     on `appliance`.
     """
-    return {"appliances": [appliance], "credential": name}
+    # Imported here: the commands are loaded only now
+    from mast.cli import params as cli_params
+    from mast.jobs import registry as commands
+    found = commands.resolve(command(appliance))
+    field = next((spec.name for spec in cli_params.options(found.model)
+                  if spec.target), "appliances")
+    return {field: [appliance], "credential": name}
 
 
 def _outcome(info, found):

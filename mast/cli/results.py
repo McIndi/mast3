@@ -48,6 +48,7 @@ __all__ = ["Result", "Text", "Table", "say", "captured", "listening",
            "is_listening", "strip_ansi",
            "checkpoint", "guarded", "stored_credential",
            "using_stored_credential", "stored_credential_name",
+           "SSHIdentity", "stored_identity", "current_identity",
            "SUCCEEDED", "PARTIAL", "FAILED"]
 
 # The values of Result.outcome. The job queue uses the same words for
@@ -59,6 +60,7 @@ FAILED = "failed"
 _sink = contextvars.ContextVar("mast_cli_sink", default=None)
 _guard = contextvars.ContextVar("mast_cli_guard", default=None)
 _stored = contextvars.ContextVar("mast_cli_stored_credential", default=False)
+_identity = contextvars.ContextVar("mast_cli_identity", default=None)
 
 # The escape codes of a terminal: CSI (colors, cursor moves), OSC
 # (titles) and the short two-character ones
@@ -187,6 +189,53 @@ def stored_credential_name():
     """
     found = _stored.get()
     return found if isinstance(found, str) else None
+
+
+class SSHIdentity(object):
+    """
+    _class_: `mast.cli.results.SSHIdentity(username, private_key,
+    passphrase=None)`
+
+    The SSH key of a stored credential, for a command whose job runs
+    with it (see `stored_identity`). It is only in the memory of the
+    worker; its `repr` shows no secret.
+    """
+    __slots__ = ("username", "private_key", "passphrase")
+
+    def __init__(self, username, private_key, passphrase=None):
+        self.username = username
+        self.private_key = private_key
+        self.passphrase = passphrase
+
+    def __repr__(self):
+        return "SSHIdentity({!r}, ...)".format(self.username)
+
+
+@contextlib.contextmanager
+def stored_identity(identity):
+    """
+    _function_: `mast.cli.results.stored_identity(identity)`
+
+    A context manager in which the command of a job that runs with a
+    stored SSH key (an `SSHIdentity`, or None) finds it with
+    `current_identity`. The runner uses it: a key is never a parameter
+    of a job, so it is never stored with the job, even encrypted.
+    """
+    token = _identity.set(identity)
+    try:
+        yield
+    finally:
+        _identity.reset(token)
+
+
+def current_identity():
+    """
+    _function_: `mast.cli.results.current_identity()`
+
+    The `SSHIdentity` of the stored credential of the job that runs
+    now, or None (no stored credential, or one with a password).
+    """
+    return _identity.get()
 
 
 @contextlib.contextmanager

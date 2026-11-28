@@ -59,7 +59,7 @@ __all__ = [
     "TokenMismatch",
     "create", "replace_secret", "update", "rebind", "delete_credential",
     "list_credentials", "get", "uses", "audit_events", "rotate_key",
-    "PASSWORD", "SSH_KEY", "TYPES",
+    "PASSWORD", "SSH_KEY", "TYPES", "open_secret",
     "record_test", "bound_to", "check_use", "check_targets",
 ]
 
@@ -802,17 +802,18 @@ def check_use(name, appliances, principal, command=None, effect=None):
     return credential
 
 
-def _open(name, appliance, job_id, principal):
+def open_secret(name, appliance, job_id, principal):
     """
-    _function_: `mast.credentials.store._open(name, appliance, job_id,
-    principal)`
+    _function_: `mast.credentials.store.open_secret(name, appliance,
+    job_id, principal)`
 
-    Return `(username, password)` of the credential `name`, for the job
-    `job_id` on the registered appliance `appliance` (its name). Only
-    the job runner calls this. It records the use, as `principal` (the
-    name of whoever submitted the job). Raises `Forbidden` if the
-    credential is not bound to the appliance, and `TokenMismatch` if
-    its secret is not its own.
+    Return `(type, username, secret)` of the credential `name`, for the
+    job `job_id` on the registered target `appliance` (its name):
+    `secret` is `{"password": ...}` or `{"private_key": ...,
+    "passphrase": ...}`. Only the job runner calls this. It records the
+    use, as `principal` (the name of whoever submitted the job). Raises
+    `Forbidden` if the credential is not bound to the target, and
+    `TokenMismatch` if its secret is not its own.
     """
     from mast import registry
     target = registry.by_name(appliance)
@@ -826,16 +827,30 @@ def _open(name, appliance, job_id, principal):
                 "The credential {} is not bound to the appliance "
                 "{}.".format(name, appliance))
         secret = _unseal(fernet, record)
-        if record.type != PASSWORD:
-            # The commands of the plugins of 4.0 take passwords; a plugin
-            # that takes keys gets them with the plugin API of its own
-            raise Forbidden(
-                "The credential {} is an {} credential, and this command "
-                "takes a password.".format(name, record.type))
-        password = secret.get("password")
         now = _now()
         record.last_used_at = now
         session.add(CredentialUse(
             credential_id=record.id, job_id=job_id, appliance=target.name,
             principal=str(principal), purpose=record.purpose, used_at=now))
-        return record.username, password
+        found = {key: value for key, value in secret.items()
+                 if key in ("password", "private_key", "passphrase")}
+        return record.type, record.username, found
+
+
+def _open(name, appliance, job_id, principal):
+    """
+    _function_: `mast.credentials.store._open(name, appliance, job_id,
+    principal)`
+
+    Return `(username, password)` of the password credential `name`
+    (see `open_secret`). Raises `Forbidden` for a credential of another
+    type, before its use is recorded.
+    """
+    with db.session(write=False) as session:
+        kind = _record(session, name).type
+    if kind != PASSWORD:
+        raise Forbidden(
+            "The credential {} is an {} credential, and this command "
+            "takes a password.".format(name, kind))
+    _, username, secret = open_secret(name, appliance, job_id, principal)
+    return username, secret.get("password")

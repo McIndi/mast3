@@ -197,6 +197,17 @@ import it.
 
 ## New
 
+* **The Linux plugin** (`mast linux`): `get-status` reads the OS
+(`/etc/os-release`, as data), the kernel, the uptime, the load averages
+and the memory of Linux hosts over SSH, and `check-credentials` tests a
+credential (`mast credentials test` uses it on a Linux host). A host is
+a target of the kind `linux` (`ssh_port`, `connect_timeout`,
+`command_timeout`), and takes a password or a stored SSH key; the key
+reaches the command only in memory, never in its job. Only fixed
+operations run on a host: no command line that a user gives, and no
+sudo. Its users are in the group `linux-reader`. The crypto collector
+comes with the crypto framework of core.
+
 * **Permission sets and groups.** Rules over the paths of commands
 and resources (`mast/datapower/list-*`, `mast/credentials/dp-reader`)
 with `r`, `w` and `x`, scoped to all targets, some targets or some

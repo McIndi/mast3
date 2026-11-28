@@ -79,6 +79,7 @@ mast = "mast.main:entry"
 # The plugins: each one is a provider of commands, see mast/plugins.py
 [project.entry-points.mast_plugin]
 datapower = "mast.datapower.plugin:manifest"
+linux = "mast.linux.plugin:manifest"
 
 [project.entry-points.mastd_plugin]
 mastd_web_plugin = "mast.web:Plugin"

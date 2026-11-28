@@ -717,6 +717,29 @@ into the registry once, as targets and fleets of the kind `datapower`;
 `mast targets export` writes them back for a return to an older MAST.
 Back up the database (see "Backups") to keep the registry.
 
+## Linux hosts
+
+A Linux host is a target of the kind `linux`. MAST logs in over SSH,
+with a password or a stored SSH key, and runs only fixed operations
+(`cat /etc/os-release`, `uname -r`, `cat /proc/uptime`, `/proc/loadavg`
+and `/proc/meminfo`): nothing that changes the host, and no sudo.
+
+    :::bash
+    ./mast targets add -n web1 -k linux -A web1.example.com -s ssh_port=22
+    ./mast targets pin -n web1 -e ssh          # after you compare the key
+    ./mast credentials add -n web-key -u ops -t ssh-key \
+        --key-file ~/.ssh/mast_ops -p collect -b web1
+    ./mast groups add-member -n linux-reader -u alice
+    ./mast linux get-status -a web1 --credential web-key
+    ./mast credentials test -n web-key -a web1
+
+The user also needs `x` on the credential (`mast/credentials/web-key`).
+A stored credential is sent only to a host whose SSH host key is pinned.
+A key reaches the command only in the memory of the worker: it is never
+a parameter of the job, so it is not in the database even encrypted
+with the job. `connect_timeout` and `command_timeout` (seconds) are
+attributes of the target.
+
 # Stored credentials
 
 An admin can store a user name with a password, or with an SSH private

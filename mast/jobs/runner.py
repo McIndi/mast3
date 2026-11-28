@@ -76,7 +76,7 @@ import traceback
 import uuid
 
 from mast.cli import Result, guarded, listening
-from mast.cli.results import stored_credential, strip_ansi
+from mast.cli.results import stored_credential, stored_identity, strip_ansi
 from mast.jobs import config, queue, secrets
 from mast.jobs.models import CANCELLED, FAILED, PARTIAL, SUCCEEDED
 from mast.logging import make_logger
@@ -281,39 +281,77 @@ def _data(result):
         return None
 
 
+def _takes_keys(command):
+    """True if a kind of target that `command` accepts takes SSH keys
+    (`mast.plugins.Kind.credential_types`)."""
+    from mast import plugins
+    from mast.credentials.store import SSH_KEY
+    from mast.jobs import registry
+    try:
+        kinds = registry.accepted_kinds(command)
+    except Exception:
+        return False
+    return any(SSH_KEY in plugins.credential_types(kind) for kind in kinds)
+
+
 def _with_stored_credential(job_id, command, values):
-    """Return `(values, secrets)`. If the job names a stored credential,
-    `values` has its user name and password in the credentials of the
-    command, in place of the name, and `secrets` has the password, so
-    that it is redacted also where it stands alone. They are only in
-    the memory of this process.
+    """Return `(values, secrets, identity)`. If the job names a stored
+    credential with a password, `values` has its user name and password
+    in the credentials of the command, in place of the name, and
+    `secrets` has the password, so that it is redacted also where it
+    stands alone. A stored SSH key is given as `identity` (a
+    `mast.cli.results.SSHIdentity`, see `stored_identity`), never in
+    `values`, and only to a command whose kinds take keys; `secrets`
+    then has the key and its passphrase. They are only in the memory of
+    this process.
 
     The credential is checked again against the appliances (an admin
     may have changed its bindings since the job was queued), and each
     appliance's use of it is recorded (see
-    `mast.credentials.store._open`)."""
+    `mast.credentials.store.open_secret`)."""
     field, name = queue.stored_credential(command.model, values)
     if not name:
-        return values, ()
+        return values, (), None
     # Imported here: only a job with a stored credential needs the store
     from mast.credentials import store as credentials
     from mast.cli import params as cli_params
+    from mast.cli.results import SSHIdentity
+    from mast.jobs.auth import Forbidden
     submitter = queue.get(job_id).submitted_by
     _, targets = credentials.check_targets(
         name, queue.appliance_names(command.model, values))
+    with_keys = _takes_keys(command)
     opened = None
     for target in targets:
-        opened = credentials._open(name, target.name, job_id, submitter)
+        if not with_keys:
+            username, password = credentials._open(
+                name, target.name, job_id, submitter)
+            opened = (credentials.PASSWORD, username,
+                      {"password": password})
+        else:
+            opened = credentials.open_secret(
+                name, target.name, job_id, submitter)
     values = dict(values)
     values[field] = None
-    found = ()
-    if opened is not None:
-        username, password = opened
-        for spec in cli_params.options(command.model):
-            if spec.widget == secrets.CREDENTIALS_WIDGET:
-                values[spec.name] = ["{}:{}".format(username, password)]
-        found = (password,)
-    return values, found
+    if opened is None:
+        return values, (), None
+    kind, username, secret = opened
+    if kind == credentials.SSH_KEY:
+        if not with_keys:
+            raise Forbidden(
+                "The credential {} is an {} credential, and this command "
+                "takes a password.".format(name, kind))
+        key = secret.get("private_key") or ""
+        passphrase = secret.get("passphrase")
+        found = tuple(item for item in [key, passphrase] + [
+            line for line in key.splitlines()
+            if len(line) >= 16 and "PRIVATE KEY" not in line] if item)
+        return values, found, SSHIdentity(username, key, passphrase)
+    password = secret.get("password")
+    for spec in cli_params.options(command.model):
+        if spec.widget == secrets.CREDENTIALS_WIDGET:
+            values[spec.name] = ["{}:{}".format(username, password)]
+    return values, (password,), None
 
 
 # The id of the job whose command runs in this context
@@ -441,7 +479,8 @@ def _call(job_id, worker_id, store, guard, redact, lease=None):
                         problem)}
         if lease is not None:
             lease.credential = name
-        values, found = _with_stored_credential(job_id, command, values)
+        values, found, identity = _with_stored_credential(
+            job_id, command, values)
         redact[0] = secrets.redactor(command.model, values, extra=found)
         token = _current.set(job_id)
         try:
@@ -449,7 +488,8 @@ def _call(job_id, worker_id, store, guard, redact, lease=None):
             # would show them as text
             with listening(lambda message: store(strip_ansi(message))), \
                     guarded(guard), \
-                    _stored_credential(name if found else None):
+                    _stored_credential(name if found else None), \
+                    stored_identity(identity):
                 result = command.fn(command.model(**values))
         finally:
             _current.reset(token)

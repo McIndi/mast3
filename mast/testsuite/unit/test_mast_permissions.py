@@ -150,7 +150,7 @@ class TestRules(PermissionsCase):
         self.assertEqual([g.name for g in permissions.list_groups()
                           if not g.name.startswith("test-")],
                          ["admin", "datapower-operator", "datapower-reader",
-                          "operator", "viewer"])
+                          "linux-reader", "operator", "viewer"])
         self.assertEqual([g for g in permissions.groups_of("alice")
                           if not g.startswith("test-")], ["viewer"])
         permissions.set_groups("alice", ["admin", "viewer"])
@@ -163,7 +163,8 @@ class TestRules(PermissionsCase):
         for name in ("viewer", "operator", "admin"):
             for rule in permissions.get_set(name).rules:
                 self.assertNotIn("datapower", rule.path)
-        for name in ("datapower-reader", "datapower-operator"):
+        for name in ("datapower-reader", "datapower-operator",
+                     "linux-reader"):
             self.assertEqual(permissions.get_group(name).members, ())
 
 
