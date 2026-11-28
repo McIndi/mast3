@@ -16,9 +16,11 @@
 """
 _module_: `mast.datapower.status.models`
 
-The tables of the status of the appliances, in the job database
-(migration 0008). `mast datapower collect-status` writes them, the Appliances
-page reads them, and `mast.jobs.retention` prunes them.
+The tables of the status of the appliances, in the job database. They
+are the DataPower plugin's own (`mast.datapower.plugin`, migrations in
+`mast/datapower/migrations/versions`). `mast datapower collect-status`
+writes them, the Appliances page reads them, and `mast.jobs.retention`
+prunes them.
 
 * `status_latest`: the last poll of each registered appliance.
 * `status_samples`: a few numbers of each poll, for the charts of the

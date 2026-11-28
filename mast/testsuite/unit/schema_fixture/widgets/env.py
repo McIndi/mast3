@@ -14,21 +14,13 @@
 # along with MAST.  If not, see <https://www.gnu.org/licenses/>.
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
-"""The result of a job as JSON types, for the web UI (job_results.data)."""
-import sqlalchemy as sa
-from alembic import op
+"""The Alembic environment of the plugin widgets of the tests."""
+from alembic import context
 
-revision = "0003"
-down_revision = "0002"
-branch_labels = None
-depends_on = None
-
-
-def upgrade():
-    with op.batch_alter_table("job_results") as batch:
-        batch.add_column(sa.Column("data", sa.JSON(), nullable=True))
-
-
-def downgrade():
-    with op.batch_alter_table("job_results") as batch:
-        batch.drop_column("data")
+try:
+    context.config
+except (AttributeError, NameError):
+    pass
+else:
+    from mast.jobs import schemas
+    schemas.run_env("widgets")

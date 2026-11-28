@@ -801,54 +801,5 @@ class TestPinApi(WebCase):
         self.assertEqual(registry.get("dp1").trust_for("soma").mode, "ca")
 
 
-class TestMigration(SqliteCase):
-    """The pins and flags go down to the appliances of 3.x (0005), and up
-    again to the trust of the endpoints (4001)."""
-
-    def columns(self):
-        # An engine that does not upgrade the tables, as db.engine() does
-        from sqlalchemy import inspect, text
-        from mast.jobs import db
-        engine = db._create_engine(self.url)
-        self.addCleanup(engine.dispose)
-        with engine.connect() as connection:
-            names = {c["name"] for c in inspect(connection).get_columns(
-                "appliances")}
-            rows = connection.execute(text(
-                "SELECT name, pin_sha256, tls_mode, ssh_host_key, soma_port "
-                "FROM appliances")).all()
-        return names, [tuple(row) for row in rows]
-
-    def test_down_and_up(self):
-        from mast.jobs import db
-        registry.add("dp1", "datapower", "10.0.0.1",
-                     attributes={"soma_port": 5551})
-        registry.pin("dp1", "soma", "ab" * 32, "os:me")
-        registry.pin("dp1", "ssh", "SHA256:" + "A" * 43, "os:me")
-        registry.flag_mismatch("dp1", "soma", "cd" * 32)
-        registry.flag_mismatch("dp1", "ssh", "SHA256:x")
-        db.downgrade("0005")
-        self.assertEqual(db.revision(), "0005")
-        names, rows = self.columns()
-        self.assertFalse({"tls_mismatch", "ssh_mismatch"} & names)
-        # The pins and the settings stay
-        self.assertEqual(rows, [("dp1", "ab" * 32, "pin", "SHA256:" + "A" * 43,
-                                 5551)])
-        # A newer MAST upgrades the tables again when it opens them
-        db.configure(self.url)
-        found = registry.get("dp1")
-        self.assertEqual(db.revision(), db.HEAD)
-        self.assertEqual((found.kind, found.attributes),
-                         ("datapower", {"soma_port": 5551, "poll": False}))
-        soma, ssh = found.trust_for("soma"), found.trust_for("ssh")
-        self.assertEqual((soma.mode, soma.pin, soma.mismatch),
-                         ("pin", "ab" * 32, None))
-        self.assertEqual((ssh.mode, ssh.pin), ("pin", "SHA256:" + "A" * 43))
-
-
-class TestMigrationPostgres(PostgresMixin, TestMigration):
-    pass
-
-
 if __name__ == "__main__":
     unittest.main()

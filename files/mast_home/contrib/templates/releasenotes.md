@@ -13,6 +13,22 @@ are the changes of 3.x that 4.0 also has.
 
 ## Changes that need your attention
 
+* **A new database, upgraded on purpose.** MAST 4.0 does not open the
+database of MAST 3.x: keep it for 3.x, and give 4.0 a new one (it is
+made when MAST first opens it); the import of 3.x comes with a later
+step of 4.0. Core and each plugin have their own tables, migrations and
+version table (`mast_schema_core`, `mast_schema_datapower`), all
+starting at revision `0001`. After you install a newer MAST or plugin,
+run `./mast jobs upgrade-db` before you start the services: a program
+of MAST no longer upgrades the tables when it opens them (it makes only
+a database, or the tables of a new plugin, that are not there yet), and
+says so. A plugin whose tables are older is left out until then, and
+the rest of MAST works. The tables of an uninstalled plugin stay, and
+`mast jobs purge-tables -o NAME -y` drops them. `downgrade-db` takes
+`-o` (core or a plugin), and no longer goes back to the tables of 3.x.
+A database of a 4.0 development build is taken over if it is at the
+last revision of the old scripts (4007).
+
 * **Jobs are checked again, and read per target.** A job records the
 user that it runs as, and runs only while that user may: a queued job
 whose rights were revoked fails before it starts, and a running one
@@ -112,8 +128,8 @@ dependency) is not installed. For pytest, `conftest.py` now always uses
 a private home, also when `MAST_HOME` is set.
 * **Appliances are targets, and environments are fleets.** A DataPower
 appliance is a target of the kind `datapower`, with the same id, and an
-environment a fleet of that kind; the database is converted when MAST
-opens it (migration 4001). On the command line:
+environment a fleet of that kind (MAST 4.0 starts with a new database:
+see "A new database, upgraded on purpose"). On the command line:
     * `mast targets add -n NAME -k datapower -A ADDRESS -s soma_port=5551`:
     the kind is required, and the settings are the attributes of the kind
     (`mast plugins kinds`), as `-s NAME=VALUE`. `--soma-port`,
@@ -167,9 +183,6 @@ DataPower, still `datapower.check-credentials`).
 `/api/v1/environments`. Admin → Appliances is Admin → Targets.
 * **`mast.datapower.datapower.tls` is `mast.trust`**, for scripts that
 import it.
-* **A downgrade below 4.0** (`mast jobs downgrade-db`) is refused while
-there is a target or a fleet of another kind than `datapower`, or an
-extension.
 * **The pages of a plugin are in its manifest.** The entry point group
 `mast_web_page` is gone: the pages of core are listed in
 `mast/web/page.py`, and a plugin names its pages in its manifest.

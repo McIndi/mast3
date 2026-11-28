@@ -25,8 +25,15 @@ _module_: `mast.jobs.cli`
 it does.
 * `cancel`: Cancel a job.
 * `workers`: The workers that are alive.
-* `downgrade-db`: Take the tables of the job database back to an older
-revision, to go back to an older MAST.
+* `upgrade-db`: Bring the tables of the database up to date after an
+upgrade of MAST or of a plugin (see `mast.jobs.schemas`).
+* `downgrade-db`: Take the tables of core or of a plugin back to an
+older revision, to go back to an older MAST 4.
+* `purge-tables`: Drop the tables of a plugin that was uninstalled.
+
+These three run without an identity of MAST (`anonymous`): while the
+tables are not up to date, nobody can be checked. They are for the
+owner of the home, who has its database configuration.
 * `prune`: Delete old jobs, uses of credentials, audit events, uploads
 and logs now (see `mast.jobs.retention`).
 
@@ -42,7 +49,7 @@ from typing import Literal
 
 from mast.cli import Cli, Option, Params, Table, Text
 from mast.roots import CORE
-from mast.jobs import client, db, queue, retention, schedules
+from mast.jobs import client, config, db, queue, retention, schedules
 from mast.jobs.auth import Forbidden, cli_principal
 from mast.jobs.models import (
     CANCELLED, FAILED, LOST, PARTIAL, QUEUED, RUNNING, SUCCEEDED)
@@ -178,11 +185,70 @@ def workers(params: Params):
          for worker in found])
 
 
+class UpgradeDb(Params):
+    dry_run: bool = Option(
+        False, help="Only show the revisions, and change nothing.")
+
+
+def _revisions_table():
+    from mast.jobs import schemas
+    found = schemas.revisions(db._create_engine(
+        db._url or config.database_url()))
+    wanted = {schemas.CORE: schemas.CORE_HEAD}
+    wanted.update({name: m.head for name, m in
+                   schemas.plugin_migrations().items()})
+    rows = []
+    for owner in sorted(set(found) | set(wanted), key=lambda o: (
+            o != schemas.CORE, o)):
+        if owner == "legacy":
+            rows.append((owner, found[owner], schemas.TAKEN_OVER,
+                         "taken over by upgrade-db"
+                         if found[owner] == schemas.TAKEN_OVER else
+                         "refused: a database of MAST 3.x or an older "
+                         "development build"))
+            continue
+        note = "not installed: its tables stay" if owner not in wanted \
+            else "up to date" if found.get(owner) == wanted[owner] \
+            else "to upgrade"
+        rows.append((owner, found.get(owner) or "", wanted.get(owner, ""),
+                     note))
+    return Table(("Owner", "Revision", "This MAST", "Note"), rows)
+
+
+@jobs_cli.command("upgrade-db", effect="change", id="upgrade-db")
+def upgrade_db(params: UpgradeDb):
+    """Bring the tables of the database up to date: those of core, then
+    those of each installed plugin. Run it after you install a newer MAST
+    or plugin, before the services start again; a program of MAST does
+    not use a database whose tables are older. Several workers may run
+    it at the same time. It needs no login: it is for the owner of the
+    home."""
+    if params.dry_run:
+        return _revisions_table()
+    try:
+        changed = db.upgrade()
+    except Exception as exc:
+        print("mast jobs: the upgrade failed: "
+              "{}".format(exc), file=sys.stderr)
+        sys.exit(1)
+    if not changed:
+        return Text("The tables are up to date.")
+    return Text("\n".join(
+        "{}: {} -> {}".format(owner, before or "(none)", after)
+        for owner, (before, after) in sorted(changed.items())))
+
+
+# Without an identity: see the module
+jobs_cli.commands["upgrade-db"].anonymous = True
+
+
 class DowngradeDb(Params):
     revision: str = Option(
-        short="r",
-        help="The revision to go back to. 0001 is the tables of MAST "
-             "3.15.2.")
+        short="r", help="The revision to go back to.")
+    owner: str = Option(
+        "core", short="o",
+        help="Whose tables: core (the default) or the provider of a "
+             "plugin.")
     yes: bool = Option(
         False, short="y",
         help="Do it. Without this, only show what would change.")
@@ -190,27 +256,66 @@ class DowngradeDb(Params):
 
 @jobs_cli.command("downgrade-db", effect="change", id="downgrade-db")
 def downgrade_db(params: DowngradeDb):
-    """Take the tables of the job database back to an older revision,
-    to go back to an older MAST. The tables and columns of the newer
-    revisions are dropped, with what they hold (for example the users
-    of the web UI). The jobs stay.
+    """Take the tables of core or of a plugin back to an older revision,
+    to go back to an older MAST 4. The tables and columns of the newer
+    revisions are dropped, with what they hold.
 
     Stop every MAST process of this home first (mastd, mast web,
-    mast worker), and after this start only the older MAST: a newer
-    MAST brings the tables up to date again when it starts."""
-    current = db.revision()
+    mast worker), and after this start only the older MAST. MAST 4 does
+    not go back to the tables of MAST 3.x: keep the database of 3.x."""
+    current = db.revision(owner=params.owner)
     if current is None:
-        return Text("The job database has no tables.")
+        return Text("The database has no tables of {}.".format(params.owner))
     if current == params.revision:
-        return Text("The job database is at revision {} already.".format(
-            current))
+        return Text("The tables of {} are at revision {} already.".format(
+            params.owner, current))
     if not params.yes:
         return Text(
-            "The job database is at revision {}. With --yes, this takes "
-            "it back to revision {}.".format(current, params.revision))
-    db.downgrade(params.revision)
-    return Text("The job database is now at revision {} (it was {}).".format(
-        db.revision(), current))
+            "The tables of {} are at revision {}. With --yes, this takes "
+            "them back to revision {}.".format(
+                params.owner, current, params.revision))
+    try:
+        db.downgrade(params.revision, owner=params.owner)
+    except Exception as exc:
+        print("mast jobs: {}".format(exc), file=sys.stderr)
+        sys.exit(1)
+    return Text("The tables of {} are now at revision {} (they were "
+                "{}).".format(params.owner,
+                             db.revision(owner=params.owner), current))
+
+
+jobs_cli.commands["downgrade-db"].anonymous = True
+
+
+class PurgeTables(Params):
+    owner: str = Option(
+        short="o", help="The provider of the plugin, for example linux.")
+    yes: bool = Option(
+        False, short="y",
+        help="Do it. Without this, only show what would be dropped.")
+
+
+@jobs_cli.command("purge-tables", effect="change", id="purge-tables")
+def purge_tables(params: PurgeTables):
+    """Drop the tables of a plugin that was uninstalled, with what they
+    hold. While they stay, installing the plugin again uses them as they
+    are."""
+    from mast.jobs import schemas
+    target = db._create_engine(db._url or config.database_url())
+    tables = schemas.owners(target).get(params.owner, [])
+    if not params.yes:
+        return Text("With --yes, this drops the tables of {}: {}.".format(
+            params.owner, ", ".join(tables) or "(none recorded)"))
+    try:
+        dropped = schemas.purge(target, params.owner)
+    except schemas.SchemaError as exc:
+        print("mast jobs: {}".format(exc), file=sys.stderr)
+        sys.exit(1)
+    return Text("Dropped the tables of {}: {}.".format(
+        params.owner, ", ".join(dropped) or "(none)"))
+
+
+jobs_cli.commands["purge-tables"].anonymous = True
 
 
 # Schedules

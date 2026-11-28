@@ -64,7 +64,7 @@ checkout, so a change to the code is live:
 | The `mast` command | `mast/main.py`, `mast/roots.py` | `mast ROOT ...`: the roots of core (`mast targets`, `mast jobs`, `mast web` ...) and the provider of each plugin (`mast datapower`). |
 | The command registry | `mast/jobs/registry.py`, `mast/plugins.py` | One registry of the commands of core and of the plugins, by id (`PROVIDER.NAME`). A plugin is found through its entry point `mast_plugin`; one that cannot be loaded is left out and `mast plugins list` says why. `mast/v3.py` maps the command ids of 3.x to those of 4.0. |
 | The command line | `mast/cli` | `Cli` turns functions into sub-commands. A `Params` model declares the options of a command; the command line, the web form and the help are made from it. A command returns a `Result`. |
-| The job queue | `mast/jobs` | Every invocation of a DataPower command is a job. `queue` stores the jobs (SQLite or PostgreSQL, with Alembic migrations), `runner` runs one, `worker` is `mast worker`, `client` submits a job and follows it, `secrets` encrypts the credentials of a waiting job. |
+| The job queue | `mast/jobs` | Every invocation of a DataPower command is a job. `queue` stores the jobs (SQLite or PostgreSQL; `schemas` runs the Alembic migrations of core and of each plugin), `runner` runs one, `worker` is `mast worker`, `client` submits a job and follows it, `secrets` encrypts the credentials of a waiting job. |
 | DataPower | `mast/datapower/datapower` | `DataPower` talks to one appliance through its XML management interface (SOMA and AMP) and SSH. `Environment` is a group of appliances. The SOMA spec files are in `files/mast_home/etc`. |
 | Who the target is | `mast/trust.py` | Every connection that can carry a password checks the identity of the endpoint first: its TLS certificate (by a certificate authority or a pin) or its SSH host key (a pin), as the trust of the endpoint in the registry says, and refuses an endpoint whose pin must be reviewed. `preview` reads a certificate or host key for `mast targets pin`. |
 | The DataPower plugin | `mast/datapower` | Its manifest (`plugin.py`), its one `Cli` (`provider.py`) and the list of its modules (`commands.py`). Each module registers its commands in a category of that `Cli`: `accounts`, `backups`, `crypto`, `deployment`, `developer`, `network`, `status`, `system`, `terminal`. `crypto`, `ssh` and `status` also have a page of the web UI. |
@@ -158,6 +158,16 @@ UI").
 each with the rules of a permission set over its own commands
 (`mast/PROVIDER/NAME`, scope all targets or none). MAST makes them
 without members; admins put users in them. Name them `PROVIDER-...`.
+* `migrations` are its tables (`mast.plugins.Migrations`): the
+`package:directory` of its Alembic scripts, whose `env.py` calls
+`mast.jobs.schemas.run_env(PROVIDER)`, the names of the tables that it
+owns, its newest revision (`head`) and the oldest revision of the tables
+of core that it works with (`core`). Revisions are four digits, from
+`0001`. A migration of a plugin may refer to the tables of core with
+foreign keys (`targets.id`), and never changes them: core compares
+them before and after, and rolls back a migration that did. Its version
+table is `mast_schema_PROVIDER`. MAST makes its tables when it first
+sees the plugin; `mast jobs upgrade-db` upgrades them, after core.
 
 Core checks the manifest, then every command of the plugin, before it
 registers any. A plugin with one fault is left out whole: none of its

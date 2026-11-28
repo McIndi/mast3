@@ -1,0 +1,370 @@
+# -*- coding: utf-8 -*-
+# This file is part of McIndi's Automated Solutions Tool (MAST).
+#
+# MAST is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License version 3
+# as published by the Free Software Foundation.
+#
+# MAST is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with MAST.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Copyright 2015-2026, McIndi Solutions, All rights reserved.
+"""
+Unit tests for the lifecycles of the tables (mast.jobs.schemas, step 7
+of docs/design/mast-4.0.md): the version table of each owner, a new
+database, the database of a development build that is taken over, one of
+MAST 3.x that is refused, explicit upgrades, the tables of a plugin
+(new, outdated, removed, reinstalled, purged), the fence around the
+tables of core, and mast jobs upgrade-db, downgrade-db and purge-tables.
+
+The plugins `widgets` and `rogue` are the migrations in schema_fixture.
+"""
+import contextlib
+import io
+from unittest import mock
+
+from sqlalchemy import Column, MetaData, String, Table, inspect, text
+
+from mast import plugins, registry
+from mast.jobs import db, schemas
+from mast.jobs.cli import jobs_cli
+from mast.plugins import Migrations
+from mast.testsuite.unit.test_mast_jobs import (
+    PostgresMixin, SqliteCase, known)
+
+FIXTURE = "mast.testsuite.unit.schema_fixture:"
+WIDGETS = Migrations(FIXTURE + "widgets", tables=("test_widgets",),
+                     head="0002", core="0001")
+ROGUE = Migrations(FIXTURE + "rogue", tables=("test_rogue",),
+                   head="0001", core="0001")
+
+
+class SchemaCase(SqliteCase):
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(plugins.reset)
+        self.installed = dict(schemas.plugin_migrations())
+
+    def install(self, **found):
+        """Make the plugins `found` ({provider: Migrations}) installed,
+        with DataPower, from now on (until the next install)."""
+        plugins.reset()
+        installed = dict(self.installed, **found)
+        patcher = mock.patch.object(schemas, "plugin_migrations",
+                                    lambda: dict(installed))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def reopen(self):
+        """What a new program sees: it opens the database again."""
+        db.configure(self.url)
+        return db.engine()
+
+    def plain(self):
+        engine = db._create_engine(self.url)
+        self.addCleanup(engine.dispose)
+        return engine
+
+    def tables(self):
+        return set(inspect(self.plain()).get_table_names())
+
+    def set_revision(self, owner, revision):
+        with self.plain().begin() as connection:
+            connection.execute(text("UPDATE {} SET version_num = :r".format(
+                schemas.version_table(owner))), {"r": revision})
+
+    def mast_jobs(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                jobs_cli.run(list(args))
+                status = 0
+            except SystemExit as exc:
+                status = exc.code
+        return status, out.getvalue(), err.getvalue()
+
+
+class TestANewDatabase(SchemaCase):
+
+    def test_core_and_each_plugin_have_their_version_table(self):
+        found = schemas.revisions(db.engine())
+        self.assertEqual(found, {"core": schemas.CORE_HEAD,
+                                 "datapower": "0001"})
+        self.assertIn("mast_schema_core", self.tables())
+        self.assertIn("mast_schema_datapower", self.tables())
+        self.assertNotIn("alembic_version", self.tables())
+        self.assertEqual(schemas.owners(db.engine()), {"datapower": [
+            "status_latest", "status_rollups", "status_samples"]})
+        self.assertEqual(db.revision(), db.HEAD)
+
+    def test_the_seeded_sets(self):
+        from mast import permissions
+        self.assertEqual({s.name for s in permissions.list_sets()} >=
+                         {"viewer", "operator", "admin"}, True)
+        self.assertEqual(permissions.get_group("admin").sets, ("admin",))
+
+    def test_the_heads_are_those_of_the_scripts(self):
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+
+        def head(location):
+            cfg = Config()
+            cfg.set_main_option("script_location", location)
+            return ScriptDirectory.from_config(cfg).get_current_head()
+
+        self.assertEqual(head(schemas.CORE_LOCATION), schemas.CORE_HEAD)
+        for name, found in schemas.plugin_migrations().items():
+            with self.subTest(plugin=name):
+                self.assertEqual(head(found.location), found.head)
+        self.assertEqual(head(WIDGETS.location), WIDGETS.head)
+
+    def test_the_plugin_declares_its_tables(self):
+        from mast.datapower.plugin import manifest
+        import mast.datapower.status.models  # noqa: F401
+        from mast.jobs.models import Base
+        self.assertEqual(
+            set(manifest.migrations.tables),
+            {t for t in Base.metadata.tables if t.startswith("status_")})
+        self.assertFalse(set(manifest.migrations.tables) &
+                         schemas.CORE_TABLES)
+
+
+class TestANewDatabasePostgres(PostgresMixin, TestANewDatabase):
+    pass
+
+
+class TestOlderDatabases(SchemaCase):
+
+    def legacy(self, revision):
+        """Make the database one of the old scripts at `revision`."""
+        db.engine()
+        db.configure(None)
+        with self.plain().begin() as connection:
+            for name in ("mast_schema_core", "mast_schema_datapower",
+                         "mast_schema_tables"):
+                connection.execute(text("DROP TABLE {}".format(name)))
+            Table("alembic_version", MetaData(),
+                  Column("version_num", String(32), primary_key=True)
+                  ).create(connection)
+            connection.execute(text(
+                "INSERT INTO alembic_version VALUES (:r)"), {"r": revision})
+        # Opened again only when it is used
+        db.configure(self.url)
+
+    def test_a_development_build_at_4007_is_taken_over(self):
+        known("dp1")
+        self.legacy("4007")
+        self.reopen()
+        self.assertEqual(registry.by_name("dp1").name, "dp1")
+        self.assertEqual(schemas.revisions(db.engine()),
+                         {"core": "0001", "datapower": "0001"})
+        self.assertNotIn("alembic_version", self.tables())
+        self.assertEqual(schemas.owners(db.engine())["datapower"], [
+            "status_latest", "status_rollups", "status_samples"])
+
+    def test_upgrade_db_takes_it_over(self):
+        self.legacy("4007")
+        status, out, err = self.mast_jobs("upgrade-db", "--dry-run")
+        self.assertIn("taken over by upgrade-db", out)
+        status, out, err = self.mast_jobs("upgrade-db")
+        self.assertEqual(status, 0, err)
+        self.assertIn("legacy: 4007 -> taken over", out)
+        self.assertEqual(db.revision(), "0001")
+
+    def test_mast_3_and_older_builds_are_refused(self):
+        for revision in ("0011", "0001", "4006"):
+            with self.subTest(revision=revision):
+                self.legacy(revision)
+                with self.assertRaises(schemas.SchemaError) as caught:
+                    self.reopen()
+                self.assertIn("revision {}".format(revision),
+                              str(caught.exception))
+                self.assertIn("another", str(caught.exception))
+                db.configure(None)
+                from mast.testsuite.unit.test_mast_jobs import _erase
+                _erase(self.url)
+
+    def test_older_tables_of_core_wait_for_upgrade_db(self):
+        known("dp1")
+        db.configure(None)
+        self.set_revision("core", "0000")
+        with self.assertRaises(schemas.SchemaOutdated) as caught:
+            self.reopen()
+        self.assertIn("mast jobs upgrade-db", str(caught.exception))
+        db.configure(None)
+        # A program that only opens it changed nothing
+        self.assertEqual(schemas.revisions(self.plain())["core"], "0000")
+
+    def test_newer_tables_of_core_are_refused(self):
+        db.engine()
+        db.configure(None)
+        self.set_revision("core", "0002")
+        with self.assertRaises(schemas.SchemaError) as caught:
+            self.reopen()
+        self.assertIn("newer MAST", str(caught.exception))
+
+    def test_tables_without_a_revision(self):
+        db.engine()
+        db.configure(None)
+        with self.plain().begin() as connection:
+            connection.execute(text("DROP TABLE mast_schema_core"))
+        with self.assertRaises(schemas.SchemaError):
+            self.reopen()
+
+
+class TestOlderDatabasesPostgres(PostgresMixin, TestOlderDatabases):
+    pass
+
+
+class TestPluginTables(SchemaCase):
+
+    def widget(self, name="w1"):
+        known("dp1")
+        with db.engine().begin() as connection:
+            connection.execute(text(
+                "INSERT INTO test_widgets (target_id, name) VALUES "
+                "(:t, :n)"), {"t": registry.by_name("dp1").id, "n": name})
+
+    def widgets(self):
+        with self.plain().connect() as connection:
+            return [row[0] for row in connection.execute(text(
+                "SELECT name FROM test_widgets ORDER BY name"))]
+
+    def test_a_new_plugin_gets_its_tables(self):
+        db.engine()
+        self.install(widgets=WIDGETS)
+        self.reopen()
+        self.assertEqual(schemas.revisions(db.engine())["widgets"], "0002")
+        self.assertIn("test_widgets", self.tables())
+        self.assertEqual(schemas.owners(db.engine())["widgets"],
+                         ["test_widgets"])
+
+    def test_outdated_tables_leave_the_plugin_out_until_upgrade_db(self):
+        self.install(widgets=WIDGETS)
+        self.widget()
+        db.configure(None)
+        self.set_revision("widgets", "0001")
+        self.reopen()
+        found = plugins.failure("widgets")
+        self.assertEqual(found.problem, plugins.INCOMPATIBLE)
+        self.assertIn("revision 0001", found.reason)
+        self.assertIn("upgrade-db", found.fix)
+        # Core goes on
+        self.assertEqual(registry.by_name("dp1").name, "dp1")
+
+    def test_upgrade_db(self):
+        self.install(widgets=WIDGETS)
+        db.engine()
+        db.downgrade("0001", owner="widgets")
+        self.assertNotIn("color", {c["name"] for c in inspect(
+            self.plain()).get_columns("test_widgets")})
+        status, out, err = self.mast_jobs("upgrade-db", "--dry-run")
+        self.assertEqual(status, 0, err)
+        self.assertIn("to upgrade", out)
+        status, out, err = self.mast_jobs("upgrade-db")
+        self.assertEqual(status, 0, err)
+        self.assertIn("widgets: 0001 -> 0002", out)
+        self.assertIn("color", {c["name"] for c in inspect(
+            self.plain()).get_columns("test_widgets")})
+        status, out, err = self.mast_jobs("upgrade-db")
+        self.assertIn("up to date", out)
+
+    def test_a_removed_plugin_keeps_its_tables_and_purge_drops_them(self):
+        self.install(widgets=WIDGETS)
+        self.widget("kept")
+        # Uninstalled: core does not mind its tables
+        self.install()
+        self.reopen()
+        self.assertEqual(registry.by_name("dp1").name, "dp1")
+        self.assertEqual(schemas.revisions(db.engine())["widgets"], "0002")
+        status, out, err = self.mast_jobs("upgrade-db", "--dry-run")
+        self.assertIn("not installed", out)
+        # Installed again: the same rows, nothing made again
+        self.install(widgets=WIDGETS)
+        self.reopen()
+        self.assertEqual(self.widgets(), ["kept"])
+        with self.assertRaises(schemas.SchemaError):
+            schemas.purge(db.engine(), "widgets")
+        self.install()
+        self.reopen()
+        status, out, err = self.mast_jobs("purge-tables", "-o", "widgets")
+        self.assertIn("test_widgets", out)
+        self.assertIn("test_widgets", self.tables())
+        status, out, err = self.mast_jobs("purge-tables", "-o", "widgets",
+                                          "-y")
+        self.assertEqual(status, 0, err)
+        self.assertNotIn("test_widgets", self.tables())
+        self.assertNotIn("mast_schema_widgets", self.tables())
+        self.assertNotIn("widgets", schemas.owners(db.engine()))
+        # Nothing of core went with them
+        self.assertIn("targets", self.tables())
+        self.assertEqual(registry.by_name("dp1").name, "dp1")
+        with self.assertRaises(schemas.SchemaError):
+            schemas.purge(db.engine(), "core")
+
+    def test_a_plugin_may_not_change_the_tables_of_core(self):
+        db.engine()
+        self.install(rogue=ROGUE)
+        with self.assertRaises(schemas.SchemaError) as caught:
+            self.reopen()
+        self.assertIn("changed tables of core", str(caught.exception))
+        db.configure(None)
+        self.assertNotIn("rogue", {c["name"] for c in inspect(
+            self.plain()).get_columns("users")})
+        self.assertNotIn("test_rogue", self.tables())
+        self.assertNotIn("mast_schema_rogue", self.tables())
+
+    def test_a_plugin_that_needs_a_newer_core(self):
+        db.engine()
+        self.install(widgets=Migrations(WIDGETS.location, WIDGETS.tables,
+                                        "0002", core="0009"))
+        self.reopen()
+        self.assertIn("revision 0009", plugins.failure("widgets").reason)
+        self.assertNotIn("test_widgets", self.tables())
+
+    def test_core_is_not_taken_below_what_a_plugin_needs(self):
+        self.install(widgets=WIDGETS)
+        db.engine()
+        status, out, err = self.mast_jobs("downgrade-db", "-r", "0000", "-y")
+        self.assertEqual(status, 1)
+        self.assertIn("needs revision 0001 of the tables of core", err)
+
+    def test_downgrade_db_of_a_plugin(self):
+        self.install(widgets=WIDGETS)
+        db.engine()
+        status, out, err = self.mast_jobs("downgrade-db", "-o", "widgets",
+                                          "-r", "0001")
+        self.assertIn("With --yes", out)
+        status, out, err = self.mast_jobs("downgrade-db", "-o", "widgets",
+                                          "-r", "0001", "-y")
+        self.assertEqual(status, 0, err)
+        self.assertEqual(db.revision(owner="widgets"), "0001")
+
+
+class TestPluginTablesPostgres(PostgresMixin, TestPluginTables):
+    pass
+
+
+class TestManifest(SchemaCase):
+
+    def test_bad_migrations_leave_the_plugin_out(self):
+        good = dict(location="x:y", tables=("t",), head="0001", core="0001")
+        for change, words in (
+                (dict(location="nowhere"), "package:directory"),
+                (dict(tables=()), "tables"),
+                (dict(tables=("Bad-Name",)), "tables"),
+                (dict(tables=("mast_schema_x",)), "belongs to core"),
+                (dict(head="1"), "four digits"),
+                (dict(core="latest"), "four digits")):
+            with self.subTest(change=change):
+                manifest = mock.Mock(migrations=Migrations(
+                    **dict(good, **change)))
+                self.assertIn(words, plugins._migrations_problem(manifest))
+        self.assertIsNone(plugins._migrations_problem(mock.Mock(
+            migrations=Migrations(**good))))

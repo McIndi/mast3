@@ -222,8 +222,24 @@ Every installation that uses the same database must have the same
 `etc/local/jobs.key`: it encrypts the credentials of the jobs that
 wait. Copy the file from the first installation to the others.
 
-MAST makes and updates the tables of the queue itself. After an
-upgrade, the first program that uses the queue updates them.
+MAST makes the tables when it first opens a database that has none.
+Core and each plugin own their tables, each with its revision (in
+`mast_schema_core`, `mast_schema_datapower`, ...). After you install a
+newer MAST or plugin, bring them up to date before the services start
+again (no login is needed: it is for the owner of the home):
+
+    :::bash
+    ./mast jobs upgrade-db --dry-run   # the revisions, and what is due
+    ./mast jobs upgrade-db
+
+Until then, a program of MAST says that the tables are older and stops;
+a plugin whose tables are older is left out (`mast plugins list` says
+why) and the rest of MAST works. The tables of a plugin that you
+uninstall stay, and are used again if you install it again;
+`./mast jobs purge-tables -o NAME -y` drops them. `./mast jobs
+downgrade-db -r REVISION [-o OWNER] -y` takes the tables of core or of a
+plugin back, to go back to an older MAST 4. MAST 4 does not use the
+database of MAST 3.x: keep it with 3.x.
 
 ## Leases and lost jobs
 
@@ -1288,8 +1304,9 @@ gracefully finishes its running jobs first.
 `var/backups` from the old home to the new one.
 4. Rename the folders, so that the new home has the old path, or change
 the paths of your services.
-5. Start the services again. The first program that uses the job queue
-updates its tables.
+5. Bring the tables up to date: `./mast jobs upgrade-db`. With
+PostgreSQL, run it once, from one installation.
+6. Start the services again.
 
 Read the release notes first: "Changes that need your attention" lists
 what can change for your scripts. Keep the old folder until you know

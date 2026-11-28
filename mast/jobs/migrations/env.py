@@ -15,30 +15,12 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-The Alembic environment for the job database. `mast.jobs.db.upgrade`
-runs the migrations with a connection that it supplies. To make a
-migration after a change to `mast.jobs.models`, add a file to
-`versions` whose `down_revision` is the current newest revision.
+The Alembic environment of the tables of core (see mast.jobs.schemas).
+To make a migration after a change to the models of core, add a file to
+`versions` whose `down_revision` is the newest revision, and raise
+`mast.jobs.schemas.CORE_HEAD`.
 """
 from alembic import context
-
-from mast.jobs.models import Base
-# The other tables in the job database, so that they are in Base.metadata
-import mast.auth.models  # noqa: F401
-import mast.registry.models  # noqa: F401
-import mast.permissions.models  # noqa: F401
-import mast.credentials.models  # noqa: F401
-import mast.datapower.status.models  # noqa: F401
-import mast.datapower.crypto.models  # noqa: F401
-
-def run():
-    context.configure(
-        connection=context.config.attributes["connection"],
-        target_metadata=Base.metadata,
-        # SQLite cannot alter most things in place
-        render_as_batch=True)
-    with context.begin_transaction():
-        context.run_migrations()
 
 
 # Alembic executes this file to run the migrations. Anything else that
@@ -48,4 +30,5 @@ try:
 except (AttributeError, NameError):
     pass
 else:
-    run()
+    from mast.jobs import schemas
+    schemas.run_env(schemas.CORE)

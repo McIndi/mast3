@@ -492,40 +492,6 @@ class TestCommands(InventoryCase):
         self.assertIn("no registered appliance", str(found.exception))
 
 
-class TestMigration(InventoryCase):
-
-    def tables(self):
-        from sqlalchemy import inspect
-        engine = db._create_engine(self.url)
-        self.addCleanup(engine.dispose)
-        with engine.connect() as connection:
-            return set(inspect(connection).get_table_names())
-
-    def test_down_and_up(self):
-        found = self.collect(FakeAppliance())
-        inventory.save(registry.by_name("dp1").id, found, T0)
-        db.downgrade("0008")
-        self.assertEqual(db.revision(), "0008")
-        self.assertFalse({t for t in self.tables() if t.startswith("crypto_")})
-        db.configure(self.url)
-        self.assertEqual([a.name for a in registry.list_targets()],
-                         ["dp1", "dp2"])
-        self.assertEqual(db.revision(), db.HEAD)
-        inventory.save(registry.by_name("dp1").id, found, T0)
-
-    def test_removing_an_appliance_removes_its_snapshots(self):
-        found = self.collect(FakeAppliance())
-        inventory.save(registry.by_name("dp1").id, found, T0)
-        registry.remove("dp1")
-        with db.session(write=False) as session:
-            self.assertEqual(session.scalars(select(CryptoSnapshot)).all(), [])
-            self.assertEqual(session.scalars(select(CryptoObject)).all(), [])
-
-
-class TestMigrationPostgres(PostgresMixin, TestMigration):
-    pass
-
-
 SCHEMAS = Path(__file__).resolve().parents[1] / "data" / "cyclonedx"
 
 
