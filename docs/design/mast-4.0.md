@@ -307,6 +307,8 @@ Snapshot storage, object relationships, certificates, findings, exceptions, post
 
 **Done when:** DataPower works through its package and the flat CLI, core has no DataPower imports, and `git-deploy` is absent from every executable interface.
 
+**Status (git-deploy).** `git-deploy` is removed: its command, its code (`mast/datapower/deployment/git_deploy.py`), its lock, `service-config.conf`, its guide, its tests and the mentions of `git` in the installation notes. `mast.v3.REMOVED` names it, for the import to report its schedules as unsupported. `dulwich` stays: the tracking scripts of `contrib` use it. The rest of this step (the package of DataPower, and core without DataPower imports) comes after step 8.
+
 ### 10. The Linux reference plugin
 
 `mast_linux` gives Linux status and public-certificate inventory over SSH:

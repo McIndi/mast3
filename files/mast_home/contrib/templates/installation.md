@@ -23,7 +23,6 @@ The following platforms are supported:
 
 The installation zip file has its own Python and every library that MAST
 needs, so nothing else has to be installed and no internet access is needed.
-The one exception is `git-deploy`, which needs the `git` program on the `PATH`.
 
 ## Security concerns
 

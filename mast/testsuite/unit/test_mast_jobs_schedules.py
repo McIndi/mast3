@@ -667,10 +667,6 @@ class TestRetention(RetentionCase):
             with self.subTest(command=command_id):
                 if command_id in backups:
                     self.assertEqual(default, BACKUPS_DIR)
-                elif command_id == "datapower.git-deploy":
-                    # Its own folder of results; git-deploy is not
-                    # changed until it is redesigned
-                    continue
                 else:
                     self.assertEqual(os.path.normpath(default).split(os.sep)[0], "tmp")
 

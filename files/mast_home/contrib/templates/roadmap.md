@@ -72,21 +72,16 @@ scheduled and long-running work does not need a person to type them.
 
 # Under Consideration
 
-* `git-deploy` stays as it is for now. A redesign may describe a
-deployment with one file (JSON, YAML or XML) at the root of the
-service repository, instead of the layout of its directories. Nothing
-is decided.
 * Plugins for systems other than IBM DataPower.
 
 # Known Issues
 
 * Commands whose result is a download or a table of their own
-(`fetch-logs`, `check-connectivity` and others), and the steps of
-`git-deploy`, do not report a failure in their exit status yet.
+(`fetch-logs`, `check-connectivity` and others) do not report a failure
+in their exit status yet.
 * The web GUI has no users or permissions yet (see step 3). Everybody
 who can open it can see and cancel every job. Run it only where the
 people who can reach it may do that.
-* `git-deploy` needs the `git` program on the `PATH`.
 * MAST does not delete old jobs from the job queue, or old log folders
 from `var/log`.
 

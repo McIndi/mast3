@@ -44,7 +44,7 @@ The default is `etc/v11.0.0.3-C.xml`. It worked with all four versions in the la
 
 ### 1. Build the installer
 
-MAST builds a self-contained distribution with its own Python runtime. The build machine needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). The machine where MAST runs needs no Python and no internet access: the zip has its own Python and every library, so it also works on a jump server. Only `git-deploy` needs a program from the machine: `git` must be on the `PATH`.
+MAST builds a self-contained distribution with its own Python runtime. The build machine needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). The machine where MAST runs needs no Python and no internet access: the zip has its own Python and every library, so it also works on a jump server.
 
 ```shell
 ./mast-setup                    # Linux and macOS
@@ -148,13 +148,11 @@ Most commands do not stop when one appliance refuses an action: they continue wi
 | `cancelled` | Somebody cancelled the job. | 130 if you pressed Ctrl-C, otherwise 1 |
 | `lost` | The worker stopped or lost contact with the database while the job ran. | 1 |
 
-**Change from earlier versions:** a command now exits with status 1 when an appliance refuses an action. Before, the exit status was 0 unless the command stopped with an error. Check the scripts that call MAST and test `$?`. Commands whose result is a download or a table of their own (`fetch-logs`, `check-connectivity` and others) do not report a failure this way yet, and neither do the steps of `git-deploy`.
+**Change from earlier versions:** a command now exits with status 1 when an appliance refuses an action. Before, the exit status was 0 unless the command stopped with an error. Check the scripts that call MAST and test `$?`. Commands whose result is a download or a table of their own (`fetch-logs`, `check-connectivity` and others) do not report a failure this way yet.
 
 Ctrl-C in a command cancels its job. A job that is running stops at its next step, before its next request to an appliance, and what it did before that is not undone. A job that runs in the same program stops at once after Ctrl-C. A job that is cancelled with `mast jobs cancel` or the Cancel link of the web GUI stops within about a second (`cancel_poll_seconds` in the `[worker]` section of `jobs.conf`). A request to an appliance that has started is completed first.
 
 If a worker cannot reach the database for longer than its lease (`lease_seconds`, 60 by default), its job is marked `lost` and the next job for the same appliances can start. The worker stops a lost job at its next step. A lost job is never run again, because nobody knows how much of it was done. Look at the appliance before you run the command again.
-
-Only one `git-deploy` runs at a time, because every deployment uses the same directory of checkouts.
 
 The database is SQLite in `var/jobs/` by default. To use PostgreSQL, set `url` in `etc/local/jobs.conf`. That file also sets the lease, the number of jobs that a worker runs at a time (`concurrency`) and how often an idle worker looks for a job (`poll_seconds`); `etc/default/jobs.conf` explains each setting. Workers and commands must share one `MAST_HOME`, because jobs read and write files there.
 

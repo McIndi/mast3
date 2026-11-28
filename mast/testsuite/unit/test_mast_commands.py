@@ -742,7 +742,9 @@ class TestMastCommand(unittest.TestCase):
 class TestV3Names(unittest.TestCase):
 
     def test_every_3x_command_has_a_4_0_command(self):
-        self.assertEqual(len(v3.COMMANDS), 119)
+        # The 119 commands of 3.x: git-deploy was removed
+        self.assertEqual(len(v3.COMMANDS), 118)
+        self.assertEqual(len(v3.COMMANDS) + len(v3.REMOVED), 119)
         for old, new in sorted(v3.COMMANDS.items()):
             with self.subTest(command=old):
                 self.assertIsNotNone(registry.resolve(new))
@@ -762,6 +764,9 @@ class TestV3Names(unittest.TestCase):
         self.assertEqual(v3.command("crypto.inventory"),
                          "core.crypto-inventory")
         self.assertIsNone(v3.command("nothing.at-all"))
+        self.assertIsNone(v3.command("deployment.git-deploy"))
+        self.assertIn("removed", v3.removed("deployment.git-deploy"))
+        self.assertIsNone(v3.removed("system.get-status"))
 
     def test_every_datapower_command_came_from_3x_but_ssh(self):
         targets = set(v3.COMMANDS.values())

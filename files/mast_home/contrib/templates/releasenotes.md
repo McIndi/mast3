@@ -13,6 +13,14 @@ are the changes of 3.x that 4.0 also has.
 
 ## Changes that need your attention
 
+* **`git-deploy` is gone**, with `service-config.conf`, its lock and its
+guide. Deploy from your own pipeline with the commands of `mast
+datapower` (`deploy`, `set-file`, `import`, `predeploy`, `postdeploy`).
+The `git` program is no longer needed anywhere. A schedule of 3.x that
+ran it is reported as unsupported by the import (`mast.v3.REMOVED`).
+The scripts `contrib/track-autoconfig.py` and `track-getconfig.py`
+still work: they use `dulwich`, not `git-deploy`.
+
 * **A new database, upgraded on purpose.** MAST 4.0 does not open the
 database of MAST 3.x: keep it for 3.x, and give 4.0 a new one (it is
 made when MAST first opens it); the import of 3.x comes with a later

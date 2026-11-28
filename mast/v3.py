@@ -24,12 +24,22 @@ installation (design step 13) and the migration notes use this.
 4.0. Thirteen 3.x commands were the same SOMA action in two namespaces
 (`accounts.flush-aaa-cache` and `system.flush-aaa-cache`, for example):
 both map to the one 4.0 command.
+* `REMOVED`: the 3.x commands that 4.0 does not have, and why. The
+import reports their schedules as unsupported.
 * `PARAMETERS`: the parameters whose name changed, by 3.x command id.
 * `LAUNCHERS`: each launcher of 3.x and the root of `mast` that has its
 commands. Some commands also changed their name; `COMMANDS` has those.
 """
 
-__all__ = ["COMMANDS", "PARAMETERS", "LAUNCHERS", "command"]
+__all__ = ["COMMANDS", "REMOVED", "PARAMETERS", "LAUNCHERS", "command",
+           "removed"]
+
+REMOVED = {
+    "deployment.git-deploy": (
+        "git-deploy was removed in MAST 4.0: deploy with the commands of "
+        "mast datapower (deploy, set-file, import, ...) from your own "
+        "pipeline"),
+}
 
 COMMANDS = {
     "accounts.add-group": "datapower.add-group",
@@ -72,7 +82,6 @@ COMMANDS = {
     "deployment.del-password-map-alias": "datapower.del-password-map-alias",
     "deployment.deploy": "datapower.deploy",
     "deployment.get-file": "datapower.get-file",
-    "deployment.git-deploy": "datapower.git-deploy",
     "deployment.postdeploy": "datapower.postdeploy",
     "deployment.predeploy": "datapower.predeploy",
     "deployment.set-file": "datapower.set-file",
@@ -191,3 +200,13 @@ def command(command_id):
     has no such command.
     """
     return COMMANDS.get(command_id)
+
+
+def removed(command_id):
+    """
+    _function_: `mast.v3.removed(command_id)`
+
+    Return why 4.0 has no command for the 3.x command `command_id`, or
+    `None` if it is not one that was removed.
+    """
+    return REMOVED.get(command_id)

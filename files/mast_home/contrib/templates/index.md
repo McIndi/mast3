@@ -21,8 +21,6 @@ security of the web GUI, logs, backups, upgrades and troubleshooting.
 You may also be interested in our [Road Map](./roadmap.html) for future versions
 which also contains the list of known issues.
 
-If you deploy services with `git-deploy`, see the [git-deploy Guide](./git-deploy.html).
-
 For an overview of the current features and capabilities of MAST for DataPower,
 see the [Product Sheet](./product-sheet.html)
 
@@ -70,6 +68,5 @@ For your convenience, all links in the document above are all listed here:
 * [The API Reference](./APIReference.html)
 * [GitHub repository](https://github.com/McIndi/mast3)
 * [Contributor's Guide](./contributing.html)
-* [git-deploy Guide](./git-deploy.html)
 * [support@mcindi.com](mailto://support@mcindi.com)
 * [Road Map](./roadmap.html)
