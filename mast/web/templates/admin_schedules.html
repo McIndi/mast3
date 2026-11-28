@@ -4,13 +4,13 @@
 {% block targetbar %}{% include "targetbar.html" %}{% endblock %}
 {% block content %}
 <h1 class="h4">Schedules</h1>
-<p class="small text-body-secondary">A worker (<code>mast worker</code>, or the one in mastd) puts the job of a schedule in the queue when its cron expression is due (times in UTC). A job of a schedule runs as <code>schedule:NAME</code> with the role of the admin who made it, and is skipped while the job of its last run still waits or runs. A command that talks to appliances needs a stored credential: choose the appliances and the credential in the bar above.</p>
+<p class="small text-body-secondary">A worker (<code>mast worker</code>, or the one in mastd) puts the job of a schedule in the queue when its cron expression is due (times in UTC). A job of a schedule runs as <code>schedule:NAME</code> with the permissions of its user (<em>Runs as</em>: you, unless you name another user, which needs <code>x</code> on <code>mast/users/NAME</code>), checked each time that it is queued, and is skipped while the job of its last run still waits or runs. A command that talks to appliances needs a stored credential: choose the appliances and the credential in the bar above.</p>
 <div class="alert alert-danger d-none" role="alert" data-error></div>
 <div class="alert alert-success d-none" role="status" data-notice></div>
 <div class="table-responsive">
     <table class="table table-sm align-middle">
-        <thead><tr><th>Name</th><th>Command</th><th>When (UTC)</th><th>Next run</th><th>Last run</th><th>State</th><th></th></tr></thead>
-        <tbody data-schedule-rows><tr><td colspan="7" class="text-body-secondary">Loading…</td></tr></tbody>
+        <thead><tr><th>Name</th><th>Command</th><th>Runs as</th><th>When (UTC)</th><th>Next run</th><th>Last run</th><th>State</th><th></th></tr></thead>
+        <tbody data-schedule-rows><tr><td colspan="8" class="text-body-secondary">Loading…</td></tr></tbody>
     </table>
 </div>
 
@@ -39,9 +39,13 @@
     <div class="col-12">
         <div class="small" data-preview aria-live="polite"></div>
     </div>
-    <div class="col-12">
+    <div class="col-12 col-sm-8">
         <label class="form-label small" for="s-description">Description</label>
         <input class="form-control form-control-sm" id="s-description" name="description">
+    </div>
+    <div class="col-12 col-sm-4">
+        <label class="form-label small" for="s-run-as">Runs as</label>
+        <input class="form-control form-control-sm" id="s-run-as" name="run_as" placeholder="you" autocomplete="off">
     </div>
     <div class="col-12">
         <div class="border rounded p-2 mt-1" data-params>

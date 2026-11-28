@@ -139,7 +139,8 @@ def add_schedule():
             str(body.get("name") or ""), command, values,
             str(body.get("cron") or ""), principal=principal(),
             description=str(body.get("description") or ""),
-            enabled=body.get("enabled", True) is not False)
+            enabled=body.get("enabled", True) is not False,
+            run_as=str(body.get("run_as") or "") or None)
     except schedules.ScheduleError as exc:
         return _schedule_error(exc)
     _log("Added the schedule {}".format(info.name))
@@ -168,7 +169,8 @@ def change_schedule(name):
             cron_text=body.get("cron") if "cron" in body else None,
             params=params,
             description=body.get("description") if "description" in body else None,
-            enabled=body.get("enabled") if "enabled" in body else None)
+            enabled=body.get("enabled") if "enabled" in body else None,
+            run_as=str(body.get("run_as") or "") or None)
     except schedules.ScheduleError as exc:
         return _schedule_error(exc)
     _log("Changed the schedule {}".format(name))

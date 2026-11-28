@@ -134,6 +134,9 @@ def normalize(name):
             "A user name has 1 to 64 lower case letters, digits, '.', "
             "'_', '@' or '-', and starts with a letter or a digit: "
             "{!r}".format(name))
+    if name == "mast":
+        # The name of MAST itself in the jobs (mast.jobs.auth.SYSTEM)
+        raise InvalidName("mast is the name of MAST itself, not of a user")
     return name
 
 

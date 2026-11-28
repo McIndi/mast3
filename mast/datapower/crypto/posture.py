@@ -522,13 +522,16 @@ def list_exceptions(now=None):
 # ============
 
 def _principal():
-    """Who runs this command: who submitted its job, or the account of
-    the operating system outside a job."""
+    """Who runs this command: the execution identity of its job, or
+    MAST itself outside a job."""
     from mast.jobs import queue
-    from mast.jobs.auth import SYSTEM, principal_of
+    from mast.jobs.auth import SYSTEM, job_principal
     from mast.jobs.runner import current_job
     job = current_job()
-    return principal_of(queue.get(job).submitted_by) if job else SYSTEM
+    if not job:
+        return SYSTEM
+    info = queue.get(job)
+    return job_principal(info.submitted_by, info.run_as)
 
 
 def _findings_table(findings):

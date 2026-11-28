@@ -27,8 +27,9 @@ rules of the sets of their groups.
 
 * A user of the web UI, of `mast login` or of a token is
 `Principal(<user name>)`.
-* The jobs of a schedule are `Principal("schedule:NAME", user=<the user
-who made it>)`.
+* The jobs of a schedule are `Principal("schedule:NAME", user=<its
+run_as>)`: the user that it runs as (by default, the one who made it).
+A job records that user as its `run_as` (`job_principal`).
 * `SYSTEM` is MAST itself: the worker, the scheduler and the code that
 calls the library without a principal. It may do everything, and it is
 never the principal of a person: the command line acts only for a user
@@ -46,6 +47,12 @@ a command, whether the user may run any command of a plugin at all.
 that `owner`, the principal, submitted.
 * `"use-credential"`: `x` on `mast/credentials/NAME` (`resource`) for
 every target.
+* `"run-as"`: `x` on `mast/users/NAME` (`resource`): schedule work that
+runs as the user NAME (a delegation). Nobody needs it for themselves.
+
+`job_reader` decides which jobs a principal may read: `r` on the path of
+the command of the job for every target that it recorded, or `r` on
+`mast/core/read-all-jobs`. Submitting a job does not let one read it.
 
 Jobs that MAST 3.x queued have the principal `local` or `os:<account>`:
 nobody acts for them any more, so they do not run again; an admin can
@@ -54,7 +61,8 @@ still cancel them.
 from dataclasses import dataclass
 
 __all__ = ["Principal", "SYSTEM", "Forbidden", "Denied", "authorize", "may",
-           "principal_of", "cli_principal", "user_principal"]
+           "principal_of", "cli_principal", "user_principal", "job_reader",
+           "job_principal", "command_path"]
 
 
 @dataclass(frozen=True)
@@ -149,7 +157,7 @@ def principal_of(name):
                                  principal=SYSTEM)
         except schedules.UnknownSchedule:
             raise Denied("the schedule of {} no longer exists".format(name))
-        who, reason = schedules.principal_for(info.created_by)
+        who, reason = schedules.principal_for(schedules.run_as_of(info))
         if who is None:
             raise Denied(reason)
         return Principal(name, user=who.acts_for)
@@ -230,6 +238,16 @@ def authorize(principal, action, command=None, targets=(), owner=None,
             _fail(principal, "use the credential {}".format(resource),
                   decisions)
         return None
+    if action == "run-as":
+        if resource == principal.acts_for:
+            return None
+        _user(resource)
+        found = permissions.decide(principal.acts_for, "x",
+                                   "mast/users/{}".format(resource))
+        if not found.allowed:
+            raise Denied("{} may not schedule work as {}: {}".format(
+                principal.name, resource, found.reason))
+        return None
     if "." in action:
         return _check_command(principal, action, targets)
     raise ValueError("authorize: no action {!r}".format(action))
@@ -254,3 +272,86 @@ def may(principal, action, **kwargs):
     except Forbidden:
         return False
     return True
+
+
+def command_path(command_id):
+    """
+    _function_: `mast.jobs.auth.command_path(command_id)`
+
+    The permission path of the command `command_id`
+    (`datapower.save` is `mast/datapower/save`), without its plugin.
+    """
+    provider, _, name = command_id.partition(".")
+    return "mast/{}/{}".format(provider, name)
+
+
+def job_principal(submitted_by, run_as):
+    """
+    _function_: `mast.jobs.auth.job_principal(submitted_by, run_as)`
+
+    The `Principal` that a job runs as, from what the job recorded: the
+    principal that submitted it and its execution identity, the user
+    whose permissions decide (`SYSTEM.name` for MAST itself). A job
+    without `run_as` (queued before migration 4007) runs as
+    `principal_of(submitted_by)`. Raises `Denied` if nobody may act for
+    it any more.
+    """
+    if not run_as:
+        return principal_of(submitted_by)
+    if run_as == SYSTEM.name:
+        return Principal(submitted_by, system=True) \
+            if submitted_by != SYSTEM.name else SYSTEM
+    _user(run_as)
+    return Principal(submitted_by, user=run_as)
+
+
+class _Reader(object):
+    """Which jobs a principal may read, with the decisions kept for each
+    path and target (see `job_reader`)."""
+
+    def __init__(self, principal):
+        from mast import permissions
+        self._permissions = permissions
+        self.everything = principal.system
+        self.user = None if principal.system else principal.acts_for
+        self._rules = ()
+        self._seen = {}
+        if not self.everything:
+            self._rules = permissions.rules_of(self.user)
+            self.everything = permissions.decide_at(
+                self.user, "r", "mast/core/read-all-jobs", None,
+                self._rules).allowed
+
+    def may_read(self, path, targets):
+        """True if the principal may read a job of the command at `path`
+        whose targets are `targets`, as `(id, fleet ids)`. A job without
+        a target needs `r` on its path alone."""
+        if self.everything:
+            return True
+        for where in (list(targets) or [None]):
+            key = (path, where)
+            if key not in self._seen:
+                try:
+                    self._seen[key] = self._permissions.decide_at(
+                        self.user, "r", path, where, self._rules).allowed
+                except self._permissions.InvalidRule:
+                    self._seen[key] = False
+            if not self._seen[key]:
+                return False
+        return True
+
+
+def job_reader(principal):
+    """
+    _function_: `mast.jobs.auth.job_reader(principal)`
+
+    Return an object whose `may_read(path, targets)` says whether
+    `principal` may read a job, its events and its result (see the
+    module), and whose `everything` is True if it may read every job.
+    The rules of the principal are read once.
+    """
+    if principal is None or not isinstance(principal, Principal):
+        raise Denied("there is no identity of MAST")
+    if not principal.system:
+        _user(principal.acts_for)
+    return _Reader(principal)

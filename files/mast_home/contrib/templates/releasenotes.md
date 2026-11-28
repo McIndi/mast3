@@ -13,6 +13,16 @@ are the changes of 3.x that 4.0 also has.
 
 ## Changes that need your attention
 
+* **Jobs are checked again, and read per target.** A job records the
+user that it runs as, and runs only while that user may: a queued job
+whose rights were revoked fails before it starts, and a running one
+before its next request to a target (`recheck_seconds` in `jobs.conf`).
+Reading a job needs `r` on its command for each of its targets, and the
+job lists and counts leave out the others; submitting a job no longer
+lets one read it. Admins read every job (`r` on
+`mast/core/read-all-jobs`). The user name `mast` is reserved for MAST
+itself.
+
 * **No roles, and the command line needs a user.** What a user may do
 is the permission sets of their groups, everywhere: the command line,
 the web UI, the API, the queue, schedules, stored credentials and the
@@ -26,8 +36,9 @@ back when no admin is left. The groups `viewer`, `operator` and
 `datapower-reader` or `datapower-operator`, and grant the stored
 credentials that they use (`x` on `mast/credentials/NAME`). Jobs and
 schedules of MAST 3.x (`local`, `os:...`) no longer run; a schedule
-acts with the permissions of the user who made it, and pauses when they
-are gone. A plugin page declares `requires=` (an action) instead of
+acts with the permissions of the user that it runs as (its maker, or
+`--run-as NAME`, which needs `x` on `mast/users/NAME`), and pauses when
+they are gone. A plugin page declares `requires=` (an action) instead of
 `min_role=`.
 * **One command: `mast`.** The launchers of 3.x (`mast-system`,
 `mast-appliances`, `mastd` ...) are gone. Each one is a root of `mast`:

@@ -19,15 +19,23 @@ _module_: `mast.jobs.schedules`
 Scheduled jobs: a command, its parameters and a cron expression (five
 fields, in UTC). When the expression is due, the scheduler of a worker
 (`QueueScheduler`, see `mast.jobs.worker`) puts a job in the queue, as the principal
-`schedule:<name>` with the role of the admin who made the schedule.
+`schedule:<name>` with the permissions of its execution identity
+(`run_as`), as they are at that time.
+
+* **run_as:** the user whose permissions its jobs have. By default the
+user who makes the schedule. Making a schedule that runs as another user,
+or changing what a schedule of another user runs, is a delegation: it
+needs `x` on `mast/users/NAME` (`authorize(..., "run-as")`). The maker,
+the last editor and the execution identity are recorded with the
+schedule, and its id and execution identity with each of its jobs.
 
 * A schedule holds no secret. A command that talks to appliances uses a
 stored credential (`credential`), which is checked when the schedule is
 saved and again for each job.
 * **Coalescing:** if the job of the last run still waits or runs, the
 run is skipped and `last_skip_reason` says why.
-* If the principal that made the schedule is removed, disabled or may
-no longer submit jobs, the schedule is paused (`enabled` false).
+* If its execution identity is removed, disabled or may no longer
+submit its jobs, the schedule is paused (`enabled` false).
 * **One firing:** each run is claimed in a transaction that compares
 `last_fired_at`, so two workers on one database do not both submit it.
 
@@ -54,6 +62,7 @@ __all__ = [
     "ScheduleInfo", "ScheduleError", "UnknownSchedule", "ScheduleTaken",
     "add", "update", "remove", "get", "list_schedules", "run_now",
     "fire_due", "next_runs", "QueueScheduler", "PRINCIPAL_PREFIX",
+    "principal_for", "run_as_of",
 ]
 
 PRINCIPAL_PREFIX = "schedule:"
@@ -89,6 +98,8 @@ class ScheduleInfo(BaseModel):
     enabled: bool
     description: str
     created_by: str
+    updated_by: str | None = None
+    run_as: str | None = None
     created_at: datetime
     updated_at: datetime
     last_fired_at: datetime | None
@@ -111,24 +122,59 @@ def _require(session, name):
     return found
 
 
-def principal_for(created_by):
+def principal_for(run_as):
     """
-    _function_: `mast.jobs.schedules.principal_for(created_by)`
+    _function_: `mast.jobs.schedules.principal_for(run_as)`
 
-    Return `(Principal, None)` for the principal that made a schedule,
+    Return `(Principal, None)` for the execution identity of a schedule,
     whose permissions its jobs have, or `(None, reason)` if it may no
     longer submit jobs: a user who was removed or disabled, or an
     account of the operating system (a schedule of MAST 3.x).
     """
-    if created_by == SYSTEM.name:
+    if run_as == SYSTEM.name:
         return SYSTEM, None
-    if created_by.startswith("os:") or created_by == "local":
+    if run_as.startswith("os:") or run_as == "local":
         return None, ("it was made by {} without an identity of MAST "
-                      "(before MAST 4.0)".format(created_by))
+                      "(before MAST 4.0)".format(run_as))
     try:
-        return user_principal(created_by), None
+        return user_principal(run_as), None
     except Forbidden as exc:
-        return None, "{} made it, and {}".format(created_by, exc)
+        return None, "it runs as {}, and {}".format(run_as, exc)
+
+
+def run_as_of(info):
+    """
+    _function_: `mast.jobs.schedules.run_as_of(info)`
+
+    The execution identity of the schedule `info` (a `ScheduleInfo`):
+    its `run_as`, or its maker for a schedule from before it had one.
+    """
+    return info.run_as or info.created_by
+
+
+def _identity(principal):
+    """The name that a schedule records for `principal` as `run_as`."""
+    return SYSTEM.name if principal.system else principal.acts_for
+
+
+def _delegate(principal, run_as):
+    """Raise `Forbidden` unless `principal` may schedule work that runs
+    as `run_as`."""
+    if principal.system or run_as == _identity(principal):
+        return
+    if run_as == SYSTEM.name:
+        raise Denied("only MAST itself makes schedules that run as MAST")
+    authorize(principal, "run-as", resource=run_as)
+
+
+def _runner(run_as, name):
+    """The `Principal` of the execution identity `run_as`, or
+    `ScheduleError`."""
+    who, reason = principal_for(run_as)
+    if who is None:
+        raise ScheduleError("The schedule {} cannot run: {}.".format(
+            name, reason))
+    return who
 
 
 def _as_schedule(name, creator):
@@ -200,14 +246,15 @@ def _info(row):
 
 
 def add(name, command, params, cron_text, principal=SYSTEM, description="",
-        enabled=True):
+        enabled=True, run_as=None):
     """
     _function_: `mast.jobs.schedules.add(name, command, params, cron_text,
-    principal=SYSTEM, description="", enabled=True)`
+    principal=SYSTEM, description="", enabled=True, run_as=None)`
 
     Add a schedule and return its `ScheduleInfo`. `principal` must be
-    allowed `manage-schedule`; its jobs run with the role of
-    `principal`.
+    allowed `core.add-schedule`. Its jobs run as the user `run_as`
+    (default: `principal`); another user needs a delegation (see the
+    module).
     """
     authorize(principal, "core.add-schedule")
     _check_name(name)
@@ -215,7 +262,9 @@ def add(name, command, params, cron_text, principal=SYSTEM, description="",
         cron.parse_schedule(cron_text)
     except ValueError as exc:
         raise ScheduleError(str(exc))
-    values = _check(command, params, principal, name)
+    run_as = _identity(principal) if not run_as else run_as
+    _delegate(principal, run_as)
+    values = _check(command, params, _runner(run_as, name), name)
     now = _now()
     with db.session() as session:
         if session.scalars(select(Schedule.id).where(Schedule.name == name)).first():
@@ -224,25 +273,29 @@ def add(name, command, params, cron_text, principal=SYSTEM, description="",
             name=name, command=command, params=values,
             cron=" ".join(str(cron_text).split()),
             enabled=bool(enabled), description=description or "",
-            created_by=principal.name, created_at=now, updated_at=now)
+            created_by=principal.name, updated_by=principal.name,
+            run_as=run_as, created_at=now, updated_at=now)
         session.add(row)
         session.flush()
         info = _info(row)
-    _logger().info("{} added the schedule {}: {} at '{}'".format(
-        principal.name, name, command, info.cron))
+    _logger().info("{} added the schedule {}: {} at '{}', as {}".format(
+        principal.name, name, command, info.cron, run_as))
     return info
 
 
 def update(name, principal=SYSTEM, cron_text=None, params=None,
-           description=None, enabled=None):
+           description=None, enabled=None, run_as=None):
     """
     _function_: `mast.jobs.schedules.update(name, principal=SYSTEM,
-    cron_text=None, params=None, description=None, enabled=None)`
+    cron_text=None, params=None, description=None, enabled=None,
+    run_as=None)`
 
     Change a schedule: its cron expression, its parameters (they
-    replace the old ones), its description, or whether it is enabled.
-    Enabling it checks it again, as the creator may have lost a right
-    since it was paused.
+    replace the old ones), its description, whether it is enabled, or
+    the user that it runs as. Enabling it checks it again, as its
+    execution identity may have lost a right since it was paused.
+    Changing the parameters of a schedule that runs as another user, or
+    making it run as another user, needs a delegation (see the module).
     """
     authorize(principal, "core.update-schedule")
     with db.session(write=False) as session:
@@ -254,14 +307,15 @@ def update(name, principal=SYSTEM, cron_text=None, params=None,
         except ValueError as exc:
             raise ScheduleError(str(exc))
         changes["cron"] = " ".join(str(cron_text).split())
-    if params is not None or enabled:
-        creator, reason = principal_for(current.created_by)
-        if creator is None:
-            raise ScheduleError("The schedule {} cannot run: {}. Remove it and "
-                                "add it again.".format(name, reason))
+    identity = run_as_of(current) if not run_as else run_as
+    if run_as and run_as != run_as_of(current):
+        changes["run_as"] = run_as
+    if params is not None or "run_as" in changes:
+        _delegate(principal, identity)
+    if params is not None or enabled or "run_as" in changes:
         changes["params"] = _check(
             current.command, current.params if params is None else params,
-            creator, name)
+            _runner(identity, name), name)
     if description is not None:
         changes["description"] = description
     if enabled is not None:
@@ -273,6 +327,7 @@ def update(name, principal=SYSTEM, cron_text=None, params=None,
         for key, value in changes.items():
             setattr(row, key, value)
         row.updated_at = _now()
+        row.updated_by = principal.name
         session.flush()
         info = _info(row)
     _logger().info("{} changed the schedule {} ({})".format(
@@ -382,7 +437,7 @@ def _fire(info, force=False):
             logger.warning("Schedule {}: {}".format(info.name, reason))
             _record(info.id, reason=reason)
             return None, reason
-    creator, problem = principal_for(info.created_by)
+    creator, problem = principal_for(run_as_of(info))
     if creator is None:
         reason = "Paused: {}.".format(problem)
         logger.warning("Schedule {}: {}".format(info.name, reason))

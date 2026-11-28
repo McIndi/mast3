@@ -1782,7 +1782,8 @@ class TestCommandLine(CliCase):
         self.assertEqual(info.status, jobs.LOST)
         self.assertEqual(info.error, client._STOPPED)
 
-    def endless_call(self, job_id, worker_id, store, guard, redact):
+    def endless_call(self, job_id, worker_id, store, guard, redact,
+                     lease=None):
         """A command that reports progress and cannot be cancelled, so
         that the second Ctrl-C comes while it runs."""
         release = threading.Event()
