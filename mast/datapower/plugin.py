@@ -105,6 +105,7 @@ manifest = Manifest(
         "mast.datapower:migrations",
         tables=("status_latest", "status_samples", "status_rollups"),
         head="0001", core="0001"),
+    retention="mast.datapower.status.retention:prune",
     pages=("mast.datapower.status.page:page",
            "mast.datapower.crypto.page:page",
            "mast.datapower.ssh.page:page"))

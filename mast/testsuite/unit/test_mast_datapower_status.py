@@ -402,6 +402,27 @@ class TestRollups(CollectCase):
         self.assertEqual(len(self.rollups(DAY)), 1)
         self.assertEqual(prune(500)["status_daily_days"], 1)
 
+    def test_the_retention_is_the_plugin_s(self):
+        from mast import plugins
+        from mast.datapower.plugin import manifest
+        self.assertEqual(manifest.retention,
+                         "mast.datapower.status.retention:prune")
+        # A plugin whose retention fails does not stop the others
+        with mock.patch("mast.datapower.status.retention.prune",
+                        side_effect=RuntimeError("broken")), \
+                mock.patch.object(retention, "_prune_logs"), \
+                mock.patch.object(retention, "_prune_uploads"), \
+                self.assertLogs("mast.retention", "ERROR") as logged:
+            done = retention.prune(now=T0)
+        self.assertNotIn("status_samples_days", done)
+        self.assertIn("jobs_days", done)
+        self.assertIn("datapower failed", "\n".join(logged.output))
+        # Without the plugin, nothing of it is pruned
+        with mock.patch.object(plugins, "manifests", return_value={}), \
+                mock.patch.object(retention, "_prune_logs"), \
+                mock.patch.object(retention, "_prune_uploads"):
+            self.assertNotIn("status_samples_days", retention.prune(now=T0))
+
     def test_history_uses_samples_then_rollups(self):
         self.poll_at(T0)
         self.poll_at(T0 + timedelta(hours=1))

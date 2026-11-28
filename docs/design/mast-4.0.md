@@ -311,6 +311,8 @@ Snapshot storage, object relationships, certificates, findings, exceptions, post
 
 **Status (git-deploy).** `git-deploy` is removed: its command, its code (`mast/datapower/deployment/git_deploy.py`), its lock, `service-config.conf`, its guide, its tests and the mentions of `git` in the installation notes. `mast.v3.REMOVED` names it, for the import to report its schedules as unsupported. `dulwich` stays: the tracking scripts of `contrib` use it. The rest of this step (the package of DataPower, and core without DataPower imports) comes after step 8.
 
+**Status (retention).** A plugin prunes its own tables: `Manifest.retention` names a function that the daily retention of core calls (`mast.datapower.status.retention` for the status of the appliances), so `mast.jobs.retention` no longer imports the status of DataPower. A plugin whose retention fails is logged, and the rest goes on. What core still imports of DataPower: the crypto inventory (step 8), and `Environment` in `mast.plugin_utils` and in the choice lookups of the web API, which move with the package of DataPower.
+
 ### 10. The Linux reference plugin
 
 `mast_linux` gives Linux status and public-certificate inventory over SSH:
