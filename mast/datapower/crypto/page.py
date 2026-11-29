@@ -284,13 +284,13 @@ def _readiness(appliances, latest):
                    CryptoSnapshot.firmware)
             .where(CryptoSnapshot.id.in_(ids)))}
         # The TLS profiles whose groups are known (the collector read
-        # them from the firmware and the configuration)
+        # them from the firmware and the configuration). An unknown list
+        # is a JSON null, not an SQL NULL: it is told here
         for asset, tls in session.execute(
                 select(CryptoAsset, CryptoTLS)
                 .join(CryptoTLS, CryptoTLS.asset_id == CryptoAsset.id)
-                .where(CryptoAsset.snapshot_id.in_(ids))
-                .where(CryptoTLS.groups.is_not(None))):
-            if asset.state == "disabled":
+                .where(CryptoAsset.snapshot_id.in_(ids))):
+            if tls.groups is None or asset.state == "disabled":
                 continue
             appliance_id, _ = snapshots[asset.snapshot_id]
             mine = profiles.setdefault(appliance_id, {"total": 0, "hybrid": 0,

@@ -965,6 +965,19 @@ class TestCryptoPage(WebCase):
                           ("probed", "hybrid", "unknown")},
                          {"probed": 2, "hybrid": 1, "unknown": 1})
 
+    def test_a_profile_whose_groups_are_not_known_is_not_counted(self):
+        # A proxy profile: its groups are not read (a JSON null)
+        inventory.save(registry.by_name("dp2").id, snapshot([
+            obj("SSLServerProfile", "server", {"Protocols": {
+                "TLSv1d2": "on", "TLSv1d3": "on"}}),
+            obj("SSLProxyProfile", "proxy", {"Direction": "forward"})]),
+            datetime.now(timezone.utc))
+        found = {i["appliance"]: i for i in self.call(
+            "GET", "/crypto/overview",
+            client=self.as_role("viewer")).get_json()["pqc"]}
+        self.assertEqual(found["dp2"]["profiles"],
+                         {"total": 1, "hybrid": 1, "down": 0})
+
     def test_the_key_exchange_of_a_profile(self):
         self.login("viewer")
         item = self.client.get("/api/v1/crypto/assets/{}".format(
