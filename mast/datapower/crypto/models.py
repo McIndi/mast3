@@ -87,8 +87,19 @@ class CryptoSnapshot(Base):
     method: Mapped[str | None] = mapped_column(String(16))
     ok: Mapped[bool] = mapped_column(Boolean)
     error: Mapped[str | None] = mapped_column(Text)
-    # The domains that could not be read, with the reason
+    # What could not be read: [{scope, object, reason}]
     problems: Mapped[list | None] = mapped_column(JSON)
+    # From core migration 0002 (mast.crypto.writer): the kind of the
+    # target, the collector (provider.name) and the version of its
+    # plugin, complete, partial or failed, when the collection started,
+    # and the facts of the target (DataPower's firmware). None in a
+    # snapshot that was kept before.
+    kind: Mapped[str | None] = mapped_column(String(64))
+    collector: Mapped[str | None] = mapped_column(String(128))
+    collector_version: Mapped[str | None] = mapped_column(String(64))
+    completeness: Mapped[str | None] = mapped_column(String(16))
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    facts: Mapped[dict | None] = mapped_column(JSON)
 
 
 class CryptoObject(Base):

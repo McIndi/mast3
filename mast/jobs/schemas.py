@@ -59,7 +59,7 @@ __all__ = [
 
 CORE = "core"
 # The newest revision of the tables of core, in mast/jobs/migrations
-CORE_HEAD = "0001"
+CORE_HEAD = "0002"
 CORE_LOCATION = "mast.jobs:migrations"
 
 # The tables of core. The crypto tables are those of core already: step
@@ -76,6 +76,8 @@ CORE_TABLES = frozenset((
     "crypto_snapshots", "crypto_objects", "crypto_certs", "crypto_files",
     "crypto_edges", "crypto_cert_cache", "crypto_exceptions",
     "crypto_findings", "crypto_probe_results",
+    "crypto_assets", "crypto_certificates", "crypto_keys", "crypto_tls",
+    "crypto_endpoints", "crypto_relations",
     "mast_schema_tables",
 ))
 
@@ -83,7 +85,7 @@ CORE_TABLES = frozenset((
 CORE_MODELS = (
     "mast.jobs.models", "mast.auth.models", "mast.registry.models",
     "mast.permissions.models", "mast.credentials.models",
-    "mast.datapower.crypto.models")
+    "mast.datapower.crypto.models", "mast.crypto.models")
 
 # The table that MAST 3.x and the development of 4.0 kept their revision
 # in, and the one revision of it that is taken over

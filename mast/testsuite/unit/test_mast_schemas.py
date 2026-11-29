@@ -142,8 +142,11 @@ class TestANewDatabasePostgres(PostgresMixin, TestANewDatabase):
 class TestOlderDatabases(SchemaCase):
 
     def legacy(self, revision):
-        """Make the database one of the old scripts at `revision`."""
+        """Make the database one of the old scripts at `revision`: the
+        tables of the baselines (which are those of 4007), under the
+        version table of the old scripts."""
         db.engine()
+        db.downgrade("0001")
         db.configure(None)
         with self.plain().begin() as connection:
             for name in ("mast_schema_core", "mast_schema_datapower",
@@ -160,13 +163,18 @@ class TestOlderDatabases(SchemaCase):
     def test_a_development_build_at_4007_is_taken_over(self):
         known("dp1")
         self.legacy("4007")
-        self.reopen()
-        self.assertEqual(registry.by_name("dp1").name, "dp1")
-        self.assertEqual(schemas.revisions(db.engine()),
+        # Taken over at the baselines; core is newer than them
+        with self.assertRaises(schemas.SchemaOutdated):
+            self.reopen()
+        plain = self.plain()
+        self.assertEqual(schemas.revisions(plain),
                          {"core": "0001", "datapower": "0001"})
         self.assertNotIn("alembic_version", self.tables())
-        self.assertEqual(schemas.owners(db.engine())["datapower"], [
+        self.assertEqual(schemas.owners(plain)["datapower"], [
             "status_latest", "status_rollups", "status_samples"])
+        db.upgrade(plain)
+        self.reopen()
+        self.assertEqual(registry.by_name("dp1").name, "dp1")
 
     def test_upgrade_db_takes_it_over(self):
         self.legacy("4007")
@@ -175,7 +183,8 @@ class TestOlderDatabases(SchemaCase):
         status, out, err = self.mast_jobs("upgrade-db")
         self.assertEqual(status, 0, err)
         self.assertIn("legacy: 4007 -> taken over", out)
-        self.assertEqual(db.revision(), "0001")
+        self.assertIn("core: 0001 -> {}".format(schemas.CORE_HEAD), out)
+        self.assertEqual(db.revision(), schemas.CORE_HEAD)
 
     def test_mast_3_and_older_builds_are_refused(self):
         for revision in ("0011", "0001", "4006"):
@@ -204,7 +213,8 @@ class TestOlderDatabases(SchemaCase):
     def test_newer_tables_of_core_are_refused(self):
         db.engine()
         db.configure(None)
-        self.set_revision("core", "0002")
+        self.set_revision("core", "{:04d}".format(
+            int(schemas.CORE_HEAD) + 1))
         with self.assertRaises(schemas.SchemaError) as caught:
             self.reopen()
         self.assertIn("newer MAST", str(caught.exception))

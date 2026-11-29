@@ -1,0 +1,352 @@
+# This file is part of McIndi's Automated Solutions Tool (MAST).
+#
+# MAST is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License version 3
+# as published by the Free Software Foundation.
+#
+# MAST is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with MAST.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Copyright 2015-2026, McIndi Solutions, All rights reserved.
+"""
+Unit tests for the normalized records of the crypto inventory (step 8a):
+`mast.crypto.records`, core's writer (`mast.crypto.writer`) and the
+records of DataPower (`mast.datapower.crypto.normalize`), on what the
+DataPower 11.0.0.3 container of `mast/testsuite/data/crypto` answered.
+"""
+import os
+from pathlib import Path
+
+from pydantic import ValidationError
+from sqlalchemy import select, text
+
+from mast import registry
+from mast.crypto import writer
+from mast.crypto.models import (
+    CryptoAsset, CryptoCertificate, CryptoEndpoint, CryptoKeyDetails,
+    CryptoRelation, CryptoTLS)
+from mast.crypto.records import Collected
+from mast.datapower.crypto import inventory, normalize
+from mast.datapower.crypto.models import CryptoObject, CryptoSnapshot
+from mast.jobs import db
+from mast.testsuite.integration.crypto_lab import (
+    ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
+from mast.testsuite.unit.test_mast_datapower_crypto_inventory import (
+    DOMAIN, T0, FakeAppliance)
+from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
+
+SHA = "a" * 64
+
+
+def collected(**kwargs):
+    """A small Collected of a Linux host: a listener, its TLS server, an
+    identity of a certificate and a key file, and a CA bundle."""
+    found = {
+        "kind": "linux", "collector": "linux.files",
+        "collector_version": "4.0.0",
+        "assets": [
+            {"key": "l", "role": "listener", "name": "nginx:443",
+             "state": "up"},
+            {"key": "t", "role": "tls-server", "name": "nginx"},
+            {"key": "i", "role": "identity", "name": "server"},
+            {"key": "c", "role": "certificate", "name": "server.pem"},
+            {"key": "k", "role": "private-key", "name": "server.key",
+             "facts_missing": {"algorithm": "not collected"}},
+            {"key": "b", "role": "trust-store", "name": "ca-bundle.crt",
+             "native_class": "pem-bundle", "native": {"certificates": 140}},
+        ],
+        "certificates": [{"asset": "c", "sha256": SHA, "key_alg": "RSA",
+                          "key_bits": 2048,
+                          "not_after": "2027-01-01T00:00:00+00:00"}],
+        "keys": [{"asset": "k", "location": "file", "certificate": "c",
+                  "path": "/etc/ssl/server.key", "owner": "root",
+                  "group": "root", "mode": "0640", "size": 1704}],
+        "tls": [{"asset": "t", "protocols": ["TLSv1.3"],
+                 "source": "observed"}],
+        "endpoints": [{"asset": "l", "address": "0.0.0.0", "port": 443,
+                       "tls": "t"}],
+        "relations": [
+            {"source": "l", "target": "t", "type": "uses"},
+            {"source": "t", "target": "i", "type": "presents"},
+            {"source": "i", "target": "c", "type": "contains"},
+            {"source": "i", "target": "k", "type": "contains"},
+            {"source": "t", "target": "b", "type": "trusts"},
+        ],
+    }
+    found.update(kwargs)
+    return found
+
+
+class TestCollected(SqliteCase):
+
+    def refused(self, **kwargs):
+        with self.assertRaises(ValidationError) as caught:
+            Collected.model_validate(collected(**kwargs))
+        return str(caught.exception)
+
+    def test_a_good_one(self):
+        found = Collected.model_validate(collected())
+        self.assertEqual(found.completeness(), "complete")
+        partial = Collected.model_validate(collected(problems=[
+            {"scope": "/etc/pki", "reason": "Permission denied"}]))
+        self.assertEqual(partial.completeness(), "partial")
+
+    def test_what_is_refused(self):
+        assets = collected()["assets"]
+        cases = {
+            "Two assets have the key": dict(assets=assets + [assets[0]]),
+            "not a role": dict(assets=assets + [
+                {"key": "x", "role": "credential", "name": "x"}]),
+            "not a state": dict(assets=assets + [
+                {"key": "x", "role": "file", "name": "x", "state": "on"}]),
+            "is missing": dict(assets=assets + [
+                {"key": "x", "role": "file", "name": "x",
+                 "facts_missing": {"size": "secret"}}]),
+            "it has no certificates": dict(certificates=[
+                {"asset": "k", "sha256": SHA}]),
+            "which is not there": dict(relations=[
+                {"source": "l", "target": "nowhere", "type": "uses"}]),
+            "not a relation": dict(relations=[
+                {"source": "l", "target": "t", "type": "likes"}]),
+            "not a tls-server": dict(endpoints=[
+                {"asset": "l", "port": 443, "tls": "c"}]),
+            "not a certificate": dict(keys=[
+                {"asset": "k", "certificate": "b"}]),
+            "has two tls": dict(tls=[{"asset": "t"}, {"asset": "t"}]),
+            "where a key lives": dict(keys=[
+                {"asset": "k", "location": "safe"}]),
+            "pattern": dict(keys=[{"asset": "k", "mode": "rw-r-----"}]),
+            "Extra inputs": dict(passwords=["x"]),
+        }
+        for words, kwargs in cases.items():
+            with self.subTest(words=words):
+                self.assertIn(words, self.refused(**kwargs))
+
+
+class TestWriter(SqliteCase):
+
+    def setUp(self):
+        super().setUp()
+        self.target = registry.add("h1", "datapower", "10.0.0.1").id
+
+    def rows(self, model, snapshot):
+        with db.session(write=False) as session:
+            return list(session.scalars(select(model).where(
+                model.snapshot_id == snapshot)))
+
+    def test_a_snapshot_is_kept(self):
+        snapshot = writer.write(self.target, collected(), job_id="j1")
+        with db.session(write=False) as session:
+            row = session.get(CryptoSnapshot, snapshot)
+            self.assertEqual(
+                (row.kind, row.collector, row.collector_version,
+                 row.completeness, row.ok, row.job_id),
+                ("linux", "linux.files", "4.0.0", "complete", True, "j1"))
+        assets = {a.name: a for a in self.rows(CryptoAsset, snapshot)}
+        self.assertEqual(len(assets), 6)
+        self.assertEqual(assets["ca-bundle.crt"].native,
+                         {"certificates": 140})
+        self.assertEqual(assets["server.key"].facts_missing,
+                         {"algorithm": "not collected"})
+        key, = self.rows(CryptoKeyDetails, snapshot)
+        self.assertEqual((key.mode, key.owner, key.group, key.certificate_id),
+                         ("0640", "root", "root", assets["server.pem"].id))
+        endpoint, = self.rows(CryptoEndpoint, snapshot)
+        self.assertEqual((endpoint.port, endpoint.tls_id),
+                         (443, assets["nginx"].id))
+        tls, = self.rows(CryptoTLS, snapshot)
+        self.assertEqual((tls.protocols, tls.source),
+                         (["TLSv1.3"], "observed"))
+        certificate, = self.rows(CryptoCertificate, snapshot)
+        self.assertEqual(certificate.not_after.year, 2027)
+        self.assertEqual(sorted(r.type for r in
+                                self.rows(CryptoRelation, snapshot)),
+                         ["contains", "contains", "presents", "trusts",
+                          "uses"])
+
+    def test_partial_and_failed(self):
+        partial = writer.write(self.target, collected(problems=[
+            {"scope": "/etc/pki", "reason": "Permission denied"}]))
+        failed = writer.write(self.target, None, error="SSH: refused",
+                              kind="linux", collector="linux.files", at=T0)
+        with db.session(write=False) as session:
+            row = session.get(CryptoSnapshot, partial)
+            self.assertEqual((row.completeness, row.problems), (
+                "partial", [{"scope": "/etc/pki", "object": None,
+                             "reason": "Permission denied"}]))
+            row = session.get(CryptoSnapshot, failed)
+            self.assertEqual(
+                (row.completeness, row.ok, row.error, row.kind,
+                 row.collected_at),
+                ("failed", False, "SSH: refused", "linux", T0))
+        self.assertEqual(self.rows(CryptoAsset, failed), [])
+
+    def test_a_bad_one_keeps_nothing(self):
+        with self.assertRaises(ValidationError):
+            writer.write(self.target, collected(relations=[
+                {"source": "l", "target": "x", "type": "uses"}]))
+        with self.assertRaises(ValueError):
+            writer.write(self.target, None)
+
+        def fails(session, snapshot_id, ids):
+            raise RuntimeError("the older records failed")
+        with self.assertRaises(RuntimeError):
+            writer.write(self.target, collected(), also=fails)
+        with db.session(write=False) as session:
+            self.assertEqual(session.scalars(select(CryptoSnapshot)).all(), [])
+            self.assertEqual(session.scalars(select(CryptoAsset)).all(), [])
+
+    def test_also_has_the_rows_of_the_assets(self):
+        seen = {}
+
+        def also(session, snapshot_id, ids):
+            seen.update(ids)
+            self.assertIsNotNone(session.get(CryptoAsset, ids["k"]))
+        writer.write(self.target, collected(), also=also)
+        self.assertEqual(sorted(seen), ["b", "c", "i", "k", "l", "t"])
+
+
+class TestWriterPostgres(PostgresMixin, TestWriter):
+    pass
+
+
+class TestDataPower(SqliteCase):
+    """The records of the lab domain, as the collector keeps them."""
+
+    def setUp(self):
+        super().setUp()
+        registry.add("dp1", "datapower", "10.0.0.1")
+        etc = Path(os.environ["MAST_HOME"]) / "etc"
+        self.found = inventory.collect(FakeAppliance(), delay=0,
+                                       etc_dir=str(etc))
+        self.snapshot = inventory.save(registry.by_name("dp1").id,
+                                       self.found, T0, job_id="j1",
+                                       started_at=T0)
+
+    def assets(self):
+        with db.session(write=False) as session:
+            return {(a.scope, a.native_class, a.name): a for a in
+                    session.scalars(select(CryptoAsset).where(
+                        CryptoAsset.snapshot_id == self.snapshot))}
+
+    def test_every_role_of_a_class_is_a_role(self):
+        from mast.crypto.records import ROLES
+        self.assertLessEqual(set(normalize.ROLES), set(inventory.CLASSES))
+        self.assertLessEqual(set(normalize.ROLES.values()), set(ROLES))
+
+    def test_the_snapshot(self):
+        with db.session(write=False) as session:
+            row = session.get(CryptoSnapshot, self.snapshot)
+            self.assertEqual(
+                (row.kind, row.collector, row.completeness, row.started_at,
+                 row.facts["firmware"]),
+                ("datapower", "datapower.config", "complete", T0,
+                 "IDG.11.0.0.3"))
+            # The older records are kept with it, until step 8c
+            self.assertTrue(session.scalars(select(CryptoObject).where(
+                CryptoObject.snapshot_id == self.snapshot)).all())
+
+    def test_the_roles(self):
+        roles = {key[1:]: a.role for key, a in self.assets().items()
+                 if key[0] == DOMAIN}
+        for (native, name), role in {
+                ("CryptoCertificate", "lab-ca"): "certificate",
+                ("CryptoKey", "lab-server-key"): "private-key",
+                ("CryptoIdentCred", "lab-idcred"): "identity",
+                ("CryptoValCred", "lab-valcred"): "trust-store",
+                ("PasswordAlias", "lab-alias"): "password",
+                ("SSLServerProfile", "lab-server-profile"): "tls-server",
+                ("SSLClientProfile", "lab-client-profile"): "tls-client",
+                ("HTTPSSourceProtocolHandler", "lab-https"): "listener",
+                ("File", "cert:///lab-server.crt"): "file"}.items():
+            with self.subTest(name=name):
+                self.assertEqual(roles[(native, name)], role)
+
+    def test_the_relations(self):
+        assets = self.assets()
+        names = {a.id: "{}/{}".format(a.native_class, a.name)
+                 for a in assets.values()}
+        with db.session(write=False) as session:
+            found = {(names[r.source_id], r.type, names[r.target_id], r.via)
+                     for r in session.scalars(select(CryptoRelation).where(
+                         CryptoRelation.snapshot_id == self.snapshot))}
+        for relation in [
+                ("HTTPSSourceProtocolHandler/lab-https", "uses",
+                 "SSLServerProfile/lab-server-profile", "SSLServer"),
+                ("SSLServerProfile/lab-server-profile", "presents",
+                 "CryptoIdentCred/lab-idcred", "Idcred"),
+                ("SSLClientProfile/lab-client-profile", "trusts",
+                 "CryptoValCred/lab-valcred", "Valcred"),
+                ("CryptoIdentCred/lab-idcred", "contains",
+                 "CryptoKey/lab-server-key", "Key"),
+                ("CryptoValCred/lab-valcred", "contains",
+                 "CryptoCertificate/lab-ca", "Certificate"),
+                ("CryptoCertificate/lab-server-cert", "stored-in",
+                 "File/cert:///lab-server.crt", "Filename")]:
+            with self.subTest(relation=relation):
+                self.assertIn(relation, found)
+
+    def test_the_details(self):
+        assets = self.assets()
+        key = assets[(DOMAIN, "CryptoKey", "lab-server-key")]
+        cert = assets[(DOMAIN, "CryptoCertificate", "lab-server-cert")]
+        server = assets[(DOMAIN, "SSLServerProfile", "lab-server-profile")]
+        listener = assets[(DOMAIN, "HTTPSSourceProtocolHandler", "lab-https")]
+        with db.session(write=False) as session:
+            details = session.get(CryptoKeyDetails, key.id)
+            parsed = session.get(CryptoCertificate, cert.id)
+            tls = session.get(CryptoTLS, server.id)
+            endpoint = session.get(CryptoEndpoint, listener.id)
+        # The key of an identity is that of its certificate
+        self.assertEqual(
+            (details.location, details.certificate_id, details.algorithm,
+             details.bits),
+            ("file", cert.id, parsed.key_alg, parsed.key_bits))
+        # The key that no identity pairs with a certificate
+        old = assets[(DOMAIN, "CryptoKey", "lab-old-key")]
+        self.assertEqual(old.facts_missing, {"algorithm": "unavailable"})
+        self.assertEqual(tls.protocols, ["TLSv1.2", "TLSv1.3"])
+        self.assertIn("TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384", tls.ciphers)
+        self.assertIn("TLS_AES_256_GCM_SHA384", tls.ciphers)
+        # 11.0.0.3 with no KEMAlgs: the hybrid group and the classical ones
+        self.assertEqual(tls.groups, ["X25519MLKEM768", "classical"])
+        self.assertTrue(tls.peer_authenticated)
+        self.assertEqual(server.facts_missing,
+                         {"signature_algorithms": "unsupported"})
+        self.assertEqual((endpoint.address, endpoint.port, endpoint.tls_id),
+                         ("0.0.0.0", 18443, server.id))
+        self.assertEqual(server.native["attrs"]["Idcred"],
+                         {"class": "CryptoIdentCred", "name": "lab-idcred"})
+
+    def test_no_secret_is_kept(self):
+        with db.engine().connect() as connection:
+            for table in ("crypto_assets", "crypto_certificates",
+                          "crypto_keys", "crypto_tls", "crypto_endpoints",
+                          "crypto_relations", "crypto_snapshots"):
+                dump = repr(connection.execute(
+                    text("SELECT * FROM " + table)).fetchall())
+                for secret in (PLAINTEXT_PASSWORD, ALIAS_PASSWORD,
+                               "EncryptedPassword"):
+                    self.assertNotIn(secret, dump, table)
+
+    def test_a_domain_not_read_makes_it_partial(self):
+        found = dict(self.found, problems=[
+            {"domain": DOMAIN, "problem": "AuthenticationFailure"},
+            {"location": "pubcert:", "problem": "away"}])
+        snapshot = inventory.save(registry.by_name("dp1").id, found, T0)
+        with db.session(write=False) as session:
+            row = session.get(CryptoSnapshot, snapshot)
+        self.assertEqual(row.completeness, "partial")
+        self.assertEqual(row.problems, [
+            {"scope": DOMAIN, "object": None,
+             "reason": "AuthenticationFailure"},
+            {"scope": "default", "object": "pubcert:", "reason": "away"}])
+
+
+class TestDataPowerPostgres(PostgresMixin, TestDataPower):
+    pass

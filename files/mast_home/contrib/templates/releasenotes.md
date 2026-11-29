@@ -197,6 +197,17 @@ import it.
 
 ## New
 
+* **A crypto inventory of any kind of target** (step 8a). Each snapshot
+now also keeps normalized records that core understands for every kind
+of target: assets with a role (`certificate`, `private-key`, `identity`,
+`trust-store`, `tls-server`, `listener`, `file`...), the parsed
+certificates, the keys, what each TLS profile can negotiate (protocols,
+IANA cipher suites, key-exchange groups), the ports of the listeners,
+and how the assets are linked. A snapshot says how complete it is
+(`complete`, `partial` or `failed`). The DataPower collector writes
+them besides its own records, which the rules and pages still read. Run
+`./mast jobs upgrade-db` (core revision `0002`).
+
 * **The Linux plugin** (`mast linux`): `get-status` reads the OS
 (`/etc/os-release`, as data), the kernel, the uptime, the load averages
 and the memory of Linux hosts over SSH, and `check-credentials` tests a

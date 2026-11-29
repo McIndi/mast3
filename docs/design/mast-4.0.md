@@ -295,7 +295,7 @@ Snapshot storage, object relationships, certificates, findings, exceptions, post
 
 **Done when:** the same core rules and exporter process the DataPower and Linux fixtures, with no product-specific branches in core.
 
-**Status.** Not built. The design (normalized records in core, the native record of each asset as JSON, the collector interface, the qualified rule ids, the exporter and the migration) is agreed, in `mast-4.0-crypto.md`.
+**Status.** The design (normalized records in core, the native record of each asset as JSON, the collector interface, the qualified rule ids, the exporter and the migration) is agreed, in `mast-4.0-crypto.md`. 8a is built: the normalized tables (core migration `0002`), the `Collected` records and their checks, core's snapshot writer, and the DataPower collector writing them besides its older tables; see the status of 8a there. Not built yet: 8b (the rules and the exporter on the normalized records, qualified rule ids) and 8c (the older tables dropped, the code moved to `mast.crypto`).
 
 ### 9. Extract DataPower and remove `git-deploy`
 

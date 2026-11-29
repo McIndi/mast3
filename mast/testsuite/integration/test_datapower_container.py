@@ -289,6 +289,44 @@ class TestCryptoInventory(ContainerTestCase):
         names = [f.get("name") for f in temporary.xml.findall(".//file")]
         self.assertFalse([n for n in names if n.startswith("mast-")], names)
 
+    def test_the_normalized_records(self):
+        # What this firmware answers is checked as core's records
+        # (step 8a), and has the roles and links of the lab
+        from mast.datapower.crypto import inventory, normalize
+        from mast.testsuite.integration.crypto_lab import (
+            ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
+        found = inventory.collect(self.dp, [self.DOMAIN], delay=0.1)
+        records = normalize.normalize(found)
+        self.assertEqual(records.completeness(), "complete")
+        role = {a.key: a.role for a in records.assets}
+
+        def key(_class, name):
+            return "{}/{}/{}".format(self.DOMAIN, _class, name)
+        self.assertEqual(role[key("CryptoIdentCred", "lab-idcred")],
+                         "identity")
+        self.assertEqual(role[key("CryptoValCred", "lab-valcred")],
+                         "trust-store")
+        links = {(r.source, r.type, r.target) for r in records.relations}
+        self.assertIn((key("SSLServerProfile", "lab-server-profile"),
+                       "presents", key("CryptoIdentCred", "lab-idcred")),
+                      links)
+        listener = key("HTTPSSourceProtocolHandler", "lab-https")
+        endpoint, = [e for e in records.endpoints if e.asset == listener]
+        self.assertEqual(endpoint.tls,
+                         key("SSLServerProfile", "lab-server-profile"))
+        self.assertIsNotNone(endpoint.port)
+        server_key, = [k for k in records.keys
+                       if k.asset == key("CryptoKey", "lab-server-key")]
+        self.assertEqual((server_key.algorithm, server_key.bits),
+                         ("RSA", 2048))
+        tls, = [t for t in records.tls
+                if t.asset == key("SSLServerProfile", "lab-server-profile")]
+        self.assertTrue(tls.protocols)
+        self.assertTrue(all(c.startswith("TLS_") for c in tls.ciphers))
+        dump = records.model_dump_json()
+        self.assertNotIn(PLAINTEXT_PASSWORD, dump)
+        self.assertNotIn(ALIAS_PASSWORD, dump)
+
 
 class TestAccounts(ContainerTestCase):
 

@@ -301,9 +301,10 @@ class View(object):
                 (edge.to_object_id, edge.via))
             self.used_by.setdefault(edge.to_object_id, []).append(
                 (edge.from_object_id, edge.via))
+        # A problem of a whole scope (a domain that could not be read)
         self.unread_domains = {
-            p["domain"] for p in (snapshot.problems or [])
-            if p.get("domain") and not p.get("object")}
+            p["scope"] for p in (snapshot.problems or [])
+            if p.get("scope") and not p.get("object")}
 
     @classmethod
     def load(cls, snapshot_id, settings=None):
