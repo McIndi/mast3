@@ -739,12 +739,12 @@ class TestCryptoPage(WebCase):
         self.login(role, client=client)
         return client
 
-    def object_id(self, name):
+    def asset_id(self, name):
         with db.session(write=False) as session:
-            from mast.datapower.crypto.models import CryptoObject
-            return session.scalars(select(CryptoObject.id).where(
-                CryptoObject.snapshot_id == self.second,
-                CryptoObject.name == name)).one()
+            from mast.crypto.models import CryptoAsset
+            return session.scalars(select(CryptoAsset.id).where(
+                CryptoAsset.snapshot_id == self.second,
+                CryptoAsset.name == name)).one()
 
     def test_the_page_and_its_files(self):
         self.login("viewer")
@@ -828,8 +828,8 @@ class TestCryptoPage(WebCase):
         self.assertEqual(by_name["server"]["detail"],
                          "TLS 1.0, TLS 1.2, TLS 1.3 · idcred")
         self.assertEqual(by_name["old"]["findings"], 1)
-        found = self.call("GET", "/crypto/objects/{}".format(
-            self.object_id("soon"))).get_json()
+        found = self.call("GET", "/crypto/assets/{}".format(
+            self.asset_id("soon"))).get_json()
         self.assertEqual(found["cert"]["subject"], "CN=test")
         self.assertEqual([u["name"] for u in found["used_by"]], ["idcred"])
         # What breaks: the idcred, its profile, the handler that uses it
@@ -839,8 +839,36 @@ class TestCryptoPage(WebCase):
         self.assertEqual(tree[0]["children"][0]["children"][0]["name"], "https")
         self.assertEqual([f["rule_id"] for f in found["findings"]],
                          ["core.cert-expiring"])
-        self.assertEqual(self.call("GET", "/crypto/objects/999999")
+        self.assertEqual(self.call("GET", "/crypto/assets/999999")
                          .status_code, 404)
+        # A TLS profile: its facts, and its configuration as it is
+        server = self.call("GET", "/crypto/assets/{}".format(
+            self.asset_id("server"))).get_json()
+        self.assertEqual((server["role"], server["class"]),
+                         ("tls-server", "SSLServerProfile"))
+        self.assertEqual(server["tls"]["protocols"],
+                         ["TLSv1.0", "TLSv1.2", "TLSv1.3"])
+        self.assertIn("Protocols", server["native"])
+        self.assertEqual(server["facts_missing"],
+                         {"signature_algorithms": "unsupported"})
+
+    def test_two_users_of_one_name_are_two(self):
+        # A certificate named server in two domains, from one shared file
+        shared = "sharedcert:///shared.pem"
+        inventory.save(registry.by_name("dp2").id, snapshot(
+            [obj("CryptoCertificate", "server", {"Filename": shared}),
+             obj("CryptoCertificate", "server", {"Filename": shared},
+                 domain="other")],
+            files=[{"domain": "default", "location": "sharedcert:",
+                    "name": shared, "size": 10, "modified": None}],
+            file_users={}), datetime.now(timezone.utc))
+        self.login("viewer")
+        row, = [r for r in self.call("GET", "/crypto/inventory").get_json()[
+            "rows"] if r["name"] == shared]
+        self.assertEqual(row["used_by"], 2)
+        self.assertEqual(row["users"], [
+            "{}/CryptoCertificate/server".format(D),
+            "other/CryptoCertificate/server"])
 
     def test_findings_and_exceptions(self):
         self.login("viewer")
@@ -955,14 +983,28 @@ class TestCryptoPage(WebCase):
                           ("probed", "hybrid", "unknown")},
                          {"probed": 2, "hybrid": 1, "unknown": 1})
 
+    def test_a_profile_whose_groups_are_not_known_is_not_counted(self):
+        # A proxy profile: its groups are not read (a JSON null)
+        inventory.save(registry.by_name("dp2").id, snapshot([
+            obj("SSLServerProfile", "server", {"Protocols": {
+                "TLSv1d2": "on", "TLSv1d3": "on"}}),
+            obj("SSLProxyProfile", "proxy", {"Direction": "forward"})]),
+            datetime.now(timezone.utc))
+        found = {i["appliance"]: i for i in self.call(
+            "GET", "/crypto/overview",
+            client=self.as_role("viewer")).get_json()["pqc"]}
+        self.assertEqual(found["dp2"]["profiles"],
+                         {"total": 1, "hybrid": 1, "down": 0})
+
     def test_the_key_exchange_of_a_profile(self):
         self.login("viewer")
-        item = self.client.get("/api/v1/crypto/objects/{}".format(
-            self.object_id("server"))).get_json()
-        self.assertEqual(item["groups"]["hybrid"], ["X25519MLKEM768"])
-        self.assertTrue(item["groups"]["tls12"])
-        self.assertIsNone(self.client.get("/api/v1/crypto/objects/{}".format(
-            self.object_id("soon"))).get_json()["groups"])
+        item = self.client.get("/api/v1/crypto/assets/{}".format(
+            self.asset_id("server"))).get_json()
+        # 11.0.0.3 with no KEMAlgs: the hybrid group and the classical ones
+        self.assertEqual(item["tls"]["groups"],
+                         ["X25519MLKEM768", "classical"])
+        self.assertIsNone(self.client.get("/api/v1/crypto/assets/{}".format(
+            self.asset_id("soon"))).get_json()["tls"])
 
     def test_probing_and_scheduling_the_probe(self):
         from mast.datapower.crypto import probe

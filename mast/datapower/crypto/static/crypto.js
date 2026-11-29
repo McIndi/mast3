@@ -101,7 +101,7 @@ function expiryCell(posture, now) {
     const days = daysFrom(expiry.not_after, now);
     const link = el("button", {type: "button", className: "btn btn-link btn-sm p-0 text-start" +
         (days < 30 ? " text-danger" : "")}, expiry.name);
-    link.addEventListener("click", () => openObject(expiry.object_id));
+    link.addEventListener("click", () => openObject(expiry.asset_id));
     return el("span", {}, link, el("span", {className: "small text-body-secondary"},
         " " + inDays(expiry.not_after, now)));
 }
@@ -280,7 +280,7 @@ async function loadOverview() {
     soonest.replaceChildren();
     for (const item of answer.expiring.slice(0, 8)) {
         const link = el("button", {type: "button", className: "btn btn-link btn-sm p-0 text-start"}, item.name);
-        link.addEventListener("click", () => openObject(item.object_id));
+        link.addEventListener("click", () => openObject(item.asset_id));
         soonest.append(el("li", {}, el("span", {className: daysFrom(item.not_after, answer.now) < 0 ? "text-danger" : ""},
             day(item.not_after)), " · ", item.appliance, " / ", item.domain, " / ", link,
             item.state === "disabled" ? el("span", {className: "text-body-secondary"}, " (disabled)") : ""));
@@ -456,19 +456,18 @@ async function openObject(id) {
     if (!objectDialog.open) objectDialog.showModal();
     let item;
     try {
-        item = await api.get("/crypto/objects/" + encodeURIComponent(id));
+        item = await api.get("/crypto/assets/" + encodeURIComponent(id));
     } catch (error) {
         body.replaceChildren(el("p", {className: "text-danger"}, error.message));
         return;
     }
     q("[data-o-title]").textContent = item.class + " " + item.name;
-    const parts = [facts([["Appliance", item.appliance], ["Domain", item.domain],
-                          ["State", item.state + (item.running ? "" : ", not running") +
-                                    (item.saved ? "" : ", not saved as it runs")],
-                          ["Status", item.op_state ? item.op_state + (item.status_error ? ": " + item.status_error : "") : null],
+    const missing = Object.entries(item.facts_missing || {}).map(([fact, why]) => fact + " (" + why + ")").join(", ");
+    const parts = [facts([["Appliance", item.appliance], ["Domain", item.domain], ["Role", item.role],
+                          ["State", item.state + (item.state_reason ? ": " + item.state_reason : "")],
                           ["Listens on", item.listen],
                           ["Snapshot", item.snapshot.id + " of " + when(item.snapshot.collected_at)],
-                          ["Plaintext password", item.has_plaintext_password ? "yes (not kept by MAST)" : null]])];
+                          ["Not known", missing]])];
     if (item.cert) {
         const cert = item.cert;
         parts.push(el("h3", {className: "h6"}, "Certificate"), facts([
@@ -478,14 +477,24 @@ async function openObject(id) {
             ["Signature", cert.sig_alg], ["Alternative names", (cert.sans || []).join(", ")],
             ["Serial", cert.serial], ["SHA-256", cert.sha256]]));
     }
-    if (item.groups) {
-        const groups = item.groups;
-        parts.push(el("h3", {className: "h6"}, "Key exchange"), facts([
-            ["TLS 1.3 groups", groups.down ? "none: the firmware takes this profile down"
-                : groups.tls13.length ? groups.tls13.join(", ") : "none (TLS 1.3 is off)"],
-            ["Hybrid PQC", groups.hybrid.length ? groups.hybrid.join(", ") : "no"],
-            ["TLS 1.2", groups.tls12 ? "yes, classical groups" : "no"],
-            ["Why", groups.reason]]));
+    if (item.key) {
+        const key = item.key;
+        parts.push(el("h3", {className: "h6"}, "Key"), facts([
+            ["Algorithm", [key.algorithm, key.bits ? key.bits + " bits" : "", key.curve].filter(Boolean).join(" ")],
+            ["Where", key.location], ["Certificate", key.certificate], ["Path", key.path],
+            ["Owner", key.owner ? key.owner + (key.group ? ":" + key.group : "") : null],
+            ["Mode", key.mode], ["Size", key.size === null ? null : key.size + " bytes"]]));
+    }
+    if (item.tls) {
+        const tls = item.tls;
+        const list = (values, none) => values === null || values === undefined ? null : values.length ? values.join(", ") : none;
+        parts.push(el("h3", {className: "h6"}, "TLS"), facts([
+            ["Protocols", list(tls.protocols, "none")],
+            ["Key exchange groups", item.state === "down" ? "none: " + (item.state_reason || "the profile is down")
+                : list(tls.groups, "none (TLS 1.3 is off)")],
+            ["Cipher suites", list(tls.ciphers, "none")],
+            ["Peer authenticated", tls.peer_authenticated === null || tls.peer_authenticated === undefined ? null
+                : tls.peer_authenticated ? "yes" : "no"]]));
     }
     if (item.findings.length) {
         parts.push(el("h3", {className: "h6"}, "Findings"), el("ul", {className: "list-unstyled small"}, ...item.findings.map(findingItem)));
@@ -500,9 +509,9 @@ async function openObject(id) {
         parts.push(el("h3", {className: "h6"}, "What breaks if it expires"), item.breaks.length ? tree(item.breaks)
             : el("p", {className: "small text-body-secondary"}, "Nothing that the inventory sees."));
     }
-    if (item.attrs && Object.keys(item.attrs).length) {
+    if (item.native && Object.keys(item.native).length) {
         parts.push(el("details", {className: "mt-2"}, el("summary", {className: "small"}, "Configuration (without secrets)"),
-            el("pre", {className: "mast-pre mt-2"}, JSON.stringify(item.attrs, null, 2))));
+            el("pre", {className: "mast-pre mt-2"}, JSON.stringify(item.native, null, 2))));
     }
     body.replaceChildren(...parts);
 }
@@ -543,9 +552,9 @@ function drawFindings() {
         const body = el("tbody", {});
         for (const finding of items) {
             let subject = finding.subject;
-            if (finding.object_id) {
+            if (finding.asset_id) {
                 subject = el("button", {type: "button", className: "btn btn-link btn-sm p-0 text-start"}, finding.subject);
-                subject.addEventListener("click", () => openObject(finding.object_id));
+                subject.addEventListener("click", () => openObject(finding.asset_id));
             }
             const actions = [];
             if (answer.may_manage && !finding.exception) {

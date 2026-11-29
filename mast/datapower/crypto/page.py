@@ -25,11 +25,13 @@ findings by severity, nearest expiry, last snapshot), the
 certificates that expire in the next 12 months, the PQC readiness of
 each appliance (firmware, profiles, probe), the schedules of the
 inventory, and what the user may do.
-* `GET /api/v1/crypto/inventory`: the certificates, keys, credentials,
-profiles, aliases and files of the newest snapshot of each appliance.
-* `GET /api/v1/crypto/objects/<id>`: one object with its configuration
-(without secrets), its certificate, what it uses, what uses it, its
-findings, and for a certificate the tree of what breaks if it expires.
+* `GET /api/v1/crypto/inventory`: the certificates, keys, identities,
+trust stores, TLS profiles, passwords and files of the newest snapshot
+of each appliance.
+* `GET /api/v1/crypto/assets/<id>`: one asset with its native record
+(the configuration of the object, without secrets), its facts, what it
+uses, what uses it, its findings, and for a certificate the tree of
+what breaks if it expires.
 * `GET /api/v1/crypto/findings`: the findings of the newest snapshots
 and the MAST self-checks, with the exceptions that cover them, and the
 rules.
@@ -51,6 +53,10 @@ changes) the schedule `crypto-inventory`, which runs it each day.
 (no credential needed). `POST /api/v1/crypto/probe-schedule`: an admin
 makes the weekly schedule `crypto-probe`.
 
+It reads the normalized records of the inventory (`mast.crypto.models`);
+of a native record, it shows the configuration as it is, and reads the
+firmware of a snapshot for the PQC readiness.
+
 A snapshot has no secret, so no answer has one. A viewer does not see
 the names of the stored credentials.
 """
@@ -62,10 +68,12 @@ from sqlalchemy import func, select
 from mast.jobs.auth import Forbidden
 from mast.web.page import Page
 
+from mast.crypto.models import (
+    CryptoAsset, CryptoCertificate, CryptoEndpoint, CryptoKeyDetails,
+    CryptoRelation, CryptoTLS)
+
 from . import posture
-from .inventory import CLASSES
-from .models import (CryptoCert, CryptoEdge, CryptoFile, CryptoFinding,
-                     CryptoObject, CryptoSnapshot)
+from .models import CryptoFinding, CryptoSnapshot
 from .rules import RULES, SEVERITIES, _load
 
 __all__ = ["page", "COMMAND", "SCHEDULE", "PROBE_COMMAND", "PROBE_SCHEDULE"]
@@ -82,19 +90,15 @@ MAX_SNAPSHOTS = 200
 # The depth of "what breaks if this expires"
 BREAK_DEPTH = 8
 
+# The kind of the inventory of each role; a listener or a service is a
+# "user"
 KINDS = {
-    "CryptoCertificate": "certificate",
-    "CryptoKey": "key", "CryptoSSKey": "key",
-    "CryptoIdentCred": "credential", "CryptoValCred": "credential",
-    "CryptoProfile": "credential", "CryptoFWCred": "credential",
-    "CryptoKerberosKeytab": "credential",
-    "SSLServerProfile": "profile", "SSLClientProfile": "profile",
-    "SSLSNIServerProfile": "profile", "SSLProxyProfile": "profile",
-    "PasswordAlias": "alias", "SecureBackupMode": "other",
+    "certificate": "certificate", "private-key": "key", "secret-key": "key",
+    "identity": "credential", "trust-store": "credential",
+    "password": "alias", "tls-server": "profile", "tls-client": "profile",
+    "file": "file",
 }
-_PROTOCOLS = (("SSLv3", "SSL 3.0"), ("TLSv1d0", "TLS 1.0"),
-              ("TLSv1d1", "TLS 1.1"), ("TLSv1d2", "TLS 1.2"),
-              ("TLSv1d3", "TLS 1.3"))
+_INVENTORY = tuple(KINDS)
 
 blueprint = flask.Blueprint(
     "crypto_page", __name__, template_folder="templates",
@@ -136,51 +140,80 @@ def _latest(session):
     return posture.latest_snapshots(session)
 
 
-def _protocols(attrs):
-    found = (attrs or {}).get("Protocols")
-    if not isinstance(found, dict):
-        return []
-    return [name for key, name in _PROTOCOLS if found.get(key) == "on"]
+class _Records(object):
+    """The normalized records of some snapshots, as the page reads them."""
+
+    def __init__(self, session, snapshot_ids):
+        ids = list(snapshot_ids) or [0]
+
+        def by_asset(model):
+            return {r.asset_id: r for r in session.scalars(
+                select(model).where(model.snapshot_id.in_(ids)))}
+        self.assets = {a.id: a for a in session.scalars(
+            select(CryptoAsset).where(CryptoAsset.snapshot_id.in_(ids))
+            .order_by(CryptoAsset.scope, CryptoAsset.native_class,
+                      CryptoAsset.name, CryptoAsset.id))}
+        self.certificates = by_asset(CryptoCertificate)
+        self.keys = by_asset(CryptoKeyDetails)
+        self.tls = by_asset(CryptoTLS)
+        self.endpoints = by_asset(CryptoEndpoint)
+        self.uses, self.used_by = {}, {}
+        for relation in session.scalars(
+                select(CryptoRelation)
+                .where(CryptoRelation.snapshot_id.in_(ids))
+                .order_by(CryptoRelation.id)):
+            self.uses.setdefault(relation.source_id, []).append(
+                (relation.target_id, relation.via or relation.type))
+            self.used_by.setdefault(relation.target_id, []).append(
+                (relation.source_id, relation.via or relation.type))
+
+    def linked(self, asset, *types, users=False):
+        """The names of the assets that `asset` is linked to (that are
+        linked to it, if `users`) by a relation whose via or type is one
+        of `types` (any, if none)."""
+        links = (self.used_by if users else self.uses).get(asset.id, ())
+        return ", ".join(sorted({self.assets[i].name for i, via in links
+                                 if i in self.assets
+                                 and (not types or via in types)}))
 
 
-def _reference(value):
-    if isinstance(value, dict):
-        return value.get("name", "")
-    if isinstance(value, list):
-        return ", ".join(filter(None, (_reference(v) for v in value)))
-    return value or ""
-
-
-def _detail(obj, cert):
-    """One line about an object, for the inventory table."""
-    attrs = obj.attrs or {}
+def _detail(records, asset):
+    """One line about an asset, for the inventory table."""
+    cert = records.certificates.get(asset.id)
     if cert is not None:
         key = "{} {}".format(cert.key_alg or "", cert.key_bits or "").strip()
         return "{} · {} · {}".format(cert.subject or "", key,
                                      cert.sig_alg or "")
-    if obj.class_ in ("CryptoKey", "CryptoSSKey"):
-        return attrs.get("Filename", "")
-    if KINDS.get(obj.class_) == "profile":
-        parts = [", ".join(_protocols(attrs))]
-        credential = _reference(attrs.get("Idcred") or attrs.get("Valcred"))
-        if credential:
-            parts.append(credential)
+    key = records.keys.get(asset.id)
+    if key is not None:
+        parts = ["{} {}".format(key.algorithm or "", key.bits or
+                                key.curve or "").strip(),
+                 key.path or records.linked(asset, "Filename", "stored-in")]
         return " · ".join(p for p in parts if p)
-    if obj.class_ == "CryptoIdentCred":
-        return " · ".join("{} {}".format(label, _reference(attrs.get(key)))
-                          for key, label in (("Key", "key"),
+    tls = records.tls.get(asset.id)
+    if tls is not None:
+        parts = [", ".join(p.replace("TLSv", "TLS ").replace("SSLv3", "SSL 3.0")
+                           for p in tls.protocols or ()),
+                 records.linked(asset, "presents", "trusts", "Idcred",
+                                "Valcred")]
+        return " · ".join(p for p in parts if p)
+    if asset.role == "identity":
+        return " · ".join("{} {}".format(label, records.linked(asset, via))
+                          for via, label in (("Key", "key"),
                                              ("Certificate", "certificate"))
-                          if _reference(attrs.get(key)))
-    if obj.class_ == "CryptoValCred" and _reference(attrs.get("Certificate")):
-        return "certificates {}".format(_reference(attrs.get("Certificate")))
+                          if records.linked(asset, via))
+    if asset.role == "trust-store" and records.linked(asset):
+        return "certificates {}".format(records.linked(asset))
     return ""
 
 
-def _object_json(obj, appliance=None, via=None):
-    return {"id": obj.id, "domain": obj.domain, "class": obj.class_,
-            "name": obj.name, "state": obj.admin_state, "running": obj.running,
-            "saved": obj.saved, "kind": KINDS.get(obj.class_, "user"),
-            "appliance": appliance, "via": via}
+def _asset_json(asset, appliance=None, via=None):
+    return {"id": asset.id, "domain": asset.scope,
+            "class": asset.native_class or asset.role, "name": asset.name,
+            "role": asset.role, "state": asset.state,
+            "state_reason": asset.state_reason,
+            "kind": KINDS.get(asset.role, "user"), "appliance": appliance,
+            "via": via}
 
 
 def _cert_json(cert):
@@ -206,7 +239,8 @@ def crypto_page():
     from mast.jobs import db
     with db.session(write=False) as session:
         exportable = session.scalar(
-            select(CryptoSnapshot.id).where(CryptoSnapshot.ok.is_(True))
+            select(CryptoSnapshot.id).where(CryptoSnapshot.ok.is_(True),
+                                            CryptoSnapshot.kind.is_not(None))
             .limit(1)) is not None
     return flask.render_template("crypto.html", exportable=exportable)
 
@@ -242,7 +276,6 @@ def _readiness(appliances, latest):
 
     from . import pqc
     from .probe import latest_results
-    from .rules.datapower import PROFILES
     ids = list(latest.values()) or [0]
     profiles = {}
     with db.session(write=False) as session:
@@ -250,21 +283,22 @@ def _readiness(appliances, latest):
             select(CryptoSnapshot.id, CryptoSnapshot.appliance_id,
                    CryptoSnapshot.firmware)
             .where(CryptoSnapshot.id.in_(ids)))}
-        for obj in session.scalars(
-                select(CryptoObject)
-                .where(CryptoObject.snapshot_id.in_(ids))
-                .where(CryptoObject.class_.in_(PROFILES))):
-            if not obj.running or obj.admin_state == "disabled":
+        # The TLS profiles whose groups are known (the collector read
+        # them from the firmware and the configuration). An unknown list
+        # is a JSON null, not an SQL NULL: it is told here
+        for asset, tls in session.execute(
+                select(CryptoAsset, CryptoTLS)
+                .join(CryptoTLS, CryptoTLS.asset_id == CryptoAsset.id)
+                .where(CryptoAsset.snapshot_id.in_(ids))):
+            if tls.groups is None or asset.state == "disabled":
                 continue
-            appliance_id, firmware = snapshots[obj.snapshot_id]
-            groups = pqc.effective_groups(firmware, pqc.kem_algs_of(obj.attrs),
-                                          (obj.attrs or {}).get("Protocols"))
+            appliance_id, _ = snapshots[asset.snapshot_id]
             mine = profiles.setdefault(appliance_id, {"total": 0, "hybrid": 0,
                                                       "down": 0})
             mine["total"] += 1
-            if groups.down or obj.op_state == "down":
+            if asset.state == "down":
                 mine["down"] += 1
-            elif groups.hybrid:
+            elif set(tls.groups or ()) & set(pqc.HYBRID):
                 mine["hybrid"] += 1
     firmware_of = dict(snapshots.values())
     peers = {}
@@ -321,20 +355,25 @@ def overview():
                 CryptoSnapshot.id.in_(list(newest.values()) or [0])))}
         latest = _latest(session)
         expiring = []
-        for cert, obj, appliance_id in session.execute(
-                select(CryptoCert, CryptoObject, CryptoSnapshot.appliance_id)
-                .join(CryptoObject, CryptoObject.id == CryptoCert.object_id)
-                .join(CryptoSnapshot, CryptoSnapshot.id == CryptoCert.snapshot_id)
-                .where(CryptoCert.snapshot_id.in_(list(latest.values()) or [0]))
-                .where(CryptoCert.not_after.is_not(None))
-                .where(CryptoCert.not_after <= now + timedelta(days=EXPIRY_DAYS))
-                .order_by(CryptoCert.not_after)):
+        for cert, asset, appliance_id in session.execute(
+                select(CryptoCertificate, CryptoAsset,
+                       CryptoSnapshot.appliance_id)
+                .join(CryptoAsset,
+                      CryptoAsset.id == CryptoCertificate.asset_id)
+                .join(CryptoSnapshot,
+                      CryptoSnapshot.id == CryptoCertificate.snapshot_id)
+                .where(CryptoCertificate.snapshot_id.in_(
+                    list(latest.values()) or [0]))
+                .where(CryptoCertificate.not_after.is_not(None))
+                .where(CryptoCertificate.not_after
+                       <= now + timedelta(days=EXPIRY_DAYS))
+                .order_by(CryptoCertificate.not_after, CryptoAsset.id)):
             appliance = appliances.get(appliance_id)
             expiring.append({
                 "appliance": appliance.name if appliance else "",
-                "domain": obj.domain, "name": obj.name, "object_id": obj.id,
-                "state": obj.admin_state, "subject": cert.subject,
-                "not_after": _iso(cert.not_after)})
+                "domain": asset.scope, "name": asset.name,
+                "asset_id": asset.id, "state": asset.state,
+                "subject": cert.subject, "not_after": _iso(cert.not_after)})
     rows = []
     for appliance in appliances.values():
         snapshot = last.get(newest.get(appliance.id))
@@ -401,9 +440,10 @@ def inventory_rows():
     """
     _function_: `mast.datapower.crypto.page.inventory_rows()`
 
-    The crypto and TLS objects and the files of the newest snapshot of
-    each appliance, one row each, with the number of findings that no
-    exception covers.
+    The certificates, keys, identities, trust stores, TLS profiles,
+    passwords and files of the newest snapshot of each appliance, one row
+    each, with the number of findings that no exception covers and the
+    number of assets that use it.
 
     Exposed at: `/api/v1/crypto/inventory` via GET
     """
@@ -415,124 +455,126 @@ def inventory_rows():
         ids = list(latest.values()) or [0]
         snapshot_of = {v: appliances[k].name for k, v in latest.items()
                        if k in appliances}
-        for object_id, count in session.execute(
-                select(CryptoFinding.object_id, func.count())
+        for asset_id, count in session.execute(
+                select(CryptoFinding.asset_id, func.count())
                 .where(CryptoFinding.snapshot_id.in_(ids))
                 .where(CryptoFinding.exception_id.is_(None))
-                .group_by(CryptoFinding.object_id)):
-            findings[object_id] = count
-        certs = {c.object_id: c for c in session.scalars(
-            select(CryptoCert).where(CryptoCert.snapshot_id.in_(ids)))}
-        used = {object_id: count for object_id, count in session.execute(
-            select(CryptoEdge.to_object_id, func.count())
-            .where(CryptoEdge.snapshot_id.in_(ids))
-            .group_by(CryptoEdge.to_object_id))}
+                .group_by(CryptoFinding.asset_id)):
+            findings[asset_id] = count
+        records = _Records(session, ids)
         rows = []
-        for obj in session.scalars(
-                select(CryptoObject).where(CryptoObject.snapshot_id.in_(ids))
-                .where(CryptoObject.class_.in_(CLASSES))
-                .order_by(CryptoObject.domain, CryptoObject.class_,
-                          CryptoObject.name)):
-            cert = certs.get(obj.id)
+        for asset in records.assets.values():
+            if asset.role not in _INVENTORY:
+                continue
+            cert = records.certificates.get(asset.id)
+            # Each asset once, by its id: two of one name in two domains
+            # are two users
+            users = {i: records.assets[i] for i, _ in
+                     records.used_by.get(asset.id, ())
+                     if i in records.assets}
+            # Whether nothing uses a file is known only if its users were
+            # read
+            known = "users" not in (asset.facts_missing or {})
             rows.append(dict(
-                _object_json(obj, snapshot_of.get(obj.snapshot_id)),
-                detail=_detail(obj, cert),
+                _asset_json(asset, snapshot_of.get(asset.snapshot_id)),
+                detail=_detail(records, asset),
                 not_after=_iso(cert.not_after) if cert else None,
-                findings=findings.get(obj.id, 0), used_by=used.get(obj.id, 0)))
-        for item in session.scalars(
-                select(CryptoFile).where(CryptoFile.snapshot_id.in_(ids))
-                .order_by(CryptoFile.domain, CryptoFile.name)):
-            rows.append({
-                "id": None, "kind": "file", "class": item.location,
-                "appliance": snapshot_of.get(item.snapshot_id),
-                "domain": item.domain, "name": item.name, "state": None,
-                "detail": "{} bytes".format(item.size) if item.size else "",
-                "not_after": None, "findings": 0,
-                "used_by": None if item.users is None else len(item.users),
-                "users": item.users})
+                findings=findings.get(asset.id, 0),
+                used_by=len(users) if known or users else None,
+                users=sorted("{}/{}/{}".format(
+                    u.scope, u.native_class or u.role, u.name)
+                    for u in users.values())
+                if asset.role == "file" else None))
     return flask.jsonify({"rows": rows})
 
 
-def _breaks(objects, used_by, start, depth=BREAK_DEPTH):
-    """The objects that refer to `start`, and to those, and so on: a
+def _breaks(records, start, depth=BREAK_DEPTH):
+    """The assets that are linked to `start`, and to those, and so on: a
     tree of what stops working if `start` does."""
-    def node(object_id, via, seen):
-        obj = objects.get(object_id)
-        item = _object_json(obj, via=via) if obj else {"id": object_id,
-                                                       "via": via}
-        if len(seen) >= depth or object_id in seen:
+    assets = records.assets
+
+    def node(asset_id, via, seen):
+        asset = assets.get(asset_id)
+        item = _asset_json(asset, via=via) if asset else {"id": asset_id,
+                                                          "via": via}
+        if len(seen) >= depth or asset_id in seen:
             item["children"] = []
             return item
-        item["children"] = [node(source, how, seen | {object_id})
+        item["children"] = [node(source, how, seen | {asset_id})
                             for source, how in sorted(
-                                used_by.get(object_id, ()),
-                                key=lambda e: (objects[e[0]].class_,
-                                               objects[e[0]].name)
-                                if e[0] in objects else ("", ""))]
+                                records.used_by.get(asset_id, ()),
+                                key=lambda e: (assets[e[0]].native_class
+                                               or assets[e[0]].role,
+                                               assets[e[0]].name)
+                                if e[0] in assets else ("", ""))]
         return item
     return node(start, None, frozenset())["children"]
 
 
-def _groups_json(obj, firmware):
-    """What a server or client profile can negotiate (None for another
-    object)."""
-    from . import pqc
-    from .rules.datapower import PROFILES
-    if obj.class_ not in PROFILES:
+def _tls_json(tls):
+    """What a TLS profile can negotiate, or None."""
+    if tls is None:
         return None
-    groups = pqc.effective_groups(firmware, pqc.kem_algs_of(obj.attrs),
-                                  (obj.attrs or {}).get("Protocols"))
-    return {"tls13": sorted(groups.tls13), "tls12": groups.tls12,
-            "down": groups.down, "hybrid": list(groups.hybrid),
-            "reason": groups.reason}
+    return {"protocols": tls.protocols, "ciphers": tls.ciphers,
+            "groups": tls.groups,
+            "signature_algorithms": tls.signature_algorithms,
+            "peer_authenticated": tls.peer_authenticated,
+            "source": tls.source}
 
 
-@blueprint.get("/api/v1/crypto/objects/<int:object_id>")
-def one_object(object_id):
+def _key_json(key, records):
+    if key is None:
+        return None
+    certificate = records.assets.get(key.certificate_id)
+    return {"algorithm": key.algorithm, "bits": key.bits, "curve": key.curve,
+            "location": key.location, "path": key.path, "owner": key.owner,
+            "group": key.group, "mode": key.mode, "size": key.size,
+            "certificate": certificate.name if certificate else None}
+
+
+@blueprint.get("/api/v1/crypto/assets/<int:asset_id>")
+def one_asset(asset_id):
     """
-    _function_: `mast.datapower.crypto.page.one_object(object_id)`
+    _function_: `mast.datapower.crypto.page.one_asset(asset_id)`
 
-    One object of a snapshot: its configuration without secrets, its
-    certificate, what it uses and what uses it, its findings, and for a
-    certificate what breaks if it expires.
+    One asset of a snapshot: its native record (the configuration of
+    the object, without secrets), its certificate, key, TLS or listener
+    facts, the facts that are missing, what it uses and what uses it,
+    its findings, and for a certificate what breaks if it expires.
 
-    Exposed at: `/api/v1/crypto/objects/<id>` via GET
+    Exposed at: `/api/v1/crypto/assets/<id>` via GET
     """
     from mast.jobs import db
     appliances = _names()
     with db.session(write=False) as session:
-        obj = session.get(CryptoObject, object_id)
-        if obj is None:
-            return _error(404, "There is no object {}.".format(object_id))
-        snapshot = session.get(CryptoSnapshot, obj.snapshot_id)
-        objects = {o.id: o for o in session.scalars(select(CryptoObject).where(
-            CryptoObject.snapshot_id == obj.snapshot_id))}
-        uses, used_by = {}, {}
-        for edge in session.scalars(select(CryptoEdge).where(
-                CryptoEdge.snapshot_id == obj.snapshot_id)):
-            uses.setdefault(edge.from_object_id, []).append(
-                (edge.to_object_id, edge.via))
-            used_by.setdefault(edge.to_object_id, []).append(
-                (edge.from_object_id, edge.via))
-        cert = session.scalars(select(CryptoCert).where(
-            CryptoCert.object_id == obj.id)).first()
+        asset = session.get(CryptoAsset, asset_id)
+        if asset is None:
+            return _error(404, "There is no asset {}.".format(asset_id))
+        snapshot = session.get(CryptoSnapshot, asset.snapshot_id)
+        records = _Records(session, [asset.snapshot_id])
         appliance = appliances.get(snapshot.appliance_id)
+        endpoint = records.endpoints.get(asset.id)
+        native = asset.native or {}
+
+        def links(table):
+            return [_asset_json(records.assets[i], via=v) for i, v in sorted(
+                table.get(asset.id, ())) if i in records.assets]
         answer = dict(
-            _object_json(obj, appliance.name if appliance else None),
-            attrs=obj.attrs, has_plaintext_password=obj.has_plaintext_password,
-            op_state=obj.op_state, status_error=obj.status_error,
-            listen=obj.listen, groups=_groups_json(obj, snapshot.firmware),
+            _asset_json(asset, appliance.name if appliance else None),
+            native=native.get("attrs") if "attrs" in native else native,
+            facts_missing=asset.facts_missing or {},
+            listen=None if endpoint is None or endpoint.port is None
+            else "{}:{}".format(endpoint.address or "", endpoint.port),
+            tls=_tls_json(records.tls.get(asset.id)),
+            key=_key_json(records.keys.get(asset.id), records),
             snapshot={"id": snapshot.id,
                       "collected_at": _iso(snapshot.collected_at)},
-            cert=_cert_json(cert),
-            uses=[_object_json(objects[i], via=v) for i, v in sorted(
-                uses.get(obj.id, ())) if i in objects],
-            used_by=[_object_json(objects[i], via=v) for i, v in sorted(
-                used_by.get(obj.id, ())) if i in objects],
-            breaks=_breaks(objects, used_by, obj.id)
-            if obj.class_ == "CryptoCertificate" else None)
-    answer["findings"] = [f for f in posture.findings_of([obj.snapshot_id])
-                          if f["object_id"] == object_id]
+            cert=_cert_json(records.certificates.get(asset.id)),
+            uses=links(records.uses), used_by=links(records.used_by),
+            breaks=_breaks(records, asset.id)
+            if asset.role == "certificate" else None)
+    answer["findings"] = [f for f in posture.findings_of([asset.snapshot_id])
+                          if f["asset_id"] == asset_id]
     return flask.jsonify(answer)
 
 
@@ -662,8 +704,8 @@ def snapshots():
                 query = query.where(extra)
             return dict(tuple(r) for r in session.execute(
                 query.group_by(model.snapshot_id)))
-        objects = count(CryptoObject, CryptoObject.class_.in_(CLASSES))
-        certs = count(CryptoCert)
+        objects = count(CryptoAsset, CryptoAsset.role.in_(_INVENTORY))
+        certs = count(CryptoCertificate)
         severities = {}
         for snapshot_id, severity, number in session.execute(
                 select(CryptoFinding.snapshot_id, CryptoFinding.severity,
@@ -681,14 +723,17 @@ def snapshots():
 
 def _state(session, snapshot_id):
     objects = {}
-    certs = {c.object_id: c.sha256 for c in session.scalars(
-        select(CryptoCert).where(CryptoCert.snapshot_id == snapshot_id))}
-    for obj in session.scalars(select(CryptoObject).where(
-            CryptoObject.snapshot_id == snapshot_id)
-            .where(CryptoObject.class_.in_(CLASSES))):
-        objects[(obj.domain, obj.class_, obj.name)] = (
-            obj.admin_state, obj.attrs, obj.has_plaintext_password,
-            certs.get(obj.id))
+    records = _Records(session, [snapshot_id])
+    for asset in records.assets.values():
+        # The objects, as before; not the files
+        if asset.role not in _INVENTORY or asset.role == "file":
+            continue
+        cert = records.certificates.get(asset.id)
+        tls = records.tls.get(asset.id)
+        objects[(asset.scope, asset.native_class or asset.role,
+                 asset.name)] = (
+            asset.state, asset.native, cert.sha256 if cert else None,
+            _tls_json(tls))
     found = {(f.rule_id, f.subject): {"rule_id": f.rule_id,
                                       "severity": f.severity,
                                       "subject": f.subject,
@@ -734,13 +779,12 @@ def diff():
         what = []
         if old[0] != new[0]:
             what.append("state {} → {}".format(old[0], new[0]))
-        if old[3] != new[3]:
+        if old[2] != new[2]:
             what.append("certificate")
         if old[1] != new[1]:
             what.append("configuration")
-        if old[2] != new[2]:
-            what.append("plaintext password {}".format(
-                "added" if new[2] else "removed"))
+        if old[3] != new[3]:
+            what.append("TLS")
         changed.append(dict(key_json(key), changes=what))
     return flask.jsonify({
         "from": {"id": first, "collected_at": _iso(rows[0].collected_at)},
