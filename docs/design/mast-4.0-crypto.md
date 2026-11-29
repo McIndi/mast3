@@ -273,7 +273,24 @@ What the export no longer has, because it is in a native record only:
 the admin state and `saved` (the state says it), the plaintext password
 of a key (its finding says it), and the size and date of a file. Only
 snapshots with normalized records (collected with 4.0) are exported.
-The pages on the normalized records are the rest of 8b.
+
+## Status of 8b (the pages)
+
+Built: the Crypto page (`mast.datapower.crypto.page`, `crypto.js`) and
+the nearest expiry of `posture.summary` (the Appliances page) read the
+normalized records. One asset is `GET /api/v1/crypto/assets/<id>` (was
+`/objects/<id>`). An asset shows its role, its state and its reason
+(which says what `running` and `saved` said), its TLS facts and its
+missing facts; its native record is shown as it is, as the
+configuration. The PQC readiness counts the TLS profiles whose groups
+are known, a hybrid one by a hybrid group, a down one by its state; the
+firmware support still comes from the snapshot's firmware. The history
+compares the state, the native record, the certificate and the TLS
+facts of each asset (not the files, as before).
+
+With this, 8b is done: what still reads the older tables is the
+DataPower rules (`View.objects`, until 8c) and the `object_id` of a
+finding.
 
 ## Decisions
 

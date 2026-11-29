@@ -232,6 +232,16 @@ instead of `mast:inConfiguration`; `mast:plaintextPassword`,
 `mast:adminState` and `mast:saved` are gone (the findings and the
 state say it), and so are the size and the date of a file.
 
+* **The Crypto page reads the normalized records** (step 8b). The
+inventory, an asset's details, the expiring certificates, the PQC
+readiness of the profiles, the history and the nearest expiry of the
+Appliances page come from the records that core keeps for every kind of
+target. An asset shows its role, its state with the reason, what its
+TLS profile can negotiate and the facts that could not be known. The
+API of one asset is now `GET /api/v1/crypto/assets/<id>` (it was
+`/api/v1/crypto/objects/<id>`), and a finding and a nearest expiry name
+their `asset_id`.
+
 * **The Linux plugin** (`mast linux`): `get-status` reads the OS
 (`/etc/os-release`, as data), the kernel, the uptime, the load averages
 and the memory of Linux hosts over SSH, and `check-credentials` tests a

@@ -45,9 +45,9 @@ from mast.plugins import COLLECT_CRYPTO
 from mast.logging import make_logger
 
 from mast.crypto.cli import section as cli
-from .models import (CryptoCert, CryptoException, CryptoFinding,
+from .models import (CryptoException, CryptoFinding,
                      CryptoObject, CryptoSnapshot)
-from mast.crypto.models import CryptoAsset
+from mast.crypto.models import CryptoAsset, CryptoCertificate
 from .rules import (RULES, SEVERITIES, Setup, View, qualified, self_checks,
                     settings, snapshot_rules)
 
@@ -367,16 +367,19 @@ def summary(now=None):
                     .where(CryptoSnapshot.id.in_(
                         list(latest.values()) or [0])))}
         nearest = {}
-        for snapshot_id, domain, name, object_id, not_after in session.execute(
-                select(CryptoCert.snapshot_id, CryptoObject.domain,
-                       CryptoObject.name, CryptoObject.id, CryptoCert.not_after)
-                .join(CryptoObject, CryptoObject.id == CryptoCert.object_id)
-                .where(CryptoCert.snapshot_id.in_(list(latest.values()) or [0]))
-                .where(CryptoObject.admin_state != "disabled")
-                .where(CryptoCert.not_after.is_not(None))):
+        for snapshot_id, domain, name, asset_id, not_after in session.execute(
+                select(CryptoCertificate.snapshot_id, CryptoAsset.scope,
+                       CryptoAsset.name, CryptoAsset.id,
+                       CryptoCertificate.not_after)
+                .join(CryptoAsset,
+                      CryptoAsset.id == CryptoCertificate.asset_id)
+                .where(CryptoCertificate.snapshot_id.in_(
+                    list(latest.values()) or [0]))
+                .where(CryptoAsset.state != "disabled")
+                .where(CryptoCertificate.not_after.is_not(None))):
             current = nearest.get(snapshot_id)
             if current is None or _aware(not_after) < current[3]:
-                nearest[snapshot_id] = (domain, name, object_id,
+                nearest[snapshot_id] = (domain, name, asset_id,
                                         _aware(not_after))
     findings = findings_of(latest.values(), now)
     checks = [f for f in self_check_findings(now) if f["appliance"]]
@@ -391,7 +394,7 @@ def summary(now=None):
             "score": score(mine, settings_), "counts": counts(mine),
             "nearest_expiry": None if expiry is None else {
                 "domain": expiry[0], "name": expiry[1],
-                "object_id": expiry[2], "not_after": _iso(expiry[3])}}
+                "asset_id": expiry[2], "not_after": _iso(expiry[3])}}
     return found
 
 

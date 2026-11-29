@@ -905,10 +905,13 @@ date of its last snapshot, and a chart of the certificates that expire
 in the next 12 months. An operator can run the inventory now with a
 stored credential for collecting (it opens the job), and an admin can
 make it run every day. **Inventory**: the certificates, keys,
-credentials, TLS profiles, password aliases and files of the newest
-snapshots, to filter. An object opens to show its configuration
-(without secrets), its certificate, what it uses, what uses it, its
-findings, and for a certificate what breaks if it expires.
+identities and trust stores, TLS profiles, password aliases and files
+of the newest snapshots, to filter. An asset opens to show its role and
+state, its certificate, its key, what its TLS profile can negotiate
+(protocols, key-exchange groups, cipher suites), the facts that could
+not be known, what it uses, what uses it, its findings, its
+configuration (without secrets), and for a certificate what breaks if
+it expires.
 **Findings**: grouped by rule, with filters, and the exceptions; an
 admin adds an exception from a finding. **History**: the snapshots of
 an appliance, and what changed between two of them (objects added,

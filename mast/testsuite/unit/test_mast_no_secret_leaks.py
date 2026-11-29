@@ -376,11 +376,11 @@ class TestNoSecretLeaks(WebCase):
             values["name"] = ["admin"]
         elif rule.startswith("/api/v1/appliances-status/"):
             values["name"] = ["dp-fake", "dp-changed"]
-        elif rule.startswith("/api/v1/crypto/objects/"):
-            from mast.datapower.crypto.models import CryptoObject
+        elif rule.startswith("/api/v1/crypto/assets/"):
+            from mast.crypto.models import CryptoAsset
             with db.session(write=False) as session:
-                values["object_id"] = list(session.scalars(
-                    select(CryptoObject.id).order_by(CryptoObject.id))) or [1]
+                values["asset_id"] = list(session.scalars(
+                    select(CryptoAsset.id).order_by(CryptoAsset.id))) or [1]
         elif rule.startswith("/api/v1/jobs/"):
             values["name"] = [f["name"] for job_id in job_ids
                               for f in self.client.get(
@@ -458,7 +458,7 @@ class TestNoSecretLeaks(WebCase):
         self.assertIn("/api/v1/jobs/{}/events".format(job_ids[-1]), checked)
         self.assertIn("/api/v1/jobs/{}/result".format(job_ids[-1]), checked)
         self.assertTrue([p for p in checked
-                         if p.startswith("/api/v1/crypto/objects/")])
+                         if p.startswith("/api/v1/crypto/assets/")])
         # And the credential was really used, with the second password
         self.assertGreaterEqual(len(store.uses("leaky")), 7)
 
