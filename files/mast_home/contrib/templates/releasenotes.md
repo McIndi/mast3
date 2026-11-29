@@ -36,7 +36,8 @@ downgrade makes the tables again, empty. Core revision `0005` renames
 `appliances` and `domains` still works. Each row of its result is a
 target: its kind, its collector, the child job, the snapshot, how
 complete it is, and the numbers of assets and findings. A target whose
-kind has no collector is a row of its own, and the inventory fails.
+kind has no collector is a row of its own that failed, and the job is
+`partial`.
 `mast datapower collect-crypto` no longer takes `--workers`.
 
 * **A new database, upgraded on purpose.** MAST 4.0 does not open the

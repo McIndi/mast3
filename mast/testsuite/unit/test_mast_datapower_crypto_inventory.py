@@ -514,20 +514,74 @@ class TestCommands(InventoryCase):
             "request_delay": 0.0, "credential": "collector"})
 
     def test_a_target_without_a_collector_is_reported(self):
-        registry.add("db1", "endpoint", "10.0.0.9", attributes={"port": 5432})
-        # Not by default: only the targets that a collector reads
-        self.assertEqual(core_inventory.Inventory(credentials=["u:p"]).targets,
-                         ["dp1", "dp2"])
-        named = core_inventory.Inventory(targets=["db1", "dp1"],
-                                         credentials=["u:p"], request_delay=0)
-        result = core_inventory.inventory(named)
+        # A kind that can collect-crypto, but whose collector is not
+        # installed: the queue takes it, and the inventory reports it
+        real = core_inventory.collector_of
+
+        def collector_of(target):
+            return None if target.name == "dp2" else real(target)
+
+        with mock.patch.object(core_inventory, "collector_of", collector_of):
+            parent = jobs.submit("core.crypto-inventory", {
+                "targets": ["dp2", "dp1"], "credentials": ["u:p"],
+                "request_delay": 0})
+            jobs.run_next("w1")
+        info = jobs.get(parent)
+        # dp2 failed, dp1 is still read
+        self.assertEqual(info.status, jobs.PARTIAL)
+        self.assertEqual([c.targets for c in jobs.list_jobs(parent_id=parent)],
+                         [["dp1"]])
+
+    def test_the_rows_of_a_target_without_a_collector(self):
+        real = core_inventory.collector_of
+        with mock.patch.object(core_inventory, "collector_of",
+                               lambda t: None if t.name == "dp2" else real(t)):
+            result = core_inventory.inventory(
+                targets=["dp2", "dp1"], credentials=["u:p"], request_delay=0)
         rows = result.data()["rows"]
         self.assertEqual([r[:4] for r in rows],
-                         [["db1", "endpoint", "", "no collector"],
+                         [["dp2", "datapower", "", "no collector"],
                           ["dp1", "datapower", "datapower.config",
                            "succeeded"]])
         self.assertIn("No installed plugin collects", rows[0][9])
         self.assertEqual(result.outcomes(), [False, True])
+
+    def test_a_target_that_cannot_collect_is_refused(self):
+        # A kind without collect-crypto is refused when the inventory is
+        # submitted, with the reason, as for any command
+        registry.add("db1", "endpoint", "10.0.0.9", attributes={"port": 5432})
+        self.assertEqual(core_inventory.Inventory(credentials=["u:p"]).targets,
+                         ["dp1", "dp2"])
+        with self.assertRaises(Exception) as found:
+            jobs.submit("core.crypto-inventory", {
+                "targets": ["db1", "dp1"], "credentials": ["u:p"]})
+        self.assertIn("db1 is of the kind endpoint", str(found.exception))
+
+    def test_the_collector_of_each_extension_is_tried(self):
+        from mast.plugins import Collector
+        base = Collector("base.c", ("base",), "base.collect")
+        special = Collector("special.c", ("special",), "special.collect")
+        lineage = {"base": ["base"], "special": ["special", "base"],
+                   "other": ["other", "base"]}
+        target = mock.Mock(kind="base")
+        with mock.patch("mast.registry.kinds_of",
+                        return_value=["base", "special", "other"]), \
+                mock.patch("mast.plugins.lineage", lineage.get), \
+                mock.patch("mast.plugins.collectors",
+                           return_value=[("b", base), ("s", special)]), \
+                mock.patch("mast.plugins.collector_of",
+                           return_value=("b", base)):
+            # "other", the last extension, has none: that of "special" wins
+            self.assertEqual(core_inventory.collector_of(target),
+                             ("s", special))
+        with mock.patch("mast.registry.kinds_of",
+                        return_value=["base", "other"]), \
+                mock.patch("mast.plugins.lineage", lineage.get), \
+                mock.patch("mast.plugins.collectors",
+                           return_value=[("b", base), ("s", special)]), \
+                mock.patch("mast.plugins.collector_of",
+                           return_value=("b", base)):
+            self.assertEqual(core_inventory.collector_of(target), ("b", base))
 
     def test_no_appliance_is_registered(self):
         registry.remove("dp1")

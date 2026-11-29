@@ -139,7 +139,9 @@ rules run. A collector never writes the tables itself.
 operation with one child job for each target, as now; each child runs
 the collector of the kind of its target (an extension's first), under
 the identity of the parent (6c). A target whose kind has no collector is
-reported as a row of its own, and fails the inventory; with no targets
+reported as a row of its own that failed (the job is `partial` if
+others were read); a kind without `collect-crypto` is refused when the
+inventory is submitted, as for any command. With no targets
 given, the inventory reads every registered target that has a
 collector.
 

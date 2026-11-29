@@ -127,11 +127,18 @@ def collector_of(target):
     kind.
     """
     from mast import plugins, registry
-    for kind in reversed(registry.kinds_of(target)):
-        found = plugins.collector_of(kind)
-        if found is not None:
-            return found
-    return None
+    base = set(plugins.lineage(target.kind))
+    every = plugins.collectors()
+    # An extension's own collector, or that of a kind between it and
+    # the base kind: every extension before the base kind's collector
+    for kind in reversed(registry.kinds_of(target)[1:]):
+        for name in plugins.lineage(kind):
+            if name in base:
+                break
+            for provider, collector in every:
+                if name in collector.kinds:
+                    return provider, collector
+    return plugins.collector_of(target.kind)
 
 
 def child_params(collector, target, options):
