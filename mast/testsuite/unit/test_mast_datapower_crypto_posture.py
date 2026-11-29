@@ -852,6 +852,24 @@ class TestCryptoPage(WebCase):
         self.assertEqual(server["facts_missing"],
                          {"signature_algorithms": "unsupported"})
 
+    def test_two_users_of_one_name_are_two(self):
+        # A certificate named server in two domains, from one shared file
+        shared = "sharedcert:///shared.pem"
+        inventory.save(registry.by_name("dp2").id, snapshot(
+            [obj("CryptoCertificate", "server", {"Filename": shared}),
+             obj("CryptoCertificate", "server", {"Filename": shared},
+                 domain="other")],
+            files=[{"domain": "default", "location": "sharedcert:",
+                    "name": shared, "size": 10, "modified": None}],
+            file_users={}), datetime.now(timezone.utc))
+        self.login("viewer")
+        row, = [r for r in self.call("GET", "/crypto/inventory").get_json()[
+            "rows"] if r["name"] == shared]
+        self.assertEqual(row["used_by"], 2)
+        self.assertEqual(row["users"], [
+            "{}/CryptoCertificate/server".format(D),
+            "other/CryptoCertificate/server"])
+
     def test_findings_and_exceptions(self):
         self.login("viewer")
         answer = self.call("GET", "/crypto/findings").get_json()

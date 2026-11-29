@@ -186,8 +186,9 @@ class _Snapshot(object):
 
     def used_by(self, asset):
         """The names of the assets linked to `asset`."""
-        return ", ".join(sorted({self.assets[i].name for i, _ in
-                                 self.users.get(asset.id, ())}))
+        # Each asset once, by its id: two of one name are both there
+        return ", ".join(sorted(self.assets[i].name for i in {
+            i for i, _ in self.users.get(asset.id, ())}))
 
     def linked(self, asset, *types):
         """The names of the assets that `asset` is linked to by `types`."""

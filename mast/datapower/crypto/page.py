@@ -467,9 +467,11 @@ def inventory_rows():
             if asset.role not in _INVENTORY:
                 continue
             cert = records.certificates.get(asset.id)
-            users = sorted({records.assets[i].name for i, _ in
-                            records.used_by.get(asset.id, ())
-                            if i in records.assets})
+            # Each asset once, by its id: two of one name in two domains
+            # are two users
+            users = {i: records.assets[i] for i, _ in
+                     records.used_by.get(asset.id, ())
+                     if i in records.assets}
             # Whether nothing uses a file is known only if its users were
             # read
             known = "users" not in (asset.facts_missing or {})
@@ -479,7 +481,10 @@ def inventory_rows():
                 not_after=_iso(cert.not_after) if cert else None,
                 findings=findings.get(asset.id, 0),
                 used_by=len(users) if known or users else None,
-                users=users if asset.role == "file" else None))
+                users=sorted("{}/{}/{}".format(
+                    u.scope, u.native_class or u.role, u.name)
+                    for u in users.values())
+                if asset.role == "file" else None))
     return flask.jsonify({"rows": rows})
 
 
