@@ -307,6 +307,14 @@ it only reads or changes. The catalog of the API has `effect` and
 (`datapower · system`), and shows the command line and the permission
 path of each command.
 
+## Fixed
+
+* The first start of the Windows service right after it is installed
+could fail with "Incorrect function": Windows refused its first message
+to the event log ("Access is denied"), before the service was made. The
+messages of the service to the event log are now best effort; one that
+fails goes to the log of mastd, and the service starts.
+
 # Next Release
 
 This release adds users and a login to the web GUI, and a new web UI
