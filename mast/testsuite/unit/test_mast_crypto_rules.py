@@ -159,7 +159,6 @@ class TestKinds(RulesCase):
                 CryptoFinding.rule_id == "core.cert-expired")).all()
         self.assertEqual(len(rows), 1)
         self.assertIsNotNone(rows[0].asset_id)
-        self.assertIsNone(rows[0].object_id)
 
     def test_a_disabled_asset_still_used(self):
         found = linux()

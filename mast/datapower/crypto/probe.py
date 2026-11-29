@@ -63,7 +63,9 @@ from mast.plugins import COLLECT_CRYPTO
 from mast.logging import make_logger
 
 from mast.crypto.cli import section as cli
-from .models import CryptoEdge, CryptoObject, CryptoProbeResult
+from mast.crypto.models import CryptoAsset, CryptoEndpoint, CryptoRelation
+
+from .models import CryptoProbeResult
 
 __all__ = ["probe_port", "targets_of", "probe", "OFFERS", "save",
            "latest_results"]
@@ -268,34 +270,40 @@ def targets_of(appliance, snapshot_id=None):
             snapshot_id = latest_snapshots(session, [appliance.id]).get(
                 appliance.id)
         if snapshot_id is not None:
-            objects = {o.id: o for o in session.scalars(
-                select(CryptoObject).where(
-                    CryptoObject.snapshot_id == snapshot_id))}
+            assets = {a.id: a for a in session.scalars(
+                select(CryptoAsset).where(
+                    CryptoAsset.snapshot_id == snapshot_id))}
+            endpoints = {e.asset_id: e for e in session.scalars(
+                select(CryptoEndpoint).where(
+                    CryptoEndpoint.snapshot_id == snapshot_id))}
+            # The listeners that use a server-side TLS profile
             tls = set()
-            for edge in session.scalars(select(CryptoEdge).where(
-                    CryptoEdge.snapshot_id == snapshot_id)):
-                to = objects.get(edge.to_object_id)
-                if to is not None and to.class_ in _SERVER_SIDE:
-                    tls.add(edge.from_object_id)
-            for obj in sorted(objects.values(), key=lambda o: o.id):
-                if not obj.listen or obj.admin_state == "disabled" or \
-                        not obj.running:
+            for relation in session.scalars(select(CryptoRelation).where(
+                    CryptoRelation.snapshot_id == snapshot_id)):
+                to = assets.get(relation.target_id)
+                if to is not None and to.native_class in _SERVER_SIDE:
+                    tls.add(relation.source_id)
+            for asset in sorted(assets.values(), key=lambda a: a.id):
+                endpoint = endpoints.get(asset.id)
+                if endpoint is None or endpoint.port is None or \
+                        asset.state == "disabled":
                     continue
-                if obj.id not in tls and obj.class_ not in _MGMT:
+                if asset.id not in tls and asset.native_class not in _MGMT:
                     continue
-                port = int(obj.listen.rsplit(":", 1)[1])
-                host = _host(obj.listen, appliance.address)
+                port = endpoint.port
+                host = _host("{}:{}".format(endpoint.address or "", port),
+                             appliance.address)
                 # Behind NAT or a port mapping, the registry has the
                 # ports that MAST reaches; the configuration has those
                 # of the appliance itself
-                mapped = _MAPPED.get(obj.class_)
+                mapped = _MAPPED.get(asset.native_class)
                 if mapped and appliance.attributes.get(mapped):
                     host, port = appliance.address, \
                         appliance.attributes[mapped]
                 key = (host, port)
                 found.setdefault(key, {
-                    "kind": "listener", "domain": obj.domain,
-                    "class": obj.class_, "name": obj.name})
+                    "kind": "listener", "domain": asset.scope,
+                    "class": asset.native_class, "name": asset.name})
     for port, what in ((appliance.attr("soma_port", 5550), "XML management"),
                        (appliance.attr("web_port", 9090), "WebGUI")):
         found.setdefault((appliance.address, port),

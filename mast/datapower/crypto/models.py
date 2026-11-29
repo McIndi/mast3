@@ -20,15 +20,11 @@ The tables of the crypto inventory, in the job database (migration
 0009). `mast crypto inventory` writes one snapshot of each appliance at
 each run; nothing is changed afterwards.
 
-* `crypto_snapshots`: one run on one appliance.
-* `crypto_objects`: the crypto and TLS objects of each domain, and the
-objects that refer to them (listeners, services...). `attrs` has the
-configuration of a crypto or TLS object without its secrets.
-* `crypto_certs`: the certificate of each `CryptoCertificate`, parsed.
-* `crypto_files`: the files of `cert:`, `pubcert:` and `sharedcert:`,
-and which objects name each one (from migration 0010).
-* `crypto_edges`: which object refers to which, and through which
-element.
+* `crypto_snapshots`: one run on one appliance. What it read is in the
+normalized records of core (`mast.crypto.models`), each object with its
+configuration as its native record; the older tables of DataPower
+(`crypto_objects`, `crypto_certs`, `crypto_files`, `crypto_edges`) were
+dropped by core migration 0004.
 * `crypto_cert_cache`: the parsed certificates by SHA-256, so that one
 that has not changed is not parsed (or exported) again.
 
@@ -43,9 +39,7 @@ expiry date. An exception that has expired no longer applies.
 The TLS probe (migration 0011, `mast.datapower.crypto.probe`):
 
 * `crypto_probe_results`: what one port answered: the protocol, cipher
-and group, the certificate chain, and which offers it accepts. The same
-migration adds the operational state of each object (`op_state`,
-`status_error`) and the port of each listener (`listen`).
+and group, the certificate chain, and which offers it accepts.
 
 No password, key or file content is stored. A certificate is public.
 """
@@ -57,8 +51,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from mast.jobs.models import Base, UTCDateTime
 
-__all__ = ["CryptoSnapshot", "CryptoObject", "CryptoCert", "CryptoFile",
-           "CryptoEdge", "CryptoCertCache", "CryptoFinding",
+__all__ = ["CryptoSnapshot", "CryptoCertCache", "CryptoFinding",
            "CryptoException", "CryptoProbeResult", "DETAILS", "EXPORT"]
 
 # How the certificates were read: do-view-certificate-details, or
@@ -102,85 +95,6 @@ class CryptoSnapshot(Base):
     facts: Mapped[dict | None] = mapped_column(JSON)
 
 
-class CryptoObject(Base):
-    __tablename__ = "crypto_objects"
-    __table_args__ = (
-        Index("ix_crypto_objects_snapshot_class", "snapshot_id", "class"),)
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    snapshot_id: Mapped[int] = mapped_column(_snapshot())
-    domain: Mapped[str] = mapped_column(String(128))
-    class_: Mapped[str] = mapped_column("class", String(128))
-    name: Mapped[str] = mapped_column(String(255))
-    admin_state: Mapped[str | None] = mapped_column(String(16))
-    # In the running configuration, and saved as it runs
-    running: Mapped[bool] = mapped_column(Boolean)
-    saved: Mapped[bool] = mapped_column(Boolean)
-    # A crypto or TLS object: its configuration without secrets. None
-    # for an object that only refers to one (a listener, a service).
-    attrs: Mapped[dict | None] = mapped_column(JSON)
-    has_plaintext_password: Mapped[bool] = mapped_column(Boolean)
-    # From ObjectStatus (migration 0011): up or down, and why. None if
-    # not known (an older snapshot, or the status could not be read).
-    op_state: Mapped[str | None] = mapped_column(String(16))
-    status_error: Mapped[str | None] = mapped_column(Text)
-    # A listener: its LocalAddress:LocalPort (migration 0011)
-    listen: Mapped[str | None] = mapped_column(String(300))
-
-
-class CryptoCert(Base):
-    __tablename__ = "crypto_certs"
-    __table_args__ = (
-        Index("ix_crypto_certs_snapshot", "snapshot_id"),
-        Index("ix_crypto_certs_sha256", "sha256"))
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    snapshot_id: Mapped[int] = mapped_column(_snapshot())
-    object_id: Mapped[int] = mapped_column(
-        ForeignKey("crypto_objects.id", ondelete="CASCADE"))
-    sha256: Mapped[str] = mapped_column(String(64))
-    subject: Mapped[str | None] = mapped_column(Text)
-    issuer: Mapped[str | None] = mapped_column(Text)
-    serial: Mapped[str | None] = mapped_column(String(128))
-    sig_alg: Mapped[str | None] = mapped_column(String(64))
-    key_alg: Mapped[str | None] = mapped_column(String(64))
-    key_bits: Mapped[int | None] = mapped_column(Integer)
-    curve: Mapped[str | None] = mapped_column(String(64))
-    not_before: Mapped[datetime | None] = mapped_column(UTCDateTime)
-    not_after: Mapped[datetime | None] = mapped_column(UTCDateTime)
-    sans: Mapped[list | None] = mapped_column(JSON)
-    self_signed: Mapped[bool | None] = mapped_column(Boolean)
-
-
-class CryptoFile(Base):
-    __tablename__ = "crypto_files"
-    __table_args__ = (Index("ix_crypto_files_snapshot", "snapshot_id"),)
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    snapshot_id: Mapped[int] = mapped_column(_snapshot())
-    domain: Mapped[str] = mapped_column(String(128))
-    location: Mapped[str] = mapped_column(String(16))
-    # As a configuration names it: cert:///name
-    name: Mapped[str] = mapped_column(String(512))
-    size: Mapped[int | None] = mapped_column(Integer)
-    modified: Mapped[str | None] = mapped_column(String(32))
-    # The objects of the running configurations that name the file
-    # ("domain/Class/name"), from migration 0010; None if not known
-    users: Mapped[list | None] = mapped_column(JSON)
-
-
-class CryptoEdge(Base):
-    __tablename__ = "crypto_edges"
-
-    snapshot_id: Mapped[int] = mapped_column(_snapshot(), primary_key=True)
-    from_object_id: Mapped[int] = mapped_column(
-        ForeignKey("crypto_objects.id", ondelete="CASCADE"), primary_key=True)
-    to_object_id: Mapped[int] = mapped_column(
-        ForeignKey("crypto_objects.id", ondelete="CASCADE"), primary_key=True)
-    # The element of the referring object, Idcred for example
-    via: Mapped[str] = mapped_column(String(128), primary_key=True)
-
-
 class CryptoCertCache(Base):
     __tablename__ = "crypto_cert_cache"
 
@@ -212,9 +126,6 @@ class CryptoFinding(Base):
     snapshot_id: Mapped[int] = mapped_column(_snapshot())
     rule_id: Mapped[str] = mapped_column(String(64))
     severity: Mapped[str] = mapped_column(String(16))
-    # The object, if the finding is about one
-    object_id: Mapped[int | None] = mapped_column(
-        ForeignKey("crypto_objects.id", ondelete="CASCADE"))
     # The asset (mast.crypto.models), if the finding is about one (core
     # migration 0003)
     asset_id: Mapped[int | None] = mapped_column(

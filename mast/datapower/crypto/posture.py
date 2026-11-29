@@ -45,8 +45,7 @@ from mast.plugins import COLLECT_CRYPTO
 from mast.logging import make_logger
 
 from mast.crypto.cli import section as cli
-from .models import (CryptoException, CryptoFinding,
-                     CryptoObject, CryptoSnapshot)
+from .models import CryptoException, CryptoFinding, CryptoSnapshot
 from mast.crypto.models import CryptoAsset, CryptoCertificate
 from .rules import (RULES, SEVERITIES, Setup, View, qualified, self_checks,
                     settings, snapshot_rules)
@@ -147,18 +146,10 @@ def evaluate(snapshot_id, now=None, settings_=None):
             exception = _exception_for(
                 exceptions, finding.rule_id, finding.appliance,
                 finding.domain, finding.name, finding.subject, now)
-            # Both the asset and the native object, while the pages read
-            # the objects (until step 8c)
-            asset, obj = finding.asset, finding.obj
-            if asset is None and obj is not None:
-                asset = view.asset_of(obj)
-            if obj is None and asset is not None:
-                obj = view.object_of(asset)
             session.add(CryptoFinding(
                 snapshot_id=snapshot_id, rule_id=finding.rule_id,
                 severity=finding.severity,
-                object_id=getattr(obj, "id", None),
-                asset_id=getattr(asset, "id", None),
+                asset_id=getattr(finding.asset, "id", None),
                 subject=finding.subject[:800], message=finding.message,
                 remediation=finding.remediation,
                 exception_id=exception.id if exception else None))
@@ -195,15 +186,11 @@ def reapply(now=None):
         latest = latest_snapshots(session)
         rows = session.execute(
             select(CryptoFinding, CryptoSnapshot.appliance_id,
-                   CryptoObject.domain, CryptoObject.name, CryptoAsset.scope,
-                   CryptoAsset.name)
+                   CryptoAsset.scope, CryptoAsset.name)
             .join(CryptoSnapshot, CryptoSnapshot.id == CryptoFinding.snapshot_id)
-            .outerjoin(CryptoObject, CryptoObject.id == CryptoFinding.object_id)
             .outerjoin(CryptoAsset, CryptoAsset.id == CryptoFinding.asset_id)
             .where(CryptoFinding.snapshot_id.in_(list(latest.values()) or [0])))
-        for finding, appliance_id, domain, name, scope, asset_name in rows:
-            if domain is None and scope is not None:
-                domain, name = scope, asset_name
+        for finding, appliance_id, domain, name in rows:
             domain, name = _domain_name(finding, domain, name)
             exception = _exception_for(
                 exceptions, finding.rule_id, names.get(appliance_id), domain,
@@ -257,29 +244,23 @@ def findings_of(snapshot_ids, now=None):
     with db.session(write=False) as session:
         rows = session.execute(
             select(CryptoFinding, CryptoSnapshot.appliance_id,
-                   CryptoObject, CryptoAsset, CryptoException)
+                   CryptoAsset, CryptoException)
             .join(CryptoSnapshot, CryptoSnapshot.id == CryptoFinding.snapshot_id)
-            .outerjoin(CryptoObject, CryptoObject.id == CryptoFinding.object_id)
             .outerjoin(CryptoAsset, CryptoAsset.id == CryptoFinding.asset_id)
             .outerjoin(CryptoException,
                        CryptoException.id == CryptoFinding.exception_id)
             .where(CryptoFinding.snapshot_id.in_(list(snapshot_ids) or [0]))
             .order_by(CryptoFinding.id))
-        for finding, appliance_id, obj, asset, exception in rows:
-            domain = getattr(obj, "domain", None)
-            name = getattr(obj, "name", None)
-            if obj is None and asset is not None:
-                domain, name = asset.scope, asset.name
-            domain, name = _domain_name(finding, domain, name)
+        for finding, appliance_id, asset, exception in rows:
+            domain, name = _domain_name(finding, getattr(asset, "scope", None),
+                                        getattr(asset, "name", None))
             found.append(_finding_json(
                 finding.rule_id, finding.severity, finding.subject,
                 finding.message, finding.remediation, exception, now,
                 id=finding.id, snapshot_id=finding.snapshot_id,
                 appliance=names.get(appliance_id, ""), domain=domain,
-                name=name, object_id=finding.object_id,
-                asset_id=finding.asset_id,
-                object_class=getattr(obj, "class_", None) or
-                getattr(asset, "native_class", None)))
+                name=name, asset_id=finding.asset_id,
+                object_class=getattr(asset, "native_class", None)))
     return found
 
 
@@ -312,7 +293,7 @@ def self_check_findings(now=None, setup=None):
                 finding.rule_id, finding.severity, finding.subject,
                 finding.message, finding.remediation, exception, now,
                 id=None, snapshot_id=None, appliance=finding.appliance or "",
-                domain=None, name=finding.name, object_id=None, asset_id=None,
+                domain=None, name=finding.name, asset_id=None,
                 object_class=None))
     return found
 

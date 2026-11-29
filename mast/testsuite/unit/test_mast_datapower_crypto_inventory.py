@@ -32,8 +32,9 @@ from sqlalchemy import select, text
 from mast import jobs, registry
 from mast.datapower.crypto import inventory
 from mast.datapower.crypto.models import (
-    DETAILS, EXPORT, CryptoCert, CryptoCertCache, CryptoEdge, CryptoFile,
-    CryptoObject, CryptoSnapshot)
+    DETAILS, EXPORT, CryptoCertCache, CryptoSnapshot)
+from mast.crypto.models import (
+    CryptoAsset, CryptoCertificate, CryptoRelation)
 from mast.jobs import db
 from mast.testsuite.integration.crypto_lab import (
     ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
@@ -351,18 +352,19 @@ class TestCollect(InventoryCase):
             row = session.get(CryptoSnapshot, snapshot)
             self.assertEqual((row.ok, row.method, row.firmware, row.job_id),
                              (True, DETAILS, "IDG.11.0.0.3", "j1"))
-            objects = session.scalars(select(CryptoObject).where(
-                CryptoObject.snapshot_id == snapshot)).all()
-            certs = session.scalars(select(CryptoCert)).all()
-            edges = session.scalars(select(CryptoEdge)).all()
-            files = session.scalars(select(CryptoFile)).all()
-        self.assertIn("lab-https", {o.name for o in objects})
+            assets = session.scalars(select(CryptoAsset).where(
+                CryptoAsset.snapshot_id == snapshot)).all()
+            certs = session.scalars(select(CryptoCertificate)).all()
+            relations = session.scalars(select(CryptoRelation)).all()
+        self.assertIn("lab-https", {a.name for a in assets})
         self.assertEqual(len(certs), 3)
-        self.assertGreaterEqual(len(edges), 7)
-        self.assertEqual(len([f for f in files if f.domain == DOMAIN]), 6)
+        self.assertGreaterEqual(len(relations), 7)
+        self.assertEqual(len([a for a in assets if a.role == "file"
+                              and a.scope == DOMAIN]), 6)
         with db.engine().connect() as connection:
-            for table in ("crypto_objects", "crypto_certs", "crypto_snapshots",
-                          "crypto_cert_cache", "crypto_edges", "crypto_files"):
+            for table in ("crypto_assets", "crypto_certificates",
+                          "crypto_snapshots", "crypto_cert_cache",
+                          "crypto_relations"):
                 dump = repr(connection.execute(
                     text("SELECT * FROM " + table)).fetchall())
                 for secret in (PLAINTEXT_PASSWORD, ALIAS_PASSWORD,
@@ -408,7 +410,7 @@ class TestRetention(InventoryCase):
         self.assertEqual(done["crypto_snapshots_days"], 1)
         with db.session(write=False) as session:
             kept = {s.id for s in session.scalars(select(CryptoSnapshot))}
-            objects = {o.snapshot_id for o in session.scalars(select(CryptoObject))}
+            objects = {a.snapshot_id for a in session.scalars(select(CryptoAsset))}
         self.assertNotIn(old[0], kept)
         self.assertIn(old[1], kept)
         self.assertEqual(objects, kept)
@@ -578,10 +580,10 @@ class TestExport(InventoryCase):
         appliance_id = registry.by_name("dp1").id
         with db.session(write=False) as session:
             served = session.scalars(
-                select(CryptoCert.sha256).join(
-                    CryptoObject, CryptoObject.id == CryptoCert.object_id)
-                .where(CryptoCert.snapshot_id == self.newest,
-                       CryptoObject.name == "lab-server-cert")).one()
+                select(CryptoCertificate.sha256).join(
+                    CryptoAsset, CryptoAsset.id == CryptoCertificate.asset_id)
+                .where(CryptoCertificate.snapshot_id == self.newest,
+                       CryptoAsset.name == "lab-server-cert")).one()
         other = {"sha256": "ab" * 32, "subject": "CN=intermediate.test",
                  "issuer": "CN=root.test", "key_alg": "EC", "key_bits": 384,
                  "curve": "secp384r1", "sig_alg": "ecdsa-with-SHA384",

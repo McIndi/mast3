@@ -328,6 +328,15 @@ class TestFiles(PostureCase):
                               rule="datapower.unused-file")
         self.assertEqual([f[2] for f in found], ["app1/cert:///old.pem"])
 
+    def test_an_object_only_saved_does_not_use_a_file(self):
+        # In the saved configuration only: the running one names nothing
+        objects = [obj("CryptoCertificate", "gone",
+                       {"Filename": "cert:///gone.pem"}, running=False)]
+        found = self.findings(snapshot(
+            objects, files=[self.file("cert:///gone.pem")], file_users={}),
+            rule="datapower.unused-file")
+        self.assertEqual([f[2] for f in found], ["app1/cert:///gone.pem"])
+
     def test_nothing_is_said_about_a_domain_not_read(self):
         files = [self.file("cert:///a.pem"),
                  self.file("cert:///b.pem", domain="other"),

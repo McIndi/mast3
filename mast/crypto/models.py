@@ -28,9 +28,8 @@ the facts that are missing, and its native record (`native_class`, and
 them, one row for each such asset.
 * `crypto_relations`: which asset is linked to which, and how.
 
-Until step 8c, the DataPower collector also writes the tables of
-`mast.datapower.crypto.models` (`crypto_objects`, ...) into the same
-snapshot, for the rules and pages that read them.
+A plugin's rules and pages read the native records of its assets; core
+does not.
 """
 from datetime import datetime
 

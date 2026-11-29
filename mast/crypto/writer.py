@@ -32,11 +32,10 @@ def _now():
 
 
 def write(target_id, collected, job_id=None, error=None, kind=None,
-          collector=None, at=None, also=None):
+          collector=None, at=None):
     """
     _function_: `mast.crypto.writer.write(target_id, collected,
-    job_id=None, error=None, kind=None, collector=None, at=None,
-    also=None)`
+    job_id=None, error=None, kind=None, collector=None, at=None)`
 
     Keep one snapshot of the target `target_id` and return its id.
     `collected` is a `Collected` (or a dict of one, which is checked
@@ -44,11 +43,6 @@ def write(target_id, collected, job_id=None, error=None, kind=None,
     `collector` then name what failed. `at` is when it was collected,
     if `collected` does not say (default: now). The snapshot is `failed` with an
     error, `partial` if something could not be read, else `complete`.
-
-    `also`, if given, is called with `(session, snapshot_id, ids)`
-    (`ids`: the row of each asset by its key) in the same transaction,
-    so that the DataPower collector can keep its older records with the
-    snapshot until step 8c.
     """
     from mast.datapower.crypto.models import CryptoSnapshot
     from mast.jobs import db
@@ -68,8 +62,6 @@ def write(target_id, collected, job_id=None, error=None, kind=None,
                 completeness=FAILED)
             session.add(snapshot)
             session.flush()
-            if also is not None:
-                also(session, snapshot.id, {})
             return snapshot.id
         facts = dict(collected.facts)
         snapshot = CryptoSnapshot(
@@ -124,7 +116,5 @@ def write(target_id, collected, job_id=None, error=None, kind=None,
             session.add(CryptoRelation(
                 snapshot_id=snapshot.id, source_id=ids[item.source],
                 target_id=ids[item.target], type=item.type, via=item.via))
-        if also is not None:
-            session.flush()
-            also(session, snapshot.id, ids)
+        session.flush()
         return snapshot.id

@@ -68,9 +68,7 @@ from mast.crypto.cli import section as cli
 from mast.datapower.provider import cli as _provider
 
 _datapower = _provider.section("crypto")
-from .models import (
-    DETAILS, EXPORT, CryptoCert, CryptoCertCache, CryptoEdge, CryptoFile,
-    CryptoObject, CryptoSnapshot)
+from .models import DETAILS, EXPORT, CryptoCertCache
 
 __all__ = [
     "CLASSES", "sanitize", "objects_of", "names_of", "edges_of",
@@ -692,10 +690,6 @@ def collect(appliance, domains=None, delay=0.1, job_id=None, etc_dir=None):
 # Keeping it
 # ==========
 
-def _time(text):
-    return datetime.fromisoformat(text) if text else None
-
-
 def save(appliance_id, collected, now, job_id=None, error=None,
          started_at=None):
     """
@@ -704,9 +698,9 @@ def save(appliance_id, collected, now, job_id=None, error=None,
 
     Keep one snapshot: what `collect` returned, or the `error` that
     stopped it. Return the id of the snapshot. Core's writer
-    (`mast.crypto.writer`) keeps the normalized records
-    (`mast.datapower.crypto.normalize`); the older records of DataPower
-    are kept with them, in the same transaction, until step 8c.
+    (`mast.crypto.writer`) keeps it as normalized records
+    (`mast.datapower.crypto.normalize`), each object with its
+    configuration as its native record.
     """
     from mast import __version__
     from mast.crypto import writer
@@ -719,59 +713,7 @@ def save(appliance_id, collected, now, job_id=None, error=None,
         error = "Nothing was collected"
     return writer.write(
         appliance_id, records, job_id=job_id, error=error, kind="datapower",
-        collector=COLLECTOR, at=now,
-        also=lambda session, snapshot_id, ids: _save_older(
-            session, snapshot_id, collected))
-
-
-def _save_older(session, snapshot_id, collected):
-    """The records of `crypto_objects`, `crypto_certs`, `crypto_files`
-    and `crypto_edges`, which the rules and pages read until step 8c."""
-    ids = {}
-    for (domain, _class, name), item in sorted(
-            collected.get("objects", {}).items()):
-        row = CryptoObject(
-            snapshot_id=snapshot_id, domain=domain, class_=_class,
-            name=name, admin_state=item.get("admin_state"),
-            running=item["running"], saved=item["saved"],
-            attrs=item.get("attrs"),
-            has_plaintext_password=item["has_plaintext_password"],
-            op_state=item.get("op_state"),
-            status_error=item.get("status_error"),
-            listen=item.get("listen"))
-        session.add(row)
-        session.flush()
-        ids[(domain, _class, name)] = row.id
-    for (domain, name), parsed in collected.get("certs", {}).items():
-        session.add(CryptoCert(
-            snapshot_id=snapshot_id,
-            object_id=ids[(domain, "CryptoCertificate", name)],
-            sha256=parsed["sha256"], subject=parsed.get("subject"),
-            issuer=parsed.get("issuer"), serial=parsed.get("serial"),
-            sig_alg=parsed.get("sig_alg"), key_alg=parsed.get("key_alg"),
-            key_bits=parsed.get("key_bits"), curve=parsed.get("curve"),
-            not_before=_time(parsed.get("not_before")),
-            not_after=_time(parsed.get("not_after")),
-            sans=parsed.get("sans"),
-            self_signed=parsed.get("self_signed")))
-    file_users = collected.get("file_users")
-    for item in collected.get("files", []):
-        users = None
-        if file_users is not None:
-            # A file of cert: is the domain's own; sharedcert: and
-            # pubcert: are for every domain
-            users = sorted(
-                u for u in file_users.get(item["name"], ())
-                if item["location"] != "cert:"
-                or u.split("/", 1)[0] == item["domain"])
-        session.add(CryptoFile(snapshot_id=snapshot_id, users=users,
-                               **item))
-    for domain, fc, fn, tc, tn, via in sorted(collected.get("edges", ())):
-        source, target = ids.get((domain, fc, fn)), ids.get((domain, tc, tn))
-        if source and target:
-            session.add(CryptoEdge(snapshot_id=snapshot_id,
-                                   from_object_id=source,
-                                   to_object_id=target, via=via))
+        collector=COLLECTOR, at=now)
 
 
 # The commands
