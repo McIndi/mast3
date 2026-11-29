@@ -142,11 +142,12 @@ class TestMASTPackaging(unittest.TestCase):
 
     def test_the_console_script_is_mast(self):
         # The one command, also in a development home and a pip install,
-        # and the plugin of DataPower
+        # and the plugins of DataPower and Linux
         scripts = _entry_points("console_scripts")
         self.assertEqual(scripts["mast"].value, "mast.main:entry")
         plugins = {name: ep.value for name, ep in _entry_points("mast_plugin").items()}
-        self.assertEqual(plugins, {"datapower": "mast.datapower.plugin:manifest"})
+        self.assertEqual(plugins, {"datapower": "mast.datapower.plugin:manifest",
+                                   "linux": "mast.linux.plugin:manifest"})
 
     def test_the_launchers_are_mast_and_mast_python(self):
         # The installer has two launchers: `mast` runs `python -m mast`,

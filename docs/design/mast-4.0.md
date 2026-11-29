@@ -333,6 +333,8 @@ Snapshot storage, object relationships, certificates, findings, exceptions, post
 
 **Done when:** a Linux-only installation uses the production plugin interfaces and the crypto framework, with fixtures that are all open source.
 
+**Status (10a).** `mast.linux` (provider `linux`, entry point in the one distribution until step 1/9 splits them): the kind `linux` (`ssh_port`, `connect_timeout`, `command_timeout`; endpoint `ssh`; credential types `password` and `ssh-key`; `credential_test` = `linux.check-credentials`), the group `linux-reader`, and `linux.get-status` and `linux.check-credentials`. Only the fixed operations of `mast.linux.host.OPERATIONS` run; `/etc/os-release` is parsed as data. The way a command receives an SSH key: the runner opens a stored `ssh-key` credential (`mast.credentials.store.open_secret`) only for a command whose kinds take keys, and gives it as an `SSHIdentity` in a context variable (`mast.cli.results.current_identity`), never in the parameters of the job; the key and its passphrase are redacted. `mast.credentials.testing.params` uses the target parameter of the test command. The unit tests run against an SSH server in the test process (paramiko). Not built yet: the named certificate sources, the permitted roots and the TLS endpoints (attributes of the collector), `linux.collect-crypto` (it needs step 8), and the OpenSSH and NGINX container fixtures.
+
 ### 11. The permission-aware web UI
 
 * Core pages: Targets, Jobs, Commands, Crypto, and administration.

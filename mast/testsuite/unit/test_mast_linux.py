@@ -1,0 +1,327 @@
+# -*- coding: utf-8 -*-
+# This file is part of McIndi's Automated Solutions Tool (MAST).
+#
+# MAST is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License version 3
+# as published by the Free Software Foundation.
+#
+# MAST is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with MAST.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Copyright 2015-2026, McIndi Solutions, All rights reserved.
+"""
+Unit tests for the Linux plugin (mast.linux): the parsing of its fixed
+operations, get-status and check-credentials against an SSH server in
+this process (paramiko), a password and a stored SSH key, the pinned
+host key, and the key that reaches the command only in memory.
+"""
+import json
+import socket
+import threading
+import time
+import unittest
+
+import paramiko
+
+from mast import jobs, permissions, registry
+from mast.cli.results import SSHIdentity, stored_credential
+from mast.credentials import store, testing
+from mast.jobs import db
+from mast.jobs.auth import Principal
+from mast.jobs.models import Job, JobEvent, JobResult
+from mast.linux import commands, host as hosts, status
+from mast.testsuite.unit.test_mast_credentials import (
+    ADMIN, CredentialsCase, ssh_key)
+
+OS_RELEASE = """# A comment
+NAME="Fedora Linux"
+VERSION_ID=45
+PRETTY_NAME="Fedora Linux 45 (Server Edition)"
+ID=fedora
+EVIL=$(touch /tmp/pwned)
+not a line
+"""
+
+OUTPUTS = {
+    "cat /etc/os-release": OS_RELEASE,
+    "uname -r": "7.3.4-300.fc45.x86_64\n",
+    "cat /proc/uptime": "273845.12 1000.00\n",
+    "cat /proc/loadavg": "0.25 0.10 0.05 1/300 4242\n",
+    "cat /proc/meminfo": "MemTotal:       16000000 kB\n"
+                         "MemFree:         1000000 kB\n"
+                         "MemAvailable:    4000000 kB\n",
+    "true": "",
+}
+
+
+class SSHServer(object):
+    """An SSH server on 127.0.0.1 that takes the password `secret` of
+    the user `ops`, or the key `authorized`, and answers the fixed
+    operations. `commands` has every command that it was asked to run,
+    and `logins` how each login was made."""
+
+    def __init__(self, authorized=None):
+        self.host_key = paramiko.Ed25519Key.from_private_key(
+            __import__("io").StringIO(ssh_key()))
+        self.authorized = authorized
+        self.commands = []
+        self.logins = []
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        self.port = self.sock.getsockname()[1]
+        self.stopped = threading.Event()
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    @property
+    def pin(self):
+        return "{} {}".format(self.host_key.get_name(),
+                              self.host_key.get_base64())
+
+    def stop(self):
+        self.stopped.set()
+        self.sock.close()
+
+    def _serve(self):
+        while not self.stopped.is_set():
+            try:
+                client, _ = self.sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._session, args=(client,),
+                             daemon=True).start()
+
+    def _session(self, client):
+        server = self
+        transport = paramiko.Transport(client)
+        transport.add_server_key(self.host_key)
+
+        class Interface(paramiko.ServerInterface):
+            def get_allowed_auths(self, username):
+                return "password,publickey"
+
+            def check_auth_password(self, username, password):
+                if username == "ops" and password == "secret":
+                    server.logins.append("password")
+                    return paramiko.AUTH_SUCCESSFUL
+                return paramiko.AUTH_FAILED
+
+            def check_auth_publickey(self, username, key):
+                if server.authorized is not None and username == "ops" \
+                        and key.get_base64() == server.authorized:
+                    server.logins.append("key")
+                    return paramiko.AUTH_SUCCESSFUL
+                return paramiko.AUTH_FAILED
+
+            def check_channel_request(self, kind, chanid):
+                return paramiko.OPEN_SUCCEEDED
+
+            def check_channel_exec_request(self, channel, command):
+                command = command.decode()
+                server.commands.append(command)
+
+                def answer():
+                    # After paramiko answers the request
+                    time.sleep(0.05)
+                    if command in OUTPUTS:
+                        channel.sendall(OUTPUTS[command].encode())
+                        channel.send_exit_status(0)
+                    else:
+                        channel.send_stderr(b"not allowed\n")
+                        channel.send_exit_status(127)
+                    channel.close()
+                threading.Thread(target=answer, daemon=True).start()
+                return True
+
+        try:
+            transport.start_server(server=Interface())
+            while transport.is_active() and not self.stopped.is_set():
+                transport.join(0.2)
+        except Exception:
+            pass
+        finally:
+            transport.close()
+
+
+def public_base64(private_key):
+    """The base64 of the public key of an OpenSSH private key."""
+    return paramiko.Ed25519Key.from_private_key(
+        __import__("io").StringIO(private_key)).get_base64()
+
+
+class TestStatus(unittest.TestCase):
+
+    def test_os_release_is_data(self):
+        found = status.os_release(OS_RELEASE)
+        self.assertEqual(found["PRETTY_NAME"],
+                         "Fedora Linux 45 (Server Edition)")
+        self.assertEqual(found["VERSION_ID"], "45")
+        # Not run: kept as the text that it is
+        self.assertEqual(found["EVIL"], "$(touch /tmp/pwned)")
+        self.assertNotIn("not a line", " ".join(found))
+
+    def test_numbers(self):
+        self.assertEqual(status.uptime("273845.12 1000.00\n"), 273845.12)
+        self.assertIsNone(status.uptime(""))
+        self.assertEqual(status.loadavg("0.25 0.10 0.05 1/300 4242"),
+                         (0.25, 0.10, 0.05))
+        self.assertEqual(status.meminfo(OUTPUTS["cat /proc/meminfo"]),
+                         (16000000, 4000000))
+        self.assertEqual(status.describe_uptime(273845), "3d 4h 4m")
+
+    def test_only_fixed_operations(self):
+        self.assertEqual(set(hosts.OPERATIONS.values()), set(OUTPUTS))
+
+
+class LinuxCase(CredentialsCase):
+
+    def setUp(self):
+        super().setUp()
+        self.key = ssh_key()
+        self.server = SSHServer(authorized=public_base64(self.key))
+        self.addCleanup(self.server.stop)
+        registry.add("web1", "linux", "127.0.0.1",
+                     attributes={"ssh_port": self.server.port,
+                                 "connect_timeout": 5})
+
+    def pin(self, name="web1"):
+        registry.pin(name, "ssh", self.server.pin, "test")
+
+
+class TestCommands(LinuxCase):
+
+    def test_get_status_with_a_password(self):
+        self.pin()
+        result = commands.get_status(targets=["web1"],
+                                     credentials=["ops:secret"])
+        self.assertEqual(list(result.header), [
+            "target", "os", "kernel", "uptime", "load", "memory", "problem"])
+        self.assertEqual(result.rows, [[
+            "web1", "Fedora Linux 45 (Server Edition)",
+            "7.3.4-300.fc45.x86_64", "3d 4h 4m", "0.25 0.10 0.05",
+            "75% of 15.3 GiB used", ""]])
+        self.assertEqual(result.outcomes(), [True])
+        self.assertEqual(self.server.logins, ["password"])
+        # Nothing but the fixed operations
+        self.assertLessEqual(set(self.server.commands), set(OUTPUTS))
+
+    def test_a_wrong_password_is_a_failure(self):
+        self.pin()
+        result = commands.check_credentials(targets=["web1"],
+                                            credentials=["ops:wrong"])
+        self.assertEqual(result.rows[0][:3], ["web1", "no", "unknown"])
+        self.assertIn("Authentication", result.rows[0][4])
+        self.assertEqual(result.outcome, jobs.FAILED)
+
+    def test_a_host_key_that_is_not_the_pin(self):
+        registry.pin("web1", "ssh", "ssh-ed25519 " + public_base64(ssh_key()),
+                     "test")
+        result = commands.check_credentials(targets=["web1"],
+                                            credentials=["ops:secret"])
+        self.assertEqual(result.rows[0][1], "no")
+        self.assertIn("HostKeyMismatch", result.rows[0][4])
+        self.assertEqual(self.server.logins, [])
+
+    def test_a_stored_credential_needs_a_pin(self):
+        with stored_credential("deploy"):
+            result = commands.check_credentials(
+                targets=["web1"], credentials=["ops:secret"])
+        self.assertIn("NotPinned", result.rows[0][4])
+        self.assertEqual(self.server.logins, [])
+
+    def test_a_key_in_memory(self):
+        self.pin()
+        from mast.cli.results import stored_identity
+        with stored_credential("deploy"), stored_identity(
+                SSHIdentity("ops", self.key)):
+            result = commands.check_credentials(targets=["web1"])
+        self.assertEqual(result.rows[0][1], "yes", result.rows)
+        self.assertEqual(self.server.logins, ["key"])
+        self.assertNotIn(self.key, repr(SSHIdentity("ops", self.key)))
+
+    def test_an_encrypted_key(self):
+        key = ssh_key(passphrase="Key-Passphrase-1")
+        loaded = hosts.load_key(SSHIdentity("ops", key, "Key-Passphrase-1"))
+        self.assertEqual(loaded.get_base64(),
+                         paramiko.Ed25519Key.from_private_key(
+                             __import__("io").StringIO(key),
+                             password="Key-Passphrase-1").get_base64())
+        with self.assertRaises(ValueError):
+            hosts.load_key(SSHIdentity("ops", key, "wrong"))
+
+
+class TestStoredKeyJobs(LinuxCase):
+    """A job with a stored SSH key, through the queue and the runner."""
+
+    def setUp(self):
+        super().setUp()
+        # The Linux commands are in the group of the plugin
+        permissions.add_member("linux-reader", "alice")
+        self.pin()
+        store.create("web-key", "ops", type=store.SSH_KEY,
+                     private_key=self.key, bindings=["web1"],
+                     principal=ADMIN)
+
+    def run_job(self, command, **params):
+        job_id = jobs.submit(command, dict(targets=["web1"],
+                                           credential="web-key", **params),
+                             principal=ADMIN)
+        self.assertEqual(jobs.claim("w1", job_id=job_id), job_id)
+        jobs.run_job(job_id, "w1")
+        return job_id
+
+    def test_get_status_with_a_stored_key(self):
+        job_id = self.run_job("linux.get-status")
+        info = jobs.get(job_id)
+        self.assertEqual(info.status, jobs.SUCCEEDED, info.error)
+        self.assertEqual(self.server.logins, ["key"])
+        data = jobs.result(job_id).data
+        self.assertEqual(data["rows"][0][2], "7.3.4-300.fc45.x86_64")
+        self.assertEqual([u.appliance for u in store.uses("web-key")],
+                         ["web1"])
+        # The key is nowhere in the database
+        lines = [line for line in self.key.splitlines()
+                 if "PRIVATE KEY" not in line]
+        with db.session() as session:
+            stored = json.dumps([
+                session.get(Job, job_id).params,
+                [e.message for e in session.query(JobEvent)],
+                [(r.text, r.html, r.history, r.data)
+                 for r in session.query(JobResult)]], default=str)
+        for line in lines:
+            self.assertNotIn(line, stored)
+
+    def test_mast_credentials_test(self):
+        command = testing.command("web1")
+        self.assertEqual(command, "linux.check-credentials")
+        job_id = jobs.submit(command, testing.params("web-key", "web1"),
+                             principal=ADMIN)
+        jobs.claim("w1", job_id=job_id)
+        jobs.run_job(job_id, "w1")
+        outcome = testing._outcome(jobs.get(job_id), jobs.result(job_id))
+        self.assertTrue(outcome.ok, outcome.problem)
+        self.assertIsNone(outcome.can_write)
+        self.assertEqual(outcome.firmware,
+                         "Fedora Linux 45 (Server Edition)")
+
+    def test_a_key_is_not_given_to_a_datapower_command(self):
+        registry.add("dp9", "datapower", "127.0.0.1")
+        with self.assertRaises(store.InvalidValue):
+            store.rebind("web-key", ["web1", "dp9"], principal=ADMIN)
+
+    def test_the_group_of_the_plugin(self):
+        group = permissions.get_group("linux-reader")
+        self.assertEqual(group.sets, ("linux-reader",))
+        self.assertEqual(group.members, ("alice",))
+        permissions.add_member("linux-reader", "olga")
+        decision = permissions.check_command("olga", "linux.get-status",
+                                             ["web1"])
+        self.assertTrue(all(d.allowed for d in decision))
+        self.assertTrue(Principal("olga"))

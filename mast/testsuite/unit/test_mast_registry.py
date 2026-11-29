@@ -116,13 +116,13 @@ class TestRegistry(SqliteCase):
             (registry.InvalidValue, lambda: registry.add(
                 "x", "datapower", attributes={"soma_uri": "a\nb"})),
             # A kind that no plugin gives, and an endpoint without a port
-            (registry.InvalidValue, lambda: registry.add("x", "linux")),
+            (registry.InvalidValue, lambda: registry.add("x", "solaris")),
             (registry.InvalidValue, lambda: registry.add("x", "endpoint")),
             (registry.UnknownName,
              lambda: registry.update("nothing", notes="")),
             (registry.UnknownName, lambda: registry.fleet_add(
                 "e", "datapower", members=["nothing"])),
-            (registry.InvalidValue, lambda: registry.fleet_add("e", "linux")),
+            (registry.InvalidValue, lambda: registry.fleet_add("e", "solaris")),
         )
         for error, change in cases:
             with self.subTest(error=error.__name__):
@@ -284,15 +284,15 @@ class TestRegistry(SqliteCase):
         now = datetime.now(timezone.utc)
         with db.session() as session:
             session.add(TargetRecord(
-                name="web1", kind="linux", address="10.0.0.7",
+                name="web1", kind="solaris", address="10.0.0.7",
                 attributes={"ssh_port": 22}, schema_version=1, revision=1,
                 notes="", created_at=now, updated_at=now))
         found = registry.get("web1")
         self.assertEqual((found.kind, found.attributes),
-                         ("linux", {"ssh_port": 22}))
+                         ("solaris", {"ssh_port": 22}))
         self.assertEqual(found.trust, [])
         self.assertFalse(registry.is_a(found, "datapower"))
-        self.assertTrue(registry.is_a(found, "linux"))
+        self.assertTrue(registry.is_a(found, "solaris"))
         with self.assertRaises(registry.InvalidValue) as caught:
             registry.update("web1", attributes={"ssh_port": 2222})
         self.assertIn("install it", str(caught.exception))
@@ -606,7 +606,7 @@ class TestMastTargets(FilesCase):
         self.assertIn("trust soma (tls): ca", out)
         for args, message in (
                 (("add", "-n", "dp-one", "-k", "datapower"), "taken"),
-                (("add", "-n", "x", "-k", "linux"), "No installed plugin"),
+                (("add", "-n", "x", "-k", "solaris"), "No installed plugin"),
                 (("add", "-n", "x", "-k", "datapower", "-s", "soma_port"),
                  "NAME=VALUE"),
                 (("add", "-n", "x", "-k", "datapower", "-s", "colour=red"),
