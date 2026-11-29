@@ -76,9 +76,10 @@ fact is `NULL` with a `facts_missing` list that says which and why
 
 Details by role, one table each, so that the columns mean one thing:
 
-* `crypto_certs`: as now, keyed by asset (SHA-256, subject, issuer,
-serial, signature and key algorithm, key size or curve, validity, SANs,
-self-signed).
+* `crypto_certificates`: the columns of `crypto_certs` now, keyed by
+asset (SHA-256, subject, issuer, serial, signature and key algorithm,
+key size or curve, validity, SANs, self-signed). `crypto_certs` goes
+with the other DataPower tables in 8c.
 * `crypto_keys`: algorithm, size or curve, where it lives (`file`,
 `hsm`, `unknown`), and the certificate whose public key it is, if known.
 For a key file: its path, owner, group, mode and size, which a rule
@@ -165,7 +166,8 @@ native records, when they exist.
 
 Old snapshots are not converted: the new schema is authoritative from
 4.0. The core migration of 8a adds the new tables and columns. The one
-of 8c drops `crypto_objects` and `crypto_edges`, and deletes the
+of 8c drops `crypto_objects`, `crypto_certs`, `crypto_files` and
+`crypto_edges`, and deletes the
 snapshots that have no normalized records, with their findings and the
 exceptions (nobody uses them yet). That migration cannot be undone: a
 downgrade past it gives empty crypto tables. This is accepted for the
@@ -179,10 +181,42 @@ DataPower collector writing both layers (the old tables kept until the
 rules move).
 2. 8b: the rules on normalized records, the qualified ids, product
 rules in the plugin; the exporter on normalized records.
-3. 8c: drop `crypto_objects` and `crypto_edges`; move the generic code
-from `mast.datapower.crypto` to `mast.crypto`.
+3. 8c: drop the older DataPower tables; move the generic code from
+`mast.datapower.crypto` to `mast.crypto`.
 4. Step 10 then adds the Linux collector, and its fixtures prove the
 "Done when".
+
+## Status of 8a
+
+Built (core migration `0002`):
+
+* `mast.crypto.records`: `Collected` and its records (pydantic), checked
+when made: unique asset keys, details that name an asset of their role,
+relations and endpoints that name assets that are there, and the known
+roles, states, relations, sources and reasons of missing facts.
+* `mast.crypto.models`: `crypto_assets` (with `native_class` and
+`native`), `crypto_certificates`, `crypto_keys`, `crypto_tls`,
+`crypto_endpoints` and `crypto_relations`. `crypto_snapshots` gains
+`kind`, `collector`, `collector_version`, `completeness`, `started_at`
+and `facts`; `appliance_id` becomes `target_id` in 8c, with the code
+that reads it. A snapshot's `problems` are `{scope, object, reason}`.
+* `mast.crypto.writer.write`: one snapshot in one transaction, `failed`
+with an error, `partial` with problems, else `complete`. Its `also`
+hook lets the DataPower collector keep its older records in the same
+transaction until 8c.
+* `mast.datapower.crypto.normalize`: the records of DataPower.
+`CryptoProfile` is a `tls-server`, and an `SSLProxyProfile` a
+`tls-client` if its direction is `forward`. `SecureBackupMode` is a
+setting, not an asset; only the older tables keep it. The TLS facts are
+read for `SSLServerProfile` and `SSLClientProfile`: protocols, cipher
+suites in IANA names, and the groups that `pqc.effective_groups`
+gives (`classical` stands for every classical group); the signature
+algorithms are `unsupported`. A key takes its algorithm and size from
+the certificate that an identity pairs it with; a key that no identity
+pairs is `unavailable`. A snapshot's `collected_at` is now when the
+collection ended; `started_at` is when it began.
+
+The rules, pages and exporter still read the older tables (8b).
 
 ## Decisions
 
