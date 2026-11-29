@@ -25,7 +25,6 @@ from time import sleep
 from typing import Literal
 from pydantic import model_validator
 from mast.cli import Cli, Option, Table, say
-from mast.datapower.deployment.git_deploy import git_deploy
 from mast.plugin_utils.params import (
     ApplianceParams, BACKUPS_DIR, OUT_DIR, UPLOAD, configured, timeout_option)
 from mast.plugin_utils.results import Report, SeeDownload, StatusResults
@@ -587,10 +586,6 @@ DO NOT RUN AS ROOT!!!"""
                 params.postdeploy_command, out, err)}), show=False)
     return report
 
-
-git_deploy = cli.command(
-    'git-deploy', group='deployment', effect="change",
-    locks=["git-deploy"])(git_deploy)
 
 def _result_lines(response):
     """Return the lines of text in the result of a response."""

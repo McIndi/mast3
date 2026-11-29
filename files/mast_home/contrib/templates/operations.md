@@ -62,7 +62,6 @@ MAST reads the files again each time a program starts. Restart `mastd`,
 | `server.conf` | The web GUI: host, port, TLS, the secret key, HSTS, sessions (`[auth]`). |
 | `logging.conf` | The level and the size of the logs. |
 | `ssh.conf` | `mast datapower ssh` and the Terminal page: the timeouts, whether host keys that are not pinned are accepted, and how long a session of the Terminal page lasts. |
-| `service-config.conf` | `git-deploy`, see the [git-deploy Guide](./git-deploy.html). |
 | `xor.conf` | The key of `mast datapower xor`. |
 
 # Running MAST as a service

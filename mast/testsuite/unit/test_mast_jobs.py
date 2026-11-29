@@ -1862,10 +1862,6 @@ class TestCommandLine(CliCase):
         self.assertTrue(out.strip())
         self.assertEqual(jobs.list_jobs(), [])
 
-    def test_only_one_git_deploy_runs_at_a_time(self):
-        self.assertEqual(
-            jobs.resolve("datapower.git-deploy").locks, ["git-deploy"])
-
     def test_commands_that_only_read_are_not_exclusive(self):
         self.run_cli("look", "-a", "dp1", "--detach")
         self.assertFalse(self.only_job().exclusive)
