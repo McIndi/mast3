@@ -61,8 +61,8 @@ class NativeFile(object):
 
     One file of `cert:`, `pubcert:` or `sharedcert:`: `domain`,
     `location`, `name`, `size`, `modified`, and `users` (the
-    `domain/Class/name` of the objects that name it, or None if they
-    were not read).
+    `domain/Class/name` of the objects of the running configuration that
+    name it, or None if they were not read).
     """
 
     def __init__(self, asset, users):
@@ -110,9 +110,12 @@ class Native(object):
                 continue
             users = None
             if "users" not in (asset.facts_missing or {}):
+                # Those of the running configuration: an object that is
+                # only saved uses nothing yet
                 users = sorted({"{}/{}/{}".format(
                     u.scope, u.native_class or u.role, u.name)
-                    for u in view.linked_to(asset)})
+                    for u in view.linked_to(asset)
+                    if (u.native or {}).get("running") is not False})
             self.files.append(NativeFile(asset, users))
         self.files.sort(key=lambda f: (f.domain, f.name))
 
