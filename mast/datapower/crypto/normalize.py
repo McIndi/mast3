@@ -94,6 +94,17 @@ def _state(item):
     return ("enabled", None) if admin == "enabled" else ("unknown", None)
 
 
+def _references(attrs):
+    """The `(class, name, via)` of each object that `attrs` (the
+    configuration of an object) names."""
+    for via, value in (attrs or {}).items():
+        values = value if isinstance(value, list) else [value]
+        for item in values:
+            if isinstance(item, dict) and item.get("class") and \
+                    item.get("name"):
+                yield item["class"], item["name"], via
+
+
 def _native(item):
     native = {"attrs": item.get("attrs"), "running": item.get("running"),
               "saved": item.get("saved")}
@@ -203,6 +214,26 @@ def normalize(found, collector_version=None, started_at=None,
                 missing["port"] = "unavailable"
         assets.append(asset)
         roles[key] = role
+    # What the objects name that the configuration does not have: a
+    # built-in object (the crypto profile system-default), or one that
+    # is missing
+    named = []
+    for (domain, _class, name), item in sorted(objects.items()):
+        for target_class, target_name, via in _references(item.get("attrs")):
+            target = _key(domain, target_class, target_name)
+            if (domain, target_class, target_name) in objects:
+                continue
+            if target not in roles:
+                role = _role(target_class, {})
+                assets.append({
+                    "key": target, "role": role, "scope": domain,
+                    "name": target_name, "state": "unknown",
+                    "state_reason": "not in the configuration",
+                    "native_class": target_class,
+                    "native": {"in_configuration": False}})
+                roles[target] = role
+            named.append({"source": _key(domain, _class, name),
+                          "target": target, "via": via})
     # The certificates and the keys
     by_certificate = {}
     for (domain, name), parsed in sorted(found.get("certs", {}).items()):
@@ -236,6 +267,9 @@ def normalize(found, collector_version=None, started_at=None,
                 pairs.setdefault(source, {})["key"] = target
             elif via == "Certificate":
                 pairs.setdefault(source, {})["certificate"] = target
+    for item in named:
+        relations.append(dict(item, type=_relation(
+            roles[item["source"]], roles[item["target"]], item["via"])))
     for pair in pairs.values():
         if "key" in pair and "certificate" in pair:
             paired[pair["key"]] = pair["certificate"]
@@ -264,7 +298,9 @@ def normalize(found, collector_version=None, started_at=None,
                     roles[relation["target"]] == "tls-server":
                 endpoint["tls"] = relation["target"]
                 break
-    # The files, and the objects stored in them
+    # The files, and the objects stored in them. Whether nothing uses a
+    # file is known only with the users of each file (`file_users`)
+    file_users = found.get("file_users")
     files = {}
     for item in found.get("files", []):
         key = "{}/file/{}".format(item["domain"], item["name"])
@@ -273,11 +309,14 @@ def normalize(found, collector_version=None, started_at=None,
         assets.append({
             "key": key, "role": "file", "scope": item["domain"],
             "name": item["name"], "state": "unknown",
+            "facts_missing": {} if file_users is not None
+            else {"users": "unavailable"},
             "native_class": "File", "native": {
                 "location": item["location"], "size": item.get("size"),
                 "modified": item.get("modified")}})
         roles[key] = "file"
         files.setdefault(item["name"], []).append((item["domain"], key))
+    stored = set()
     for asset in list(assets):
         if asset["role"] not in ("certificate", "private-key", "secret-key"):
             continue
@@ -290,6 +329,32 @@ def normalize(found, collector_version=None, started_at=None,
                 continue
             relations.append({"source": asset["key"], "target": key,
                               "type": "stored-in", "via": "Filename"})
+            stored.add((asset["key"], key))
+    # Any other object that names a file (an AAA policy with an LTPA
+    # key, for example) uses it too
+    for name, users in sorted((file_users or {}).items()):
+        for domain, key in files.get(name, ()):
+            for user in sorted(users):
+                user_domain, _, rest = user.partition("/")
+                _class, _, user_name = rest.partition("/")
+                if name.startswith("cert:") and user_domain != domain:
+                    continue
+                source = _key(user_domain, _class, user_name)
+                if (source, key) in stored:
+                    continue
+                if source not in roles:
+                    role = _role(_class, {})
+                    assets.append({
+                        "key": source, "role": role, "scope": user_domain,
+                        "name": user_name, "state": "unknown",
+                        "native_class": _class, "native": {"attrs": None}})
+                    roles[source] = role
+                stored.add((source, key))
+                relations.append({
+                    "source": source, "target": key, "via": None,
+                    "type": "stored-in" if roles[source] in (
+                        "certificate", "private-key", "secret-key")
+                    else "uses"})
     problems = []
     for problem in found.get("problems", []):
         # A location of files that could not be listed is an object of

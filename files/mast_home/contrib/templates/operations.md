@@ -435,7 +435,7 @@ of the job, reads it and deletes it, also when something fails.
 * A user that may only read (see "A DataPower user that may only read")
 can read everything that the inventory needs.
 
-`mast crypto export` writes the newest snapshot of each appliance (or
+`mast crypto export` writes the newest snapshot of each target (or
 the one of `--snapshot ID`) to a file:
 
     :::bash
@@ -443,31 +443,39 @@ the one of `--snapshot ID`) to a file:
     ./mast crypto export -f xlsx      # a sheet each: certificates, keys, ...
     ./mast crypto export -f csv -a prod-dp1
 
-The CBOM (cryptographic bill of materials) has:
+The export reads only the normalized records of the inventory, so it is
+the same for every kind of target. Every asset has `mast:target`, its
+scope (`mast:domain` for DataPower), `mast:class` (the class of its
+DataPower object), `mast:role`, `mast:state` (with `mast:stateReason`)
+and the facts that could not be known (`mast:factsMissing`). The CBOM
+(cryptographic bill of materials) has:
 
-* each appliance as a `device`, with its firmware as the version;
-* each certificate, key, credential, password alias and TLS profile as
-a `cryptographic-asset`, with its state (`mast:opState`). An object
-that one of them names but the configuration does not have, such as
-the built-in crypto profile `system-default`, is there too, with
-`mast:inConfiguration` false;
+* each target as a `device`, with its kind and its firmware as the
+version;
+* each certificate, key, identity, trust store, password and TLS
+profile as a `cryptographic-asset`. An object that one of them names
+but the configuration does not have, such as the built-in crypto
+profile `system-default`, is there too, with the state reason `not in
+the configuration`;
 * the public key of each certificate, with its algorithm and size
-(the certificate's `subjectPublicKeyRef` names it);
-* the cipher suites of each TLS profile by their IANA names, each
-with its IANA code and its algorithms: the key exchange, the
-signature, the cipher and the MAC or the hash. A TLS 1.3 suite names
-only its cipher and its hash;
+(the certificate's `subjectPublicKeyRef` names it), and the algorithm
+and size of each private key that an identity pairs with a
+certificate;
+* the protocols, cipher suites and key exchange groups of each TLS
+profile, the suites by their IANA names, each with its IANA code and
+its algorithms: the key exchange, the signature, the cipher and the MAC
+or the hash. A TLS 1.3 suite names only its cipher and its hash;
 * the algorithms of the certificates and of the cipher suites, and the
 key exchange group of each port that the probe reached;
-* each listener or service that uses them as an `application`, with
-its address and port (`mast:listen`);
+* each listener or service as an `application`, a listener with its
+address and port (`mast:listen`);
 * each file of `cert:`, `pubcert:` and `sharedcert:` as a `file`, with
-the objects that use it (`mast:usedBy`), or `mast:unused`;
+what uses it (`mast:usedBy`), or `mast:unused`;
 * for each port of the newest `mast crypto probe`, a `protocol` with
 what it negotiated, the certificates that it served (also those that
 no certificate object has, such as the one of the WebGUI) and what it
 accepted and refused (`mast:accepts`, `mast:refuses`);
-* the references as `dependencies`;
+* the relations as `dependencies`;
 * the findings of the posture rules as `vulnerabilities`, each on the
 component that it is about, with its severity and remediation. A finding
 with an exception has the analysis `exploitable` and the response
@@ -475,7 +483,7 @@ with an exception has the analysis `exploitable` and the response
 
 The spreadsheet also has a sheet of the findings (see below). **Export**
 on the Crypto page downloads the same files, made from the newest
-snapshots of every appliance, for every user who may export
+snapshots of every target, for every user who may export
 (`mast/core/crypto-export`, in the group `viewer`).
 
 ## The posture rules

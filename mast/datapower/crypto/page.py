@@ -370,12 +370,12 @@ def download():
     The newest snapshot that worked of each appliance, as a file to
     download: `format` is `cbom` (CycloneDX 1.6 JSON, the default),
     `xlsx` or `csv` (the certificates). See
-    `mast.datapower.crypto.export`. A snapshot has no secret, so the
+    `mast.crypto.export`. A snapshot has no secret, so the
     file has none.
 
     Exposed at: `/api/v1/crypto/export?format=cbom|xlsx|csv` via GET
     """
-    from . import export
+    from mast.crypto import export
     format = flask.request.args.get("format", "cbom")
     if format not in export.FORMATS:
         return _error(400, "format is one of {}.".format(

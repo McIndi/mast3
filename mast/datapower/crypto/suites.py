@@ -17,7 +17,7 @@
 _module_: `mast.datapower.crypto.suites`
 
 What a TLS cipher suite is made of, for the CBOM
-(`mast.datapower.crypto.export`): its IANA name, its code in the IANA
+(`mast.crypto.export`): its IANA name, its code in the IANA
 registry, and the algorithms that its name gives (the key exchange, the
 authentication, the cipher and the MAC or the hash).
 

@@ -323,6 +323,37 @@ class TestDataPower(SqliteCase):
         self.assertEqual(server.native["attrs"]["Idcred"],
                          {"class": "CryptoIdentCred", "name": "lab-idcred"})
 
+    def test_what_names_an_object_or_a_file(self):
+        from mast.datapower.crypto.normalize import normalize
+        found = dict(self.found, objects=dict(self.found["objects"]))
+        key = (DOMAIN, "SSLServerProfile", "lab-server-profile")
+        found["objects"][key] = dict(found["objects"][key], attrs=dict(
+            found["objects"][key]["attrs"],
+            Valcred={"class": "CryptoValCred", "name": "system-valcred"}))
+        name = "cert:///lab-server.crt"
+        found["file_users"] = {name: {DOMAIN + "/AAAPolicy/lab-aaa"}}
+        collected = normalize(found)
+        by_key = {a.key: a for a in collected.assets}
+        # An object that the configuration names but has not
+        missing = by_key[DOMAIN + "/CryptoValCred/system-valcred"]
+        self.assertEqual((missing.role, missing.state, missing.state_reason),
+                         ("trust-store", "unknown", "not in the configuration"))
+        links = {(r.source, r.type, r.target) for r in collected.relations}
+        self.assertIn((DOMAIN + "/SSLServerProfile/lab-server-profile",
+                       "trusts", missing.key), links)
+        # Whatever names a file uses it
+        self.assertEqual(by_key[DOMAIN + "/AAAPolicy/lab-aaa"].role, "service")
+        self.assertIn((DOMAIN + "/AAAPolicy/lab-aaa", "uses",
+                       "{}/file/{}".format(DOMAIN, name)), links)
+        self.assertEqual(by_key["{}/file/{}".format(DOMAIN, name)]
+                         .facts_missing, {})
+        # Without the users of the files, whether one is used is not known
+        del found["file_users"]
+        collected = normalize(found)
+        self.assertEqual({a.key: a for a in collected.assets}[
+            "{}/file/{}".format(DOMAIN, name)].facts_missing,
+            {"users": "unavailable"})
+
     def test_no_secret_is_kept(self):
         with db.engine().connect() as connection:
             for table in ("crypto_assets", "crypto_certificates",

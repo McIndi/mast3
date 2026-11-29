@@ -223,8 +223,7 @@ The rules, pages and exporter still read the older tables (8b).
 
 ## Status of 8b (the rules)
 
-Built (core migration `0003`); the exporter and the pages on the
-normalized records are the rest of 8b:
+Built (core migration `0003`):
 
 * `mast.crypto.rules`: the framework, from `mast.datapower.crypto.rules`.
 A rule id is `provider.name`; `rule(..., kinds=, needs=)`; a plugin's
@@ -253,6 +252,28 @@ Migration `0003` qualifies the rule ids of the findings and exceptions
 (and its downgrade takes them back); `crypto.conf` and
 `mast crypto exception-add` still take the earlier ids
 (`mast.crypto.rules.ALIASES`).
+
+## Status of 8b (the exporter)
+
+Built: `mast.crypto.export` (it was `mast.datapower.crypto.export`)
+reads only the normalized records, and of a native record only its
+class (`mast:class`). The scope of an asset is named by its kind
+(`mast.plugins.Kind.scope`: `domain` for DataPower, `mast:domain`), so
+core needs no DataPower name. To keep what the export had:
+
+* The normalizer makes an asset of each object that the configuration
+names but does not have (a built-in `system-default`), in the state
+`unknown` with the reason `not in the configuration`, and links it.
+* Every object that names a file (an AAA policy with an LTPA key) uses
+it (`uses`; a certificate or a key is `stored-in` it), so that a file
+is `mast:unused` only when nothing uses it. A file whose users were
+not read has `users` missing, and is not called unused.
+
+What the export no longer has, because it is in a native record only:
+the admin state and `saved` (the state says it), the plaintext password
+of a key (its finding says it), and the size and date of a file. Only
+snapshots with normalized records (collected with 4.0) are exported.
+The pages on the normalized records are the rest of 8b.
 
 ## Decisions
 

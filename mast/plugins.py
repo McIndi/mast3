@@ -75,7 +75,7 @@ __all__ = ["Manifest", "Kind", "Group", "Migrations", "Failure", "GROUP", "API",
            "BROKEN", "INCOMPATIBLE", "CONFLICT", "INVALID", "MISSING",
            "manifests", "failures", "failure", "distribution", "fail",
            "kinds", "provider_of", "lineage", "capabilities", "accepting",
-           "base_of", "schema", "endpoints_of", "schema_version", "is_name",
+           "base_of", "scope_of", "schema", "endpoints_of", "schema_version", "is_name",
            "credential_types", "credential_test", "CREDENTIAL_TYPES",
            "Attribute", "Endpoint", "ATTRIBUTE_TYPES", "PROTOCOLS", "reset"]
 
@@ -170,7 +170,7 @@ class Kind(object):
     """
     _class_: `mast.plugins.Kind(name, title, extends=None,
     capabilities=(), attributes=(), endpoints=(), version=1,
-    credential_types=(), credential_test=None)`
+    credential_types=(), credential_test=None, scope="scope")`
 
     A kind of target that a plugin gives.
 
@@ -199,6 +199,9 @@ class Kind(object):
     the columns `works` and `can change` (`yes` or `no`), and `target`
     (or `appliance`), `firmware` and `problem`. A kind with the
     capability `test-credentials` has one.
+    * `scope`: What the scope of an asset of its crypto inventory is
+    called (`domain` for DataPower), for the exports
+    (`mast:domain`). An extension has the scope of its base kind.
     """
     name: str
     title: str
@@ -209,6 +212,7 @@ class Kind(object):
     version: int = 1
     credential_types: tuple = field(default=())
     credential_test: str = None
+    scope: str = "scope"
 
 
 # The kinds of target of core itself, which no plugin may give: a TCP or
@@ -411,6 +415,9 @@ def _kinds_problem(manifest):
                 is_name(c) for c in kind.capabilities):
             return "the capabilities {!r} of the kind {} are not a tuple " \
                    "of names".format(kind.capabilities, kind.name)
+        if not is_name(kind.scope):
+            return "the scope {!r} of the kind {} is not a lower-case " \
+                   "name".format(kind.scope, kind.name)
         problem = _schema_problem(kind)
         if problem:
             return problem
@@ -908,6 +915,18 @@ def base_of(kind):
     """
     chain = lineage(kind)
     return chain[-1] if chain else None
+
+
+def scope_of(kind):
+    """
+    _function_: `mast.plugins.scope_of(kind)`
+
+    Return what the scope of an asset of a target of `kind` is called
+    (`Kind.scope` of its base kind): `scope` for a kind that cannot be
+    used.
+    """
+    base = base_of(kind)
+    return kinds()[base].scope if base else "scope"
 
 
 def entry_kinds(kind):
