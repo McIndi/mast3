@@ -219,6 +219,19 @@ score. The earlier ids still work in `crypto.conf` and
 `mast crypto exception-add`, and the findings and exceptions that had
 them are renamed by `./mast jobs upgrade-db` (core revision `0003`).
 
+* **One export for every kind of target** (step 8b). `mast crypto
+export` and **Export** on the Crypto page read only the normalized
+records. Every asset of the CBOM has `mast:target`, its scope
+(`mast:domain` for DataPower), `mast:class`, `mast:role`, `mast:state`
+and the facts that were missing; a TLS profile has its protocols and
+key-exchange groups. The spreadsheet has a sheet of the listeners, and
+its columns are `Target`, `Scope` and `Name`. Only snapshots collected
+with 4.0 are exported. A built-in object that the configuration names
+(`system-default`) has the state reason `not in the configuration`
+instead of `mast:inConfiguration`; `mast:plaintextPassword`,
+`mast:adminState` and `mast:saved` are gone (the findings and the
+state say it), and so are the size and the date of a file.
+
 * **The Linux plugin** (`mast linux`): `get-status` reads the OS
 (`/etc/os-release`, as data), the kernel, the uptime, the load averages
 and the memory of Linux hosts over SSH, and `check-credentials` tests a

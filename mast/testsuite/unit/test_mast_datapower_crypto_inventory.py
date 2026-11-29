@@ -530,7 +530,7 @@ class TestExport(InventoryCase):
         inventory.save(registry.by_name("dp1").id, None, T0, error="away")
 
     def test_a_cbom_that_the_schema_accepts(self):
-        from mast.datapower.crypto import export
+        from mast.crypto import export
         snapshots = export.load()
         self.assertEqual([s["snapshot"].id for s in snapshots], [self.newest])
         document = export.cbom(snapshots)
@@ -557,7 +557,11 @@ class TestExport(InventoryCase):
         self.assertEqual(by_name["lab-old-key"]["cryptoProperties"]
                          ["relatedCryptoMaterialProperties"]["type"],
                          "private-key")
-        self.assertIn({"name": "mast:plaintextPassword", "value": "true"},
+        # The scope of DataPower is its domain, and the class of the
+        # native record stays
+        self.assertIn({"name": "mast:domain", "value": DOMAIN},
+                      by_name["lab-old-key"]["properties"])
+        self.assertIn({"name": "mast:class", "value": "CryptoKey"},
                       by_name["lab-old-key"]["properties"])
         self.assertEqual(by_name["lab-https"]["type"], "application")
         dependencies = {d["ref"]: d["dependsOn"] for d in document["dependencies"]}
@@ -569,7 +573,8 @@ class TestExport(InventoryCase):
         self.assertTrue(cyclonedx_errors(document))
 
     def test_a_cbom_has_files_probes_findings_and_the_appliance(self):
-        from mast.datapower.crypto import export, probe
+        from mast.crypto import export
+        from mast.datapower.crypto import probe
         appliance_id = registry.by_name("dp1").id
         with db.session(write=False) as session:
             served = session.scalars(
@@ -594,11 +599,6 @@ class TestExport(InventoryCase):
         evaluate(self.newest)
         snapshots = export.load()
         snap = snapshots[0]
-        # A reference to an object that the configuration does not have
-        profile = next(o for o in snap["objects"].values()
-                       if o.name == "lab-server-profile")
-        profile.attrs = dict(profile.attrs, Valcred={
-            "class": "CryptoValCred", "name": "system-valcred"})
         self.assertTrue(snap["findings"])
         snap["findings"][0]["exception"] = {
             "id": 7, "expires_at": "2027-01-31T00:00:00+00:00",
@@ -609,12 +609,6 @@ class TestExport(InventoryCase):
         dependencies = {d["ref"]: d["dependsOn"] for d in document["dependencies"]}
         self.assertEqual(by_ref["dp1"]["type"], "device")
         self.assertEqual(by_ref["dp1"]["version"], "IDG.11.0.0.3")
-        # The built-in object, and the reference to it
-        missing = "dp1/{}/CryptoValCred/system-valcred".format(DOMAIN)
-        self.assertIn({"name": "mast:inConfiguration", "value": "false"},
-                      by_ref[missing]["properties"])
-        self.assertIn(missing, dependencies[
-            "dp1/{}/SSLServerProfile/lab-server-profile".format(DOMAIN)])
         # The files, and what uses them
         files = [c for c in document["components"] if c["type"] == "file"]
         self.assertTrue(files)
@@ -689,8 +683,28 @@ class TestExport(InventoryCase):
         self.assertIn("the partner moves in January",
                       vulnerabilities[0]["analysis"]["detail"])
 
+    def test_an_object_that_the_configuration_names_but_has_not(self):
+        from mast.crypto import export
+        found = self.collect(FakeAppliance())
+        key = (DOMAIN, "SSLServerProfile", "lab-server-profile")
+        found["objects"][key]["attrs"] = dict(
+            found["objects"][key]["attrs"],
+            Valcred={"class": "CryptoValCred", "name": "system-valcred"})
+        snapshot_id = inventory.save(registry.by_name("dp1").id, found, T0)
+        document = export.cbom(export.load(snapshot_id))
+        self.assertEqual(cyclonedx_errors(document), [])
+        by_ref = {c["bom-ref"]: c for c in document["components"]}
+        dependencies = {d["ref"]: d["dependsOn"]
+                        for d in document["dependencies"]}
+        missing = "dp1/{}/CryptoValCred/system-valcred".format(DOMAIN)
+        self.assertIn({"name": "mast:stateReason",
+                       "value": "not in the configuration"},
+                      by_ref[missing]["properties"])
+        self.assertIn(missing, dependencies[
+            "dp1/{}/SSLServerProfile/lab-server-profile".format(DOMAIN)])
+
     def test_the_security_level_of_each_key_exchange_group(self):
-        from mast.datapower.crypto.export import _group_properties
+        from mast.crypto.export import _group_properties
         for group, level in (("X25519MLKEM768", 3), ("SecP256r1MLKEM768", 3),
                              ("SecP384r1MLKEM1024", 5), ("MLKEM512", 1),
                              ("mlkem1024", 5)):
@@ -762,12 +776,13 @@ class TestExport(InventoryCase):
                 book = openpyxl.load_workbook(path)
                 self.assertEqual(book.sheetnames,
                                  ["Certificates", "Keys", "Credentials",
-                                  "TLS profiles", "Files", "Findings"])
+                                  "TLS profiles", "Listeners", "Files",
+                                  "Findings"])
                 self.assertEqual(book["Certificates"].max_row, 4)
             else:
                 with open(path, newline="") as fin:
                     found = list(csv.reader(fin))
-                self.assertEqual(found[0][:3], ["Appliance", "Domain", "Object"])
+                self.assertEqual(found[0][:3], ["Target", "Scope", "Name"])
                 self.assertEqual(sorted(r[2] for r in found[1:]),
                                  ["lab-ca", "lab-old-cert", "lab-server-cert"])
 
@@ -781,5 +796,5 @@ class TestExport(InventoryCase):
 
 
 def inventory_export():
-    from mast.datapower.crypto import export
+    from mast.crypto import export
     return export

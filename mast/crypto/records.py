@@ -56,7 +56,7 @@ ROLES = ("certificate", "private-key", "secret-key", "identity",
 # presents an identity and trusts a trust store, an identity presents
 # its certificate and contains its key and CA certificates, a trust
 # store contains certificates, a certificate signs another, a
-# certificate or a key is stored in a file
+# certificate or a key is stored in a file, a service uses a file
 RELATIONS = ("uses", "presents", "trusts", "contains", "signs", "stored-in")
 
 STATES = ("enabled", "disabled", "up", "down", "unknown")

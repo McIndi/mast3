@@ -39,6 +39,8 @@ DATAPOWER = Kind(
     # SOMA and SSH both log in with a password
     credential_types=("password",),
     credential_test="datapower.check-credentials",
+    # The scope of an asset of the crypto inventory
+    scope="domain",
     attributes=(
         Attribute("soma_port", "port", default=5550,
                   help="The port of the XML management interface (SOMA)."),

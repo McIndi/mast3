@@ -515,6 +515,12 @@ class TestKinds(PluginsCase):
         self.assertEqual(self.failure("django").problem, plugins.MISSING)
         self.assertNotIn("django", plugins.kinds())
 
+    def test_a_scope_that_is_not_a_name(self):
+        bad, _ = fake_plugin("acme", kinds=(Kind("a", "A", scope="A Dir"),))
+        self.use(bad)
+        self.assertEqual(self.failure("acme").problem, plugins.INVALID)
+        self.assertIn("scope", plugins.failure("acme").reason)
+
     def test_extensions_in_a_circle(self):
         first, _ = fake_plugin("acme", kinds=(Kind("a", "A", extends="b"),))
         second, _ = fake_plugin("bolt", kinds=(Kind("b", "B", extends="a"),))

@@ -327,6 +327,43 @@ class TestCryptoInventory(ContainerTestCase):
         self.assertNotIn(PLAINTEXT_PASSWORD, dump)
         self.assertNotIn(ALIAS_PASSWORD, dump)
 
+    def test_the_export(self):
+        # What this firmware answers, kept and exported from the
+        # normalized records only (step 8b), is a CBOM that the schema
+        # of CycloneDX accepts
+        import json
+        from datetime import datetime, timezone
+
+        from mast import registry
+        from mast.crypto import export
+        from mast.datapower.crypto import inventory
+        from mast.jobs import db
+        from mast.testsuite.integration.crypto_lab import (
+            ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
+        from mast.testsuite.unit.test_mast_datapower_crypto_inventory import (
+            cyclonedx_errors)
+        db.configure("sqlite:///" + os.path.join(self.workdir, "export.sqlite"))
+        self.addCleanup(db.configure, None)
+        target = registry.add("lab", "datapower", "10.0.0.1")
+        found = inventory.collect(self.dp, [self.DOMAIN], delay=0.1)
+        snapshot = inventory.save(target.id, found,
+                                  datetime.now(timezone.utc))
+        snapshots = export.load(snapshot)
+        document = export.cbom(snapshots)
+        self.assertEqual(cyclonedx_errors(document), [])
+        by_ref = {c["bom-ref"]: c for c in document["components"]}
+        profile = by_ref["lab/{}/SSLServerProfile/lab-server-profile".format(
+            self.DOMAIN)]
+        self.assertIn({"name": "mast:domain", "value": self.DOMAIN},
+                      profile["properties"])
+        self.assertTrue(profile["cryptoProperties"]["protocolProperties"]
+                        ["cipherSuites"])
+        for name in ("cbom", "xlsx", "csv"):
+            raw = export.render(snapshots, name)
+            self.assertNotIn(PLAINTEXT_PASSWORD.encode(), raw, name)
+            self.assertNotIn(ALIAS_PASSWORD.encode(), raw, name)
+        self.assertTrue(json.loads(export.render(snapshots, "cbom")))
+
 
 class TestAccounts(ContainerTestCase):
 

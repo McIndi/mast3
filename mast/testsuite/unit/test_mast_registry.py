@@ -329,6 +329,13 @@ class TestExtensions(SqliteCase):
         PluginsCase.use(self, linux, django, apic)
         registry.add("web1", "linux", "10.0.0.7")
 
+    def test_the_scope_of_the_crypto_inventory(self):
+        from mast.plugins import scope_of
+        # An extension has the scope of its base kind
+        self.assertEqual([scope_of(k) for k in (
+            "datapower", "apic-gateway", "linux", "django", "nothing")],
+            ["domain", "domain", "scope", "scope", "scope"])
+
     def test_extensions_with_entries(self):
         found = registry.extend("web1", "django", "shop",
                                 {"settings": "shop.settings"})

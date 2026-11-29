@@ -19,12 +19,13 @@ _module_: `mast.crypto.commands`
 
 The commands of `mast crypto`.
 
-The code of the crypto inventory is still in `mast.datapower.crypto`.
-It moves to this package with the collector interface (design step 8).
+Most of the code of the crypto inventory is still in
+`mast.datapower.crypto`; it moves to this package in step 8c.
 """
 from mast.crypto.cli import cli
 
+from mast.crypto import export  # noqa: E402,F401
 from mast.datapower.crypto import inventory  # noqa: E402,F401
-from mast.datapower.crypto import posture, export, probe  # noqa: E402,F401
+from mast.datapower.crypto import posture, probe  # noqa: E402,F401
 
 __all__ = ["cli"]

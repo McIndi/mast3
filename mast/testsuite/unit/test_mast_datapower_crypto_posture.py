@@ -666,7 +666,7 @@ class TestCommands(PostureCase):
 class TestExport(PostureCase):
 
     def test_the_findings_sheet(self):
-        from mast.datapower.crypto import export
+        from mast.crypto import export
         item, parsed = certificate("old", days=-3)
         snapshot_id = self.keep(snapshot([item], dict([parsed])))
         posture.evaluate(snapshot_id)
