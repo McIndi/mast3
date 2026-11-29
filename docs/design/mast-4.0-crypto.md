@@ -55,7 +55,7 @@ domain is a scope; so is a certificate directory of a Linux host).
 | Role | DataPower | Linux |
 |---|---|---|
 | `certificate` | `CryptoCertificate` | a PEM file in a certificate source |
-| `private-key` | `CryptoKey` | (not collected in 4.0) |
+| `private-key` | `CryptoKey` | a key file in a certificate source (its metadata only, not read) |
 | `secret-key` | `CryptoSSKey` | |
 | `identity` | `CryptoIdentCred` (a key and its certificates, presented together) | |
 | `trust-store` | `CryptoValCred` | a trust store (CA bundle) |
@@ -81,6 +81,8 @@ serial, signature and key algorithm, key size or curve, validity, SANs,
 self-signed).
 * `crypto_keys`: algorithm, size or curve, where it lives (`file`,
 `hsm`, `unknown`), and the certificate whose public key it is, if known.
+For a key file: its path, owner, group, mode and size, which a rule
+judges without the contents.
 * `crypto_tls`: for a `tls-server` or `tls-client`: the protocol versions,
 the cipher suites (IANA names), the key-exchange groups, the signature
 algorithms, whether the peer is authenticated, and the source of each.
@@ -142,7 +144,7 @@ qualified ids. Exceptions store the qualified id.
 * A fact that is unknown is never treated as bad. A rule that needs a
 fact that is missing raises one `info` finding for each asset, which
 names the missing facts and why they are missing. A fact that is
-`not collected` on purpose (the private keys of a Linux host in 4.0)
+`not collected` on purpose (the algorithm of a key file of a Linux host, which is not read in 4.0)
 raises nothing; it shows only in the snapshot. A missing-fact finding
 never counts against the posture as a failure.
 
