@@ -47,6 +47,15 @@ without asking the database, so it also stops a job when the database
 is away. A request to an appliance that is in progress at that moment
 is still completed.
 
+A job runs only while its execution identity may run it. Before it
+decrypts a stored credential and calls the command, the runner checks
+the job again (`mast.jobs.queue.recheck`): the user that it runs as
+must exist and be enabled, and its permissions must still allow the
+command on each target and the use of the credential. The thread of the
+heartbeat checks again every `recheck_seconds` (`jobs.conf`, ten seconds
+by default), and a job whose permissions were revoked stops before its
+next request to an appliance (`JobRevoked`), and fails.
+
 What a command reports can repeat a secret parameter. The values of
 the secret parameters are removed from the progress, the result and
 the history before they are stored, see `mast.jobs.secrets.redactor`.
@@ -74,13 +83,19 @@ from mast.logging import make_logger
 
 __all__ = ["new_worker_id", "run_job", "run_next", "JobCancelled",
            "current_job", "run_children",
-           "JobLost"]
+           "JobLost", "JobRevoked"]
 
 
 class JobCancelled(BaseException):
     """Raised inside a command, from `mast.cli.say` or before a
     request to an appliance, when somebody asked to cancel its job. It is not an `Exception`, so that a
     command that catches every `Exception` does not continue."""
+
+
+class JobRevoked(BaseException):
+    """Raised inside a command, from `mast.cli.say` or before a request
+    to an appliance, when its execution identity may no longer run the
+    job (see the module). Not an `Exception`, as `JobCancelled`."""
 
 
 class JobLost(BaseException):
@@ -98,6 +113,11 @@ class _Lease(object):
         if started_at is None:
             started_at = time.monotonic()
         self.seconds = seconds
+        # Why the job may no longer run, set by the thread of the
+        # heartbeat (queue.recheck)
+        self.revoked = None
+        # The stored credential of the job, once it is known
+        self.credential = None
         self._lost = threading.Event()
         self._good_until = started_at + seconds
         # Set when somebody asked to cancel the job: by the thread of the
@@ -140,17 +160,41 @@ _LOST = (
     "It was not completed, and it is not known how much of it was done.")
 
 
-def _beat(job_id, worker_id, lease, stop, poll_seconds):
+def _recheck(job_id, lease, logger):
+    """Check the permissions of the job again, and mark the lease if
+    they were revoked."""
+    try:
+        problem = queue.recheck(job_id, lease.credential)
+    except Exception:
+        # The next check tries again; the lease ends if the database
+        # stays away
+        logger.debug("Could not check the job {} again".format(job_id),
+                     exc_info=True)
+        return
+    if problem and lease.revoked is None:
+        logger.warning("The job {} is stopped: {}".format(job_id, problem))
+        lease.revoked = problem
+
+
+def _beat(job_id, worker_id, lease, stop, poll_seconds,
+          recheck_seconds=None):
     """Keep the lease of the job: a heartbeat every third of the lease.
     Between the heartbeats, look every `poll_seconds` whether somebody
-    asked to cancel the job, which only reads one value."""
+    asked to cancel the job, which only reads one value, and every
+    `recheck_seconds` whether it may still run."""
     logger = make_logger("mast.jobs")
     every = lease.seconds / 3.0
     next_beat = time.monotonic() + every
+    if recheck_seconds is None:
+        recheck_seconds = config.recheck_seconds()
+    next_recheck = time.monotonic() + recheck_seconds
     while True:
         now = time.monotonic()
         if stop.wait(max(0.0, min(poll_seconds, next_beat - now))):
             return
+        if time.monotonic() >= next_recheck and lease.revoked is None:
+            _recheck(job_id, lease, logger)
+            next_recheck = time.monotonic() + recheck_seconds
         asked_at = time.monotonic()
         if asked_at < next_beat:
             if lease.cancel_requested:
@@ -201,6 +245,8 @@ def _execute(job_id, worker_id, lease, echo=None):
             echo(message)
         if cancelled:
             raise JobCancelled()
+        if lease.revoked:
+            raise JobRevoked(lease.revoked)
 
     def guard():
         # Called before each request to an appliance, so it does not
@@ -209,9 +255,11 @@ def _execute(job_id, worker_id, lease, echo=None):
             raise JobLost()
         if lease.cancel_requested:
             raise JobCancelled()
+        if lease.revoked:
+            raise JobRevoked(lease.revoked)
 
     try:
-        outcome = _call(job_id, worker_id, store, guard, redact)
+        outcome = _call(job_id, worker_id, store, guard, redact, lease)
     except JobLost:
         return None
     clean = {"status": lambda value: value, "html": redact[0].html,
@@ -306,11 +354,12 @@ def run_children(command, params_list, workers=4, poll_seconds=0.2):
     """
     from concurrent.futures import ThreadPoolExecutor, wait
     from mast.cli.results import checkpoint
-    from mast.jobs.auth import principal_of
+    from mast.jobs.auth import job_principal
     parent = current_job()
     if parent is None:
         raise RuntimeError("run_children runs only in the command of a job")
-    who = principal_of(queue.get(parent).submitted_by)
+    info = queue.get(parent)
+    who = job_principal(info.submitted_by, info.run_as)
     children = []
     for params in params_list:
         worker_id = "{}/child".format(new_worker_id())
@@ -339,7 +388,7 @@ def run_children(command, params_list, workers=4, poll_seconds=0.2):
                 break
             try:
                 checkpoint()
-            except JobCancelled:
+            except (JobCancelled, JobRevoked):
                 for job_id, _ in children:
                     try:
                         queue.cancel(job_id, principal=who)
@@ -364,7 +413,7 @@ def _stored_credential(name):
         yield
 
 
-def _call(job_id, worker_id, store, guard, redact):
+def _call(job_id, worker_id, store, guard, redact, lease=None):
     """Call the command and give each line of its progress to `store`.
     `guard` is called before each request to an appliance.
     Put the function that removes the secret parameters of the job in
@@ -382,6 +431,16 @@ def _call(job_id, worker_id, store, guard, redact):
                              "queued: {}. Queue it again.".format(
                                  "; ".join(changed))}
         _, name = queue.stored_credential(command.model, values)
+        # Its execution identity may have lost the right to run it, or to
+        # use its credential, since it was queued
+        problem = queue.recheck(job_id, name)
+        if problem:
+            redact[0] = secrets.redactor(command.model, values)
+            return {"status": FAILED,
+                    "error": "The job may no longer run: {}.".format(
+                        problem)}
+        if lease is not None:
+            lease.credential = name
         values, found = _with_stored_credential(job_id, command, values)
         redact[0] = secrets.redactor(command.model, values, extra=found)
         token = _current.set(job_id)
@@ -394,6 +453,12 @@ def _call(job_id, worker_id, store, guard, redact):
                 result = command.fn(command.model(**values))
         finally:
             _current.reset(token)
+    except JobRevoked as exc:
+        return {"status": FAILED,
+                "error": "The job was stopped while it ran, because it may "
+                         "no longer run: {}. What it did before that was "
+                         "not undone.".format(exc),
+                "history": traceback.format_exc()}
     except JobCancelled:
         return {"status": CANCELLED,
                 "error": "The job was cancelled while it ran. What it "
@@ -432,11 +497,12 @@ def _call(job_id, worker_id, store, guard, redact):
 
 
 def run_job(job_id, worker_id, lease_seconds=None, echo=None,
-            claimed_at=None, cancel=None, cancel_poll_seconds=None):
+            claimed_at=None, cancel=None, cancel_poll_seconds=None,
+            recheck_seconds=None):
     """
     _function_: `mast.jobs.runner.run_job(job_id, worker_id,
     lease_seconds=None, echo=None, claimed_at=None, cancel=None,
-    cancel_poll_seconds=None)`
+    cancel_poll_seconds=None, recheck_seconds=None)`
 
     Run a job that `worker_id` claimed, and store its progress and its
     result. Heartbeats are sent from another thread while the command
@@ -463,7 +529,8 @@ def run_job(job_id, worker_id, lease_seconds=None, echo=None,
     that runs the job does that when the user presses Ctrl-C. A request
     to cancel that is stored in the queue is seen within
     `cancel_poll_seconds` (default: `cancel_poll_seconds` in
-    `jobs.conf`).
+    `jobs.conf`). The permissions of the job are checked again every
+    `recheck_seconds` (default: `recheck_seconds` in `jobs.conf`).
     """
     logger = make_logger("mast.jobs")
     if lease_seconds is None:
@@ -474,7 +541,8 @@ def run_job(job_id, worker_id, lease_seconds=None, echo=None,
     stop = threading.Event()
     beat = threading.Thread(
         target=_beat,
-        args=(job_id, worker_id, lease, stop, cancel_poll_seconds),
+        args=(job_id, worker_id, lease, stop, cancel_poll_seconds,
+              recheck_seconds),
         name="mast-jobs-heartbeat", daemon=True)
     beat.start()
     logger.info("The worker {} starts the job {}".format(worker_id, job_id))

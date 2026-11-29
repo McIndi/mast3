@@ -146,10 +146,13 @@ class TestRules(PermissionsCase):
                 change()
 
     def test_the_seeded_groups(self):
-        self.assertEqual([g.name for g in permissions.list_groups()],
+        # The groups test-* are those of the tests (as_role)
+        self.assertEqual([g.name for g in permissions.list_groups()
+                          if not g.name.startswith("test-")],
                          ["admin", "datapower-operator", "datapower-reader",
                           "operator", "viewer"])
-        self.assertEqual(permissions.groups_of("alice"), ["viewer"])
+        self.assertEqual([g for g in permissions.groups_of("alice")
+                          if not g.startswith("test-")], ["viewer"])
         permissions.set_groups("alice", ["admin", "viewer"])
         self.assertEqual(permissions.groups_of("alice"), ["admin", "viewer"])
         with self.assertRaises(permissions.UnknownName):

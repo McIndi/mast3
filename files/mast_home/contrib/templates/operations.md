@@ -243,6 +243,34 @@ Ctrl-C in the program that runs it, and within about a second
 the web GUI. A request that has started is completed first. What the
 job did before it stopped is not undone.
 
+## Who a job runs as, and who may read it
+
+Each job records who submitted it, the user that it runs as (its
+execution identity: the submitter, or for a schedule the user that the
+schedule runs as), the permission path and the effect of its command,
+the version of its plugin, and the ids of its targets. `mast jobs show`
+and the Jobs page show "Runs as".
+
+A job runs only while that user may run it. Before a worker opens the
+stored credential of a job and calls its command, it checks the job
+again: the user must exist and be enabled, and its permission sets must
+still allow the command (`x`, and `w` for a change) on every target of
+the job, and the use of the credential there. While the job runs, the
+worker checks again every `recheck_seconds` (`[worker]` of `jobs.conf`,
+10 by default). A job whose rights were revoked fails, with the reason:
+a queued job before it starts, and a running job before its next
+request to a target (a request that has started is completed).
+
+Reading a job (its progress, its result and its files) needs `r` on the
+path of its command for **every** target of the job: a job on `dp1` and
+`dp2` is shown only to a user who may read that command on both. The
+lists and counts of the Jobs page, `mast jobs list` and the API leave
+out the jobs that the user may not read. Submitting a job does not let
+one read it, and cancelling one's own job does not need it. `r` on
+`mast/core/read-all-jobs` reads every job: the seeded `admin` set has
+it. The DataPower groups give `r` on their commands, and `viewer`
+reads the jobs of the crypto inventory and probe.
+
 ## Scheduled jobs
 
 A schedule puts a command in the job queue when its cron expression is
@@ -271,14 +299,22 @@ which is checked when the schedule is saved and again for each job.
 object, and `-s NAME=VALUE` sets one (a VALUE that is JSON, such as
 `["prod"]`, is read as JSON).
 * Its jobs run as `schedule:NAME`, with the permissions that the user
-who made the schedule has when it fires. The Jobs page shows by default only the jobs that people
+that it runs as has when it fires: by default the user who made it.
+`--run-as NAME` (and *Runs as* in the web UI) makes it run as another
+user, which is a delegation: it needs `x` on `mast/users/NAME` (the
+seeded `admin` set has `mast/users/*`). Changing the parameters of a
+schedule that runs as another user, or whom it runs as, needs it too;
+changing when it runs does not. The schedule records who made it, who
+changed it last and whom it runs as, and each job its schedule and its
+execution identity. The Jobs page shows by default only the jobs that people
 submitted; its "Submitted by" list shows the jobs of every schedule, or
 of one.
 * If the job of the last run still waits or runs when the schedule is
 due again, that run is skipped, and `schedule-list` says why.
-* If the admin who made it is removed, disabled or no longer an
-operator or an admin, the schedule is paused, with the reason. Enable
-it again once that is fixed, or make it again as another admin.
+* If the user that it runs as is removed, disabled or may no longer
+run it, the schedule is paused, with the reason. Enable it again once
+that is fixed, or make it run as another user (`mast schedules update
+-n NAME --run-as USER`).
 * If no worker was running, the runs that were missed are not made up,
 except that after a short gap (up to an hour) a schedule that was due
 runs once. Several workers on one database do not queue a run twice.
@@ -1043,6 +1079,8 @@ A path names a command or a resource, and its last segment may end in
 | `mast/core/add-target` | `mast targets add`, a command of core (`mast/core/cancel-own-job`: cancelling one's own jobs) |
 | `mast/credentials/dp-reader` | A stored credential |
 | `mast/targets/dp1`, `mast/fleets/lab` | A target, a fleet |
+| `mast/users/nightly` | Scheduling work that runs as the user `nightly` (`x`) |
+| `mast/core/read-all-jobs` | Reading every job, whatever its command and targets (`r`) |
 
 `r` reads (and discovers a command), `w` changes (and permits the
 change effects of a command), `x` executes a command or uses a
@@ -1098,8 +1136,11 @@ plugin's group cannot know:
         --allow x --fleet lab
     ./mast groups add -n nightly-creds -s nightly-creds
 
-A schedule acts with the permissions of the user who made it, each time
-it fires: if that user may no longer run it, it pauses, and says why. The API has the same under `/api/v1/permission-sets`,
+A schedule acts with the permissions of the user that it runs as (who
+made it, unless `--run-as` names another user), each time it fires: if
+that user may no longer run it, it pauses, and says why. A job reads
+back only for those with `r` on its command on all of its targets (see
+"Who a job runs as, and who may read it"). The API has the same under `/api/v1/permission-sets`,
 `/api/v1/groups` and `/api/v1/permissions/check` (admins).
 
 ## Sessions

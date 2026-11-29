@@ -77,6 +77,7 @@ def act_as(case, user):
     _, token = tokens.issue(user, "test")
     patcher = mock.patch.dict(os.environ, {"MAST_TOKEN": token})
     patcher.start()
+    case.addCleanup(identity.reset)
     case.addCleanup(patcher.stop)
     identity.reset()
 

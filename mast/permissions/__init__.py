@@ -83,7 +83,7 @@ __all__ = [
     "remove_set", "get_set", "list_sets", "add_group", "update_group",
     "remove_group", "get_group", "list_groups", "grant", "revoke",
     "add_member", "remove_member", "groups_of", "rules_of", "decide",
-    "check_command", "ROLE_GROUPS", "sync_plugin_groups", "may_run_any",
+    "check_command", "decide_at", "ROLE_GROUPS", "sync_plugin_groups", "may_run_any",
     "set_groups",
 ]
 
@@ -92,10 +92,13 @@ CAPABILITIES = ("r", "w", "x")
 # Actions of core that are not commands, and have a path mast/core/NAME
 CORE_ACTIONS = {
     "cancel-own-job": "Cancel a job that one submitted oneself.",
+    "read-all-jobs": "Read every job, its events and its result, whatever "
+                     "its command and its targets (r).",
 }
 
-# The roots of the paths that are resources, not commands
-RESOURCE_ROOTS = ("credentials", "targets", "fleets")
+# The roots of the paths that are resources, not commands. x on
+# mast/users/NAME lets one schedule work that runs as the user NAME
+RESOURCE_ROOTS = ("credentials", "targets", "fleets", "users")
 
 _NAME = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 _SEGMENT = re.compile(r"^[A-Za-z0-9_.:@\[\]-]+$")
@@ -120,6 +123,10 @@ SEED = {
                                 "list-kinds", "crypto-posture",
                                 "crypto-rules", "crypto-exceptions",
                                 "crypto-export")),
+                   {"path": "mast/core/crypto-inventory", "allow": ["r"],
+                    "scope": {"all": True}},
+                   {"path": "mast/core/crypto-probe", "allow": ["r"],
+                    "scope": {"all": True}},
                    {"path": "mast/targets/*", "allow": ["r"]},
                    {"path": "mast/fleets/*", "allow": ["r"]})),
     "operator": ("Cancel the jobs that one submitted, and take the crypto "
@@ -132,7 +139,8 @@ SEED = {
                       "scope": {"all": True}})),
     "admin": ("Manage the identities, the permissions, the targets, the "
               "fleets, the credentials, the schedules and the jobs of "
-              "core.", _rules(
+              "core, read every job, and schedule work that runs as any "
+              "user.", _rules(
                   {"path": "mast/core/*", "allow": ["r", "w", "x"],
                    "scope": {"all": True}},
                   {"path": "mast/credentials/*", "allow": ["r", "w", "x"],
@@ -140,7 +148,8 @@ SEED = {
                   {"path": "mast/targets/*", "allow": ["r", "w", "x"],
                    "scope": {"all": True}},
                   {"path": "mast/fleets/*", "allow": ["r", "w", "x"],
-                   "scope": {"all": True}})),
+                   "scope": {"all": True}},
+                  {"path": "mast/users/*", "allow": ["x"]})),
 }
 
 # The groups that the roles of MAST 3.x and of the first 4.0 homes were
@@ -936,14 +945,27 @@ def decide(user, capability, path, target=None, rules=None):
     given. `rules` are the user's `Match`es (`rules_of`), to ask several
     questions at once.
     """
+    rules = rules_of(user) if rules is None else rules
+    where = None if target is None else _target(target)
+    return decide_at(user, capability, path, where, rules, target)
+
+
+def decide_at(user, capability, path, where, rules, label=None):
+    """
+    _function_: `mast.permissions.decide_at(user, capability, path,
+    where, rules, label=None)`
+
+    `decide` for a target given as `(id, fleet ids)` (or None for no
+    target), without asking the registry: for a target that a job
+    recorded, which may be gone. `label` is the name of the target in
+    the `Decision`.
+    """
     if capability not in CAPABILITIES:
         raise InvalidRule("A capability is r, w or x, not {!r}".format(
             capability))
     check_path(path)
     if "*" in path:
         raise InvalidRule("A question is about one path, without *.")
-    rules = rules_of(user) if rules is None else rules
-    where = None if target is None else _target(target)
     allowed, denied = [], []
     for match in rules:
         rule = match.rule
@@ -955,8 +977,10 @@ def decide(user, capability, path, target=None, rules=None):
             denied.append(match)
         if capability in rule.allow and _covers(rule.scope, where):
             allowed.append(match)
+    if label is None and where is not None:
+        label = "target {}".format(where[0])
     return Decision(user=user, capability=capability, path=path,
-                    target=target, allowed=bool(allowed) and not denied,
+                    target=label, allowed=bool(allowed) and not denied,
                     allowed_by=tuple(allowed), denied_by=tuple(denied))
 
 

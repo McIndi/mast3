@@ -60,6 +60,7 @@ _DEFAULTS = {
     ("worker", "passive_slots"): "1",
     ("worker", "poll_seconds"): "2",
     ("worker", "cancel_poll_seconds"): "1",
+    ("worker", "recheck_seconds"): "10",
     ("worker", "mastd"): "true",
     ("worker", "schedules"): "true",
     ("secrets", "key_file"): "etc/local/jobs.key",
@@ -167,6 +168,22 @@ def cancel_poll_seconds():
     except ValueError:
         value = 0
     return value if value > 0 else 1.0
+
+
+def recheck_seconds():
+    """
+    _function_: `mast.jobs.config.recheck_seconds()`
+
+    Return the number of seconds between two checks of a running job
+    whether its execution identity may still run it (see
+    `mast.jobs.runner`). A value of 0 or less is taken as the default,
+    10.
+    """
+    try:
+        value = float(_get("worker", "recheck_seconds"))
+    except ValueError:
+        value = 0
+    return value if value > 0 else 10.0
 
 
 def mastd_worker():

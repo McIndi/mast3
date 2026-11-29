@@ -108,6 +108,16 @@ class Job(Base):
     exclusive: Mapped[bool] = mapped_column(Boolean)
     # The name of the principal that submitted the job
     submitted_by: Mapped[str] = mapped_column(String(200))
+    # The user whose permissions the job has (its execution identity),
+    # or "mast" for MAST itself. None for a job that was queued before
+    # migration 4007: it runs as its submitted_by
+    run_as: Mapped[str | None] = mapped_column(String(200))
+    # What was checked when it was queued, so that it can be checked
+    # again (and read) without the plugin: the permission path of the
+    # command, its effect and the version of its provider
+    permission_path: Mapped[str | None] = mapped_column(String(255))
+    effect: Mapped[str | None] = mapped_column(String(16))
+    provider_version: Mapped[str | None] = mapped_column(String(64))
     # The job that made this job. Not used yet.
     parent_id: Mapped[str | None] = mapped_column(
         String(32), ForeignKey("jobs.id"), index=True)
@@ -222,9 +232,13 @@ class Schedule(Base):
     cron: Mapped[str] = mapped_column(String(100))
     enabled: Mapped[bool] = mapped_column(Boolean)
     description: Mapped[str] = mapped_column(Text)
-    # The principal that made it. Its jobs run with the role of this
-    # principal, as long as it may submit jobs.
+    # The principal that made it, and the last one that changed it
     created_by: Mapped[str] = mapped_column(String(200))
+    updated_by: Mapped[str | None] = mapped_column(String(200))
+    # The user whose permissions its jobs have (checked at each firing).
+    # The maker, or another user if the maker may act for them (x on
+    # mast/users/NAME)
+    run_as: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
     # The last time the schedule was due and handled: a job was

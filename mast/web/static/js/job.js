@@ -27,6 +27,7 @@ function summary(job) {
     const box = $("summary");
     box.replaceChildren();
     const items = [["Command", job.command], ["Submitted", when(job.created_at) + " by " + job.submitted_by],
+                   ["Runs as", job.run_as || job.submitted_by],
                    ["Started", when(job.started_at)], ["Finished", when(job.finished_at)],
                    ["Appliances", job.targets.join(" ")], ["Worker", job.worker_id || ""]];
     if (job.parent_id) items.push(["Parent", el("a", {href: "/jobs/" + job.parent_id}, job.parent_id.slice(0, 8))]);

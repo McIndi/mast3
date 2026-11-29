@@ -114,6 +114,7 @@ def show(params: Show):
            if info.cancel_requested and not info.finished else ""),
         "Submitted:  {} by {}".format(
             _when(info.created_at), info.submitted_by),
+        "Runs as:    {}".format(info.run_as or info.submitted_by),
         "Started:    {}".format(_when(info.started_at)),
         "Finished:   {}".format(_when(info.finished_at)),
         "Worker:     {}".format(info.worker_id or ""),
@@ -258,7 +259,11 @@ def _show_schedule(info):
         "Next runs: {}".format(", ".join(
             _when(t) for t in schedules.next_runs(info.cron, count=3))),
         "Made by:   {} at {}".format(info.created_by, _when(info.created_at)),
+        "Runs as:   {}".format(schedules.run_as_of(info)),
     ]
+    if info.updated_by and info.updated_by != info.created_by:
+        lines.append("Changed:   by {} at {}".format(
+            info.updated_by, _when(info.updated_at)))
     if info.description:
         lines.append("About:     {}".format(info.description))
     if info.last_fired_at:
@@ -296,6 +301,9 @@ class ScheduleAdd(ScheduleName):
              "JSON (appliances='[\"dp1\"]').")
     description: str = Option("", short="d", help="What it is for.")
     disabled: bool = Option(False, help="Add it paused.")
+    run_as: str | None = Option(
+        None, help="The user whose permissions its jobs have. The default "
+                   "is you; another user needs x on mast/users/NAME.")
 
 
 @schedules_cli.command("add", effect="change", id="add-schedule")
@@ -303,11 +311,13 @@ def schedule_add(params: ScheduleAdd):
     """Add a schedule: a command that the workers put in the job queue
     when its cron expression is due. A command that talks to appliances needs
     a stored credential (credential), not credentials. Its jobs run as
-    schedule:NAME with the role of who made it."""
+    schedule:NAME with the permissions of --run-as (you, by default) at
+    the time that each one is queued."""
     info = _schedule_do(
         schedules.add, params.name, params.command,
         _parse_params(params.params, params.set), params.cron,
-        description=params.description, enabled=not params.disabled)
+        description=params.description, enabled=not params.disabled,
+        run_as=params.run_as)
     return Text("Added\n" + _show_schedule(info))
 
 
@@ -320,19 +330,23 @@ class ScheduleUpdate(ScheduleName):
         default_factory=list, short="s",
         help="Change one parameter, NAME=VALUE; the others stay.")
     description: str | None = Option(None, short="d", help="A new description.")
+    run_as: str | None = Option(
+        None, help="Another user whose permissions its jobs have (needs x "
+                   "on mast/users/NAME, unless it is you).")
 
 
 @schedules_cli.command("update", effect="change", id="update-schedule")
 def schedule_update(params: ScheduleUpdate):
-    """Change the cron expression, the parameters or the description of
-    a schedule."""
+    """Change the cron expression, the parameters, the description or
+    the execution identity (--run-as) of a schedule."""
     new = None
     if params.params is not None or params.set:
         base = schedules.get(params.name,
                              principal=cli_principal()).params if params.params is None else {}
         new = dict(base, **_parse_params(params.params, params.set))
     info = _schedule_do(schedules.update, params.name, cron_text=params.cron,
-                        params=new, description=params.description)
+                        params=new, description=params.description,
+                        run_as=params.run_as)
     return Text("Updated\n" + _show_schedule(info))
 
 

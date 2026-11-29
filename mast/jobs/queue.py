@@ -62,7 +62,8 @@ from sqlalchemy import and_, delete, false, func, or_, select, true, update
 from sqlalchemy.orm import aliased
 
 from mast.jobs import config, db, registry, secrets
-from mast.jobs.auth import SYSTEM, authorize
+from mast.jobs.auth import (
+    SYSTEM, Denied, authorize, command_path, job_principal, job_reader)
 from mast.jobs.models import (
     CANCELLED, FINISHED, LOST, QUEUED, RUNNING, SCHEDULED, Job, JobEvent,
     JobResult, JobTarget, Worker)
@@ -74,7 +75,7 @@ __all__ = [
     "abandon", "reap",
     "worker_seen", "worker_gone", "workers",
     "appliance_names", "stored_credential", "STORED_CREDENTIAL_WIDGET",
-    "changed_targets",
+    "changed_targets", "recheck",
     "NotPassive", "TargetRefused",
     "JobInfo", "EventInfo", "ResultInfo", "Heartbeat", "WorkerInfo",
     "JobNotFound", "NotOwner", "NotQueued",
@@ -117,6 +118,10 @@ class JobInfo(BaseModel):
     status: str
     exclusive: bool
     submitted_by: str
+    run_as: str | None = None
+    permission_path: str | None = None
+    effect: str | None = None
+    provider_version: str | None = None
     parent_id: str | None
     created_at: datetime
     started_at: datetime | None
@@ -431,6 +436,7 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
             command=command, effect=getattr(cmd, "effect", None))
     if exclusive is None:
         exclusive = getattr(cmd, "exclusive", True)
+    provider = command.partition(".")[0]
     # A command can make all of its jobs passive (Command.passive)
     passive = passive or (getattr(cmd, "passive", False) and not exclusive)
     if passive and (exclusive or getattr(cmd, "exclusive", True)):
@@ -448,6 +454,11 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
             status=QUEUED,
             exclusive=bool(exclusive),
             submitted_by=principal.name,
+            run_as=SYSTEM.name if principal.system else principal.acts_for,
+            permission_path=getattr(cmd, "path", None) or command_path(
+                command),
+            effect=getattr(cmd, "effect", None),
+            provider_version=_provider_version(provider),
             parent_id=parent_id,
             created_at=now,
             cancel_requested=False,
@@ -482,16 +493,83 @@ def attach(job_id):
             .values(attached_until=_lease(_now(), None)))
 
 
+def _provider_version(provider):
+    """The version of the provider of a command: of core, or of its
+    plugin."""
+    from mast import __version__, plugins
+    if provider == "core":
+        return __version__
+    manifest = plugins.manifests().get(provider)
+    return None if manifest is None else str(manifest.version)
+
+
+def _path_of(job):
+    """The permission path of a job, also of one queued before 4007."""
+    return job.permission_path or command_path(job.command)
+
+
+def _where(session, job_ids):
+    """The targets of the jobs `job_ids`, for `mast.permissions
+    .decide_at`: `{job id: [(target id, fleet ids)]}`. The fleets are
+    those of the target now; a removed target is in no fleet."""
+    from mast.registry.models import FleetMember
+    rows = session.execute(
+        select(JobTarget.job_id, JobTarget.target_id)
+        .where(JobTarget.job_id.in_(job_ids),
+               JobTarget.target_id.is_not(None))
+        .order_by(JobTarget.id)).all()
+    ids = {target_id for _, target_id in rows}
+    fleets = {}
+    if ids:
+        for fleet_id, target_id in session.execute(
+                select(FleetMember.fleet_id, FleetMember.target_id)
+                .where(FleetMember.target_id.in_(ids))):
+            fleets.setdefault(target_id, set()).add(fleet_id)
+    found = {}
+    for job_id, target_id in rows:
+        found.setdefault(job_id, []).append(
+            (target_id, tuple(sorted(fleets.get(target_id, ())))))
+    return found
+
+
+def _readable(session, query, reader, limit=None, batch=200):
+    """The jobs of `query` (in its order) that `reader` may read, at
+    most `limit`."""
+    offset, count = 0, 0
+    while True:
+        jobs = list(session.scalars(query.offset(offset).limit(batch)))
+        if not jobs:
+            return
+        offset += len(jobs)
+        where = _where(session, [job.id for job in jobs])
+        for job in jobs:
+            if reader.may_read(_path_of(job), where.get(job.id, ())):
+                yield job
+                count += 1
+                if limit is not None and count >= limit:
+                    return
+
+
 def get(job_id, principal=SYSTEM):
     """
     _function_: `mast.jobs.queue.get(job_id, principal=SYSTEM)`
 
-    Return the `JobInfo` of a job. Raises `JobNotFound`.
+    Return the `JobInfo` of a job. Raises `JobNotFound`, or `Denied` if
+    `principal` may not read it (`r` on the path of its command for each
+    of its targets, see `mast.jobs.auth.job_reader`).
     """
     with db.session(write=False) as session:
         job = _require(session, job_id)
         info = _info(session, job)
-    authorize(principal, "read", command=info.command, targets=info.targets)
+        if not getattr(principal, "system", False):
+            authorize(principal, "read")
+            where = _where(session, [job.id])
+            if not job_reader(principal).may_read(
+                    _path_of(job), where.get(job.id, ())):
+                raise Denied(
+                    "{} may not read the job {}: it needs r on {} for "
+                    "each of its targets".format(
+                        principal.name, job.id[:8], _path_of(job)))
     return info
 
 
@@ -567,13 +645,18 @@ def list_jobs(status=None, limit=50, principal=SYSTEM, submitted_by=None,
     default is both.
     """
     authorize(principal, "read")
+    reader = job_reader(principal)
     query = _filtered(
-        select(Job).order_by(Job.created_at.desc(), Job.id).limit(limit),
+        select(Job).order_by(Job.created_at.desc(), Job.id),
         status=status, submitted_by=submitted_by, command=command,
         appliance=appliance, before=before, parent_id=parent_id,
         schedule_id=schedule_id, scheduled=scheduled)
     with db.session(write=False) as session:
-        return [_info(session, job) for job in session.scalars(query)]
+        if reader.everything:
+            return [_info(session, job)
+                    for job in session.scalars(query.limit(limit))]
+        return [_info(session, job)
+                for job in _readable(session, query, reader, limit)]
 
 
 def count_jobs(principal=SYSTEM, **filters):
@@ -584,9 +667,13 @@ def count_jobs(principal=SYSTEM, **filters):
     no limit.
     """
     authorize(principal, "read")
-    query = _filtered(select(func.count()).select_from(Job), **filters)
+    reader = job_reader(principal)
     with db.session(write=False) as session:
-        return session.scalar(query)
+        if reader.everything:
+            return session.scalar(
+                _filtered(select(func.count()).select_from(Job), **filters))
+        return sum(1 for _ in _readable(
+            session, _filtered(select(Job), **filters), reader))
 
 
 def events(job_id, after=0, principal=SYSTEM):
@@ -630,7 +717,8 @@ def cancel(job_id, principal=SYSTEM):
     progress (see `mast.jobs.runner`). What the command did before
     that is not undone. A finished job does not change.
     """
-    info = get(job_id, principal)
+    # One may cancel one's own job without reading it
+    info = get(job_id)
     authorize(principal, "cancel", command=info.command, targets=info.targets,
               owner=info.submitted_by)
     now = _now()
@@ -652,7 +740,7 @@ def cancel(job_id, principal=SYSTEM):
                 .values(cancel_requested=True)).rowcount
             if requested:
                 _event(session, job_id, "state", "cancel requested", now)
-    return get(job_id, principal)
+    return get(job_id)
 
 
 def _reap(session, now):
@@ -857,6 +945,55 @@ def changed_targets(job_id):
                 problems.append("{} changed (revision {}, now {})".format(
                     target.name, row.revision, target.revision))
     return problems
+
+
+def recheck(job_id, credential=None):
+    """
+    _function_: `mast.jobs.queue.recheck(job_id, credential=None)`
+
+    Check again that the job may run, as it is now: that its execution
+    identity exists and is enabled, that its permissions still allow
+    its command (`x`, and `w` for a change) on each target that it
+    recorded, and the use of the stored credential `credential` there
+    (`x` on `mast/credentials/NAME`). Return None, or why it may not.
+    It uses only what the job recorded, not the plugin. The runner
+    calls it before it decrypts a credential, and again while the
+    command runs.
+    """
+    from mast import permissions
+    with db.session(write=False) as session:
+        job = _require(session, job_id)
+        submitted_by, run_as = job.submitted_by, job.run_as
+        path, effect, command = _path_of(job), job.effect, job.command
+        where = _where(session, [job.id]).get(job.id, [])
+    try:
+        principal = job_principal(submitted_by, run_as)
+    except Denied as exc:
+        return str(exc)
+    if principal.system:
+        return None
+    user = principal.acts_for
+    rules = permissions.rules_of(user)
+    needed = [("x", path)]
+    if effect is None:
+        # A job from before 4007 does not know its effect: it needs w
+        # unless its command says otherwise
+        try:
+            effect = getattr(registry.resolve(command), "effect", "change")
+        except Exception:
+            effect = "change"
+    if effect == "change":
+        needed.append(("w", path))
+    if credential:
+        needed.append(("x", "mast/credentials/{}".format(credential)))
+    for capability, wanted in needed:
+        for target in (where or [None]):
+            decision = permissions.decide_at(user, capability, wanted,
+                                             target, rules)
+            if not decision.allowed:
+                return "{} may no longer run it: {}".format(
+                    principal.name, decision.reason)
+    return None
 
 
 def load(job_id, worker_id):

@@ -47,7 +47,7 @@ OTHER = "another long password"
 # homes gave: an operator also runs the commands of DataPower and uses
 # the stored credentials
 _ROLE_GROUPS = {
-    "viewer": ["viewer"],
+    "viewer": ["viewer", "test-readers"],
     "operator": ["viewer", "operator", "datapower-operator",
                  "test-operators"],
     "admin": ["viewer", "operator", "admin", "datapower-operator",
@@ -60,10 +60,19 @@ def as_role(role):
     The groups of the old role `role`, for a test: `users.add(name,
     password, as_role("operator"))`. The group test-operators (`x` on
     every stored credential, and the commands of the plugins of the
-    tests, on every target) is made when it is first needed.
+    tests, on every target) and test-readers (`r` on those commands:
+    reading their jobs) are made when they are first needed.
     """
     from mast import permissions
     groups = _ROLE_GROUPS[role]
+    if "test-readers" in groups:
+        try:
+            permissions.get_group("test-readers")
+        except permissions.UnknownName:
+            permissions.add_set("test-readers", [
+                {"path": "mast/{}/*".format(provider), "allow": ["r"],
+                 "scope": {"all": True}} for provider in TEST_PROVIDERS])
+            permissions.add_group("test-readers", sets=["test-readers"])
     if "test-operators" in groups:
         try:
             permissions.get_group("test-operators")

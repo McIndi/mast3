@@ -95,6 +95,7 @@ function edit(schedule) {
         commandSelect.value = schedule.command;
         form.elements.cron.value = schedule.cron;
         form.elements.description.value = schedule.description;
+        form.elements.run_as.value = schedule.run_as || schedule.created_by;
         form.elements.enabled.checked = schedule.enabled;
         targets.setAppliances(schedule.params.appliances || []);
         targets.setStoredCredential(schedule.params.credential || null);
@@ -116,6 +117,8 @@ form.addEventListener("submit", async (event) => {
     const params = await built.collect();
     const data = {cron: form.elements.cron.value.trim(), description: form.elements.description.value,
                   enabled: form.elements.enabled.checked, params: params};
+    const runAs = form.elements.run_as.value.trim();
+    if (runAs) data.run_as = runAs;
     const original = form.elements.original.value;
     let done;
     if (original) {
@@ -160,6 +163,7 @@ function scheduleRow(schedule) {
     return el("tr", {},
         el("td", {}, schedule.name, schedule.description ? el("div", {className: "form-text"}, schedule.description) : null),
         el("td", {}, el("code", {className: "small"}, schedule.command)),
+        el("td", {className: "small"}, schedule.run_as || schedule.created_by),
         el("td", {className: "text-nowrap"}, el("code", {className: "small"}, schedule.cron)),
         el("td", {className: "small"}, schedule.enabled ? utc(schedule.next_run) : ""),
         el("td", {className: "small"}, last),
