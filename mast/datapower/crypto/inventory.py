@@ -16,12 +16,10 @@
 """
 _module_: `mast.datapower.crypto.inventory`
 
-`mast crypto inventory`: what cryptography the appliances use, kept in
-the job database (`mast.datapower.crypto.models`) as one snapshot of
-each appliance at each run.
-
-The parent job starts one child job (`datapower.collect-crypto`) for each
-appliance (`mast.jobs.runner.run_children`). For each domain, a child:
+The collector of the crypto inventory of DataPower
+(`datapower.config`): `mast crypto inventory` (`mast.crypto.inventory`)
+starts one child job of `datapower.collect-crypto` for each appliance,
+which keeps one snapshot with core's writer. For each domain, a child:
 
 1. reads the running and the saved configuration of the whole domain,
 once each, and keeps the crypto and TLS objects (`CLASSES`) without
@@ -55,16 +53,12 @@ import time
 from datetime import datetime, timezone
 
 from lxml import etree
-from pydantic import field_validator, model_validator
 from sqlalchemy import select
 
 from mast.cli import Option, Table, say
-from mast.plugins import COLLECT_CRYPTO
-from mast.cli.results import stored_credential_name
 from mast.logging import make_logger
 from mast.plugin_utils.params import ApplianceParams, timeout_option
 
-from mast.crypto.cli import section as cli
 from mast.datapower.provider import cli as _provider
 
 _datapower = _provider.section("crypto")
@@ -74,8 +68,8 @@ __all__ = [
     "CLASSES", "sanitize", "objects_of", "names_of", "edges_of",
     "status_of", "listen_of", "MGMT_CLASSES", "parse_certificate",
     "certificate_from_details", "certificate_from_export", "files_of",
-    "spec_for", "firmware_version", "inventory", "inventory_appliance",
-    "collect"]
+    "spec_for", "firmware_version", "inventory_appliance", "child_params",
+    "collect", "CollectCrypto"]
 
 MGMT = "http://www.datapower.com/schemas/management"
 
@@ -719,84 +713,40 @@ def save(target_id, collected, now, job_id=None, error=None,
 # The commands
 # ============
 
-class Inventory(ApplianceParams):
+class CollectCrypto(ApplianceParams):
     timeout: int = timeout_option(60)
     domains: list[str] = Option(
         default_factory=list, short="d",
         help="The domains to read. The default is every domain.")
-    workers: int = Option(
-        4, short="w", help="How many appliances to read at the same time.")
     request_delay: float = Option(
         0.1,
         help="The seconds to wait between two requests to one appliance.")
 
-    @model_validator(mode="before")
-    @classmethod
-    def _every_appliance(cls, data):
-        """With no appliances, every registered appliance."""
-        if isinstance(data, dict) and not data.get("appliances"):
-            from mast import registry
-            found = [a.name for a in registry.list_targets("datapower")]
-            if not found:
-                raise ValueError("there is no registered appliance; give "
-                                 "the appliances")
-            data = dict(data, appliances=found)
-        return data
 
-    @field_validator("workers")
-    @classmethod
-    def _at_least_one(cls, value):
-        if value < 1:
-            raise ValueError("must be 1 or more")
-        return value
+def child_params(target, options):
+    """
+    _function_: `mast.datapower.crypto.inventory.child_params(target,
+    options)`
 
-
-class InventoryOne(Inventory):
-    pass
-
-
-def _child_params(params, appliance, credentials=None):
-    """The parameters of the child of one appliance. A stored credential
-    goes by its name, so that the child is checked as the parent was.
-    `credentials` are those of this appliance; the default is all of
-    `params.credentials`."""
-    found = {"appliances": [appliance], "domains": list(params.domains),
-             "timeout": params.timeout, "request_delay": params.request_delay,
-             "workers": 1}
-    name = params.credential or stored_credential_name()
-    if name:
-        found["credential"] = name
+    The parameters of `datapower.collect-crypto` for the appliance
+    `target`, from the options of `mast crypto inventory`
+    (`mast.plugins.Collector.params`).
+    """
+    found = {"appliances": [target], "domains": list(options["scopes"]),
+             "timeout": options["timeout"],
+             "request_delay": options["request_delay"]}
+    if options.get("credential"):
+        found["credential"] = options["credential"]
     else:
-        found["credentials"] = list(
-            params.credentials if credentials is None else credentials)
-        found["no_check_hostname"] = params.no_check_hostname
-    return found
-
-
-def _targets(params):
-    """The appliances that `params.appliances` stand for, one for each
-    child job, in order and without repeats, as `(name, credentials)`.
-    An environment stands for its members, which share the credentials
-    given for it, as they do in `Environment`."""
-    from mast import registry
-    names = list(params.appliances)
-    credentials = list(params.credentials)
-    paired = len(credentials) > 1 and len(credentials) == len(names)
-    found, seen = [], set()
-    for index, name in enumerate(names):
-        for appliance in registry.resolve([name]):
-            if appliance.name in seen:
-                continue
-            seen.add(appliance.name)
-            found.append((appliance.name,
-                          [credentials[index]] if paired else credentials))
+        found["credentials"] = list(options["credentials"])
+        found["no_check_hostname"] = options["no_check_hostname"]
     return found
 
 
 @_datapower.command("collect-crypto", effect="read", group="inventory",
                     exclusive=False,
                     passive=True)
-def inventory_appliance(params: InventoryOne):
+def inventory_appliance(params: CollectCrypto):
     """Read the crypto inventory of one appliance and keep it as a
 snapshot. mast crypto inventory runs this for each appliance; run it
 yourself only to read one appliance again."""
@@ -849,57 +799,6 @@ class _Inventoried(Table):
 
     def __init__(self, rows, oks, history=""):
         super().__init__(self.HEADER, rows, history=history)
-        self._oks = oks
-
-    def outcomes(self):
-        return list(self._oks)
-
-
-@cli.command("inventory", effect="read", needs=(COLLECT_CRYPTO,),
-             id="crypto-inventory", group="inventory",
-             exclusive=False, passive=True)
-def inventory(params: Inventory):
-    """Read the crypto inventory of the appliances: the certificates,
-keys, credentials and TLS profiles of every domain, what uses them, and
-the files of cert:, pubcert: and sharedcert:. No password or key is
-kept. Each appliance is a child job. With no appliances, every
-registered appliance. Run it each day with a stored credential for
-collecting."""
-    from mast.jobs import queue
-    from mast.jobs.runner import current_job, run_children
-    if current_job() is None:
-        # Not a job (a test, a script): read the appliances here
-        return inventory_appliance(**dict(
-            _child_params(params, None), appliances=list(params.appliances),
-            credentials=list(params.credentials)))
-    targets = _targets(params)
-    say("Reading {} appliance(s)".format(len(targets)))
-    children = run_children(
-        "datapower.collect-crypto",
-        [_child_params(params, name, credentials)
-         for name, credentials in targets],
-        workers=params.workers)
-    rows, oks = [], []
-    for (name, _), child in zip(targets, children):
-        info = queue.get(child)
-        result = queue.result(child)
-        data = result.data if result is not None else None
-        row = data["rows"][0] if data and data.get("rows") else None
-        rows.append([name, info.status, child] + (row[2:9] if row else
-                                                  [""] * 7)
-                    + [info.error.splitlines()[0][:200] if info.error
-                       else (row[10] if row else "")])
-        oks.append(info.status == "succeeded")
-    return _Children(rows, oks)
-
-
-class _Children(Table):
-    HEADER = ("Appliance", "Status", "Job", "Firmware", "Method",
-              "Crypto objects", "Certificates", "Files", "Problems",
-              "Findings", "Error")
-
-    def __init__(self, rows, oks):
-        super().__init__(self.HEADER, rows)
         self._oks = oks
 
     def outcomes(self):

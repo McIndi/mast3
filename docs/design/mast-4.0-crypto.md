@@ -112,25 +112,36 @@ fit the normalized records and is truly its own.
 
 ## The collector interface
 
-A plugin declares its collectors in its manifest, as it declares pages:
+A plugin declares its collectors in its manifest, as it declares kinds:
 
 ```python
-manifest = Manifest(..., collectors=("mast.datapower.crypto.collector:collector",))
+manifest = Manifest(..., collectors=(Collector(
+    "datapower.config", ("datapower",), "datapower.collect-crypto",
+    params="mast.datapower.crypto.inventory:child_params"),))
 ```
 
-A collector names the kinds it collects (`kinds=("datapower",)`), its
-command (`datapower.collect-crypto`, so that the permission of the
-provider applies, D-step 6) and a version. The command returns a
-`Collected` object (pydantic: snapshot facts, assets, details,
-relations, native records and problems). Core's **snapshot writer**
-validates it, sets `completeness`, writes it in one transaction, and
-runs the rules. A collector never writes the
-tables itself.
+A `Collector` names itself (`datapower.config`, which each snapshot
+keeps), the kinds it collects (and their extensions), its command
+(`datapower.collect-crypto`, so that the permission of the provider
+applies, D-step 6) and, if its parameters are not the default
+`{"targets": [name], "credential"/"credentials"}`, a function that makes
+them from the options of the inventory. Its version is that of its
+plugin. It is declared in the manifest, not imported, so that MAST
+checks it without the code of the plugin.
 
-`mast crypto inventory` stays a parent operation with one child job for
-each target, as now; each child runs the collector of the kind of its
-target, under the identity of the parent (6c). A target whose kind has
-no collector is reported, not skipped silently.
+The command reads one target into a `Collected` object (pydantic:
+snapshot facts, assets, details, relations, native records and
+problems) and hands it to core's **snapshot writer**, which validates
+it, sets `completeness` and writes it in one transaction; then the
+rules run. A collector never writes the tables itself.
+
+`mast crypto inventory` (`mast.crypto.inventory`) stays a parent
+operation with one child job for each target, as now; each child runs
+the collector of the kind of its target (an extension's first), under
+the identity of the parent (6c). A target whose kind has no collector is
+reported as a row of its own, and fails the inventory; with no targets
+given, the inventory reads every registered target that has a
+collector.
 
 ## Rules
 
@@ -327,11 +338,22 @@ follow. `CryptoSnapshot`, `CryptoFinding`, `CryptoException` and
 `mast.datapower.crypto.models` keeps only DataPower's certificate cache
 (`crypto_cert_cache`) and how the certificates were read.
 
-Still to do in 8c, each its own part: the collector interface
-(`Manifest.collectors`, `datapower.collect-crypto`, and `mast crypto
-inventory` running the collector of each target's kind), then the
-posture, the probe and the page moved to `mast.crypto`, the probe
-taking its management ports from the endpoints of the kind.
+## Status of 8c, part 3 (the collector interface)
+
+Built: `mast.plugins.Collector` and `Manifest.collectors`, checked with
+the manifest (a name and a command of the provider, a tuple of kinds,
+`params` as `module:function`); `plugins.collector_of(kind)` (the
+nearest kind wins). `mast crypto inventory` is core's
+(`mast.crypto.inventory`): its options are `targets` and `scopes`
+(`appliances` and `domains` are still read, for the schedules of 3.x),
+and each row is what the child kept: its job, its snapshot, the
+completeness and the numbers of assets and findings.
+`datapower.collect-crypto` is DataPower's collector command, and
+`mast.datapower.crypto.inventory.child_params` makes its parameters.
+
+Still to do in 8c (part 4): the posture, the probe and the page moved to
+`mast.crypto`, the probe taking its management ports from the endpoints
+of the kind.
 
 ## Decisions
 

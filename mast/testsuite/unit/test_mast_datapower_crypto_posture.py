@@ -665,9 +665,9 @@ class TestCommands(PostureCase):
                 FakeEnvironment)
             with mock.patch("mast.plugin_utils.params.Environment",
                             FakeEnvironment):
-                result = inventory.inventory(appliances=["dp1"],
-                                             credentials=["u:p"],
-                                             request_delay=0)
+                result = inventory.inventory_appliance(appliances=["dp1"],
+                                                       credentials=["u:p"],
+                                                       request_delay=0)
         run.assert_called_once()
         self.assertEqual(result.data()["rows"][0][8], "4")
 
@@ -947,7 +947,7 @@ class TestCryptoPage(WebCase):
                            client=operator)
         self.assertEqual(answer.status_code, 202, answer.get_json())
         job = jobs.get(answer.get_json()["job_id"])
-        self.assertEqual((job.command, job.params["appliances"]),
+        self.assertEqual((job.command, job.params["targets"]),
                          ("core.crypto-inventory", ["dp1", "dp2"]))
         self.assertEqual(self.call("POST", "/crypto/schedule",
                                    {"credential": "collector"},

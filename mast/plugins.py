@@ -70,12 +70,12 @@ import importlib.metadata
 import re
 from dataclasses import dataclass, field
 
-__all__ = ["Manifest", "Kind", "Group", "Migrations", "Failure", "GROUP", "API", "APIS",
+__all__ = ["Manifest", "Kind", "Group", "Collector", "Migrations", "Failure", "GROUP", "API", "APIS",
            "CORE_KINDS", "COLLECT_CRYPTO", "TEST_CREDENTIALS",
            "BROKEN", "INCOMPATIBLE", "CONFLICT", "INVALID", "MISSING",
            "manifests", "failures", "failure", "distribution", "fail",
            "kinds", "provider_of", "lineage", "capabilities", "accepting",
-           "base_of", "scope_of", "schema", "endpoints_of", "schema_version", "is_name",
+           "base_of", "scope_of", "collectors", "collector_of", "schema", "endpoints_of", "schema_version", "is_name",
            "credential_types", "credential_test", "CREDENTIAL_TYPES",
            "Attribute", "Endpoint", "ATTRIBUTE_TYPES", "PROTOCOLS", "reset"]
 
@@ -225,6 +225,33 @@ CORE_KINDS = (Kind(
 
 
 @dataclass(frozen=True)
+class Collector(object):
+    """
+    _class_: `mast.plugins.Collector(name, kinds, command, params=None)`
+
+    A collector of the crypto inventory: what reads the cryptography of
+    a target for `mast crypto inventory` (see `mast.crypto.inventory`).
+    Its version is that of its plugin.
+
+    * `name`: Its name, which each snapshot keeps (`datapower.config`).
+    * `kinds`: The kinds of target that it reads; their extensions too.
+    * `command`: The id of its command (`datapower.collect-crypto`),
+    which reads one target and keeps a snapshot with core's writer
+    (`mast.crypto.writer`). It runs as a child job of the inventory,
+    so that the permissions of the plugin apply.
+    * `params`: `module:function` that makes the parameters of the
+    command for one target, or None. It is called with `(target,
+    options)`: the name of the target and the options of the inventory
+    (`mast.crypto.inventory.Inventory`, as a dict). The default is
+    `{"targets": [target], ...}` with the credential options.
+    """
+    name: str
+    kinds: tuple
+    command: str
+    params: str = None
+
+
+@dataclass(frozen=True)
 class Group(object):
     """
     _class_: `mast.plugins.Group(name, description, rules)`
@@ -308,6 +335,7 @@ class Manifest(object):
     * `rule_packs`: the modules of its posture rules of the crypto
     inventory (`mast.crypto.rules`), imported when the rules are
     loaded. Their ids start with `provider.`.
+    * `collectors`: its `Collector`s of the crypto inventory.
     """
     provider: str
     title: str
@@ -321,6 +349,7 @@ class Manifest(object):
     migrations: Migrations = None
     retention: str = None
     rule_packs: tuple = field(default=())
+    collectors: tuple = field(default=())
 
 
 @dataclass(frozen=True)
@@ -598,6 +627,9 @@ def _check(entry_point, manifest, distribution):
             for module in manifest.rule_packs):
         return (INVALID, "its rule_packs {!r} are not a tuple of "
                 "modules".format(manifest.rule_packs), None)
+    problem = _collectors_problem(manifest)
+    if problem:
+        return (INVALID, problem, None)
     if isinstance(manifest.pages, str) or not all(
             isinstance(page, str) and ":" in page for page in manifest.pages):
         return (INVALID, "its pages {!r} are not a tuple of "
@@ -607,6 +639,41 @@ def _check(entry_point, manifest, distribution):
         if kind.name in core:
             return (CONFLICT, "the kind {!r} is a kind of core".format(
                 kind.name), "Uninstall {}.".format(who))
+    return None
+
+
+def _collectors_problem(manifest):
+    """What is wrong with the collectors of `manifest`, or None. Their
+    kinds may be those of other plugins, so that a plugin can collect
+    an extension of a kind; whether they exist is known only when every
+    plugin is loaded (`collector_of`)."""
+    if isinstance(manifest.collectors, (str, Collector)):
+        return "its collectors {!r} are not a tuple of Collectors".format(
+            manifest.collectors)
+    names = set()
+    for collector in manifest.collectors:
+        if not isinstance(collector, Collector):
+            return "its collector {!r} is not a Collector".format(collector)
+        if not isinstance(collector.name, str) or \
+                not collector.name.startswith(manifest.provider + "."):
+            return "the name of its collector {!r} does not start with " \
+                "{!r}".format(collector.name, manifest.provider + ".")
+        if collector.name in names:
+            return "it has two collectors named {!r}".format(collector.name)
+        names.add(collector.name)
+        if isinstance(collector.kinds, str) or not collector.kinds or \
+                not all(isinstance(k, str) and k for k in collector.kinds):
+            return "the kinds {!r} of its collector {!r} are not a tuple " \
+                "of kinds".format(collector.kinds, collector.name)
+        if not isinstance(collector.command, str) or \
+                not collector.command.startswith(manifest.provider + "."):
+            return "the command {!r} of its collector {!r} is not one of " \
+                "its commands".format(collector.command, collector.name)
+        if collector.params is not None and (
+                not isinstance(collector.params, str)
+                or ":" not in collector.params):
+            return "the params {!r} of its collector {!r} are not " \
+                "module:function".format(collector.params, collector.name)
     return None
 
 
@@ -927,6 +994,36 @@ def scope_of(kind):
     """
     base = base_of(kind)
     return kinds()[base].scope if base else "scope"
+
+
+def collectors():
+    """
+    _function_: `mast.plugins.collectors()`
+
+    Return every `Collector` of the plugins that are used, with the
+    provider that gives it, as `[(provider, collector)]` in the order of
+    the providers.
+    """
+    return [(name, collector)
+            for name, (manifest, _) in sorted(_loaded()[0].items())
+            for collector in manifest.collectors]
+
+
+def collector_of(kind):
+    """
+    _function_: `mast.plugins.collector_of(kind)`
+
+    Return `(provider, Collector)` of the collector that reads the
+    targets of the kind `kind`, or None. The collector of the nearest
+    kind wins: one for an extension, before one for the kind that it
+    extends. Two collectors for one kind: the first provider's.
+    """
+    found = collectors()
+    for name in lineage(kind):
+        for provider, collector in found:
+            if name in collector.kinds:
+                return provider, collector
+    return None
 
 
 def entry_kinds(kind):
