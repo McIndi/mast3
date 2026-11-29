@@ -1015,9 +1015,11 @@ class TestRunner(JobsCase):
         self.assertEqual(jobs.get(job_id).status, jobs.LOST)
 
     def test_a_job_without_heartbeats_sends_no_more_requests(self):
+        job_id, thread, outcome = self.run_requests(lease_seconds=0.4)
+        # The database goes away after the first request, so that a
+        # slow runner does not lose the lease before it
         with mock.patch.object(
                 queue, "heartbeat", side_effect=OSError("database away")):
-            job_id, thread, outcome = self.run_requests(lease_seconds=0.4)
             time.sleep(0.6)
             blocked["dp1"].set()
             thread.join(5)

@@ -86,10 +86,13 @@ class FakeSoma(object):
     Answer SOMA requests on `127.0.0.1:port` after `delay` seconds.
 
     Use it as a context manager. `requests` counts the requests that
-    were answered or are being answered.
+    were answered or are being answered. If `hold` is a
+    `threading.Event`, each request also waits until it is set (at
+    most a minute), so that a test decides when the answer comes.
     """
     def __init__(self, delay=0.0):
         self.delay = delay
+        self.hold = None
         self.requests = 0
         self._lock = threading.Lock()
         fake = self
@@ -100,6 +103,9 @@ class FakeSoma(object):
                 self.rfile.read(length)
                 with fake._lock:
                     fake.requests += 1
+                hold = fake.hold
+                if hold is not None:
+                    hold.wait(60)
                 time.sleep(fake.delay)
                 body = _RESPONSE.encode()
                 self.send_response(200)

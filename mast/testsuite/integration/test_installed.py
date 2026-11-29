@@ -43,6 +43,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.request
@@ -140,6 +141,16 @@ class InstalledTestCase(unittest.TestCase):
     def slow(self, seconds):
         for fake in self.fakes:
             fake.delay = seconds
+
+    def hold_first(self):
+        """Hold the answers of the first appliance until the returned
+        event is set, so that a slow runner cannot let the job reach
+        the next appliance before the test cancels it."""
+        release = threading.Event()
+        self.fakes[0].hold = release
+        self.addCleanup(setattr, self.fakes[0], "hold", None)
+        self.addCleanup(release.set)
+        return release
 
     def command(self, launcher, *args):
         return [os.path.join(self.home, launcher)] + list(args)
@@ -320,12 +331,15 @@ class TestExitStatus(InstalledTestCase):
 class TestCancel(InstalledTestCase):
 
     def test_ctrl_c_cancels_the_job(self):
-        self.slow(SLOW)
+        release = self.hold_first()
         before = self.newest_job()
         self.reset_requests()
         proc = self.start(*self.list_domains())
         job_id = self.wait_running(before)
         proc.send_signal(signal.SIGINT)
+        # The program cancels at once, without the database
+        time.sleep(1)
+        release.set()
         out = self.communicate(proc, TIMEOUT)
         self.assertEqual(proc.returncode, 130, out)
         self.assertEqual(self.status(job_id), "cancelled")
@@ -344,13 +358,16 @@ class TestCancel(InstalledTestCase):
         self.assertEqual(self.status(job_id), "lost")
 
     def test_mast_jobs_cancel_stops_a_running_job(self):
-        self.slow(SLOW)
+        release = self.hold_first()
         before = self.newest_job()
         self.reset_requests()
         proc = self.start(*self.list_domains())
         job_id = self.wait_running(before)
         cancel = self.run_mast("mast", "jobs", "cancel", "-j", job_id[:8])
         self.assertEqual(cancel.returncode, 0, cancel.stdout)
+        # Time for the job to see the request (cancel_poll_seconds is 1)
+        time.sleep(3)
+        release.set()
         out = self.communicate(proc, TIMEOUT)
         self.assertNotEqual(proc.returncode, 0, out)
         self.assertEqual(self.status(job_id), "cancelled")
