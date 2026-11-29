@@ -208,6 +208,17 @@ and how the assets are linked. A snapshot says how complete it is
 them besides its own records, which the rules and pages still read. Run
 `./mast jobs upgrade-db` (core revision `0002`).
 
+* **Rules for every kind of target** (step 8b). The ids of the posture
+rules name their provider: `core.cert-expired`, `datapower.not-saved`.
+The rules of core judge the normalized records, so they apply to any
+target; those of a plugin judge what only its product has, and a
+plugin names them in its manifest (`rule_packs`). A fact that is not
+known is never taken as bad: `core.facts-missing` says once for each
+asset which facts were missing, as `info`, which does not lower the
+score. The earlier ids still work in `crypto.conf` and
+`mast crypto exception-add`, and the findings and exceptions that had
+them are renamed by `./mast jobs upgrade-db` (core revision `0003`).
+
 * **The Linux plugin** (`mast linux`): `get-status` reads the OS
 (`/etc/os-release`, as data), the kernel, the uptime, the load averages
 and the memory of Linux hosts over SSH, and `check-credentials` tests a

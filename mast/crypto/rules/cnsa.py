@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-_module_: `mast.datapower.crypto.rules.cnsa`
+_module_: `mast.crypto.rules.cnsa`
 
 The CNSA 2.0 pack, for the systems that must follow the NSA's
 Commercial National Security Algorithm Suite 2.0. It is off unless
@@ -26,7 +26,8 @@ signatures. For web servers and cloud services it is preferred from
 (2033).
 """
 from . import Finding, rule
-from .pqc import PROFILES, _groups
+from .baseline import certificates
+from .pqc import negotiating
 
 _KEX = ("MLKEM1024", "SecP384r1MLKEM1024")
 
@@ -40,43 +41,40 @@ def _severity(view):
     return "low"
 
 
-@rule("cnsa-key-exchange", "medium", "No CNSA 2.0 key exchange", pack="cnsa")
+@rule("core.cnsa-key-exchange", "medium", "No CNSA 2.0 key exchange",
+      pack="cnsa", needs=("groups",))
 def key_exchange(view):
-    """A server or client profile that cannot negotiate ML-KEM-1024
+    """A TLS server or client that cannot negotiate ML-KEM-1024
     (MLKEM1024, or the hybrid SecP384r1MLKEM1024). Medium from [cnsa]
     prefer_year, high from exclusive_year."""
-    for obj in view.crypto(*PROFILES):
-        groups = _groups(view, obj)
-        if groups.down or any(g in groups.tls13 for g in _KEX):
+    for asset, tls in negotiating(view):
+        if any(g in tls.groups for g in _KEX):
             continue
         yield Finding(
-            obj=obj, severity=_severity(view),
-            message="{} cannot negotiate ML-KEM-1024 ({}).".format(
-                obj.name, groups.reason),
-            remediation="On 10.6.4 or newer, put SecP384r1MLKEM1024 (or "
-                        "MLKEM1024) in the KEMAlgs of {}, with TLS 1.3 "
-                        "only.".format(obj.name))
+            asset=asset, severity=_severity(view),
+            message="{} cannot negotiate ML-KEM-1024 (it can: {}).".format(
+                asset.name, ", ".join(tls.groups) or "nothing"),
+            remediation="Let {} negotiate SecP384r1MLKEM1024 (or MLKEM1024), "
+                        "with TLS 1.3 only.".format(asset.name))
 
 
-@rule("cnsa-signature", "info", "No CNSA 2.0 signature", pack="cnsa")
+@rule("core.cnsa-signature", "info", "No CNSA 2.0 signature", pack="cnsa",
+      needs=("certificate",))
 def signature(view):
-    """A certificate that an identification credential presents, whose
-    key is not ML-DSA-87. Info until [cnsa] exclusive_year: DataPower
-    cannot authenticate TLS with ML-DSA yet (11.0.0.3)."""
+    """A certificate that an identity presents, whose key is not
+    ML-DSA-87. Info until [cnsa] exclusive_year."""
     exclusive = view.settings.get("cnsa", "exclusive_year")
-    for obj in view.crypto("CryptoCertificate"):
-        cert = view.certs.get(obj.id)
-        if cert is None or "ML-DSA-87" in (cert.key_alg or "").upper():
-            continue
-        if not any(u.class_ == "CryptoIdentCred"
-                   for u in view.users(obj, via="Certificate")):
+    presented = view.presented()
+    for asset, cert in certificates(view):
+        if asset.id not in presented or \
+                "ML-DSA-87" in (cert.key_alg or "").upper():
             continue
         yield Finding(
-            obj=obj,
+            asset=asset,
             severity="high" if view.now.year >= exclusive else "info",
             message="{} has an {} key, not ML-DSA-87.".format(
-                cert.subject or obj.name,
+                cert.subject or asset.name,
                 "{} {}".format(cert.key_alg or "", cert.key_bits or "")
                 .strip() or "unknown"),
             remediation="Replace it with an ML-DSA-87 certificate when the "
-                        "firmware can use one for TLS.")
+                        "target can use one for TLS.")

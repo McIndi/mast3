@@ -211,12 +211,48 @@ setting, not an asset; only the older tables keep it. The TLS facts are
 read for `SSLServerProfile` and `SSLClientProfile`: protocols, cipher
 suites in IANA names, and the groups that `pqc.effective_groups`
 gives (`classical` stands for every classical group); the signature
-algorithms are `unsupported`. A key takes its algorithm and size from
+algorithms are `unsupported`. An `SSLSNIServerProfile` has its own
+protocols; its cipher suites, groups and client authentication are
+`not collected`, since they are those of the server profiles that it
+maps. A key takes its algorithm and size from
 the certificate that an identity pairs it with; a key that no identity
 pairs is `unavailable`. A snapshot's `collected_at` is now when the
 collection ended; `started_at` is when it began.
 
 The rules, pages and exporter still read the older tables (8b).
+
+## Status of 8b (the rules)
+
+Built (core migration `0003`); the exporter and the pages on the
+normalized records are the rest of 8b:
+
+* `mast.crypto.rules`: the framework, from `mast.datapower.crypto.rules`.
+A rule id is `provider.name`; `rule(..., kinds=, needs=)`; a plugin's
+`Manifest.rule_packs` names its modules, and `load()` refuses a rule
+whose id does not start with its provider. `advice(rule_id, kinds)`
+lets a plugin change a core rule's remediation (or message) for its
+kinds, or drop the finding (`False`) where it does not apply to the
+product. The `View` has the normalized records for the core rules,
+and the older DataPower tables for the DataPower rules until 8c.
+* The core rules (`baseline`, `pqc`, `cnsa`, `selfcheck`, `facts`) read
+only the normalized records; a test checks that their modules name no
+native record. `core.facts-missing` gives one `info` finding for each
+asset whose missing facts (`unsupported` or `unavailable`) a rule that
+is on `needs`.
+* The DataPower rules (`mast.datapower.crypto.rules.datapower`):
+plaintext passwords, unused files, not saved, the old protocols of a
+`CryptoProfile`, `KEMAlgs` preview names, firmware, profiles down, the
+probe mismatch and the legacy proxy profile; and its advice on the core
+rules (`Protocols`, `KEMAlgs`, firmware levels, `IgnoreExpiration`, no
+TLS 1.3 finding on a firmware without it).
+* An identity `presents` its certificate (and `contains` its key and CA
+certificates), so a rule can tell the certificate it presents. An
+object only in the saved configuration is a `disabled` asset.
+* A finding has `asset_id` and, while the pages read them, `object_id`.
+Migration `0003` qualifies the rule ids of the findings and exceptions
+(and its downgrade takes them back); `crypto.conf` and
+`mast crypto exception-add` still take the earlier ids
+(`mast.crypto.rules.ALIASES`).
 
 ## Decisions
 

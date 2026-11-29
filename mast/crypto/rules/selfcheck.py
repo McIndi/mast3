@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-_module_: `mast.datapower.crypto.rules.selfcheck`
+_module_: `mast.crypto.rules.selfcheck`
 
 The `mast` pack: checks of how MAST itself is set up, from the registry
 and the stored credentials. They are computed each time they are shown.
@@ -30,7 +30,7 @@ def _aware(value):
     return value
 
 
-@check("mast-tls-none", "high", "Appliance certificate not checked")
+@check("core.mast-tls-none", "high", "Appliance certificate not checked")
 def tls_none(setup):
     """A registered appliance whose XML management interface (the
     endpoint soma) has the trust `none`: MAST does not check its
@@ -47,7 +47,7 @@ def tls_none(setup):
                             "or give a CA bundle that validates it.")
 
 
-@check("mast-collect-can-write", "high", "Collect credential can write")
+@check("core.mast-collect-can-write", "high", "Collect credential can write")
 def collect_can_write(setup):
     """A stored credential for collecting whose DataPower user could
     change the appliances at its last test. A collect credential should
@@ -65,7 +65,7 @@ def collect_can_write(setup):
                             "it again.")
 
 
-@check("mast-collect-untested", "low", "Collect credential not tested")
+@check("core.mast-collect-untested", "low", "Collect credential not tested")
 def collect_untested(setup):
     """A stored credential for collecting that was never tested, or
     whose last test could not tell whether its user can change the
@@ -88,7 +88,7 @@ def collect_untested(setup):
                             credential.name))
 
 
-@check("mast-credential-unused", "low", "Credential not used")
+@check("core.mast-credential-unused", "low", "Credential not used")
 def credential_unused(setup):
     """A stored credential that no job used for `[credentials]
     unused_days` (180), or never in that long since it was made."""

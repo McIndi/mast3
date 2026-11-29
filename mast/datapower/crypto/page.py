@@ -242,7 +242,7 @@ def _readiness(appliances, latest):
 
     from . import pqc
     from .probe import latest_results
-    from .rules.pqc import PROFILES
+    from .rules.datapower import PROFILES
     ids = list(latest.values()) or [0]
     profiles = {}
     with db.session(write=False) as session:
@@ -477,7 +477,7 @@ def _groups_json(obj, firmware):
     """What a server or client profile can negotiate (None for another
     object)."""
     from . import pqc
-    from .rules.pqc import PROFILES
+    from .rules.datapower import PROFILES
     if obj.class_ not in PROFILES:
         return None
     groups = pqc.effective_groups(firmware, pqc.kem_algs_of(obj.attrs),

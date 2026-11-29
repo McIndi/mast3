@@ -112,12 +112,14 @@ class PostureCase(SqliteCase):
 
     def findings(self, collected, appliance="dp1", rule=None, now=T0):
         """Keep `collected`, run the rules, and return `(rule, severity,
-        subject)` of its findings (of `rule`, if given)."""
+        subject)` of its findings (of `rule`, an id or a tuple of ids, if
+        given)."""
         snapshot_id = self.keep(collected, appliance)
         posture.evaluate(snapshot_id, now=now)
+        rules = (rule,) if isinstance(rule, str) else rule
         return sorted((f["rule_id"], f["severity"], f["subject"])
                       for f in posture.findings_of([snapshot_id], now=now)
-                      if rule is None or f["rule_id"] == rule)
+                      if rules is None or f["rule_id"] in rules)
 
 
 class TestCertificates(PostureCase):
@@ -128,10 +130,10 @@ class TestCertificates(PostureCase):
                       {"Filename": "cert:///i.pem", "IgnoreExpiration": "on"})
         found = self.findings(snapshot(
             [old, ignored], dict([parsed, ((D, "ignored"), cert(days=-1))])),
-            rule="cert-expired")
+            rule="core.cert-expired")
         self.assertEqual(found, [
-            ("cert-expired", "critical", D + "/CryptoCertificate/ignored"),
-            ("cert-expired", "critical", D + "/CryptoCertificate/old")])
+            ("core.cert-expired", "critical", D + "/CryptoCertificate/ignored"),
+            ("core.cert-expired", "critical", D + "/CryptoCertificate/old")])
         messages = [f["message"] for f in posture.findings_of(
             [s.id for s in self.snapshots()])]
         self.assertTrue(any("IgnoreExpiration is on" in m for m in messages))
@@ -146,7 +148,7 @@ class TestCertificates(PostureCase):
                  (("c1", 10), ("c2", 45), ("c3", 80), ("c4", 120))]
         found = self.findings(snapshot([i[0] for i in items],
                                        dict(i[1] for i in items)),
-                              rule="cert-expiring")
+                              rule="core.cert-expiring")
         self.assertEqual([(f[1], f[2].rsplit("/", 1)[1]) for f in found],
                          [("high", "c1"), ("low", "c3"), ("medium", "c2")])
 
@@ -157,21 +159,21 @@ class TestCertificates(PostureCase):
         with mock.patch.object(posture, "settings",
                                return_value=Settings(values)):
             found = self.findings(snapshot([item], dict([parsed])),
-                                  rule="cert-expiring")
+                                  rule="core.cert-expiring")
         self.assertEqual([f[1] for f in found], ["low"])
 
     def test_a_disabled_certificate_is_left_out(self):
         (key, item), parsed = certificate("off", days=-3)
         item["admin_state"] = "disabled"
         self.assertEqual(self.findings(snapshot([(key, item)], dict([parsed])),
-                                       rule="cert-expired"), [])
+                                       rule="core.cert-expired"), [])
 
     def test_short_rsa_key(self):
         weak, weak_cert = certificate("weak", key_bits=1024)
         ec, ec_cert = certificate("ec", key_alg="EC", key_bits=256, sha="b")
         found = self.findings(snapshot([weak, ec], dict([weak_cert, ec_cert])),
-                              rule="weak-rsa-key")
-        self.assertEqual(found, [("weak-rsa-key", "high",
+                              rule="core.weak-rsa-key")
+        self.assertEqual(found, [("core.weak-rsa-key", "high",
                                   D + "/CryptoCertificate/weak")])
 
     def test_sha1_or_md5_signature(self):
@@ -186,7 +188,7 @@ class TestCertificates(PostureCase):
         found = self.findings(snapshot(
             [sha1, md5, ecdsa, root],
             dict([sha1_cert, md5_cert, ecdsa_cert, root_cert])),
-            rule="weak-signature")
+            rule="core.weak-signature")
         self.assertEqual([f[2].rsplit("/", 1)[1] for f in found],
                          ["ecdsa", "md5", "sha1"])
 
@@ -201,12 +203,12 @@ class TestCertificates(PostureCase):
                   "Certificate")}
         collected = snapshot(objects, dict([own_cert, ca_cert]), edges=edges)
         self.assertEqual(self.findings(collected,
-                                       rule="self-signed-production"), [])
+                                       rule="core.self-signed-production"), [])
         registry.fleet_add("prod", "datapower", production=True, members=["dp2"])
         self.assertEqual(
             self.findings(collected, appliance="dp2",
-                          rule="self-signed-production"),
-            [("self-signed-production", "medium",
+                          rule="core.self-signed-production"),
+            [("core.self-signed-production", "medium",
               D + "/CryptoCertificate/own")])
 
 
@@ -224,16 +226,23 @@ class TestTLS(PostureCase):
             self.profile("good"), self.profile("tls10", TLSv1d0="on"),
             self.profile("ssl3", SSLv3="on", TLSv1d1="on"),
             self.profile("off", TLSv1d0="on", state="disabled"),
+            # An SNI server profile has its own protocols
+            obj("SSLSNIServerProfile", "sni", {"Protocols": {
+                "TLSv1d1": "on", "TLSv1d2": "on", "TLSv1d3": "on"}}),
             obj("CryptoProfile", "legacy", {"SSLOptions": {
                 "Disable-SSLv2": "on", "Disable-SSLv3": "on",
                 "Disable-TLSv1": "off", "Disable-TLSv1d1": "on"}}),
             obj("CryptoProfile", "strict", {"SSLOptions": {
                 "Disable-SSLv2": "on", "Disable-SSLv3": "on",
                 "Disable-TLSv1": "on", "Disable-TLSv1d1": "on"}})]),
-            rule="tls-old-protocol")
+            rule=("core.tls-old-protocol", "datapower.tls-old-protocol"))
+        # A crypto profile is DataPower's: its rule reads SSLOptions
         self.assertEqual(
-            [(f[1], f[2].rsplit("/", 1)[1]) for f in found],
-            [("critical", "ssl3"), ("high", "legacy"), ("high", "tls10")])
+            [(f[0], f[1], f[2].rsplit("/", 1)[1]) for f in found],
+            [("core.tls-old-protocol", "critical", "ssl3"),
+             ("core.tls-old-protocol", "high", "sni"),
+             ("core.tls-old-protocol", "high", "tls10"),
+             ("datapower.tls-old-protocol", "high", "legacy")])
         message = [f for f in posture.findings_of(
             [s.id for s in TestCertificates.snapshots(self)])
             if f["name"] == "ssl3"][0]["message"]
@@ -245,9 +254,13 @@ class TestTLS(PostureCase):
             "SSLv3": "off", "TLSv1d0": "off", "TLSv1d1": "off",
             "TLSv1d2": "on"}})
         found = self.findings(snapshot([
-            self.profile("on"), self.profile("off13", TLSv1d3="off"), older]),
-            rule="tls13-off")
-        self.assertEqual(found, [("tls13-off", "low",
+            self.profile("on"), self.profile("off13", TLSv1d3="off"), older,
+            obj("SSLSNIServerProfile", "sni", {"Protocols": {
+                "TLSv1d2": "on", "TLSv1d3": "off"}})]),
+            rule="core.tls13-off")
+        self.assertEqual(found, [("core.tls13-off", "low",
+                                  D + "/SSLSNIServerProfile/sni"),
+                                 ("core.tls13-off", "low",
                                   D + "/SSLServerProfile/off13")])
 
 
@@ -263,14 +276,16 @@ class TestPasswords(PostureCase):
                 "class": "PasswordAlias", "name": "alias1"}}),
             obj("CryptoCertificate", "pcert", {"PasswordAlias": "off"},
                 plaintext=True),
-            obj("CryptoKey", "nopass", {"PasswordAlias": "off"})]))
+            obj("CryptoKey", "nopass", {"PasswordAlias": "off"})]),
+            rule=("datapower.plaintext-password",
+                  "datapower.plaintext-password-unused"))
         self.assertEqual(found, [
-            ("plaintext-password", "high", D + "/CryptoCertificate/pcert"),
-            ("plaintext-password", "high", D + "/CryptoKey/plain"),
-            ("plaintext-password-unused", "medium", D + "/CryptoKey/both")])
+            ("datapower.plaintext-password", "high", D + "/CryptoCertificate/pcert"),
+            ("datapower.plaintext-password", "high", D + "/CryptoKey/plain"),
+            ("datapower.plaintext-password-unused", "medium", D + "/CryptoKey/both")])
         leftover = [f for f in posture.findings_of(
             [s.id for s in TestCertificates.snapshots(self)])
-            if f["rule_id"] == "plaintext-password-unused"][0]
+            if f["rule_id"] == "datapower.plaintext-password-unused"][0]
         self.assertIn("alias1", leftover["message"])
 
 
@@ -295,7 +310,7 @@ class TestFiles(PostureCase):
                  self.file("cert:///webgui-privkey.pem", domain="default"),
                  self.file("cert:///webgui-sscert.pem", domain="default")]
         found = self.findings(snapshot(objects, files=files),
-                              rule="unused-file")
+                              rule="datapower.unused-file")
         self.assertEqual([f[2] for f in found], [
             "app1/cert:///old.pem", "default/sharedcert:///t.pem",
             "other/cert:///used.pem"])
@@ -310,7 +325,7 @@ class TestFiles(PostureCase):
                  "cert:///old.pem": {"other/AAAPolicy/x"},
                  "sharedcert:///s.pem": {"other/CryptoKey/k"}}
         found = self.findings(snapshot(files=files, file_users=users),
-                              rule="unused-file")
+                              rule="datapower.unused-file")
         self.assertEqual([f[2] for f in found], ["app1/cert:///old.pem"])
 
     def test_nothing_is_said_about_a_domain_not_read(self):
@@ -319,7 +334,7 @@ class TestFiles(PostureCase):
                  self.file("sharedcert:///t.pem", "sharedcert:", "default")]
         found = self.findings(snapshot(files=files, problems=[
             {"domain": D, "problem": "AuthenticationFailure"}]),
-            rule="unused-file")
+            rule="datapower.unused-file")
         self.assertEqual([f[2] for f in found], ["other/cert:///b.pem"])
 
 
@@ -331,7 +346,7 @@ class TestConfiguration(PostureCase):
             obj("CryptoKey", "changed", saved=False),
             obj("CryptoKey", "gone", running=False),
             obj("CryptoKey", "elsewhere", saved=False, domain="other")]),
-            rule="not-saved")
+            rule="datapower.not-saved")
         # One finding for each domain
         self.assertEqual([f[2] for f in found], [D, "other"])
         message = [f["message"] for f in posture.findings_of(
@@ -352,8 +367,8 @@ class TestConfiguration(PostureCase):
                  (D, "CryptoIdentCred", "idcred-off", "CryptoCertificate",
                   "off2", "Certificate")}
         found = self.findings(snapshot(objects, edges=edges),
-                              rule="disabled-in-use")
-        self.assertEqual(found, [("disabled-in-use", "medium",
+                              rule="core.disabled-in-use")
+        self.assertEqual(found, [("core.disabled-in-use", "medium",
                                   D + "/CryptoCertificate/off")])
 
 
@@ -379,26 +394,26 @@ class TestSelfChecks(PostureCase):
                            ["dp1"], principal=ADMIN)
         # A collect credential that was never tested: MAST cannot know
         # whether it can write (a change credential is not asked)
-        self.assertEqual(self.checks(), [("mast-collect-untested", "collector"),
-                                         ("mast-tls-none", "dp2")])
+        self.assertEqual(self.checks(), [("core.mast-collect-untested", "collector"),
+                                         ("core.mast-tls-none", "dp2")])
         # A test that did not work does not tell either
         credentials.record_test("collector", False, principal=ADMIN)
         found = posture.self_check_findings()
         self.assertIn("its last test did not work", [
             f["message"] for f in found
-            if f["rule_id"] == "mast-collect-untested"][0])
+            if f["rule_id"] == "core.mast-collect-untested"][0])
         credentials.record_test("collector", True, can_write=True,
                                 principal=ADMIN)
         credentials.record_test("changer", True, can_write=True,
                                 principal=ADMIN)
-        self.assertEqual(self.checks(), [("mast-collect-can-write",
+        self.assertEqual(self.checks(), [("core.mast-collect-can-write",
                                           "collector"),
-                                         ("mast-tls-none", "dp2")])
+                                         ("core.mast-tls-none", "dp2")])
         later = datetime.now(timezone.utc) + timedelta(days=181)
         self.assertEqual(
-            [f for f in self.checks(later) if f[0] == "mast-credential-unused"],
-            [("mast-credential-unused", "changer"),
-             ("mast-credential-unused", "collector")])
+            [f for f in self.checks(later) if f[0] == "core.mast-credential-unused"],
+            [("core.mast-credential-unused", "changer"),
+             ("core.mast-credential-unused", "collector")])
 
     def test_a_self_check_counts_in_the_score_of_its_appliance(self):
         self.keep(snapshot([obj("CryptoKey", "k")]), appliance="dp2")
@@ -432,17 +447,17 @@ class TestEvaluate(PostureCase):
     def test_a_rule_that_fails_does_not_stop_the_others(self):
         item, parsed = certificate("old", days=-3)
         snapshot_id = self.keep(snapshot([item], dict([parsed])))
-        broken = rules.RULES["weak-rsa-key"]
+        broken = rules.RULES["core.weak-rsa-key"]
         with mock.patch.object(broken, "function", side_effect=RuntimeError):
             with self.assertLogs("mast.crypto", "ERROR"):
                 posture.evaluate(snapshot_id, now=T0)
         self.assertEqual([f["rule_id"] for f in posture.findings_of(
-            [snapshot_id])], ["cert-expired"])
+            [snapshot_id])], ["core.cert-expired"])
 
     def test_a_rule_turned_off(self):
         item, parsed = certificate("old", days=-3)
         with mock.patch.object(posture, "settings", return_value=Settings(
-                disabled=frozenset({"cert-expired"}),
+                disabled=frozenset({"core.cert-expired"}),
                 disabled_packs=frozenset({"pqc", "cnsa"}))):
             self.assertEqual(self.findings(snapshot([item], dict([parsed]))),
                              [])
@@ -471,15 +486,15 @@ class TestExceptions(PostureCase):
 
     def test_an_exception_covers_its_findings(self):
         self.assertEqual(self.open_findings(),
-                         ["cert-expired", "plaintext-password"])
+                         ["core.cert-expired", "datapower.plaintext-password"])
         score = posture.summary()[registry.by_name("dp1").id]["score"]
         self.assertEqual(score, 100 - 40 - 15)
         found = posture.add_exception(
-            "cert-expired", "ol*", "Replaced in the change of next week",
+            "core.cert-expired", "ol*", "Replaced in the change of next week",
             "30d", ADMIN, appliance="dp1", domain=D)
         self.assertEqual((found["created_by"], found["expired"]),
                          (ADMIN.name, False))
-        self.assertEqual(self.open_findings(), ["plaintext-password"])
+        self.assertEqual(self.open_findings(), ["datapower.plaintext-password"])
         summary = posture.summary()[registry.by_name("dp1").id]
         self.assertEqual((summary["score"], summary["counts"]["excepted"]),
                          (85, 1))
@@ -490,43 +505,43 @@ class TestExceptions(PostureCase):
             values = dict({"appliance": "dp1", "domain": D, "pattern": "ol*"},
                           **kwargs)
             found = posture.add_exception(
-                "cert-expired", values["pattern"],
+                "core.cert-expired", values["pattern"],
                 "Replaced in the change of next week", "30d", ADMIN,
                 appliance=values["appliance"], domain=values["domain"])
             self.assertEqual(self.open_findings(),
-                             ["cert-expired", "plaintext-password"], kwargs)
+                             ["core.cert-expired", "datapower.plaintext-password"], kwargs)
 
     def test_an_expired_exception_no_longer_applies(self):
         found = posture.add_exception(
-            "plaintext-password", "*", "Being moved to an alias this week",
+            "datapower.plaintext-password", "*", "Being moved to an alias this week",
             "7d", ADMIN)
-        self.assertEqual(self.open_findings(), ["cert-expired"])
+        self.assertEqual(self.open_findings(), ["core.cert-expired"])
         later = datetime.now(timezone.utc) + timedelta(days=8)
         self.assertEqual(sorted(f["rule_id"] for f in posture.findings_of(
             [self.snapshot_id], now=later) if not f["exception"]),
-            ["cert-expired", "plaintext-password"])
+            ["core.cert-expired", "datapower.plaintext-password"])
         self.assertTrue([e for e in posture.list_exceptions(now=later)
                          if e["id"] == found["id"]][0]["expired"])
         # A new snapshot after the expiry is not covered either
         posture.evaluate(self.snapshot_id, now=later)
         with db.session(write=False) as session:
             self.assertIsNone(session.scalars(select(CryptoFinding).where(
-                CryptoFinding.rule_id == "plaintext-password")).one()
+                CryptoFinding.rule_id == "datapower.plaintext-password")).one()
                 .exception_id)
 
     def test_removing_it_uncovers_the_findings(self):
         found = posture.add_exception(
-            "plaintext-password", "plain", "Being moved to an alias this week",
+            "datapower.plaintext-password", "plain", "Being moved to an alias this week",
             "2027-01-31", ADMIN)
-        self.assertEqual(self.open_findings(), ["cert-expired"])
+        self.assertEqual(self.open_findings(), ["core.cert-expired"])
         posture.remove_exception(found["id"], ADMIN)
         self.assertEqual(self.open_findings(),
-                         ["cert-expired", "plaintext-password"])
+                         ["core.cert-expired", "datapower.plaintext-password"])
         with db.session(write=False) as session:
             self.assertEqual(session.scalars(select(CryptoException)).all(), [])
 
     def test_what_an_exception_needs(self):
-        good = {"rule_id": "cert-expired", "object_pattern": "old",
+        good = {"rule_id": "core.cert-expired", "object_pattern": "old",
                 "reason": "Replaced in the change of next week",
                 "expires": "30d", "principal": ADMIN}
         for change, text in (
@@ -591,7 +606,7 @@ class TestCommands(PostureCase):
         result = posture.posture()
         rows = result.data()["rows"]
         self.assertEqual([r[:4] for r in rows],
-                         [["dp1", "critical", "cert-expired",
+                         [["dp1", "critical", "core.cert-expired",
                            D + "/CryptoCertificate/old"]])
         with self.assertRaises(Exception):
             posture.posture(snapshot=self.snapshot_id, appliances=["dp1"])
@@ -605,17 +620,17 @@ class TestCommands(PostureCase):
         from mast.jobs.auth import Forbidden
         posture.evaluate(self.snapshot_id)
         job = jobs.submit("core.crypto-exception-add", {
-            "rule": "cert-expired", "pattern": "old", "expires": "30d",
+            "rule": "core.cert-expired", "pattern": "old", "expires": "30d",
             "reason": "Replaced in the change of next week"},
             principal=Principal("ada"))
         jobs.run_next("w1")
         self.assertEqual(jobs.get(job).status, jobs.SUCCEEDED, jobs.get(job).error)
-        self.assertEqual(jobs.result(job).data["rows"][0][1], "cert-expired")
+        self.assertEqual(jobs.result(job).data["rows"][0][1], "core.cert-expired")
         self.assertTrue(posture.findings_of([self.snapshot_id])[0]["exception"])
         # An operator may not: it is refused before it is queued
         with self.assertRaisesRegex(Forbidden, "crypto-exception-add"):
             jobs.submit("core.crypto-exception-add", {
-                "rule": "cert-expired", "pattern": "x", "expires": "30d",
+                "rule": "core.cert-expired", "pattern": "x", "expires": "30d",
                 "reason": "Replaced in the change of next week"},
                 principal=OPERATOR)
         listed = posture.exceptions()
@@ -625,7 +640,7 @@ class TestCommands(PostureCase):
 
     def test_the_rules(self):
         rows = posture.list_rules().data()["rows"]
-        self.assertIn(["cert-expired", "baseline", "critical"],
+        self.assertIn(["core.cert-expired", "baseline", "critical"],
                       [r[:3] for r in rows])
         # Here the pqc pack is off (baseline_only); the cnsa pack is off
         # by default
@@ -655,13 +670,13 @@ class TestExport(PostureCase):
         item, parsed = certificate("old", days=-3)
         snapshot_id = self.keep(snapshot([item], dict([parsed])))
         posture.evaluate(snapshot_id)
-        posture.add_exception("cert-expired", "old",
+        posture.add_exception("core.cert-expired", "old",
                               "Replaced in the change of next week", "30d",
                               ADMIN)
         found = export.rows(export.load())["Findings"]
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0][:5], ["dp1", D, D + "/CryptoCertificate/old",
-                                        "cert-expired", "critical"])
+                                        "core.cert-expired", "critical"])
         self.assertIn("Replaced in the change", found[0][7])
 
 
@@ -823,7 +838,7 @@ class TestCryptoPage(WebCase):
         self.assertEqual(tree[0]["children"][0]["name"], "server")
         self.assertEqual(tree[0]["children"][0]["children"][0]["name"], "https")
         self.assertEqual([f["rule_id"] for f in found["findings"]],
-                         ["cert-expiring"])
+                         ["core.cert-expiring"])
         self.assertEqual(self.call("GET", "/crypto/objects/999999")
                          .status_code, 404)
 
@@ -831,10 +846,10 @@ class TestCryptoPage(WebCase):
         self.login("viewer")
         answer = self.call("GET", "/crypto/findings").get_json()
         self.assertEqual(sorted({f["rule_id"] for f in answer["findings"]}),
-                         ["cert-expired", "cert-expiring", "tls-old-protocol",
-                          "unused-file"])
+                         ["core.cert-expired", "core.cert-expiring", "core.tls-old-protocol",
+                          "datapower.unused-file"])
         self.assertFalse(answer["may_manage"])
-        body = {"rule_id": "unused-file", "object_pattern": "cert:///x.pem",
+        body = {"rule_id": "datapower.unused-file", "object_pattern": "cert:///x.pem",
                 "reason": "Kept for the rollback of next week",
                 "expires": "30d", "appliance": "dp1", "domain": D}
         for role in ("viewer", "operator"):
@@ -849,7 +864,7 @@ class TestCryptoPage(WebCase):
         self.assertEqual(added.status_code, 201, added.get_json())
         found = {f["rule_id"]: f for f in self.call(
             "GET", "/crypto/findings").get_json()["findings"]}
-        self.assertEqual(found["unused-file"]["exception"]["created_by"],
+        self.assertEqual(found["datapower.unused-file"]["exception"]["created_by"],
                          "admin")
         listed = self.call("GET", "/crypto/exceptions").get_json()
         self.assertEqual(len(listed["exceptions"]), 1)
@@ -875,7 +890,7 @@ class TestCryptoPage(WebCase):
                          ["idcred", "server", "soon"])
         self.assertEqual(diff["removed"], [])
         self.assertEqual(sorted(f["rule_id"] for f in diff["opened"]),
-                         ["cert-expiring", "tls-old-protocol", "unused-file"])
+                         ["core.cert-expiring", "core.tls-old-protocol", "datapower.unused-file"])
         self.assertEqual(diff["closed"], [])
         other = inventory.save(registry.by_name("dp2").id, snapshot(), T0)
         self.assertEqual(self.call("GET", "/crypto/diff?from={}&to={}".format(
