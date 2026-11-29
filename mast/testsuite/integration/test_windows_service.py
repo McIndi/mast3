@@ -148,7 +148,9 @@ class TestWindowsService(unittest.TestCase):
                     print(fin.read()[-20000:])
         # A service that fails before its logging starts (an import, for
         # example) is only in the event logs: pythonservice writes to
-        # Application with the name of the service as its source
+        # Application with the name of the service as its source. XML,
+        # because the text of its messages is gone once the service is
+        # removed, and the XML still has their strings
         for log, query in (
                 ("Application",
                  "*[System[Provider[@Name='{}']]]".format(SERVICE)),
@@ -156,7 +158,7 @@ class TestWindowsService(unittest.TestCase):
                  "*[System[Provider[@Name='Service Control Manager']]]")):
             print("==== event log {}".format(log))
             print(subprocess.run(
-                ["wevtutil", "qe", log, "/c:30", "/rd:true", "/f:text",
+                ["wevtutil", "qe", log, "/c:30", "/rd:true", "/f:xml",
                  "/q:" + query],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 errors="replace").stdout[-20000:])
