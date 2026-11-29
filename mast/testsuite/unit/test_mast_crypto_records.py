@@ -341,6 +341,21 @@ class TestDataPower(SqliteCase):
         links = {(r.source, r.type, r.target) for r in collected.relations}
         self.assertIn((DOMAIN + "/SSLServerProfile/lab-server-profile",
                        "trusts", missing.key), links)
+        # A certificate or a key that is named but not there is not read
+        found["objects"][key]["attrs"]["Idcred"] = {
+            "class": "CryptoIdentCred", "name": "gone-idcred"}
+        idcred = (DOMAIN, "CryptoIdentCred", "lab-idcred")
+        found["objects"][idcred] = dict(found["objects"][idcred], attrs=dict(
+            found["objects"][idcred]["attrs"],
+            Certificate={"class": "CryptoCertificate", "name": "gone-cert"},
+            Key={"class": "CryptoKey", "name": "gone-key"}))
+        by_key = {a.key: a for a in normalize(found).assets}
+        self.assertEqual(by_key[DOMAIN + "/CryptoCertificate/gone-cert"]
+                         .facts_missing, {"certificate": "unavailable"})
+        self.assertEqual(by_key[DOMAIN + "/CryptoKey/gone-key"].facts_missing,
+                         {"algorithm": "unavailable"})
+        collected = normalize(found)
+        links = {(r.source, r.type, r.target) for r in collected.relations}
         # Whatever names a file uses it
         self.assertEqual(by_key[DOMAIN + "/AAAPolicy/lab-aaa"].role, "service")
         self.assertIn((DOMAIN + "/AAAPolicy/lab-aaa", "uses",

@@ -229,6 +229,7 @@ def normalize(found, collector_version=None, started_at=None,
                     "key": target, "role": role, "scope": domain,
                     "name": target_name, "state": "unknown",
                     "state_reason": "not in the configuration",
+                    "facts_missing": {},
                     "native_class": target_class,
                     "native": {"in_configuration": False}})
                 roles[target] = role
@@ -347,6 +348,7 @@ def normalize(found, collector_version=None, started_at=None,
                     assets.append({
                         "key": source, "role": role, "scope": user_domain,
                         "name": user_name, "state": "unknown",
+                        "facts_missing": {},
                         "native_class": _class, "native": {"attrs": None}})
                     roles[source] = role
                 stored.add((source, key))
