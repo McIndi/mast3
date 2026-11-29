@@ -417,7 +417,7 @@ class TestNoSecretLeaks(WebCase):
                 self.assert_clean("GET " + path, answer.get_data())
                 checked.append(path)
         # The routes whose arguments are in the query
-        from mast.datapower.crypto.models import CryptoSnapshot
+        from mast.crypto.models import CryptoSnapshot
         with db.session(write=False) as session:
             snapshots = list(session.scalars(
                 select(CryptoSnapshot.id).order_by(CryptoSnapshot.id)))

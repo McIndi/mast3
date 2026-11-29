@@ -73,7 +73,7 @@ from mast.crypto.models import (
     CryptoRelation, CryptoTLS)
 
 from . import posture
-from .models import CryptoFinding, CryptoSnapshot
+from mast.crypto.models import CryptoFinding, CryptoSnapshot
 from .rules import RULES, SEVERITIES, _load
 
 __all__ = ["page", "COMMAND", "SCHEDULE", "PROBE_COMMAND", "PROBE_SCHEDULE"]
@@ -280,7 +280,7 @@ def _readiness(appliances, latest):
     profiles = {}
     with db.session(write=False) as session:
         snapshots = {i: (a, f) for i, a, f in session.execute(
-            select(CryptoSnapshot.id, CryptoSnapshot.appliance_id,
+            select(CryptoSnapshot.id, CryptoSnapshot.target_id,
                    CryptoSnapshot.firmware)
             .where(CryptoSnapshot.id.in_(ids)))}
         # The TLS profiles whose groups are known (the collector read
@@ -292,8 +292,8 @@ def _readiness(appliances, latest):
                 .where(CryptoAsset.snapshot_id.in_(ids))):
             if tls.groups is None or asset.state == "disabled":
                 continue
-            appliance_id, _ = snapshots[asset.snapshot_id]
-            mine = profiles.setdefault(appliance_id, {"total": 0, "hybrid": 0,
+            target_id, _ = snapshots[asset.snapshot_id]
+            mine = profiles.setdefault(target_id, {"total": 0, "hybrid": 0,
                                                       "down": 0})
             mine["total"] += 1
             if asset.state == "down":
@@ -307,7 +307,7 @@ def _readiness(appliances, latest):
         if not result.get("ok"):
             continue
         offers = result.get("offers") or {}
-        mine = peers.setdefault(item["appliance_id"], {
+        mine = peers.setdefault(item["target_id"], {
             "probed": 0, "hybrid": 0, "unknown": 0, "at": None})
         mine["probed"] += 1
         seen = [offers.get(g) for g in pqc.HYBRID]
@@ -355,9 +355,9 @@ def overview():
                 CryptoSnapshot.id.in_(list(newest.values()) or [0])))}
         latest = _latest(session)
         expiring = []
-        for cert, asset, appliance_id in session.execute(
+        for cert, asset, target_id in session.execute(
                 select(CryptoCertificate, CryptoAsset,
-                       CryptoSnapshot.appliance_id)
+                       CryptoSnapshot.target_id)
                 .join(CryptoAsset,
                       CryptoAsset.id == CryptoCertificate.asset_id)
                 .join(CryptoSnapshot,
@@ -368,7 +368,7 @@ def overview():
                 .where(CryptoCertificate.not_after
                        <= now + timedelta(days=EXPIRY_DAYS))
                 .order_by(CryptoCertificate.not_after, CryptoAsset.id)):
-            appliance = appliances.get(appliance_id)
+            appliance = appliances.get(target_id)
             expiring.append({
                 "appliance": appliance.name if appliance else "",
                 "domain": asset.scope, "name": asset.name,
@@ -552,7 +552,7 @@ def one_asset(asset_id):
             return _error(404, "There is no asset {}.".format(asset_id))
         snapshot = session.get(CryptoSnapshot, asset.snapshot_id)
         records = _Records(session, [asset.snapshot_id])
-        appliance = appliances.get(snapshot.appliance_id)
+        appliance = appliances.get(snapshot.target_id)
         endpoint = records.endpoints.get(asset.id)
         native = asset.native or {}
 
@@ -693,7 +693,7 @@ def snapshots():
     with db.session(write=False) as session:
         rows = list(session.scalars(
             select(CryptoSnapshot)
-            .where(CryptoSnapshot.appliance_id == appliance.id)
+            .where(CryptoSnapshot.target_id == appliance.id)
             .order_by(CryptoSnapshot.id.desc()).limit(MAX_SNAPSHOTS)))
         ids = [r.id for r in rows] or [0]
 
@@ -764,7 +764,7 @@ def diff():
         rows = [session.get(CryptoSnapshot, i) for i in (first, second)]
         if None in rows:
             return _error(404, "There is no such snapshot.")
-        if rows[0].appliance_id != rows[1].appliance_id:
+        if rows[0].target_id != rows[1].target_id:
             return _error(422, "Compare two snapshots of the same appliance.")
         before, before_findings = _state(session, first)
         after, after_findings = _state(session, second)
@@ -906,7 +906,7 @@ def probes():
     appliances = _names()
     rows = []
     for item in latest_results():
-        appliance = appliances.get(item["appliance_id"])
+        appliance = appliances.get(item["target_id"])
         result = item["result"]
         rows.append({
             "appliance": appliance.name if appliance else "",

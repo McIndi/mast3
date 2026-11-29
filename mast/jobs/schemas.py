@@ -59,7 +59,7 @@ __all__ = [
 
 CORE = "core"
 # The newest revision of the tables of core, in mast/jobs/migrations
-CORE_HEAD = "0004"
+CORE_HEAD = "0005"
 CORE_LOCATION = "mast.jobs:migrations"
 
 # The tables of core. The crypto tables are those of core already: step

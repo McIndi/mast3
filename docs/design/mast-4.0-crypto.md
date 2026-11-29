@@ -316,8 +316,22 @@ empty. The exceptions are kept, not deleted as the migration section
 said (Cliff, 2026-11-29): they are patterns that match the findings of
 the new snapshots, and their ids were qualified by `0003`.
 
-Part 2 moves the generic code to `mast.crypto` and renames
-`appliance_id` to `target_id`.
+## Status of 8c, part 2 (target_id, the models in core)
+
+Built (core migration `0005`, which can be undone): `appliance_id` of
+`crypto_snapshots` and `crypto_probe_results` is `target_id`, with its
+index (`ix_..._target_at`) and foreign key; the code, the probe results
+(`target_id`) and `posture.latest_snapshots(session, target_ids)`
+follow. `CryptoSnapshot`, `CryptoFinding`, `CryptoException` and
+`CryptoProbeResult` are in `mast.crypto.models`;
+`mast.datapower.crypto.models` keeps only DataPower's certificate cache
+(`crypto_cert_cache`) and how the certificates were read.
+
+Still to do in 8c, each its own part: the collector interface
+(`Manifest.collectors`, `datapower.collect-crypto`, and `mast crypto
+inventory` running the collector of each target's kind), then the
+posture, the probe and the page moved to `mast.crypto`, the probe
+taking its management ports from the endpoints of the kind.
 
 ## Decisions
 

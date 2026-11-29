@@ -44,7 +44,7 @@ def write(target_id, collected, job_id=None, error=None, kind=None,
     if `collected` does not say (default: now). The snapshot is `failed` with an
     error, `partial` if something could not be read, else `complete`.
     """
-    from mast.datapower.crypto.models import CryptoSnapshot
+    from mast.crypto.models import CryptoSnapshot
     from mast.jobs import db
     from mast.crypto.models import (
         CryptoAsset, CryptoCertificate, CryptoEndpoint, CryptoKeyDetails,
@@ -57,7 +57,7 @@ def write(target_id, collected, job_id=None, error=None, kind=None,
     with db.session() as session:
         if collected is None:
             snapshot = CryptoSnapshot(
-                appliance_id=target_id, job_id=job_id, collected_at=now,
+                target_id=target_id, job_id=job_id, collected_at=now,
                 ok=False, error=error, kind=kind, collector=collector,
                 completeness=FAILED)
             session.add(snapshot)
@@ -65,7 +65,7 @@ def write(target_id, collected, job_id=None, error=None, kind=None,
             return snapshot.id
         facts = dict(collected.facts)
         snapshot = CryptoSnapshot(
-            appliance_id=target_id, job_id=job_id,
+            target_id=target_id, job_id=job_id,
             collected_at=collected.collected_at or now,
             started_at=collected.started_at,
             firmware=facts.get("firmware"), spec_file=facts.get("spec_file"),

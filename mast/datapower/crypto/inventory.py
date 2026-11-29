@@ -690,10 +690,10 @@ def collect(appliance, domains=None, delay=0.1, job_id=None, etc_dir=None):
 # Keeping it
 # ==========
 
-def save(appliance_id, collected, now, job_id=None, error=None,
+def save(target_id, collected, now, job_id=None, error=None,
          started_at=None):
     """
-    _function_: `mast.datapower.crypto.inventory.save(appliance_id,
+    _function_: `mast.datapower.crypto.inventory.save(target_id,
     collected, now, job_id=None, error=None, started_at=None)`
 
     Keep one snapshot: what `collect` returned, or the `error` that
@@ -712,7 +712,7 @@ def save(appliance_id, collected, now, job_id=None, error=None,
     if records is None and error is None:
         error = "Nothing was collected"
     return writer.write(
-        appliance_id, records, job_id=job_id, error=error, kind="datapower",
+        target_id, records, job_id=job_id, error=error, kind="datapower",
         collector=COLLECTOR, at=now)
 
 

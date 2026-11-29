@@ -28,8 +28,8 @@ from sqlalchemy import select
 from mast import jobs, registry
 from mast.credentials import store as credentials
 from mast.datapower.crypto import inventory, posture, rules
-from mast.datapower.crypto.models import (
-    DETAILS, CryptoException, CryptoFinding, CryptoSnapshot)
+from mast.datapower.crypto.models import DETAILS
+from mast.crypto.models import CryptoException, CryptoFinding, CryptoSnapshot
 from mast.datapower.crypto.rules import Settings
 from mast.jobs import db
 from mast.jobs.auth import Forbidden, Principal
@@ -793,7 +793,7 @@ class TestCryptoPage(WebCase):
         self.assertEqual(self.client.get("/api/v1/crypto/export?format=pdf").status_code, 400)
 
     def test_no_export_before_a_snapshot(self):
-        from mast.datapower.crypto.models import CryptoSnapshot
+        from mast.crypto.models import CryptoSnapshot
         with db.session() as session:
             for row in session.scalars(select(CryptoSnapshot)):
                 row.ok = False

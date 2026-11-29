@@ -28,7 +28,7 @@ DataPower deletes the samples of the status of the appliances, and the
 hourly and daily rollups (`mast.datapower.status.retention`), after the
 daily rollups of the days that ended are made;
 * the snapshots of the crypto inventory, but the newest of each
-appliance (`mast.datapower.crypto`);
+target (`mast.crypto.models`);
 * the uploads of the web UI (`var/www/uploads`);
 * the log files in `var/log`, and the folders that they leave empty;
 * the files in `tmp/` (reports, exports and downloads of the command
@@ -189,16 +189,11 @@ def _prune_crypto(now, dry_run, counts):
     cutoff = _cutoff(now, "crypto_snapshots_days")
     if cutoff is None:
         return
-    try:
-        # Imported here: the inventory is the DataPower plugin's
-        from mast.datapower.crypto.models import (CryptoProbeResult,
-                                                  CryptoSnapshot)
-    except ImportError:
-        return
+    from mast.crypto.models import CryptoProbeResult, CryptoSnapshot
     with db.session() as session:
         # The probes go by the same rule; the newest of each port stays
         newest = select(func.max(CryptoProbeResult.id)).group_by(
-            CryptoProbeResult.appliance_id, CryptoProbeResult.host,
+            CryptoProbeResult.target_id, CryptoProbeResult.host,
             CryptoProbeResult.port)
         where = (CryptoProbeResult.probed_at < cutoff,
                  CryptoProbeResult.id.not_in(newest))
@@ -206,7 +201,7 @@ def _prune_crypto(now, dry_run, counts):
             session.execute(delete(CryptoProbeResult).where(*where))
     with db.session() as session:
         newest = select(func.max(CryptoSnapshot.id)).group_by(
-            CryptoSnapshot.appliance_id)
+            CryptoSnapshot.target_id)
         ids = list(session.scalars(
             select(CryptoSnapshot.id).where(
                 CryptoSnapshot.collected_at < cutoff,

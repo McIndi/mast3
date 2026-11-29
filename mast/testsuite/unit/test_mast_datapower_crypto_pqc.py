@@ -654,7 +654,7 @@ class TestProbe(SqliteCase):
         self.assertEqual(len(rows), 3)
         latest = probe_module.latest_results()
         self.assertEqual(len(latest), 3)
-        by_target = {(r["appliance_id"], r["port"]): r["result"] for r in latest}
+        by_target = {(r["target_id"], r["port"]): r["result"] for r in latest}
         dp1 = registry.by_name("dp1").id
         self.assertTrue(by_target[(dp1, server.port)]["ok"])
         self.assertEqual(by_target[(dp1, server.port)]["target"],
@@ -670,7 +670,7 @@ class TestProbe(SqliteCase):
         # gone from what is shown
         registry.update("dp1", attributes={"web_port": server.port})
         probe_module.probe(appliances=["dp1"], timeout=3)
-        self.assertEqual([(r["appliance_id"], r["port"]) for r in
+        self.assertEqual([(r["target_id"], r["port"]) for r in
                           probe_module.latest_results()],
                          [(dp1, server.port), (None, server.port)])
 
