@@ -1,11 +1,9 @@
-# MAST 4.0 step 8: the crypto framework in core (proposal)
+# MAST 4.0 step 8: the crypto framework in core
 
-Status: **proposal, for review**. Nothing here is built yet. It turns
-step 8 of `mast-4.0.md` into a data model, interfaces and a migration
-path, and lists the questions that need an answer first. Steps 6c, 7
-and the removal of `git-deploy` (step 9) are built; this step was not,
-because the shape of the inventory is a design decision, not a
-mechanical one.
+Status: **design agreed, not built**. It turns step 8 of `mast-4.0.md`
+into a data model, interfaces and a migration path. The answers to the
+questions of the review are under [Decisions](#decisions) and are
+written into the sections above them.
 
 ## Where it is now
 
@@ -59,7 +57,8 @@ domain is a scope; so is a certificate directory of a Linux host).
 | `certificate` | `CryptoCertificate` | a PEM file in a certificate source |
 | `private-key` | `CryptoKey` | (not collected in 4.0) |
 | `secret-key` | `CryptoSSKey` | |
-| `credential` | `CryptoIdentCred`, `CryptoValCred` | a trust store (CA bundle) |
+| `identity` | `CryptoIdentCred` (a key and its certificates, presented together) | |
+| `trust-store` | `CryptoValCred` | a trust store (CA bundle) |
 | `password` | `PasswordAlias` (name only) | |
 | `tls-server` | `SSLServerProfile` | an explicit TLS endpoint |
 | `tls-client` | `SSLClientProfile` | |
@@ -69,8 +68,7 @@ domain is a scope; so is a certificate directory of a Linux host).
 
 Each asset has a `scope` (the DataPower domain, or `""`), a `name`, a
 `state` (`enabled`, `disabled`, `up`, `down`, `unknown`) and the reason
-of a state that is not `up`, and `native_id`, the row of the collector's
-own record. Facts carry their **source**: `configured` (read from the
+of a state that is not `up`, and its native record (see below). Facts carry their **source**: `configured` (read from the
 configuration) or `observed` (seen on the wire by the probe). An unknown
 fact is `NULL` with a `facts_missing` list that says which and why
 (`unsupported`, `unavailable`, `not collected`), so that a rule can tell
@@ -94,16 +92,20 @@ profile can negotiate (`mast.datapower.crypto.pqc`), and writes those.
 
 `crypto_relations` replaces `crypto_edges`, with a typed relation:
 `uses` (a listener uses a profile), `presents` (a profile presents an
-identity), `trusts` (a profile validates with a credential), `contains`
-(a credential holds certificates), `signs` (an issuer), `stored-in` (a
+identity), `trusts` (a profile validates with a trust store), `contains`
+(an identity or a trust store holds certificates), `signs` (an issuer), `stored-in` (a
 certificate in a file). `via` (the native element, `Idcred`) stays as
 native detail.
 
 ### Native records
 
-`crypto_native`: one row for each native object: `asset_id`, `class`,
-`attrs` (sanitized, as `crypto_objects.attrs` is now), `running` and
-`saved`. The DataPower rules and pages use it; core does not.
+Each asset keeps its native record in two columns of `crypto_assets`:
+`native_class` (`SSLServerProfile`) and `native` (JSON: the attributes
+without secrets, as `crypto_objects.attrs` is now, and the running and
+saved state). Core stores them and never reads them; the rules and pages
+of the plugin do. There are no tables of a plugin for the inventory. A
+plugin gets tables of its own (step 7) only for something that does not
+fit the normalized records and is truly its own.
 
 ## The collector interface
 
@@ -118,8 +120,8 @@ command (`datapower.collect-crypto`, so that the permission of the
 provider applies, D-step 6) and a version. The command returns a
 `Collected` object (pydantic: snapshot facts, assets, details,
 relations, native records and problems). Core's **snapshot writer**
-validates it, sets `completeness`, writes it in one transaction, runs
-the rules, and keeps the native rows. A collector never writes the
+validates it, sets `completeness`, writes it in one transaction, and
+runs the rules. A collector never writes the
 tables itself.
 
 `mast crypto inventory` stays a parent operation with one child job for
@@ -136,11 +138,19 @@ snapshot. A product rule declares the kinds it applies to and may read
 the native records; it lives in its plugin and registers through the
 manifest (`rule_packs=`).
 * The packs (`baseline`, `pqc`, `cnsa`, `mast`) stay, with the
-qualified ids. Exceptions store the qualified id; the migration
-renames the ids of existing exceptions and findings.
-* A finding about a fact that is unknown is not raised as if the fact
-were bad: such a rule yields an `info` finding that the fact is
-missing, at most.
+qualified ids. Exceptions store the qualified id.
+* A fact that is unknown is never treated as bad. A rule that needs a
+fact that is missing raises one `info` finding for each asset, which
+names the missing facts and why they are missing. A fact that is
+`not collected` on purpose (the private keys of a Linux host in 4.0)
+raises nothing; it shows only in the snapshot. A missing-fact finding
+never counts against the posture as a failure.
+
+## The probe
+
+The probe stays in core. For every kind, it probes the
+`crypto_endpoints` of the newest snapshot of the target, and the
+management ports from the endpoints of the kind (step 4).
 
 ## The exporter
 
@@ -151,18 +161,14 @@ native records, when they exist.
 
 ## Migration
 
-One core migration (`0002`) adds the new tables and columns and
-converts the snapshots that exist: each `crypto_objects` row becomes an
-asset with the role of its class (the table above, kept in the
-migration, not imported from the plugin), plus a native row with its
-`attrs`; edges become relations of the type that their `via` gives.
-`crypto_objects` and `crypto_edges` are dropped after it. The downgrade
-does the reverse for DataPower snapshots. The rule ids of findings and
-exceptions are renamed.
-
-The models of the native records of DataPower stay in core in 4.0, as
-one generic table (`crypto_native`), so that the DataPower plugin needs
-no tables of its own for the inventory.
+Old snapshots are not converted: the new schema is authoritative from
+4.0. The core migration of 8a adds the new tables and columns. The one
+of 8c drops `crypto_objects` and `crypto_edges`, and deletes the
+snapshots that have no normalized records, with their findings and the
+exceptions (nobody uses them yet). That migration cannot be undone: a
+downgrade past it gives empty crypto tables. This is accepted for the
+jump from 3.x to 4.0 only; the migrations of the 4.x line keep working
+in both directions.
 
 ## Order of the work
 
@@ -176,18 +182,19 @@ from `mast.datapower.crypto` to `mast.crypto`.
 4. Step 10 then adds the Linux collector, and its fixtures prove the
 "Done when".
 
-## Questions for the review
+## Decisions
 
-1. **Roles.** Is the list of roles right, and is a DataPower
-`CryptoIdentCred` a `credential` (as above) or an identity of its own
-(a key and a certificate that are presented together)?
-2. **Native table.** One generic `crypto_native` table in core (as
-above), or the DataPower plugin owns tables of its own for its native
-records (step 7 lets it)?
-3. **Old snapshots.** Convert them (as above), or keep them readable in
-the old tables until retention removes them (400 days by default)?
-4. **Unknown facts.** Is an `info` finding for a missing fact wanted, or
-should a missing fact only show in the snapshot, not in the posture?
-5. **The probe.** Keep it in core, reading `crypto_endpoints` of the
-newest snapshot for every kind, with the kind's endpoints (step 4) for
-the management ports?
+The answers of the review (2026-11-29):
+
+1. **Roles.** A `CryptoIdentCred` is an `identity`; a `CryptoValCred` and
+a Linux CA bundle are a `trust-store`. There is no `credential` role.
+2. **Native records.** Core has the tables, since the same primitives
+apply to most targets. The native record is two columns of an asset,
+not a table; there are no plugin tables for the inventory.
+3. **Old snapshots.** Not converted. They, their findings and the
+exceptions are dropped; the migration cannot be undone.
+4. **Unknown facts.** One `info` finding for each asset that a rule
+cannot judge; nothing for facts that are `not collected` on purpose;
+never a failure of the posture.
+5. **The probe.** Stays in core, on `crypto_endpoints` and the
+endpoints of the kind.
