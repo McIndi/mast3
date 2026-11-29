@@ -40,6 +40,7 @@ import threading
 from importlib import metadata
 
 from mast import home
+from mast._daemon.eventlog import note
 from mast._daemon.plugins import PluginHost
 
 try:
@@ -114,7 +115,10 @@ if "Windows" in platform.system():
             """
             logger = make_logger("mast.daemon")
             logger.debug("mastd running in {}".format(os.getcwd()))
-            servicemanager.LogInfoMsg("In __init__ args: {}".format(str(args)))
+            # Before the service is made: a message that fails must not
+            # fail the start (see mast._daemon.eventlog)
+            note(servicemanager.LogInfoMsg,
+                 "In __init__ args: {}".format(str(args)))
             win32serviceutil.ServiceFramework.__init__(self, args)
             socket.setdefaulttimeout(60)
             self.timeout = 60000
@@ -138,15 +142,16 @@ if "Windows" in platform.system():
 
             Run the service.
             """
-            servicemanager.LogInfoMsg("In SvcDoRun")
+            note(servicemanager.LogInfoMsg, "In SvcDoRun")
             self.ReportServiceStatus(win32service.SERVICE_START_PENDING)
-            servicemanager.LogMsg(
+            note(
+                servicemanager.LogMsg,
                 servicemanager.EVENTLOG_INFORMATION_TYPE,
                 servicemanager.PYS_SERVICE_STARTED,
                 (self._svc_name_, '')
             )
             self.ReportServiceStatus(win32service.SERVICE_RUNNING)
-            servicemanager.LogInfoMsg("Running run")
+            note(servicemanager.LogInfoMsg, "Running run")
             self.run()
 
         def _stopping(self):
@@ -164,7 +169,7 @@ if "Windows" in platform.system():
             and wait for them, see `mast._daemon.plugins`.
             """
             logger = make_logger("mast.daemon")
-            servicemanager.LogInfoMsg("Plugins: {}".format(PLUGINS))
+            note(servicemanager.LogInfoMsg, "Plugins: {}".format(PLUGINS))
             host = PluginHost(PLUGINS, logger)
             try:
                 while not self.stop_requested:
