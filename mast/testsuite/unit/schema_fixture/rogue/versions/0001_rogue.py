@@ -14,25 +14,21 @@
 # along with MAST.  If not, see <https://www.gnu.org/licenses/>.
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
-"""The id and the revision of each target of a job when it was queued
-(MAST 4.0 step 4c, mast.jobs.models.JobTarget). The jobs that are there
-already have neither, and are not checked."""
+"""A migration that changes a table of core, which is refused."""
 import sqlalchemy as sa
 from alembic import op
 
-revision = "4003"
-down_revision = "4002"
+revision = "0001"
+down_revision = None
 branch_labels = None
 depends_on = None
 
 
 def upgrade():
-    with op.batch_alter_table("job_targets") as batch:
-        batch.add_column(sa.Column("target_id", sa.Integer(), nullable=True))
-        batch.add_column(sa.Column("revision", sa.Integer(), nullable=True))
+    op.create_table("test_rogue", sa.Column("id", sa.Integer,
+                                            primary_key=True))
+    op.add_column("users", sa.Column("rogue", sa.String(16), nullable=True))
 
 
 def downgrade():
-    with op.batch_alter_table("job_targets") as batch:
-        batch.drop_column("revision")
-        batch.drop_column("target_id")
+    op.drop_table("test_rogue")

@@ -704,39 +704,8 @@ def _plain(version):
     return context
 
 
-class TestMigrationAndSettings(PostureCase):
+class TestSettings(PostureCase):
     pqc = True
-
-    def test_down_to_0010_and_up(self):
-        from sqlalchemy import create_engine, inspect
-
-        from mast.jobs import db
-        collected = on("IDG.10.6.4.0", profile("p", op_state="down",
-                                               error="broken"))
-        snapshot_id = self.keep(collected)
-        probe_module.save(registry.by_name("dp1").id, snapshot_id, "h", 1,
-                          {"ok": False}, T0)
-        # The profile is down (pqc-profile-down)
-        self.assertEqual(posture.evaluate(snapshot_id), 1)
-        db.downgrade("0010")
-        self.assertEqual(db.revision(), "0010")
-        # Not db.engine(): it would upgrade the tables again
-        plain = create_engine(self.url)
-        self.addCleanup(plain.dispose)
-        self.assertNotIn("crypto_probe_results",
-                         inspect(plain).get_table_names())
-        columns = {c["name"] for c in inspect(plain).get_columns(
-            "crypto_objects")}
-        self.assertFalse(columns & {"op_state", "status_error", "listen"})
-        db.configure(self.url)
-        # The first use upgrades the tables again
-        self.assertEqual([a.name for a in registry.list_targets()],
-                         ["dp1", "dp2"])
-        self.assertEqual(db.revision(), db.HEAD)
-        # The snapshot stayed, without the state it had: nothing says the
-        # profile is down any more
-        self.assertEqual(posture.evaluate(snapshot_id), 0)
-        self.assertEqual(probe_module.latest_results(), [])
 
     def test_the_shipped_crypto_conf(self):
         from mast.datapower.crypto import rules

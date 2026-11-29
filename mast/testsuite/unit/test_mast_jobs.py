@@ -248,10 +248,15 @@ class Clock(object):
 
 
 def _erase(url):
-    db.configure(url)
-    with db.engine().begin() as connection:
-        Base.metadata.drop_all(connection)
-        connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
+    """Drop every table of the database at `url`."""
+    from sqlalchemy import MetaData
+    db.configure(None)
+    engine = db._create_engine(url)
+    with engine.begin() as connection:
+        found = MetaData()
+        found.reflect(connection)
+        found.drop_all(connection)
+    engine.dispose()
     db.configure(url)
 
 
@@ -305,9 +310,23 @@ class PostgresMixin(object):
 
 class TestSchema(JobsCase):
     def test_the_migrations_make_the_tables_of_the_models(self):
+        from mast.jobs import schemas
+        import mast.datapower.status.models  # noqa: F401
+
+        def tables_of_models(obj, name, type_, reflected, compare_to):
+            # The version tables and the record of the tables of the
+            # plugins are not models
+            return type_ != "table" or not name.startswith("mast_schema_")
+
         with db.engine().connect() as connection:
-            context = MigrationContext.configure(connection)
+            context = MigrationContext.configure(
+                connection, opts={"include_object": tables_of_models})
             self.assertEqual(compare_metadata(context, Base.metadata), [])
+        self.assertEqual(
+            set(Base.metadata.tables) - {"status_latest", "status_samples",
+                                         "status_rollups",
+                                         "mast_schema_tables"},
+            schemas.CORE_TABLES - {"mast_schema_tables"})
 
     def test_head_is_the_newest_migration(self):
         from alembic.config import Config

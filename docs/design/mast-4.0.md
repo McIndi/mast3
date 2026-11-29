@@ -274,6 +274,14 @@ mast_schema_linux
 
 **Done when:** core starts with a plugin absent whose tables remain, and reinstalling the plugin restores access with no data reconstruction.
 
+**Status.** `mast.jobs.schemas`: core and each plugin have their own Alembic scripts and version table (`mast_schema_core`, `mast_schema_datapower`), each starting at a fresh baseline `0001`; the scripts of 3.x and of the 4.0 development (`0001` to `4007`) are gone. A plugin declares its tables in its manifest (`mast.plugins.Migrations`: the location of its scripts, the tables that it owns, its head and the oldest core revision that it needs; revisions are four digits, so MAST checks a database without importing Alembic). Core owns `CORE_TABLES`, including the crypto tables, which step 8 moves into core. Decisions taken while the step was built, for review:
+
+* **What "explicit" means.** A program that opens the database makes it if it has no tables, and makes the tables of a plugin that is new to it: there is nothing to upgrade, and a fresh home or a newly installed plugin works at once. Anything else is upgraded only by `mast jobs upgrade-db` (core first, then each compatible plugin), until step 12 adds `mast setup upgrade` and the container's initialization role. Outdated core tables stop every program with `SchemaOutdated`, which names the command; an outdated plugin is left out (`incompatible`) while core goes on. `upgrade-db`, `downgrade-db` and `purge-tables` need no identity: while the tables are not up to date nobody can be checked, and they are for the owner of the home.
+* **The fence.** A migration of a plugin runs in one transaction with the columns, foreign keys and indexes of the tables of core compared before and after; a difference rolls it back. Autogenerate sees only the tables of the owner (`include_object`).
+* **Removal and purge.** Core records the tables of each plugin when its migrations run (`mast_schema_tables`), so `mast jobs purge-tables -o NAME -y` can drop them once the plugin is gone (it refuses while the plugin is installed, and never drops a table of core).
+* **Older databases.** A database of MAST 3.x, or of a 4.0 development build before `4007`, is refused with what to do; the 3.x import is step 13. A database of a development build at `4007` (the schema of both baselines, checked column by column on SQLite and PostgreSQL) is taken over in place.
+* **Downgrades.** `mast jobs downgrade-db -r REV [-o OWNER] -y`. Core is not taken below the revision that an installed plugin needs. Downgrades to 3.x are gone with its scripts.
+
 ### 8. The crypto framework in core
 
 Snapshot storage, object relationships, certificates, findings, exceptions, posture, probing and the CBOM export move into core.

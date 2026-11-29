@@ -70,7 +70,7 @@ import importlib.metadata
 import re
 from dataclasses import dataclass, field
 
-__all__ = ["Manifest", "Kind", "Group", "Failure", "GROUP", "API", "APIS",
+__all__ = ["Manifest", "Kind", "Group", "Migrations", "Failure", "GROUP", "API", "APIS",
            "CORE_KINDS", "COLLECT_CRYPTO", "TEST_CREDENTIALS",
            "BROKEN", "INCOMPATIBLE", "CONFLICT", "INVALID", "MISSING",
            "manifests", "failures", "failure", "distribution", "fail",
@@ -244,6 +244,32 @@ class Group(object):
 
 
 @dataclass(frozen=True)
+class Migrations(object):
+    """
+    _class_: `mast.plugins.Migrations(location, tables, head, core="0001")`
+
+    The tables that a plugin keeps in the database of MAST, and their
+    migrations (see `mast.jobs.schemas`).
+
+    * `location`: `package:directory` of its Alembic scripts
+    (`mast.datapower:migrations`). Its `env.py` calls
+    `mast.jobs.schemas.run_env(PROVIDER)`.
+    * `tables`: The names of the tables that it owns. Only these: a
+    migration of a plugin never changes a table of core, and may refer
+    to the documented tables of core (`targets.id`, ...) with foreign
+    keys.
+    * `head`: Its newest revision, a number such as `"0003"`, so that
+    MAST checks the database without reading the scripts.
+    * `core`: The oldest revision of the tables of core that it works
+    with.
+    """
+    location: str
+    tables: tuple
+    head: str
+    core: str = "0001"
+
+
+@dataclass(frozen=True)
 class Manifest(object):
     """
     _class_: `mast.plugins.Manifest(provider, title, version, api, core,
@@ -268,6 +294,7 @@ class Manifest(object):
     * `pages`: `module:attribute` of each `mast.web.page.Page` that it
     adds to the web UI. The web UI loads them only while the plugin is
     used (see `mast.web.page`).
+    * `migrations`: Its tables (`Migrations`), or None if it has none.
     """
     provider: str
     title: str
@@ -278,6 +305,7 @@ class Manifest(object):
     kinds: tuple = field(default=())
     pages: tuple = field(default=())
     groups: tuple = field(default=())
+    migrations: Migrations = None
 
 
 @dataclass(frozen=True)
@@ -421,6 +449,34 @@ def _groups_problem(manifest):
     return None
 
 
+_REVISION = re.compile(r"^[0-9]{4}$")
+_TABLE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+
+
+def _migrations_problem(manifest):
+    """What is wrong with the tables of a manifest, or None."""
+    found = manifest.migrations
+    if found is None:
+        return None
+    if not isinstance(found, Migrations):
+        return "its migrations are not a mast.plugins.Migrations"
+    if not isinstance(found.location, str) or ":" not in found.location:
+        return "the location of its migrations {!r} is not " \
+               "package:directory".format(found.location)
+    if isinstance(found.tables, str) or not found.tables or not all(
+            isinstance(t, str) and _TABLE.match(t) for t in found.tables):
+        return "its tables {!r} are not a tuple of lower-case table " \
+               "names".format(found.tables)
+    if any(t.startswith("mast_schema_") for t in found.tables):
+        return "a table that starts with mast_schema_ belongs to core"
+    for name in ("head", "core"):
+        if not isinstance(getattr(found, name), str) or \
+                not _REVISION.match(getattr(found, name)):
+            return "the {} revision {!r} of its migrations is not four " \
+                   "digits".format(name, getattr(found, name))
+    return None
+
+
 def _schema_problem(kind):
     """What is wrong with the attributes and endpoints of one kind by
     themselves, or None."""
@@ -510,7 +566,8 @@ def _check(entry_point, manifest, distribution):
                 "{}".format(manifest.core, version),
                 "Install a version of {} for MAST {}, or a MAST {}.".format(
                     who, version, manifest.core))
-    problem = _kinds_problem(manifest) or _groups_problem(manifest)
+    problem = _kinds_problem(manifest) or _groups_problem(manifest) or \
+        _migrations_problem(manifest)
     if problem:
         return (INVALID, problem, None)
     if isinstance(manifest.pages, str) or not all(

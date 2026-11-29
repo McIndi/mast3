@@ -26,7 +26,7 @@ has the version of MAST and works only with that version.
 from mast import __version__
 from mast.plugins import (
     COLLECT_CRYPTO, TEST_CREDENTIALS, Attribute, Endpoint, Group, Kind,
-    Manifest)
+    Manifest, Migrations)
 
 __all__ = ["manifest", "DATAPOWER", "GROUPS", "READ_COMMANDS"]
 
@@ -101,6 +101,10 @@ manifest = Manifest(
     commands="mast.datapower.commands:cli",
     kinds=(DATAPOWER,),
     groups=GROUPS,
+    migrations=Migrations(
+        "mast.datapower:migrations",
+        tables=("status_latest", "status_samples", "status_rollups"),
+        head="0001", core="0001"),
     pages=("mast.datapower.status.page:page",
            "mast.datapower.crypto.page:page",
            "mast.datapower.ssh.page:page"))

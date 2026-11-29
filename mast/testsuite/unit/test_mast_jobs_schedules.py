@@ -693,56 +693,6 @@ class TestRetentionPostgres(PostgresMixin, TestRetention):
 # ==========
 
 
-class TestMigration(SqliteCase):
-    """0007 goes down with schedules and their jobs, and up again; and
-    no migration deletes the rows of the tables that refer to a table
-    that it changes."""
-
-    def count(self, query):
-        engine = db._create_engine(self.url)
-        self.addCleanup(engine.dispose)
-        with engine.connect() as connection:
-            return connection.execute(text(query)).scalar()
-
-    def tables(self):
-        from sqlalchemy import inspect
-        engine = db._create_engine(self.url)
-        self.addCleanup(engine.dispose)
-        with engine.connect() as connection:
-            return set(inspect(connection).get_table_names())
-
-    def test_down_and_up(self):
-        schedule = Schedule(
-            name="s", command="test.look", params={}, cron="0 2 * * *",
-            enabled=True, description="", created_by="os:me",
-            created_at=T0, updated_at=T0)
-        with db.session() as session:
-            session.add(schedule)
-        registry.add("dp1", "datapower")
-        registry.fleet_add("lab", "datapower", members=["dp1"])
-        job_id = jobs.submit("test.look", {"appliances": ["dp1"]},
-                             schedule_id=schedule.id)
-        jobs.claim("w1")
-        jobs.finish(job_id, "w1", jobs.SUCCEEDED, text="kept")
-        db.downgrade("0006")
-        self.assertEqual(db.revision(), "0006")
-        self.assertNotIn("schedules", self.tables())
-        # The jobs, their results and the members of the environments stay
-        self.assertEqual(self.count("SELECT count(*) FROM job_results"), 1)
-        self.assertEqual(self.count("SELECT count(*) FROM environment_members"), 1)
-        db.downgrade("0005")
-        self.assertEqual(self.count("SELECT count(*) FROM environment_members"), 1)
-        db.configure(self.url)
-        self.assertEqual(jobs.result(job_id).text, "kept")
-        self.assertIsNone(jobs.get(job_id).schedule_id)
-        self.assertEqual(registry.members("lab"), ["dp1"])
-        self.assertEqual(db.revision(), db.HEAD)
-
-
-class TestMigrationPostgres(PostgresMixin, TestMigration):
-    pass
-
-
 # The command line
 # ================
 

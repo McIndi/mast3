@@ -342,33 +342,3 @@ class TestScheduleRunAs(ScheduleCase):
 
 class TestScheduleRunAsPostgres(PostgresMixin, TestScheduleRunAs):
     pass
-
-
-class TestMigration(ScheduleCase):
-
-    def test_up_and_down(self):
-        schedules.add("mine", "credtest.look",
-                      {"appliances": ["lab"], "credential": "ro"},
-                      "0 2 * * *", principal=ADMIN)
-        schedules.add("theirs", "credtest.look",
-                      {"appliances": ["lab"], "credential": "ro"},
-                      "0 2 * * *", principal=ADMIN, run_as="olga")
-        db.downgrade("4006")
-        engine = db._create_engine(self.url)
-        self.addCleanup(engine.dispose)
-        with engine.connect() as connection:
-            rows = dict(connection.execute(text(
-                "SELECT name, enabled FROM schedules")).all())
-        self.assertEqual(rows, {"mine": True, "theirs": False})
-        db.upgrade()
-        self.assertEqual(db.revision(), db.HEAD)
-        with db.session() as session:
-            found = {row.name: (row.run_as, row.updated_by)
-                     for row in session.query(Schedule)}
-        # Back at 4007, each runs as its maker
-        self.assertEqual(found, {"mine": ("alice", "alice"),
-                                 "theirs": ("alice", "alice")})
-
-
-class TestMigrationPostgres(PostgresMixin, TestMigration):
-    pass

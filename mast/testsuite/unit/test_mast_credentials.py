@@ -1156,17 +1156,6 @@ class TestCredentialTypes(CredentialsCase):
         self.assertIn("takes a password", str(caught.exception))
         self.assertEqual(store.uses("deploy"), [])
 
-    def test_a_downgrade_keeps_no_key(self):
-        store.create("deploy", "ops", type=store.SSH_KEY,
-                     private_key=ssh_key(), principal=ADMIN)
-        with self.assertRaises(RuntimeError) as caught:
-            db.downgrade("4001")
-        self.assertIn("deploy (ssh-key)", str(caught.exception))
-        self.assertEqual(db.revision(), db.HEAD)
-        store.delete_credential("deploy", principal=ADMIN)
-        db.downgrade("4001")
-        self.assertEqual(db.revision(), "4001")
-
     def test_the_test_comes_from_the_kind(self):
         self.assertEqual(testing.command("dp1"),
                          "datapower.check-credentials")
@@ -1218,48 +1207,3 @@ class TestCredentialKinds(unittest.TestCase):
         self.assertEqual(plugins.credential_test("acme"), "acme.check")
         self.assertIn("names no command", plugins.failure("bolt").reason)
         self.assertIn("credential types", plugins.failure("coil").reason)
-
-
-class TestMigration(CredentialsCase):
-    """0005 goes down with credentials in the database, and up again."""
-
-    def raw(self):
-        # An engine that does not upgrade the tables, as db.engine() does
-        from sqlalchemy import inspect, text
-        engine = db._create_engine(self.url)
-        self.addCleanup(engine.dispose)
-        with engine.connect() as connection:
-            tables = set(inspect(connection).get_table_names())
-            counts = {table: connection.execute(text(
-                "SELECT count(*) FROM {}".format(table))).scalar()
-                for table in ("jobs", "appliances") if table in tables}
-        return tables, counts
-
-    def test_down_and_up(self):
-        self.add()
-        jobs.submit("credtest.look", {"appliances": ["dp1"],
-                                      "credential": "ro"}, principal=ADMIN)
-        jobs.run_next("w1")
-        self.assertEqual(len(store.uses("ro")), 1)
-        new = {"credentials", "credential_bindings", "credential_uses",
-               "audit_events"}
-        self.assertLessEqual(new, self.raw()[0])
-        db.downgrade("0004")
-        self.assertEqual(db.revision(), "0004")
-        tables, counts = self.raw()
-        self.assertFalse(new & tables)
-        # The registry and the jobs stay
-        self.assertEqual(counts, {"jobs": 1, "appliances": 3})
-        # A newer MAST upgrades the tables again when it opens them
-        db.configure(self.url)
-        self.assertEqual(store.list_credentials(), [])
-        self.assertEqual(db.revision(), db.HEAD)
-        self.add()
-        db.downgrade("0001")
-        self.assertEqual(db.revision(), "0001")
-        tables, counts = self.raw()
-        self.assertEqual(counts, {"jobs": 1})
-
-
-class TestMigrationPostgres(PostgresMixin, TestMigration):
-    pass

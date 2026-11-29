@@ -514,29 +514,5 @@ class TestApi(WebCase):
                                      403)
 
 
-class TestMigration(SqliteCase):
-    """4004 makes the seeded sets and groups, with the users of each
-    role in them, and goes down again."""
-
-    def test_down_and_up(self):
-        fast_hashes(self)
-        users.add("vera", PASSWORD, as_role("viewer"))
-        users.add("adam", PASSWORD, as_role("admin"))
-        db.downgrade("4003")
-        self.assertEqual(db.revision(), "4003")
-        db.configure(self.url)
-        # The tables are upgraded when they are used
-        self.assertEqual(permissions.groups_of("vera"), ["viewer"])
-        self.assertEqual(db.revision(), db.HEAD)
-        self.assertEqual(permissions.groups_of("adam"),
-                         ["admin", "operator", "viewer"])
-        self.assertEqual(permissions.get_set("operator").rules[0].path,
-                         "mast/core/cancel-own-job")
-
-
-class TestMigrationPostgres(PostgresMixin, TestMigration):
-    pass
-
-
 if __name__ == "__main__":
     unittest.main()

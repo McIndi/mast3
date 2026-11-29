@@ -19,8 +19,9 @@ _module_: `mast.jobs.db`
 
 The connection to the job database.
 
-SQLite and PostgreSQL are supported. The tables are made, and brought
-up to date, the first time a process opens a session.
+SQLite and PostgreSQL are supported. The tables are made the first time
+a process opens a database that has none; `mast jobs upgrade-db` brings
+them up to date after an upgrade of MAST (see `mast.jobs.schemas`).
 """
 import contextlib
 import os
@@ -28,7 +29,7 @@ import sqlite3
 import threading
 import time
 
-from sqlalchemy import create_engine, event, inspect, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -40,10 +41,10 @@ __all__ = [
 
 SUPPORTED = ("sqlite", "postgresql")
 
-# The newest revision in mast/jobs/migrations/versions. Alembic is only
-# imported if the database is at another revision, because every MAST
-# command opens the database and Alembic is slow to import.
-HEAD = "4007"
+# The newest revision of the tables of core. Alembic is only imported if
+# the database is at another revision, because every MAST command opens
+# the database and Alembic is slow to import.
+from mast.jobs.schemas import CORE_HEAD as HEAD  # noqa: E402
 
 # An arbitrary number. Every process that changes the schema or claims
 # a job takes the PostgreSQL advisory lock with this key.
@@ -74,14 +75,18 @@ def engine():
     """
     _function_: `mast.jobs.db.engine()`
 
-    Return the SQLAlchemy engine. The first call connects and brings
-    the tables up to date.
+    Return the SQLAlchemy engine. The first call connects and checks
+    the tables (`mast.jobs.schemas.prepare`): it makes a database that
+    has none, and raises `SchemaOutdated` for one that `mast jobs
+    upgrade-db` must bring up to date.
     """
     global _engine
     with _lock:
         if _engine is None:
             created = _create_engine(_url or config.database_url())
-            upgrade(created)
+            # Imported here: the plugins and the schemas need the config
+            from mast.jobs import schemas
+            schemas.prepare(created)
             _engine = created
         return _engine
 
@@ -162,98 +167,57 @@ def lock_queue(connection):
             {"key": _ADVISORY_LOCK})
 
 
-def _revision(connection):
-    """Return the revision of the tables in the database, or `None`
-    if there are no tables."""
-    if not inspect(connection).has_table("alembic_version"):
-        return None
-    return connection.execute(
-        text("SELECT version_num FROM alembic_version")).scalar()
-
-
 def upgrade(target=None):
     """
     _function_: `mast.jobs.db.upgrade(target=None)`
 
     Bring the tables in the database of the engine `target` up to
-    date. Nothing happens if they are. Several processes can call this
-    at the same time.
+    date: core, then each installed plugin (see `mast.jobs.schemas`).
+    Return `{owner: (before, after)}` for what changed. Several
+    processes can call this at the same time. `mast jobs upgrade-db`
+    calls it; a program that only opens the database does not (it makes
+    only a database that has no tables).
     """
-    target = target if target is not None else engine()
-    with target.connect() as connection:
-        if _revision(connection) == HEAD:
-            return
-    _migrate(target, "upgrade", "head")
+    from mast.jobs import schemas
+    if target is None:
+        target = _create_engine(_url or config.database_url())
+    return schemas.upgrade(target)
 
 
-def _migrate(target, direction, revision):
-    from alembic import command as alembic_command
-    from alembic.config import Config
-    cfg = Config()
-    cfg.set_main_option("script_location", "mast.jobs:migrations")
-    with target.connect() as connection:
-        sqlite = connection.dialect.name == "sqlite"
-        if sqlite:
-            # SQLite changes a table that it cannot alter in place by
-            # making a new one and dropping the old one. With foreign
-            # keys on, dropping it would delete the rows of the tables
-            # that refer to it (ON DELETE CASCADE): the results of the
-            # jobs, the members of the environments... So the keys are
-            # off during a migration, as the SQLite documentation says,
-            # and checked after it. This can only be changed outside a
-            # transaction.
-            connection.connection.execute("PRAGMA foreign_keys=OFF")
-        try:
-            with connection.begin():
-                lock_queue(connection)
-                # The migration reads the revision again, inside the lock
-                cfg.attributes["connection"] = connection
-                getattr(alembic_command, direction)(cfg, revision)
-                if sqlite:
-                    broken = connection.exec_driver_sql(
-                        "PRAGMA foreign_key_check").fetchall()
-                    if broken:
-                        raise RuntimeError(
-                            "The migration left rows whose foreign keys "
-                            "point nowhere: {}".format(broken[:5]))
-        finally:
-            if sqlite:
-                connection.connection.execute("PRAGMA foreign_keys=ON")
-
-
-def revision(target=None):
+def revision(target=None, owner="core"):
     """
-    _function_: `mast.jobs.db.revision(target=None)`
+    _function_: `mast.jobs.db.revision(target=None, owner="core")`
 
-    Return the revision of the tables in the database of the engine
-    `target` (the configured database by default), for example
-    `"0002"`, or `None` if it has no tables. It does not upgrade them.
+    Return the revision of the tables of `owner` (core, or a plugin) in
+    the database of the engine `target` (the configured database by
+    default), for example `"0001"`, or `None` if it has none. It does
+    not upgrade them.
     """
+    from mast.jobs import schemas
     target = target if target is not None else _create_engine(
         _url or config.database_url())
-    with target.connect() as connection:
-        return _revision(connection)
+    return schemas.revisions(target).get(owner)
 
 
-def downgrade(revision, target=None):
+def downgrade(revision, target=None, owner="core"):
     """
-    _function_: `mast.jobs.db.downgrade(revision, target=None)`
+    _function_: `mast.jobs.db.downgrade(revision, target=None,
+    owner="core")`
 
-    Take the tables in the database back to `revision`, for example
-    `"0001"` for the tables of MAST 3.15.2. The tables and columns of
-    the newer revisions are dropped, with what they hold. The jobs
-    stay.
+    Take the tables of `owner` back to `revision`. The tables and
+    columns of the newer revisions are dropped, with what they hold.
 
-    This is the way back to an older MAST. Stop every MAST process of
-    the home first, and start only the older MAST after it: a newer
-    MAST upgrades the tables again when it starts.
+    This is the way back to an older MAST 4. Stop every MAST process of
+    the home first, and start only the older MAST after it.
 
     Parameters:
 
     * `revision`: The revision to go back to.
     * `target`: An engine. The default is the configured database,
-    which is not upgraded first.
+    which is not checked first.
+    * `owner`: `core` or the provider of a plugin.
     """
+    from mast.jobs import schemas
     global _engine
     if target is None:
         with _lock:
@@ -261,7 +225,7 @@ def downgrade(revision, target=None):
                 _engine.dispose()
                 _engine = None
         target = _create_engine(_url or config.database_url())
-    _migrate(target, "downgrade", revision)
+    schemas.downgrade(target, revision, owner)
 
 
 @contextlib.contextmanager

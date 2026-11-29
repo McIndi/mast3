@@ -665,37 +665,6 @@ class TestExport(PostureCase):
         self.assertIn("Replaced in the change", found[0][7])
 
 
-class TestMigration(PostureCase):
-
-    def test_down_and_up(self):
-        item, parsed = certificate("old", days=-3)
-        snapshot_id = self.keep(snapshot([item], dict([parsed])))
-        posture.evaluate(snapshot_id)
-        posture.add_exception("cert-expired", "old",
-                              "Replaced in the change of next week", "30d",
-                              ADMIN)
-        db.downgrade("0009")
-        self.assertEqual(db.revision(), "0009")
-        db.configure(self.url)
-        self.assertEqual([a.name for a in registry.list_targets()],
-                         ["dp1", "dp2"])
-        self.assertEqual(db.revision(), db.HEAD)
-        # The snapshots stayed; the findings come back with a new run
-        self.assertEqual(posture.evaluate(snapshot_id), 1)
-        self.assertEqual(posture.list_exceptions(), [])
-
-    def test_removing_an_appliance_removes_its_findings(self):
-        item, parsed = certificate("old", days=-3)
-        posture.evaluate(self.keep(snapshot([item], dict([parsed]))))
-        registry.remove("dp1")
-        with db.session(write=False) as session:
-            self.assertEqual(session.scalars(select(CryptoFinding)).all(), [])
-
-
-class TestMigrationPostgres(PostgresMixin, TestMigration):
-    pass
-
-
 class TestExceptionsPostgres(PostgresMixin, TestExceptions):
     pass
 

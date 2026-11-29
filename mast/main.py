@@ -150,11 +150,14 @@ def main(argv=None):
         # No identity, or a token that does not work
         # (mast.auth.identity.IdentityError). Imported only now: it
         # needs no home, but a failure here must not hide exc
+        # A database that this MAST cannot use (mast.jobs.schemas) says
+        # what to do, as an error with no traceback
         try:
             from mast.auth.identity import IdentityError
+            from mast.jobs.schemas import SchemaError
         except Exception:
             raise exc
-        if isinstance(exc, IdentityError):
+        if isinstance(exc, (IdentityError, SchemaError)):
             return _fail(exc)
         raise
 
