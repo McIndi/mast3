@@ -306,6 +306,26 @@ class Forever(threading.Thread):
         threading.Event().wait()
 
 
+class TestEventLog(unittest.TestCase):
+    """The messages of the Windows service to the event log are best
+    effort: right after the service is installed, Windows can refuse
+    them, and the start must go on."""
+
+    def test_a_message_that_fails_is_logged_and_the_service_goes_on(self):
+        from mast._daemon.eventlog import note
+
+        def refused(text):
+            raise OSError(5, "RegisterEventSource/ReportEvent",
+                          "Access is denied.")
+        with self.assertLogs("mast.daemon", "WARNING") as logged:
+            self.assertFalse(note(refused, "In __init__ args: ('mastd',)"))
+        self.assertIn("In __init__ args", logged.output[0])
+        self.assertIn("Access is denied", logged.output[0])
+        written = []
+        self.assertTrue(note(lambda *args: written.append(args), 1, "two"))
+        self.assertEqual(written, [(1, "two")])
+
+
 class TestPluginHost(unittest.TestCase):
     def setUp(self):
         FakePlugin.events = []
