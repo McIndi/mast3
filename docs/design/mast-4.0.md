@@ -295,7 +295,7 @@ Snapshot storage, object relationships, certificates, findings, exceptions, post
 
 **Done when:** the same core rules and exporter process the DataPower and Linux fixtures, with no product-specific branches in core.
 
-**Status.** Not built. A proposal of the data model (normalized records and native records), the collector interface, the qualified rule ids, the exporter and the migration, with the questions it needs answered, is in `mast-4.0-crypto.md`.
+**Status.** Not built. The design (normalized records in core, the native record of each asset as JSON, the collector interface, the qualified rule ids, the exporter and the migration) is agreed, in `mast-4.0-crypto.md`.
 
 ### 9. Extract DataPower and remove `git-deploy`
 
@@ -327,9 +327,10 @@ Snapshot storage, object relationships, certificates, findings, exceptions, post
 * Status gives the OS identity, kernel version, uptime, load averages and memory, from fixed operations and known files. `/etc/os-release` is parsed as data.
 * The target attributes are the SSH port, timeouts, named certificate sources, permitted certificate roots, and explicit TLS endpoints (host, port and SNI).
 * Public certificates are extracted remotely through fixed operations. Raw files that can contain private keys are not transferred. Certificates seen on endpoints are matched to collected certificates by fingerprint.
+* Key files in the named certificate sources are inventoried by their metadata only (name, owner, group, mode and size), without being read. A key file that its owner does not keep to itself (readable by others than its owner and group, or by the user of MAST) is a finding. The contents of a key, its algorithm and its size, and where it is used are not known; the algorithm and size of the key of a certificate come from the certificate.
 * The effective TLS configuration and the service that owns an endpoint are reported as unknown unless they are directly established.
-* Out of scope for 4.0: arbitrary shell commands, sudo, package management, service control, general file browsing, private-key collection and certificate deployment.
-* Fixtures: non-privileged OpenSSH and NGINX containers with valid and expired certificates, weak keys, malformed and unreadable sources, wrong credentials, host-key mismatches, missing tools and partial collection.
+* Out of scope for 4.0: arbitrary shell commands, sudo, package management, service control, general file browsing, reading private keys and certificate deployment. Reading keys on the host (`openssl pkey -pubout`, so that only the public key leaves it) needs sudo and waits for a later release (2026-11-29).
+* Fixtures: non-privileged OpenSSH and NGINX containers with valid and expired certificates, weak keys, key files with safe and unsafe modes, malformed and unreadable sources, wrong credentials, host-key mismatches, missing tools and partial collection.
 
 **Done when:** a Linux-only installation uses the production plugin interfaces and the crypto framework, with fixtures that are all open source.
 
