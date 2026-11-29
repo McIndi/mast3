@@ -23,7 +23,7 @@ import os
 from pathlib import Path
 
 from pydantic import ValidationError
-from sqlalchemy import select, text
+from sqlalchemy import inspect as sa_inspect, select, text
 
 from mast import registry
 from mast.crypto import writer
@@ -32,7 +32,7 @@ from mast.crypto.models import (
     CryptoRelation, CryptoTLS)
 from mast.crypto.records import Collected
 from mast.datapower.crypto import inventory, normalize
-from mast.datapower.crypto.models import CryptoObject, CryptoSnapshot
+from mast.datapower.crypto.models import CryptoSnapshot
 from mast.jobs import db
 from mast.testsuite.integration.crypto_lab import (
     ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
@@ -192,26 +192,77 @@ class TestWriter(SqliteCase):
                 {"source": "l", "target": "x", "type": "uses"}]))
         with self.assertRaises(ValueError):
             writer.write(self.target, None)
-
-        def fails(session, snapshot_id, ids):
-            raise RuntimeError("the older records failed")
-        with self.assertRaises(RuntimeError):
-            writer.write(self.target, collected(), also=fails)
         with db.session(write=False) as session:
             self.assertEqual(session.scalars(select(CryptoSnapshot)).all(), [])
             self.assertEqual(session.scalars(select(CryptoAsset)).all(), [])
 
-    def test_also_has_the_rows_of_the_assets(self):
-        seen = {}
-
-        def also(session, snapshot_id, ids):
-            seen.update(ids)
-            self.assertIsNotNone(session.get(CryptoAsset, ids["k"]))
-        writer.write(self.target, collected(), also=also)
-        self.assertEqual(sorted(seen), ["b", "c", "i", "k", "l", "t"])
-
 
 class TestWriterPostgres(PostgresMixin, TestWriter):
+    pass
+
+
+class TestOlderTables(SqliteCase):
+    """Core migration 0004 (step 8c): the snapshots from before the
+    normalized records go, with their findings; the older tables go; the
+    exceptions stay. The downgrade makes the tables again, empty."""
+
+    def test_the_upgrade_and_the_downgrade(self):
+        target = registry.add("dp1", "datapower", "10.0.0.1").id
+        new = writer.write(target, collected(), at=T0)
+        plain = db._create_engine(
+            db.engine().url.render_as_string(hide_password=False))
+        self.addCleanup(plain.dispose)
+        db.downgrade("0003", plain)
+
+        def run(sql, **values):
+            if plain.dialect.name == "sqlite":
+                # Without the datetime adapter of sqlite3, which is
+                # deprecated
+                values = {k: v.isoformat(" ") if hasattr(v, "isoformat")
+                          else v for k, v in values.items()}
+            with plain.begin() as connection:
+                return connection.execute(text(sql), values)
+        run("INSERT INTO crypto_snapshots (appliance_id, collected_at, ok) "
+            "VALUES (:t, :at, :yes)", t=target, at=T0, yes=True)
+        old = run("SELECT id FROM crypto_snapshots WHERE kind IS NULL"
+                  ).scalar()
+        run("INSERT INTO crypto_objects (snapshot_id, domain, class, name, "
+            "running, saved, has_plaintext_password) VALUES "
+            "(:s, 'd', 'CryptoKey', 'k', :yes, :yes, :no)", s=old, yes=True,
+            no=False)
+        run("INSERT INTO crypto_findings (snapshot_id, rule_id, severity, "
+            "subject, message, remediation) VALUES "
+            "(:s, 'core.cert-expired', 'critical', 'x', 'm', 'r')", s=old)
+        run("INSERT INTO crypto_probe_results (snapshot_id, appliance_id, "
+            "host, port, probed_at, result) VALUES "
+            "(:s, :t, 'h', 443, :at, '{}')", s=old, t=target, at=T0)
+        run("INSERT INTO crypto_exceptions (rule_id, object_pattern, reason, "
+            "expires_at, created_by, created_at) VALUES ('core.cert-expired', "
+            "'*', 'kept for the test', :at, 'a', :at)", at=T0)
+        db.upgrade(plain)
+        self.assertEqual(
+            [r[0] for r in run("SELECT id FROM crypto_snapshots")], [new])
+        self.assertEqual(run("SELECT COUNT(*) FROM crypto_findings").scalar(),
+                         0)
+        self.assertIsNone(run("SELECT snapshot_id FROM crypto_probe_results"
+                              ).scalar())
+        self.assertEqual(run("SELECT COUNT(*) FROM crypto_exceptions"
+                             ).scalar(), 1)
+        names = set(sa_inspect(plain).get_table_names())
+        self.assertFalse(names & {"crypto_objects", "crypto_certs",
+                                  "crypto_files", "crypto_edges"})
+        self.assertNotIn("object_id", {c["name"] for c in sa_inspect(
+            plain).get_columns("crypto_findings")})
+        # Back: the tables are there again, empty
+        db.downgrade("0003", plain)
+        self.assertEqual(run("SELECT COUNT(*) FROM crypto_objects").scalar(),
+                         0)
+        self.assertIn("object_id", {c["name"] for c in sa_inspect(
+            plain).get_columns("crypto_findings")})
+        db.upgrade(plain)
+
+
+class TestOlderTablesPostgres(PostgresMixin, TestOlderTables):
     pass
 
 
@@ -247,9 +298,11 @@ class TestDataPower(SqliteCase):
                  row.facts["firmware"]),
                 ("datapower", "datapower.config", "complete", T0,
                  "IDG.11.0.0.3"))
-            # The older records are kept with it, until step 8c
-            self.assertTrue(session.scalars(select(CryptoObject).where(
-                CryptoObject.snapshot_id == self.snapshot)).all())
+            # The older tables of DataPower are gone (step 8c): each
+            # object is its asset, with its configuration as its native
+            # record
+            self.assertFalse(db.engine().dialect.has_table(
+                session.connection(), "crypto_objects"))
 
     def test_the_roles(self):
         roles = {key[1:]: a.role for key, a in self.assets().items()

@@ -212,7 +212,8 @@ def _prune_crypto(now, dry_run, counts):
                 CryptoSnapshot.collected_at < cutoff,
                 CryptoSnapshot.id.not_in(newest))))
         if ids and not dry_run:
-            # Their objects, certificates, files and edges go with them
+            # Their assets and the details and relations of the assets go
+            # with them
             for start in range(0, len(ids), BATCH):
                 session.execute(delete(CryptoSnapshot).where(
                     CryptoSnapshot.id.in_(ids[start:start + BATCH])))

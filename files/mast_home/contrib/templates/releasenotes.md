@@ -21,6 +21,14 @@ ran it is reported as unsupported by the import (`mast.v3.REMOVED`).
 The scripts `contrib/track-autoconfig.py` and `track-getconfig.py`
 still work: they use `dulwich`, not `git-deploy`.
 
+* **The crypto snapshots from before 4.0 are deleted** (step 8c). Core
+revision `0004` (`./mast jobs upgrade-db`) deletes the snapshots of the
+crypto inventory that have no normalized records, with their findings,
+and drops the older tables of DataPower (`crypto_objects`,
+`crypto_certs`, `crypto_files`, `crypto_edges`). Run the inventory
+again for a new snapshot. The exceptions stay. This cannot be undone: a
+downgrade makes the tables again, empty.
+
 * **A new database, upgraded on purpose.** MAST 4.0 does not open the
 database of MAST 3.x: keep it for 3.x, and give 4.0 a new one (it is
 made when MAST first opens it); the import of 3.x comes with a later

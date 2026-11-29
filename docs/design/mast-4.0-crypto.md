@@ -167,10 +167,10 @@ native records, when they exist.
 Old snapshots are not converted: the new schema is authoritative from
 4.0. The core migration of 8a adds the new tables and columns. The one
 of 8c drops `crypto_objects`, `crypto_certs`, `crypto_files` and
-`crypto_edges`, and deletes the
-snapshots that have no normalized records, with their findings and the
-exceptions (nobody uses them yet). That migration cannot be undone: a
-downgrade past it gives empty crypto tables. This is accepted for the
+`crypto_edges`, and deletes the snapshots that have no normalized
+records, with their findings. The exceptions stay (decided while 8c
+was built). That migration cannot be undone: a downgrade past it gives
+empty crypto tables. This is accepted for the
 jump from 3.x to 4.0 only; the migrations of the 4.x line keep working
 in both directions.
 
@@ -291,6 +291,33 @@ facts of each asset (not the files, as before).
 With this, 8b is done: what still reads the older tables is the
 DataPower rules (`View.objects`, until 8c) and the `object_id` of a
 finding.
+
+## Status of 8c, part 1 (the older tables go)
+
+Built (core migration `0004`):
+
+* The DataPower rules read the native records of the assets
+(`mast.datapower.crypto.rules.native.Native`): an object is an asset
+whose native record has `running` (the ones the collector read, not
+those it made for what the configuration names but does not have, nor
+for an object that only names a file); its links are the relations, by
+`via`; a file's users are the assets linked to it, or not known if its
+`users` are missing. `View` keeps only the normalized records, with
+`vias` (the `via` of each relation); a `Finding` on a native object
+takes its asset.
+* The probe finds its listeners in `crypto_endpoints` and the
+relations; the collector writes only the normalized records (the
+writer has no `also` hook).
+* Migration `0004` deletes the snapshots that have no normalized
+records, with their findings, drops `crypto_findings.object_id` and the
+tables `crypto_objects`, `crypto_certs`, `crypto_files` and
+`crypto_edges`. It cannot be undone: the downgrade makes them again,
+empty. The exceptions are kept, not deleted as the migration section
+said (Cliff, 2026-11-29): they are patterns that match the findings of
+the new snapshots, and their ids were qualified by `0003`.
+
+Part 2 moves the generic code to `mast.crypto` and renames
+`appliance_id` to `target_id`.
 
 ## Decisions
 

@@ -17,14 +17,16 @@
 _module_: `mast.datapower.crypto.rules.datapower`
 
 The posture rules of DataPower (`datapower.`), and its advice for the
-rules of core. They read the native records of a snapshot (until step
-8c, the older tables: `View.objects`, `files`, `uses`...), which core
-does not: passwords in the configuration, files that nothing names,
-what is not saved, `KEMAlgs`, the firmware and the older profiles.
+rules of core. They read the native records of a snapshot (`Native`:
+the configuration of each object, kept in the `native` of its asset),
+which core does not: passwords in the configuration, files that nothing
+names, what is not saved, `KEMAlgs`, the firmware and the older
+profiles.
 """
 from mast.crypto.rules import Finding, advice, rule
 
 from .. import pqc
+from .native import Native
 
 KINDS = ("datapower",)
 
@@ -64,7 +66,8 @@ def _side(obj):
 
 def _object(view, finding):
     asset = finding.asset
-    return view.object_of(asset) if asset is not None else finding.obj
+    return Native.of(view).object_of(asset) if asset is not None \
+        else finding.obj
 
 
 # Advice for the rules of core
@@ -164,7 +167,7 @@ def _classical(view, finding):
 def crypto_profile_old_protocol(view):
     """A crypto profile (older firmware) that does not disable SSL 2.0,
     SSL 3.0, TLS 1.0 or TLS 1.1 in its SSLOptions. SSL is critical."""
-    for obj in view.crypto("CryptoProfile"):
+    for obj in Native.of(view).crypto("CryptoProfile"):
         options = (obj.attrs or {}).get("SSLOptions")
         if not isinstance(options, dict):
             continue
@@ -188,7 +191,7 @@ def plaintext_password(view):
     """A key or certificate that uses a password written in its
     configuration (`PasswordAlias` off). get-config shows it to anyone
     who may read the configuration."""
-    for obj in view.crypto(*_KEYS_AND_CERTS):
+    for obj in Native.of(view).crypto(*_KEYS_AND_CERTS):
         if obj.has_plaintext_password and \
                 (obj.attrs or {}).get("PasswordAlias") != "on":
             yield Finding(
@@ -207,7 +210,7 @@ def plaintext_password_unused(view):
     """A key or certificate that uses a password alias, but still has a
     password in its configuration. DataPower uses the alias and keeps
     the password, and get-config returns it."""
-    for obj in view.crypto(*_KEYS_AND_CERTS):
+    for obj in Native.of(view).crypto(*_KEYS_AND_CERTS):
         attrs = obj.attrs or {}
         if obj.has_plaintext_password and attrs.get("PasswordAlias") == "on":
             alias = attrs.get("Alias")
@@ -239,7 +242,7 @@ def _named_in_attrs(view):
     snapshot from before MAST recorded the users of each file."""
     from ..inventory import file_name
     used = set()
-    for obj in view.objects.values():
+    for obj in Native.of(view).objects.values():
         for text in _strings(obj.attrs or {}):
             name = file_name(text)
             if name:
@@ -257,7 +260,7 @@ def unused_file(view):
     files that the firmware makes for the WebGUI (`webgui-privkey.pem`,
     `webgui-sscert.pem` in `default`)."""
     fallback = None
-    for item in view.files:
+    for item in Native.of(view).files:
         if item.location not in _UNUSED_LOCATIONS or \
                 (item.domain, item.name) in _FIRMWARE_FILES:
             continue
@@ -278,7 +281,7 @@ def unused_file(view):
             elif (item.domain, item.name) in fallback:
                 continue
         yield Finding(
-            subject="{}/{}".format(item.domain, item.name),
+            subject="{}/{}".format(item.domain, item.name), asset=item.asset,
             domain=item.domain, name=item.name,
             message="No object {} names {}.".format(
                 "of the domain " + item.domain if item.location == "cert:"
@@ -297,7 +300,7 @@ def not_saved(view):
     restart would change them. One finding for each domain, which names
     the objects."""
     by_domain = {}
-    for obj in view.objects.values():
+    for obj in Native.of(view).objects.values():
         if not (obj.running and obj.saved):
             by_domain.setdefault(obj.domain, []).append(obj)
     for domain, objects in sorted(by_domain.items()):
@@ -327,7 +330,7 @@ def profile_down(view):
     state is not known (an older snapshot), a profile that the
     firmware would take down. The services that use it refuse
     connections."""
-    for obj in view.crypto(*_ALL_PROFILES):
+    for obj in Native.of(view).crypto(*_ALL_PROFILES):
         if obj.op_state == "down":
             why = obj.status_error or "no reason given"
         elif obj.op_state is None and obj.class_ in PROFILES and \
@@ -341,7 +344,7 @@ def profile_down(view):
             obj=obj,
             message="{} {} is down ({}); {}, and they refuse "
                     "connections.".format(obj.class_, obj.name, why,
-                                          view.describe_users(obj)),
+                                          Native.of(view).describe_users(obj)),
             remediation=("Turn off TLS 1.2 (and older) in the Protocols of "
                          "{}, or clear its KEMAlgs. From 11.0.0.2, KEMAlgs "
                          "and TLS 1.2 can be on together.".format(obj.name)
@@ -356,7 +359,7 @@ def preview_names(view):
     """A profile whose KEMAlgs has the names of the technology preview
     of 10.6.2 and 10.6.3 (mlkem768, x448_mlkem768, p384_mlkem1024...).
     Standard clients cannot negotiate them."""
-    for obj in view.crypto(*PROFILES):
+    for obj in Native.of(view).crypto(*PROFILES):
         names = [n for n in pqc.kem_algs_of(obj.attrs) if pqc.is_preview(n)]
         if names:
             yield Finding(
@@ -399,9 +402,10 @@ def firmware(view):
 
 def _profile_of(view, listener):
     """The one server profile that a listener uses, or None."""
-    found = [view.objects[i] for i, _ in view.uses.get(listener.id, ())
-             if i in view.objects
-             and view.objects[i].class_ == "SSLServerProfile"]
+    native = Native.of(view)
+    found = [native.objects[i] for i, _ in native.uses.get(listener.id, ())
+             if i in native.objects
+             and native.objects[i].class_ == "SSLServerProfile"]
     return found[0] if len(found) == 1 else None
 
 
@@ -420,8 +424,8 @@ def probe_mismatch(view):
     for probe in view.probes:
         result = probe["result"]
         target = result.get("target") or {}
-        listener = view.by_key.get((target.get("domain"), target.get("class"),
-                                    target.get("name")))
+        listener = Native.of(view).by_key.get(
+            (target.get("domain"), target.get("class"), target.get("name")))
         if listener is None or not result.get("ok"):
             continue
         profile = _profile_of(view, listener)
@@ -461,13 +465,13 @@ def legacy_profile(view):
     KEMAlgs, so it can never use post-quantum key exchange. The ones that
     the firmware makes for itself (system-..., in default) are left
     out."""
-    for obj in view.crypto("SSLProxyProfile"):
+    for obj in Native.of(view).crypto("SSLProxyProfile"):
         if obj.domain == "default" and obj.name.startswith("system-"):
             continue
         yield Finding(
             obj=obj,
             message="{} is an SSL proxy profile, whose crypto profiles "
                     "cannot use post-quantum key exchange; {}.".format(
-                        obj.name, view.describe_users(obj)),
+                        obj.name, Native.of(view).describe_users(obj)),
             remediation="Replace it with an SSL server profile and an SSL "
                         "client profile, and set the services to use them.")

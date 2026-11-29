@@ -125,9 +125,9 @@ class Finding(object):
     _class_: `mast.crypto.rules.Finding`
 
     One finding. A rule gives `message` and `remediation`, and either an
-    `asset` (a `CryptoAsset` of the snapshot), an `obj` (a native object
-    of the older DataPower tables, until step 8c) or a `subject` (text:
-    a file, an appliance, a credential). `severity` is the rule's,
+    `asset` (a `CryptoAsset` of the snapshot), an `obj` (a plugin's view
+    of a native record, whose `asset` is its asset) or a `subject`
+    (text: a file, an appliance, a credential). `severity` is the rule's,
     unless the rule gives another. `domain` (the scope), `name` and
     `appliance` are what exceptions match; they come from the asset or
     the object if there is one.
@@ -176,6 +176,8 @@ class Rule(object):
         for finding in self.function(target) or ():
             finding.rule_id = self.id
             finding.severity = finding.severity or self.severity
+            if finding.asset is None and finding.obj is not None:
+                finding.asset = getattr(finding.obj, "asset", None)
             if finding.asset is not None:
                 asset = finding.asset
                 finding.domain = finding.domain or asset.scope
@@ -427,14 +429,12 @@ class View(object):
     before step 8a), `firmware` (DataPower's).
     * `appliance_name`, `production` (the target is in a fleet marked
     production).
-    * The normalized records, which the core rules read: `assets` (by
-    id), `certificates`, `keys`, `tls` and `endpoints` (by the id of
-    their asset), `links_from[id]` and `links_to[id]` (`(other_id,
-    type)` of the relations).
-    * The native records of DataPower, which only its rules read, until
-    step 8c: `objects` (by id), `by_key` (by `(domain, class, name)`),
-    `certs` (by the id of their object), `files`, `uses[id]` and
-    `used_by[id]` (`(other_id, via)` of the edges).
+    * The normalized records: `assets` (by id), `certificates`, `keys`,
+    `tls` and `endpoints` (by the id of their asset), `links_from[id]`
+    and `links_to[id]` (`(other_id, type)` of the relations), and
+    `vias[id]` (`(other_id, via)`: the native element that links them,
+    or the type). The core rules read them; a plugin's rules read the
+    `native` of the assets as well.
     * `settings`: the `Settings`.
     * `unread_domains`: the scopes that could not be read, so what is
     in them is not known.
@@ -443,7 +443,7 @@ class View(object):
     at most `[pqc] probe_max_age_days` older than the snapshot.
     """
 
-    def __init__(self, snapshot, objects=(), certs=(), files=(), edges=(),
+    def __init__(self, snapshot,
                  appliance_name="", production=False, settings=None,
                  probes=None, assets=(), certificates=(), keys=(), tls=(),
                  endpoints=(), relations=()):
@@ -465,23 +465,14 @@ class View(object):
         self.endpoints = {e.asset_id: e for e in endpoints}
         self.links_from = {}
         self.links_to = {}
+        self.vias = {}
         for relation in relations:
             self.links_from.setdefault(relation.source_id, []).append(
                 (relation.target_id, relation.type))
             self.links_to.setdefault(relation.target_id, []).append(
                 (relation.source_id, relation.type))
-        # The native records of DataPower
-        self.objects = {o.id: o for o in objects}
-        self.by_key = {(o.domain, o.class_, o.name): o for o in objects}
-        self.certs = {c.object_id: c for c in certs}
-        self.files = list(files)
-        self.uses = {}
-        self.used_by = {}
-        for edge in edges:
-            self.uses.setdefault(edge.from_object_id, []).append(
-                (edge.to_object_id, edge.via))
-            self.used_by.setdefault(edge.to_object_id, []).append(
-                (edge.from_object_id, edge.via))
+            self.vias.setdefault(relation.source_id, []).append(
+                (relation.target_id, relation.via or relation.type))
         # A problem of a whole scope (a domain that could not be read)
         self.unread_domains = {
             p["scope"] for p in (snapshot.problems or [])
@@ -498,7 +489,6 @@ class View(object):
             CryptoAsset, CryptoCertificate, CryptoEndpoint, CryptoKeyDetails,
             CryptoRelation, CryptoTLS)
         from mast.datapower.crypto.models import (
-            CryptoCert, CryptoEdge, CryptoFile, CryptoObject,
             CryptoProbeResult, CryptoSnapshot)
         from mast.jobs import db
         with db.session(write=False) as session:
@@ -510,8 +500,6 @@ class View(object):
                 return list(session.scalars(
                     select(model).where(model.snapshot_id == snapshot_id)))
             found = {name: rows(model) for name, model in (
-                ("objects", CryptoObject), ("certs", CryptoCert),
-                ("files", CryptoFile), ("edges", CryptoEdge),
                 ("assets", CryptoAsset), ("certificates", CryptoCertificate),
                 ("keys", CryptoKeyDetails), ("tls", CryptoTLS),
                 ("endpoints", CryptoEndpoint),
@@ -564,14 +552,9 @@ class View(object):
     def label(self, asset):
         return "{} {}".format(asset.native_class or asset.role, asset.name)
 
-    def describe_users(self, item, limit=3):
-        """The assets (or, for a native object, the objects) that use
-        `item`, in words."""
-        if hasattr(item, "role"):
-            users = sorted({self.label(u) for u in self.linked_to(item)})
-        else:
-            users = sorted({"{} {}".format(u.class_, u.name)
-                            for u in self.users(item)})
+    def describe_users(self, asset, limit=3):
+        """The assets that use `asset`, in words."""
+        users = sorted({self.label(u) for u in self.linked_to(asset)})
         if not users:
             return "nothing in the configuration refers to it"
         text = ", ".join(users[:limit])
@@ -584,33 +567,6 @@ class View(object):
         return {item.id for identity in self.active("identity")
                 for item in self.linked_from(identity, "presents")
                 if item.role == "certificate"}
-
-    def asset_of(self, obj):
-        """The asset of a native object of DataPower, or None."""
-        if not hasattr(self, "_by_native"):
-            self._by_native = {(a.scope, a.native_class, a.name): a
-                               for a in self.assets.values()}
-        return self._by_native.get((obj.domain, obj.class_, obj.name))
-
-    def object_of(self, asset):
-        """The native object of DataPower of an asset, or None."""
-        return self.by_key.get((asset.scope, asset.native_class, asset.name))
-
-    # The native records of DataPower
-
-    def crypto(self, *classes):
-        """The crypto and TLS objects (those with `attrs`) of `classes`
-        (all if none) that are enabled and in the running
-        configuration."""
-        return [o for o in self.objects.values()
-                if o.attrs is not None and o.running
-                and o.admin_state != "disabled"
-                and (not classes or o.class_ in classes)]
-
-    def users(self, obj, via=None):
-        """The objects that refer to `obj` (through `via`, if given)."""
-        return [self.objects[i] for i, v in self.used_by.get(obj.id, ())
-                if i in self.objects and (via is None or v == via)]
 
 
 def _aware(value):
