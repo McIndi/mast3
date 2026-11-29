@@ -292,26 +292,26 @@ class TestPqcRules(PostureCase):
         found = self.rule(on("IDG.10.6.4.0", profile("default"),
                              profile("classical", ["classical"], TLS13),
                              profile("hybrid", ["X25519MLKEM768", "classical"],
-                                     TLS13)), "pqc-no-hybrid")
+                                     TLS13)), "core.pqc-no-hybrid")
         self.assertEqual([f[2] for f in found],
                          [D + "/SSLServerProfile/classical"])
         # The default of 10.6.2 and 10.5 is classical
         for firmware in ("IDG.10.6.2.0", "IDG.10.5.0.23"):
             with self.subTest(firmware=firmware):
                 found = self.rule(on(firmware, profile("default")),
-                                  "pqc-no-hybrid")
+                                  "core.pqc-no-hybrid")
                 self.assertEqual([f[1] for f in found], ["high"])
         # 10.6.0.11 negotiates the hybrid by default
         self.assertEqual(self.rule(on("IDG.10.6.0.11", profile("default")),
-                                   "pqc-no-hybrid"), [])
+                                   "core.pqc-no-hybrid"), [])
 
     def test_tls13_off(self):
         off = profile("off", protocols=dict(BOTH, TLSv1d3="off"))
         self.assertEqual(
-            [f[2] for f in self.rule(on("IDG.11.0.0.3", off), "pqc-tls13-off")],
+            [f[2] for f in self.rule(on("IDG.11.0.0.3", off), "core.pqc-tls13-off")],
             [D + "/SSLServerProfile/off"])
         # It is not also a no-hybrid finding
-        self.assertEqual(self.rule(on("IDG.11.0.0.3", off), "pqc-no-hybrid"),
+        self.assertEqual(self.rule(on("IDG.11.0.0.3", off), "core.pqc-no-hybrid"),
                          [])
 
     def test_pqc_only(self):
@@ -319,7 +319,7 @@ class TestPqcRules(PostureCase):
                              profile("only", ["X25519MLKEM768"]),
                              profile("both", ["X25519MLKEM768", "x25519",
                                               "brainpoolP512"], TLS13)),
-                          "pqc-only")
+                          "core.pqc-only")
         self.assertEqual([f[2] for f in found], [D + "/SSLServerProfile/only"])
 
     def test_profile_down_from_the_status_or_predicted(self):
@@ -331,22 +331,22 @@ class TestPqcRules(PostureCase):
                         "credential", cls="SSLClientProfile")
         fine = profile("fine", ["classical"], op_state="up")
         found = self.rule(on("IDG.10.6.4.0", down, predicted, other, fine),
-                          "pqc-profile-down")
+                          "datapower.pqc-profile-down")
         self.assertEqual(sorted(f[2] for f in found), [
             D + "/SSLClientProfile/other", D + "/SSLServerProfile/down",
             D + "/SSLServerProfile/predicted"])
         # 11.0.0.2 allows KEMAlgs with TLS 1.2
         self.assertEqual(self.rule(on("IDG.11.0.0.2", predicted),
-                                   "pqc-profile-down"), [])
+                                   "datapower.pqc-profile-down"), [])
 
     def test_preview_names_pure_mlkem_and_firmware(self):
         found = self.rule(on("IDG.10.6.2.0",
                              profile("preview", ["x448_mlkem768"], TLS13)),
-                          "pqc-preview-names")
+                          "datapower.pqc-preview-names")
         self.assertEqual(len(found), 1)
         found = self.rule(on("IDG.11.0.0.3", profile("pure", ["MLKEM768"],
                                                      TLS13)),
-                          "pqc-pure-mlkem")
+                          "core.pqc-pure-mlkem")
         self.assertEqual([f[1] for f in found], ["info"])
         for firmware, severity in (("IDG.10.5.0.23", "medium"),
                                    ("IDG.10.6.0.11", "low"),
@@ -354,7 +354,7 @@ class TestPqcRules(PostureCase):
                                    ("IDG.10.6.4.0", None),
                                    ("IDG.2018.4.1.26", "medium")):
             with self.subTest(firmware=firmware):
-                found = self.rule(on(firmware), "pqc-firmware")
+                found = self.rule(on(firmware), "datapower.pqc-firmware")
                 self.assertEqual([f[1] for f in found],
                                  [severity] if severity else [])
                 if severity:
@@ -367,7 +367,7 @@ class TestPqcRules(PostureCase):
         short, c3 = certificate("short", days=100, sha="c")
         items = dict([c1, c2, c3])
         found = self.rule(on("IDG.11.0.0.3", rsa2048, rsa4096, short,
-                             certs=items), "pqc-classical-certificate")
+                             certs=items), "core.pqc-classical-certificate")
         self.assertEqual({f[2].rsplit("/", 1)[1]: f[1] for f in found},
                          {"rsa2048": "info", "rsa4096": "info",
                           "short": "info"})
@@ -388,7 +388,7 @@ class TestPqcRules(PostureCase):
                 posture.evaluate(snapshot_id, now=when)
                 got = {f["name"]: f["severity"] for f in
                        posture.findings_of([snapshot_id], now=when)
-                       if f["rule_id"] == "pqc-classical-certificate"}
+                       if f["rule_id"] == "core.pqc-classical-certificate"}
                 self.assertEqual((got["rsa2048"], got["rsa4096"]), severities)
 
     def test_legacy_proxy_profile(self):
@@ -397,7 +397,7 @@ class TestPqcRules(PostureCase):
                      {"Direction": "forward"}, domain="default")
         found = self.rule(on("IDG.11.0.0.3", obj("SSLProxyProfile", "legacy",
                                                  {"Direction": "reverse"}),
-                             system), "pqc-legacy-profile")
+                             system), "datapower.pqc-legacy-profile")
         self.assertEqual([f[2] for f in found],
                          [D + "/SSLProxyProfile/legacy"])
 
@@ -422,7 +422,7 @@ class TestPqcRules(PostureCase):
             T0 + timedelta(hours=1))
         posture.evaluate(snapshot_id, now=T0)
         found = [f for f in posture.findings_of([snapshot_id], now=T0)
-                 if f["rule_id"] == "pqc-probe-mismatch"]
+                 if f["rule_id"] == "datapower.pqc-probe-mismatch"]
         self.assertEqual(len(found), 1)
         self.assertIn("X25519MLKEM768 accepted (the configuration says "
                       "refused)", found[0]["message"])
@@ -434,24 +434,24 @@ class TestPqcRules(PostureCase):
             later = self.keep(collected, when=T0 + timedelta(days=2))
             posture.evaluate(later, now=T0)
         self.assertFalse([f for f in posture.findings_of([later], now=T0)
-                          if f["rule_id"] == "pqc-probe-mismatch"])
+                          if f["rule_id"] == "datapower.pqc-probe-mismatch"])
 
     def test_the_cnsa_pack_is_off_by_default(self):
         collected = on("IDG.11.0.0.3", profile("server", ["X25519MLKEM768"],
                                                TLS13))
-        self.assertEqual(self.rule(collected, "cnsa-key-exchange"), [])
+        self.assertEqual(self.rule(collected, "core.cnsa-key-exchange"), [])
         with mock.patch.object(posture, "settings", return_value=Settings(
                 disabled_packs=frozenset())):
-            found = self.rule(collected, "cnsa-key-exchange")
+            found = self.rule(collected, "core.cnsa-key-exchange")
             self.assertEqual([f[1] for f in found], ["medium"])
             ok = on("IDG.11.0.0.3", profile("server", ["SecP384r1MLKEM1024"],
                                             TLS13))
-            self.assertEqual(self.rule(ok, "cnsa-key-exchange"), [])
+            self.assertEqual(self.rule(ok, "core.cnsa-key-exchange"), [])
         # And the pqc pack can be turned off
         with mock.patch.object(posture, "settings", return_value=Settings(
                 disabled_packs=frozenset(("pqc", "cnsa")))):
             self.assertEqual(self.rule(on("IDG.10.5.0.23", profile("x")),
-                                       "pqc-no-hybrid"), [])
+                                       "core.pqc-no-hybrid"), [])
 
 
 class TestTheCollectorReadsStatusAndPorts(unittest.TestCase):

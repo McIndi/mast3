@@ -215,6 +215,10 @@ class CryptoFinding(Base):
     # The object, if the finding is about one
     object_id: Mapped[int | None] = mapped_column(
         ForeignKey("crypto_objects.id", ondelete="CASCADE"))
+    # The asset (mast.crypto.models), if the finding is about one (core
+    # migration 0003)
+    asset_id: Mapped[int | None] = mapped_column(
+        ForeignKey("crypto_assets.id", ondelete="CASCADE"))
     # What the finding is about, as text: domain/class/name, or a file
     subject: Mapped[str] = mapped_column(String(800))
     message: Mapped[str] = mapped_column(Text)

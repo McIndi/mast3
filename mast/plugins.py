@@ -301,6 +301,9 @@ class Manifest(object):
     cutoff, batch)`, where `cutoff(rule)` is the time before which the
     rule `rule` of `[retention]` in `jobs.conf` deletes (None: kept for
     ever), and returns `{rule: how many}`.
+    * `rule_packs`: the modules of its posture rules of the crypto
+    inventory (`mast.crypto.rules`), imported when the rules are
+    loaded. Their ids start with `provider.`.
     """
     provider: str
     title: str
@@ -313,6 +316,7 @@ class Manifest(object):
     groups: tuple = field(default=())
     migrations: Migrations = None
     retention: str = None
+    rule_packs: tuple = field(default=())
 
 
 @dataclass(frozen=True)
@@ -582,6 +586,11 @@ def _check(entry_point, manifest, distribution):
             or ":" not in manifest.retention):
         return (INVALID, "its retention {!r} is not module:function".format(
             manifest.retention), None)
+    if isinstance(manifest.rule_packs, str) or not all(
+            isinstance(module, str) and module and ":" not in module
+            for module in manifest.rule_packs):
+        return (INVALID, "its rule_packs {!r} are not a tuple of "
+                "modules".format(manifest.rule_packs), None)
     if isinstance(manifest.pages, str) or not all(
             isinstance(page, str) and ":" in page for page in manifest.pages):
         return (INVALID, "its pages {!r} are not a tuple of "

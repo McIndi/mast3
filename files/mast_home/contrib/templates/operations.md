@@ -486,24 +486,36 @@ posture rules at once, and their findings are kept with it. The
 
 | Rule | Severity | Finds |
 |---|---|---|
-| `cert-expired` | critical | A certificate that has expired. |
-| `cert-expiring` | high, medium, low | A certificate that expires within 30, 60 or 90 days. |
-| `tls-old-protocol` | high (critical for SSL) | A TLS profile with SSL 3.0, TLS 1.0 or TLS 1.1 on; a crypto profile that does not disable them. |
-| `tls13-off` | low | A TLS profile with TLS 1.3 off, on a firmware that has it. |
-| `weak-rsa-key` | high | A certificate with an RSA key under 2048 bits. |
-| `weak-signature` | high | A certificate signed with SHA-1 or MD5 (not a self-signed one: nobody checks the signature of a trust anchor). |
-| `self-signed-production` | medium | A self-signed certificate that an identification credential presents, on an appliance of an environment marked production. |
-| `plaintext-password` | high | A key or certificate whose password is in its configuration as plain text. |
-| `plaintext-password-unused` | medium | A key or certificate that uses a password alias but still has a plaintext password in its configuration: DataPower ignores it, but keeps it and get-config returns it. |
-| `unused-file` | low | A file of `cert:` or `sharedcert:` that no object of the running configuration names. |
-| `not-saved` | low | A domain whose crypto objects differ between the running and the saved configuration. |
-| `disabled-in-use` | medium | A disabled object that an enabled object still refers to. |
-| `mast-tls-none` | high | A registered appliance whose endpoint `soma` has the trust `none`. |
-| `mast-collect-can-write` | high | A stored credential for collecting whose user could change the appliances at its last test. |
-| `mast-collect-untested` | low | A stored credential for collecting that was never tested (or whose last test failed): until a test, MAST cannot tell whether its user can change the appliances. |
-| `mast-credential-unused` | low | A stored credential that no job used for 180 days. |
+| `core.cert-expired` | critical | A certificate that has expired. |
+| `core.cert-expiring` | high, medium, low | A certificate that expires within 30, 60 or 90 days. |
+| `core.tls-old-protocol` | high (critical for SSL) | A TLS profile with SSL 3.0, TLS 1.0 or TLS 1.1 on; a crypto profile that does not disable them. |
+| `core.tls13-off` | low | A TLS profile with TLS 1.3 off, on a firmware that has it. |
+| `core.weak-rsa-key` | high | A certificate with an RSA key under 2048 bits. |
+| `core.weak-signature` | high | A certificate signed with SHA-1 or MD5 (not a self-signed one: nobody checks the signature of a trust anchor). |
+| `core.self-signed-production` | medium | A self-signed certificate that an identification credential presents, on an appliance of an environment marked production. |
+| `datapower.plaintext-password` | high | A key or certificate whose password is in its configuration as plain text. |
+| `datapower.plaintext-password-unused` | medium | A key or certificate that uses a password alias but still has a plaintext password in its configuration: DataPower ignores it, but keeps it and get-config returns it. |
+| `datapower.unused-file` | low | A file of `cert:` or `sharedcert:` that no object of the running configuration names. |
+| `datapower.not-saved` | low | A domain whose crypto objects differ between the running and the saved configuration. |
+| `core.disabled-in-use` | medium | A disabled object that an enabled object still refers to. |
+| `core.mast-tls-none` | high | A registered appliance whose endpoint `soma` has the trust `none`. |
+| `core.mast-collect-can-write` | high | A stored credential for collecting whose user could change the appliances at its last test. |
+| `core.mast-collect-untested` | low | A stored credential for collecting that was never tested (or whose last test failed): until a test, MAST cannot tell whether its user can change the appliances. |
+| `core.mast-credential-unused` | low | A stored credential that no job used for 180 days. |
+| `core.facts-missing` | info | An asset some of whose facts could not be read, or that its target does not give, of the facts that the rules that are on need. Nothing is said about a fact that is not collected on purpose, and it never counts against the score. |
 
-The rules that start with `mast-` check how MAST is set up, not a
+A rule id names its provider. The rules of `core` read the records that
+every kind of target has (certificates, keys, TLS profiles, listeners),
+so they apply to DataPower appliances and Linux hosts alike; a fact that
+is not known is never taken as bad. The rules of a plugin
+(`datapower.`) read what only its product has, and apply to its targets
+only; a plugin can also make a core rule's remediation speak of its
+product (the `Protocols` and `KEMAlgs` of DataPower). The ids of
+earlier development builds (`cert-expired`) are still accepted, in
+`crypto.conf` and by `mast crypto exception-add`, and the findings and
+exceptions that had them were renamed.
+
+The rules that start with `core.mast-` check how MAST is set up, not a
 snapshot, so they are checked each time the page asks. The thresholds
 are in `etc/default/crypto.conf`; put changes in
 `etc/local/crypto.conf`, where `[rules] disabled` turns rules off. Run
@@ -526,7 +538,7 @@ count again. Only an admin can add or remove one (the action
 `manage-exception`), on the Crypto page or with:
 
     :::bash
-    ./mast crypto exception-add -r unused-file -p 'cert:///old-*' \
+    ./mast crypto exception-add -r datapower.unused-file -p 'cert:///old-*' \
         -R "Kept until the rollback window closes" -e 2027-01-31 -a prod-dp1
     ./mast crypto exceptions
     ./mast crypto exception-remove -i 3
@@ -561,16 +573,16 @@ that uses it refuses connections. From 11.0.0.2 it is allowed, and TLS
 
 | Rule | Severity | Finds |
 |---|---|---|
-| `pqc-no-hybrid` | high | A server or client profile with TLS 1.3 on that cannot negotiate a hybrid group. |
-| `pqc-tls13-off` | high | A server or client profile with TLS 1.3 off: no post-quantum key exchange is possible. |
-| `pqc-only` | medium | A profile whose `KEMAlgs` has no `classical`: it refuses every peer without a PQC group, and all of TLS 1.2. |
-| `pqc-profile-down` | high | A TLS profile that is down (from its status; or, on an older snapshot, one that the firmware would take down). |
-| `pqc-preview-names` | medium | Preview names (`mlkem768`, `x448_mlkem768`...) in `KEMAlgs`. |
-| `pqc-firmware` | medium, low | Firmware that cannot choose its PQC groups. |
-| `pqc-pure-mlkem` | info | `MLKEM768` (or another ML-KEM) without a hybrid group. |
-| `pqc-probe-mismatch` | medium | A port where the probe saw other groups than the configuration predicts. The probe is the truth. |
-| `pqc-classical-certificate` | info, rising | A certificate with an RSA or EC key, by its NIST IR 8547 date: RSA under 3072 bits is deprecated after 2030, and every RSA and EC key is disallowed after 2035. The severity rises as the year comes nearer (`[pqc]` in `crypto.conf`). |
-| `pqc-legacy-profile` | medium | An SSL proxy profile: its crypto profiles cannot use PQC. |
+| `core.pqc-no-hybrid` | high | A server or client profile with TLS 1.3 on that cannot negotiate a hybrid group. |
+| `core.pqc-tls13-off` | high | A server or client profile with TLS 1.3 off: no post-quantum key exchange is possible. |
+| `core.pqc-only` | medium | A profile whose `KEMAlgs` has no `classical`: it refuses every peer without a PQC group, and all of TLS 1.2. |
+| `datapower.pqc-profile-down` | high | A TLS profile that is down (from its status; or, on an older snapshot, one that the firmware would take down). |
+| `datapower.pqc-preview-names` | medium | Preview names (`mlkem768`, `x448_mlkem768`...) in `KEMAlgs`. |
+| `datapower.pqc-firmware` | medium, low | Firmware that cannot choose its PQC groups. |
+| `core.pqc-pure-mlkem` | info | `MLKEM768` (or another ML-KEM) without a hybrid group. |
+| `datapower.pqc-probe-mismatch` | medium | A port where the probe saw other groups than the configuration predicts. The probe is the truth. |
+| `core.pqc-classical-certificate` | info, rising | A certificate with an RSA or EC key, by its NIST IR 8547 date: RSA under 3072 bits is deprecated after 2030, and every RSA and EC key is disallowed after 2035. The severity rises as the year comes nearer (`[pqc]` in `crypto.conf`). |
+| `datapower.pqc-legacy-profile` | medium | An SSL proxy profile: its crypto profiles cannot use PQC. |
 
 The `cnsa` pack (CNSA 2.0: ML-KEM-1024 and ML-DSA-87, for the systems
 that must follow it) is off. To turn it on, put an empty list in

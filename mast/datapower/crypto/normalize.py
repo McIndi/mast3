@@ -81,6 +81,9 @@ def _role(_class, item):
 
 
 def _state(item):
+    if item.get("running") is False:
+        # Only in the saved configuration: not in effect
+        return "disabled", "in the saved configuration only"
     admin = item.get("admin_state")
     if admin == "disabled":
         return "disabled", None
@@ -123,7 +126,12 @@ def _tls(key, _class, attrs, firmware):
     return record, groups
 
 
-def _relation(source_role, target_role):
+def _relation(source_role, target_role, via=None):
+    if source_role == "identity" and target_role == "certificate" \
+            and via == "Certificate":
+        # The certificate that the identity presents; its CA
+        # certificates it only contains
+        return "presents"
     if target_role in ("tls-server", "tls-client"):
         return "uses"
     if source_role in ("tls-server", "tls-client"):
@@ -208,7 +216,7 @@ def normalize(found, collector_version=None, started_at=None,
             continue
         relations.append({
             "source": source, "target": target, "via": via,
-            "type": _relation(roles[source], roles[target])})
+            "type": _relation(roles[source], roles[target], via)})
         if roles[source] == "identity":
             if via == "Key":
                 pairs.setdefault(source, {})["key"] = target

@@ -45,7 +45,7 @@ reported as not supported. Certificates are not checked: the probe
 reports what is there, and sends no secret.
 
 After the probe of an appliance, the posture rules of its newest
-snapshot run again, so that `pqc-probe-mismatch` sees the new results.
+snapshot run again, so that `datapower.pqc-probe-mismatch` sees the new results.
 """
 import ipaddress
 import socket
