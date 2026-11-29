@@ -211,7 +211,10 @@ setting, not an asset; only the older tables keep it. The TLS facts are
 read for `SSLServerProfile` and `SSLClientProfile`: protocols, cipher
 suites in IANA names, and the groups that `pqc.effective_groups`
 gives (`classical` stands for every classical group); the signature
-algorithms are `unsupported`. A key takes its algorithm and size from
+algorithms are `unsupported`. An `SSLSNIServerProfile` has its own
+protocols; its cipher suites, groups and client authentication are
+`not collected`, since they are those of the server profiles that it
+maps. A key takes its algorithm and size from
 the certificate that an identity pairs it with; a key that no identity
 pairs is `unavailable`. A snapshot's `collected_at` is now when the
 collection ended; `started_at` is when it began.

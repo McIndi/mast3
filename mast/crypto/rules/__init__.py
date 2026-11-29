@@ -97,6 +97,11 @@ ALIASES = {
     "pqc-legacy-profile": "datapower.pqc-legacy-profile",
 }
 
+# An id from before step 8b whose findings two rules now give: turning
+# it off in crypto.conf turns off both
+_SPLIT = {"tls-old-protocol": ("core.tls-old-protocol",
+                               "datapower.tls-old-protocol")}
+
 # The modules of the core rules
 _CORE_PACKS = ("mast.crypto.rules.baseline", "mast.crypto.rules.pqc",
                "mast.crypto.rules.cnsa", "mast.crypto.rules.selfcheck",
@@ -347,9 +352,10 @@ def settings():
     disabled = frozenset()
     if config.has_option("rules", "disabled"):
         disabled = frozenset(
-            qualified(part) for part in
+            rule_id for part in
             config.get("rules", "disabled", raw=True).split(",")
-            if part.strip())
+            if part.strip()
+            for rule_id in _SPLIT.get(part.strip(), (qualified(part),)))
     packs = DEFAULT_DISABLED_PACKS
     if config.has_option("packs", "disabled"):
         packs = frozenset(

@@ -513,7 +513,9 @@ only; a plugin can also make a core rule's remediation speak of its
 product (the `Protocols` and `KEMAlgs` of DataPower). The ids of
 earlier development builds (`cert-expired`) are still accepted, in
 `crypto.conf` and by `mast crypto exception-add`, and the findings and
-exceptions that had them were renamed.
+exceptions that had them were renamed. `tls-old-protocol` in
+`crypto.conf` turns off both `core.tls-old-protocol` and
+`datapower.tls-old-protocol` (the crypto profiles).
 
 The rules that start with `core.mast-` check how MAST is set up, not a
 snapshot, so they are checked each time the page asks. The thresholds

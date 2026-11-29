@@ -226,6 +226,9 @@ class TestTLS(PostureCase):
             self.profile("good"), self.profile("tls10", TLSv1d0="on"),
             self.profile("ssl3", SSLv3="on", TLSv1d1="on"),
             self.profile("off", TLSv1d0="on", state="disabled"),
+            # An SNI server profile has its own protocols
+            obj("SSLSNIServerProfile", "sni", {"Protocols": {
+                "TLSv1d1": "on", "TLSv1d2": "on", "TLSv1d3": "on"}}),
             obj("CryptoProfile", "legacy", {"SSLOptions": {
                 "Disable-SSLv2": "on", "Disable-SSLv3": "on",
                 "Disable-TLSv1": "off", "Disable-TLSv1d1": "on"}}),
@@ -237,6 +240,7 @@ class TestTLS(PostureCase):
         self.assertEqual(
             [(f[0], f[1], f[2].rsplit("/", 1)[1]) for f in found],
             [("core.tls-old-protocol", "critical", "ssl3"),
+             ("core.tls-old-protocol", "high", "sni"),
              ("core.tls-old-protocol", "high", "tls10"),
              ("datapower.tls-old-protocol", "high", "legacy")])
         message = [f for f in posture.findings_of(
@@ -250,9 +254,13 @@ class TestTLS(PostureCase):
             "SSLv3": "off", "TLSv1d0": "off", "TLSv1d1": "off",
             "TLSv1d2": "on"}})
         found = self.findings(snapshot([
-            self.profile("on"), self.profile("off13", TLSv1d3="off"), older]),
+            self.profile("on"), self.profile("off13", TLSv1d3="off"), older,
+            obj("SSLSNIServerProfile", "sni", {"Protocols": {
+                "TLSv1d2": "on", "TLSv1d3": "off"}})]),
             rule="core.tls13-off")
         self.assertEqual(found, [("core.tls13-off", "low",
+                                  D + "/SSLSNIServerProfile/sni"),
+                                 ("core.tls13-off", "low",
                                   D + "/SSLServerProfile/off13")])
 
 

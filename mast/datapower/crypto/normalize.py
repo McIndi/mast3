@@ -174,6 +174,20 @@ def normalize(found, collector_version=None, started_at=None,
                 if groups.down and state != "disabled":
                     asset["state"] = "down"
                     asset["state_reason"] = groups.reason
+            elif _class == "SSLSNIServerProfile" and \
+                    item.get("attrs") is not None:
+                # Its own protocols; the cipher suites, the groups and
+                # the client authentication are those of the server
+                # profiles that it maps, which have their own records
+                protocols = attrs.get("Protocols")
+                protocols = protocols if isinstance(protocols, dict) else {}
+                tls.append({"asset": key, "source": "configured",
+                            "protocols": [
+                                name for flag, name in _PROTOCOLS.items()
+                                if protocols.get(flag) == "on"]})
+                missing.update({fact: "not collected" for fact in (
+                    "ciphers", "groups", "peer_authenticated")})
+                missing["signature_algorithms"] = "unsupported"
             else:
                 tls.append({"asset": key, "source": "configured"})
                 missing.update({fact: "unsupported" for fact in (

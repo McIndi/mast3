@@ -114,11 +114,14 @@ class TestIds(RulesCase):
         conf = mock.MagicMock()
         conf.has_option.side_effect = lambda s, o: (s, o) == (
             "rules", "disabled")
-        conf.get.return_value = "cert-expired, datapower.not-saved"
+        conf.get.return_value = "cert-expired, datapower.not-saved, " \
+            "tls-old-protocol"
         with mock.patch("mast.config.get_config", return_value=conf):
             found = rules.settings()
+        # The findings of tls-old-protocol are now of two rules
         self.assertEqual(found.disabled, frozenset(
-            ("core.cert-expired", "datapower.not-saved")))
+            ("core.cert-expired", "datapower.not-saved",
+             "core.tls-old-protocol", "datapower.tls-old-protocol")))
         exception = posture.add_exception(
             "tls13-off", "*", "Accepted until the upgrade", "30d", ADMIN, now=T0)
         self.assertEqual(exception["rule_id"], "core.tls13-off")
