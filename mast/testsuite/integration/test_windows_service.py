@@ -146,6 +146,20 @@ class TestWindowsService(unittest.TestCase):
                 print("==== {}".format(os.path.relpath(path, cls.home)))
                 with open(path, errors="replace") as fin:
                     print(fin.read()[-20000:])
+        # A service that fails before its logging starts (an import, for
+        # example) is only in the event logs: pythonservice writes to
+        # Application with the name of the service as its source
+        for log, query in (
+                ("Application",
+                 "*[System[Provider[@Name='{}']]]".format(SERVICE)),
+                ("System",
+                 "*[System[Provider[@Name='Service Control Manager']]]")):
+            print("==== event log {}".format(log))
+            print(subprocess.run(
+                ["wevtutil", "qe", log, "/c:30", "/rd:true", "/f:text",
+                 "/q:" + query],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                errors="replace").stdout[-20000:])
 
     @staticmethod
     def write(directory, name, lines):
