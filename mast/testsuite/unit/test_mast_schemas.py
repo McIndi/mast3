@@ -368,3 +368,13 @@ class TestManifest(SchemaCase):
                 self.assertIn(words, plugins._migrations_problem(manifest))
         self.assertIsNone(plugins._migrations_problem(mock.Mock(
             migrations=Migrations(**good))))
+
+    def test_a_retention_that_is_not_module_function(self):
+        from dataclasses import replace
+        from mast.datapower.plugin import manifest
+        entry = mock.Mock(name="datapower")
+        entry.name = "datapower"
+        problem = plugins._check(entry, replace(manifest, retention="nope"),
+                                 "mcindi-mast")
+        self.assertEqual(problem[0], plugins.INVALID)
+        self.assertIn("module:function", problem[1])

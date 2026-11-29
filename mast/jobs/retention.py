@@ -23,9 +23,10 @@ Delete what is older than `[retention]` of `jobs.conf` says:
 child job goes with its parent, and a parent waits while one of its
 children has not finished;
 * the uses of stored credentials and the audit events;
-* the status of the appliances: the samples of each poll, and the
-hourly and daily rollups (`mast.datapower.status`). The daily rollups
-of the days that ended are made first;
+* what each plugin keeps, as its manifest says (`Manifest.retention`):
+DataPower deletes the samples of the status of the appliances, and the
+hourly and daily rollups (`mast.datapower.status.retention`), after the
+daily rollups of the days that ended are made;
 * the snapshots of the crypto inventory, but the newest of each
 appliance (`mast.datapower.crypto`);
 * the uploads of the web UI (`var/www/uploads`);
@@ -166,48 +167,22 @@ def _prune_rows(now, dry_run, counts):
         counts[rule] = counted
 
 
-def _prune_status(now, dry_run, counts):
-    try:
-        # Imported here: the status is the DataPower plugin's
-        from mast.datapower.status import store
-        from mast.datapower.status.models import (
-            DAY, HOUR, StatusRollup, StatusSample)
-    except ImportError:
-        return
-    if not dry_run:
-        store.roll_up_days(now)
-    cutoff = _cutoff(now, "status_samples_days")
-    if cutoff is not None:
-        counted = 0
-        while True:
-            with db.session() as session:
-                ids = list(session.scalars(
-                    select(StatusSample.id)
-                    .where(StatusSample.collected_at < cutoff)
-                    .order_by(StatusSample.id).limit(BATCH)
-                    .offset(counted if dry_run else 0)))
-                if ids and not dry_run:
-                    session.execute(delete(StatusSample).where(
-                        StatusSample.id.in_(ids)))
-                counted += len(ids)
-            if len(ids) < BATCH:
-                break
-        counts["status_samples_days"] = counted
-    # There are few rollups (24 an appliance a day): one statement
-    for rule, period in (("status_hourly_days", HOUR),
-                         ("status_daily_days", DAY)):
-        cutoff = _cutoff(now, rule)
-        if cutoff is None:
+def _prune_plugins(now, dry_run, counts):
+    """The retention of each installed plugin that has one
+    (`mast.plugins.Manifest.retention`). A plugin whose retention fails
+    is logged, and the others go on."""
+    from mast import plugins, roots
+    for name, manifest in sorted(plugins.manifests().items()):
+        if not manifest.retention:
             continue
-        where = (StatusRollup.period == period, StatusRollup.start < cutoff)
-        with db.session() as session:
-            if dry_run:
-                counts[rule] = session.scalar(
-                    select(func.count()).select_from(StatusRollup)
-                    .where(*where))
-            else:
-                counts[rule] = session.execute(
-                    delete(StatusRollup).where(*where)).rowcount
+        try:
+            found = roots.load(manifest.retention)(
+                now, dry_run, lambda rule: _cutoff(now, rule), BATCH)
+        except Exception:
+            make_logger("mast.retention").exception(
+                "The retention of the plugin {} failed".format(name))
+            continue
+        counts.update(found or {})
 
 
 def _prune_crypto(now, dry_run, counts):
@@ -361,7 +336,7 @@ def prune(now=None, dry_run=False, root=None):
     counts = {}
     _prune_jobs(now, dry_run, counts)
     _prune_rows(now, dry_run, counts)
-    _prune_status(now, dry_run, counts)
+    _prune_plugins(now, dry_run, counts)
     _prune_crypto(now, dry_run, counts)
     _prune_uploads(now, dry_run, counts, root)
     _prune_logs(now, dry_run, counts, root)

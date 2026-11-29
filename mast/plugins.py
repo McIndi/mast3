@@ -295,6 +295,12 @@ class Manifest(object):
     adds to the web UI. The web UI loads them only while the plugin is
     used (see `mast.web.page`).
     * `migrations`: Its tables (`Migrations`), or None if it has none.
+    * `retention`: `module:function` that deletes what is old in its
+    tables, which the retention of core calls each day (see
+    `mast.jobs.retention`), or None. It is called with `(now, dry_run,
+    cutoff, batch)`, where `cutoff(rule)` is the time before which the
+    rule `rule` of `[retention]` in `jobs.conf` deletes (None: kept for
+    ever), and returns `{rule: how many}`.
     """
     provider: str
     title: str
@@ -306,6 +312,7 @@ class Manifest(object):
     pages: tuple = field(default=())
     groups: tuple = field(default=())
     migrations: Migrations = None
+    retention: str = None
 
 
 @dataclass(frozen=True)
@@ -570,6 +577,11 @@ def _check(entry_point, manifest, distribution):
         _migrations_problem(manifest)
     if problem:
         return (INVALID, problem, None)
+    if manifest.retention is not None and (
+            not isinstance(manifest.retention, str)
+            or ":" not in manifest.retention):
+        return (INVALID, "its retention {!r} is not module:function".format(
+            manifest.retention), None)
     if isinstance(manifest.pages, str) or not all(
             isinstance(page, str) and ":" in page for page in manifest.pages):
         return (INVALID, "its pages {!r} are not a tuple of "

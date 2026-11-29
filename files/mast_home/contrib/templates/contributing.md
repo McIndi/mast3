@@ -168,6 +168,11 @@ foreign keys (`targets.id`), and never changes them: core compares
 them before and after, and rolls back a migration that did. Its version
 table is `mast_schema_PROVIDER`. MAST makes its tables when it first
 sees the plugin; `mast jobs upgrade-db` upgrades them, after core.
+* `retention` is `module:function` that deletes what is old in its
+tables. The daily retention of core calls it with `(now, dry_run,
+cutoff, batch)`: `cutoff("status_samples_days")` is the time before
+which that rule of `[retention]` in `jobs.conf` deletes, or None. It
+returns `{rule: how many}`; `mast jobs prune --dry-run` shows them.
 
 Core checks the manifest, then every command of the plugin, before it
 registers any. A plugin with one fault is left out whole: none of its
