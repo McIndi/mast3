@@ -227,7 +227,8 @@ CORE_KINDS = (Kind(
 @dataclass(frozen=True)
 class Collector(object):
     """
-    _class_: `mast.plugins.Collector(name, kinds, command, params=None)`
+    _class_: `mast.plugins.Collector(name, kinds, command, params=None,
+    ports=None)`
 
     A collector of the crypto inventory: what reads the cryptography of
     a target for `mast crypto inventory` (see `mast.crypto.inventory`).
@@ -244,11 +245,17 @@ class Collector(object):
     options)`: the name of the target and the options of the inventory
     (`mast.crypto.inventory.Inventory`, as a dict). The default is
     `{"targets": [target], ...}` with the credential options.
+    * `ports`: `module:function` that lists the TLS ports of a target
+    from one of its snapshots, for `mast crypto probe`, or None. It is
+    called with `(target, snapshot_id)` and returns `[(host, port,
+    what)]` (see `mast.crypto.probe.targets_of`). The default is each
+    endpoint of a listener with a TLS server.
     """
     name: str
     kinds: tuple
     command: str
     params: str = None
+    ports: str = None
 
 
 @dataclass(frozen=True)
@@ -669,11 +676,12 @@ def _collectors_problem(manifest):
                 not collector.command.startswith(manifest.provider + "."):
             return "the command {!r} of its collector {!r} is not one of " \
                 "its commands".format(collector.command, collector.name)
-        if collector.params is not None and (
-                not isinstance(collector.params, str)
-                or ":" not in collector.params):
-            return "the params {!r} of its collector {!r} are not " \
-                "module:function".format(collector.params, collector.name)
+        for field_ in ("params", "ports"):
+            value = getattr(collector, field_)
+            if value is not None and (
+                    not isinstance(value, str) or ":" not in value):
+                return "the {} {!r} of its collector {!r} are not " \
+                    "module:function".format(field_, value, collector.name)
     return None
 
 

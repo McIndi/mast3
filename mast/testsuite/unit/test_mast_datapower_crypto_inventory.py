@@ -674,7 +674,7 @@ class TestExport(InventoryCase):
 
     def test_a_cbom_has_files_probes_findings_and_the_appliance(self):
         from mast.crypto import export
-        from mast.datapower.crypto import probe
+        from mast.crypto import probe
         target_id = registry.by_name("dp1").id
         with db.session(write=False) as session:
             served = session.scalars(
@@ -695,7 +695,7 @@ class TestExport(InventoryCase):
             "target": {"kind": "listener", "domain": DOMAIN,
                        "class": "HTTPSSourceProtocolHandler",
                        "name": "lab-https"}}, T0)
-        from mast.datapower.crypto.posture import evaluate
+        from mast.crypto.posture import evaluate
         evaluate(self.newest)
         snapshots = export.load()
         snap = snapshots[0]
@@ -817,7 +817,7 @@ class TestExport(InventoryCase):
                                  {"primitive": "key-agree"})
 
     def test_the_parts_of_each_cipher_suite(self):
-        from mast.datapower.crypto import suites
+        from mast.crypto import suites
         # The names of DataPower, OpenSSL and IANA
         for name, iana in (
                 ("ECDHE_RSA_WITH_AES_256_GCM_SHA384",

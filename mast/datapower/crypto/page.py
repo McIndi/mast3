@@ -72,7 +72,7 @@ from mast.crypto.models import (
     CryptoAsset, CryptoCertificate, CryptoEndpoint, CryptoKeyDetails,
     CryptoRelation, CryptoTLS)
 
-from . import posture
+from mast.crypto import posture
 from mast.crypto.models import CryptoFinding, CryptoSnapshot
 from .rules import RULES, SEVERITIES, _load
 
@@ -275,7 +275,7 @@ def _readiness(appliances, latest):
     from mast.jobs import db
 
     from . import pqc
-    from .probe import latest_results
+    from mast.crypto.probe import latest_results
     ids = list(latest.values()) or [0]
     profiles = {}
     with db.session(write=False) as session:
@@ -902,7 +902,7 @@ def probes():
 
     Exposed at: `/api/v1/crypto/probes` via GET
     """
-    from .probe import latest_results
+    from mast.crypto.probe import latest_results
     appliances = _names()
     rows = []
     for item in latest_results():

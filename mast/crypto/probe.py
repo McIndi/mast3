@@ -14,18 +14,19 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-_module_: `mast.datapower.crypto.probe`
+_module_: `mast.crypto.probe`
 
-`mast crypto probe`: connect to the TLS ports of the appliances, as a
-peer would, and record what they accept. It needs no credential: it
-logs in to nothing, and sends nothing but TLS handshakes.
+`mast crypto probe`: connect to the TLS ports of the targets, as a peer
+would, and record what they accept. It needs no credential: it logs in
+to nothing, and sends nothing but TLS handshakes.
 
-**What it probes:** the ports of the listeners of the newest snapshot
-(the front side handlers that use a server profile, and the management
-services), the XML management port and the WebGUI port of the
-registry, and any `host:port` given with `--targets`. For the XML
-management and the WebGUI, the port of the registry is used if it has
-one: behind NAT or a port mapping it is the one that MAST reaches.
+**What it probes** (`targets_of`): the ports of the listeners of the
+newest snapshot of each target (those that the collector of its kind
+names, `mast.plugins.Collector.ports`: for DataPower, the front side
+handlers that use a server profile, the management services and the
+WebGUI), the TLS endpoints of its kind at the ports of the registry
+(the XML management interface of DataPower), and any `host:port` given
+with `--targets`.
 
 **What it records** for each port, in `crypto_probe_results`:
 
@@ -44,8 +45,8 @@ OpenSSL that Python links does not know a group, that check is
 reported as not supported. Certificates are not checked: the probe
 reports what is there, and sends no secret.
 
-After the probe of an appliance, the posture rules of its newest
-snapshot run again, so that `datapower.pqc-probe-mismatch` sees the new results.
+After the probe of a target, the posture rules of its newest snapshot
+run again, so that `datapower.pqc-probe-mismatch` sees the new results.
 """
 import ipaddress
 import socket
@@ -63,11 +64,11 @@ from mast.plugins import COLLECT_CRYPTO
 from mast.logging import make_logger
 
 from mast.crypto.cli import section as cli
-from mast.crypto.models import CryptoAsset, CryptoEndpoint, CryptoRelation
+from mast.crypto.models import CryptoAsset, CryptoEndpoint
 
 from mast.crypto.models import CryptoProbeResult
 
-__all__ = ["probe_port", "targets_of", "probe", "OFFERS", "save",
+__all__ = ["probe_port", "targets_of", "host_of", "probe", "OFFERS", "save",
            "latest_results"]
 
 # The offers, in order: (name, minimum and maximum version, groups)
@@ -85,11 +86,6 @@ OFFERS = (
 )
 NO_GROUPS = "not available on this Python (needs 3.15)"
 NO_OPENSSL = "not supported by this OpenSSL"
-# The services whose ports are probed even without a server profile
-_MGMT = ("WebGUI", "MgmtInterface", "RestMgmtInterface")
-_SERVER_SIDE = ("SSLServerProfile", "SSLSNIServerProfile", "SSLProxyProfile")
-# The management services whose port the registry has
-_MAPPED = {"MgmtInterface": "soma_port", "WebGUI": "web_port"}
 
 
 def _now():
@@ -155,9 +151,9 @@ def _error(exc):
 
 
 def _certificate(der):
-    from .inventory import parse_certificate
+    from mast.crypto.certificates import parse
     try:
-        parsed = parse_certificate(der)
+        parsed = parse(der)
     except Exception as exc:
         import hashlib
         return {"sha256": hashlib.sha256(der).hexdigest(),
@@ -177,7 +173,7 @@ def _server_name(host):
 
 def probe_port(host, port, timeout=10):
     """
-    _function_: `mast.datapower.crypto.probe.probe_port(host, port,
+    _function_: `mast.crypto.probe.probe_port(host, port,
     timeout=10)`
 
     Probe one port. Returns a dict:
@@ -235,81 +231,95 @@ def probe_port(host, port, timeout=10):
 # What to probe
 # =============
 
-def _host(listen, address):
-    """The host to connect to for a `LocalAddress:LocalPort`: the
-    address of the appliance, unless the listener has an IP address of
-    its own."""
-    local = listen.rsplit(":", 1)[0]
-    try:
-        if not ipaddress.ip_address(local).is_unspecified:
-            return local
-    except ValueError:
-        # A host alias, or nothing: the appliance's own address
-        pass
-    return address
-
-
-def targets_of(appliance, snapshot_id=None):
+def targets_of(target, snapshot_id=None):
     """
-    _function_: `mast.datapower.crypto.probe.targets_of(appliance,
-    snapshot_id=None)`
+    _function_: `mast.crypto.probe.targets_of(target, snapshot_id=None)`
 
-    The ports to probe for one registered appliance (a
-    `mast.registry.Target`): `[(host, port, target)]`, where
-    `target` says what it is (`kind` is `listener`, with the `domain`,
-    `class` and `name` of the object, or `management`). The listeners
-    come from the snapshot `snapshot_id` (the newest that worked if
-    None).
+    The ports to probe for one registered target (a
+    `mast.registry.Target`), and the snapshot that they come from:
+    `([(host, port, what)], snapshot_id)`, where `what` says what the
+    port is (`kind` is `listener`, with the `domain`, `class` and `name`
+    of the asset, or `management`).
+
+    The listeners come from the snapshot `snapshot_id` (the newest that
+    worked if None; there may be none): those that the collector of the
+    target's kind names (`mast.plugins.Collector.ports`), or else each
+    endpoint of a listener with a TLS server. Then every TLS endpoint of
+    the target and of each entry of its extensions, at its own port
+    (`mast.trust.port_of`).
     """
     from mast.jobs import db
+    from mast.trust import port_of
 
+    from .inventory import collector_of
     from .posture import latest_snapshots
+    if snapshot_id is None:
+        with db.session(write=False) as session:
+            snapshot_id = latest_snapshots(session, [target.id]).get(
+                target.id)
     found = {}
-    with db.session(write=False) as session:
-        if snapshot_id is None:
-            snapshot_id = latest_snapshots(session, [appliance.id]).get(
-                appliance.id)
-        if snapshot_id is not None:
-            assets = {a.id: a for a in session.scalars(
-                select(CryptoAsset).where(
-                    CryptoAsset.snapshot_id == snapshot_id))}
-            endpoints = {e.asset_id: e for e in session.scalars(
-                select(CryptoEndpoint).where(
-                    CryptoEndpoint.snapshot_id == snapshot_id))}
-            # The listeners that use a server-side TLS profile
-            tls = set()
-            for relation in session.scalars(select(CryptoRelation).where(
-                    CryptoRelation.snapshot_id == snapshot_id)):
-                to = assets.get(relation.target_id)
-                if to is not None and to.native_class in _SERVER_SIDE:
-                    tls.add(relation.source_id)
-            for asset in sorted(assets.values(), key=lambda a: a.id):
-                endpoint = endpoints.get(asset.id)
-                if endpoint is None or endpoint.port is None or \
-                        asset.state == "disabled":
-                    continue
-                if asset.id not in tls and asset.native_class not in _MGMT:
-                    continue
-                port = endpoint.port
-                host = _host("{}:{}".format(endpoint.address or "", port),
-                             appliance.address)
-                # Behind NAT or a port mapping, the registry has the
-                # ports that MAST reaches; the configuration has those
-                # of the appliance itself
-                mapped = _MAPPED.get(asset.native_class)
-                if mapped and appliance.attributes.get(mapped):
-                    host, port = appliance.address, \
-                        appliance.attributes[mapped]
-                key = (host, port)
-                found.setdefault(key, {
-                    "kind": "listener", "domain": asset.scope,
-                    "class": asset.native_class, "name": asset.name})
-    for port, what in ((appliance.attr("soma_port", 5550), "XML management"),
-                       (appliance.attr("web_port", 9090), "WebGUI")):
-        found.setdefault((appliance.address, port),
-                         {"kind": "management", "name": what})
-    return [(host, port, target) for (host, port), target in found.items()], \
+    collector = collector_of(target)
+    if collector is not None and collector[1].ports:
+        from mast import roots
+        listed = roots.load(collector[1].ports)(target, snapshot_id)
+    else:
+        listed = _listeners(target, snapshot_id) \
+            if snapshot_id is not None else []
+    for host, port, what in listed:
+        found.setdefault((host, port), what)
+    # Every TLS endpoint of the target and of each entry of its
+    # extensions, at its own port
+    for trust in target.trust:
+        port = port_of(target, trust) if trust.protocol == "tls" else None
+        if not port:
+            continue
+        name = trust.title or trust.endpoint
+        found.setdefault((target.address, port), {
+            "kind": "management",
+            "name": "{} ({})".format(name, trust.scope) if trust.scope
+            else name})
+    return [(host, port, what) for (host, port), what in found.items()], \
         snapshot_id
+
+
+def _listeners(target, snapshot_id):
+    """The endpoints of the snapshot whose listener has a TLS server,
+    and is not disabled: at the address of the target, unless the
+    endpoint has an IP address of its own."""
+    from mast.jobs import db
+    found = []
+    with db.session(write=False) as session:
+        assets = {a.id: a for a in session.scalars(select(CryptoAsset).where(
+            CryptoAsset.snapshot_id == snapshot_id))}
+        for endpoint in session.scalars(select(CryptoEndpoint).where(
+                CryptoEndpoint.snapshot_id == snapshot_id).order_by(
+                    CryptoEndpoint.asset_id)):
+            asset = assets.get(endpoint.asset_id)
+            if asset is None or endpoint.tls_id is None or \
+                    endpoint.port is None or asset.state == "disabled":
+                continue
+            found.append((host_of(endpoint.address, target.address),
+                          endpoint.port, {
+                              "kind": "listener", "domain": asset.scope,
+                              "class": asset.native_class,
+                              "name": asset.name}))
+    return found
+
+
+def host_of(address, target_address):
+    """
+    _function_: `mast.crypto.probe.host_of(address, target_address)`
+
+    The host to connect to for a listener on `address`: the address of
+    the target, unless the listener has an IP address of its own.
+    """
+    try:
+        if address and not ipaddress.ip_address(address).is_unspecified:
+            return address
+    except ValueError:
+        # A host alias: the target's own address
+        pass
+    return target_address
 
 
 def _target(text):
@@ -338,7 +348,7 @@ def save(target_id, snapshot_id, host, port, result, now, job_id=None):
 
 def latest_results(target_ids=None):
     """
-    _function_: `mast.datapower.crypto.probe.latest_results(
+    _function_: `mast.crypto.probe.latest_results(
     target_ids=None)`
 
     The results of the newest probe of each appliance (all of its ports
@@ -387,12 +397,12 @@ def latest_results(target_ids=None):
 class Probe(Params):
     appliances: list[str] = Option(
         default_factory=list, short="a", target=True,
-        help="The registered appliances or environments to probe. The "
-             "default is every registered appliance.")
+        help="The registered targets or fleets to probe. The default is "
+             "every registered target that has a crypto collector.")
     targets: list[str] = Option(
         default_factory=list, short="t",
         help="More ports to probe, as host:port. They belong to no "
-             "appliance.")
+             "registered target.")
     timeout: int = Option(10, help="The seconds to wait for each handshake.")
     workers: int = Option(8, short="w",
                           help="How many ports to probe at the same time.")
@@ -400,15 +410,18 @@ class Probe(Params):
     @model_validator(mode="before")
     @classmethod
     def _every_appliance(cls, data):
-        """With no appliances and no targets, every registered
-        appliance."""
+        """With no appliances and no targets, every registered target
+        that has a crypto collector."""
         if isinstance(data, dict) and not data.get("appliances") and \
                 not data.get("targets"):
             from mast import registry
-            found = [a.name for a in registry.list_targets("datapower")]
+            from .inventory import collector_of
+            found = [t.name for t in registry.list_targets()
+                     if collector_of(t) is not None]
             if not found:
-                raise ValueError("there is no registered appliance; give "
-                                 "the appliances or the targets")
+                raise ValueError("there is no registered target with a "
+                                 "crypto collector; give the appliances "
+                                 "or the targets")
             data = dict(data, appliances=found)
         return data
 
@@ -446,9 +459,10 @@ def _summary(result):
              id="crypto-probe", group="probes", exclusive=False,
              passive=True)
 def probe(params: Probe):
-    """Probe the TLS ports of the appliances as a peer would: the
-listeners of the newest crypto inventory, the XML management and WebGUI
-ports, and any host:port given. Records the protocol, cipher, group and
+    """Probe the TLS ports of the targets as a peer would: the
+listeners of the newest crypto inventory, the TLS management ports of
+the kind (the XML management and WebGUI ports of DataPower), and any
+host:port given. Records the protocol, cipher, group and
 certificates, and which of TLS 1.0 to 1.3 and the hybrid PQC groups
 each port accepts. Needs no credential. The group checks need Python
 3.15."""

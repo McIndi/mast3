@@ -28,7 +28,9 @@ record, which only the rules and pages of DataPower read.
 """
 from mast.crypto.records import Collected
 
-from . import pqc, suites
+from mast.crypto import suites
+
+from . import pqc
 from .inventory import MGMT_CLASSES, file_name
 
 __all__ = ["ROLES", "COLLECTOR", "normalize"]

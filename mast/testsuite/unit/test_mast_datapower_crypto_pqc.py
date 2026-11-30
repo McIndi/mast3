@@ -254,8 +254,9 @@ from datetime import datetime, timedelta, timezone  # noqa: E402
 from unittest import mock  # noqa: E402
 
 from mast import registry  # noqa: E402
-from mast.datapower.crypto import inventory, posture  # noqa: E402
-from mast.datapower.crypto import probe as probe_module  # noqa: E402
+from mast.crypto import posture  # noqa: E402
+from mast.datapower.crypto import inventory  # noqa: E402
+from mast.crypto import probe as probe_module  # noqa: E402
 from mast.datapower.crypto.rules import Settings  # noqa: E402
 from mast.testsuite.unit.test_mast_datapower_crypto_posture import (  # noqa: E402
     D, T0, PostureCase, certificate, obj, snapshot)
@@ -632,7 +633,7 @@ class TestProbe(SqliteCase):
         targets, found_id = probe_module.targets_of(registry.by_name("dp1"))
         self.assertEqual(found_id, snapshot_id)
         self.assertEqual(sorted((h, p, t.get("name")) for h, p, t in targets), [
-            ("10.0.0.1", 5550, "XML management"),
+            ("10.0.0.1", 5550, "XML management interface"),
             ("10.0.0.1", 8443, "https"),
             ("10.0.0.1", 9090, "WebGUI-Settings"),
             ("10.9.9.9", 443, "own")])
@@ -658,7 +659,7 @@ class TestProbe(SqliteCase):
         dp1 = registry.by_name("dp1").id
         self.assertTrue(by_target[(dp1, server.port)]["ok"])
         self.assertEqual(by_target[(dp1, server.port)]["target"],
-                         {"kind": "management", "name": "XML management"})
+                         {"kind": "management", "name": "XML management interface"})
         self.assertFalse(by_target[(dp1, 1)]["ok"])
         self.assertEqual(by_target[(None, server.port)]["target"]["kind"],
                          "extra")

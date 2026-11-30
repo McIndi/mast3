@@ -149,7 +149,7 @@ class CryptoProbeResult(Base):
     host: Mapped[str] = mapped_column(String(255))
     port: Mapped[int] = mapped_column(Integer)
     probed_at: Mapped[datetime] = mapped_column(UTCDateTime)
-    # What was probed and what it answered (mast.datapower.crypto.probe)
+    # What was probed and what it answered (mast.crypto.probe)
     result: Mapped[dict] = mapped_column(JSON)
 
 

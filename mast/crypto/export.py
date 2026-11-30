@@ -120,8 +120,8 @@ def load(snapshot=None, targets=()):
         CryptoAsset, CryptoCertificate, CryptoEndpoint, CryptoKeyDetails,
         CryptoRelation, CryptoTLS)
     from mast.crypto.models import CryptoSnapshot
-    from mast.datapower.crypto.posture import findings_of
-    from mast.datapower.crypto.probe import latest_results
+    from mast.crypto.posture import findings_of
+    from mast.crypto.probe import latest_results
     names = {t.id: t.name for t in registry.list_targets()}
     found = []
 
@@ -256,7 +256,7 @@ def cbom(snapshots, now=None):
     """
     from mast import __version__
     from mast.crypto.rules import RULES
-    from mast.datapower.crypto import suites
+    from mast.crypto import suites
     now = now or datetime.now(timezone.utc)
     components, dependencies, algorithms, certificates = [], {}, {}, {}
     public_keys, vulnerabilities = {}, []

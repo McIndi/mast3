@@ -40,6 +40,11 @@ kind has no collector is a row of its own that failed, and the job is
 `partial`.
 `mast datapower collect-crypto` no longer takes `--workers`.
 
+* **`mast crypto probe` reads every target that has a collector**, as
+the inventory does, and probes the TLS endpoints of its kind. The XML
+management port of DataPower is now named `XML management interface`
+(the title of the endpoint of the kind) in the results.
+
 * **A new database, upgraded on purpose.** MAST 4.0 does not open the
 database of MAST 3.x: keep it for 3.x, and give 4.0 a new one (it is
 made when MAST first opens it); the import of 3.x comes with a later

@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-_module_: `mast.datapower.crypto.suites`
+_module_: `mast.crypto.suites`
 
 What a TLS cipher suite is made of, for the CBOM
 (`mast.crypto.export`): its IANA name, its code in the IANA
@@ -139,7 +139,7 @@ def _openssl_codes():
 
 def iana_name(name):
     """
-    _function_: `mast.datapower.crypto.suites.iana_name(name)`
+    _function_: `mast.crypto.suites.iana_name(name)`
 
     The IANA name of the cipher suite `name`: a name of DataPower
     (`ECDHE_RSA_WITH_AES_256_GCM_SHA384`, or `AES_256_GCM_SHA384` for TLS
@@ -188,7 +188,7 @@ def _cipher(words):
 
 def algorithms(name):
     """
-    _function_: `mast.datapower.crypto.suites.algorithms(name)`
+    _function_: `mast.crypto.suites.algorithms(name)`
 
     The algorithms of the cipher suite `name` (an IANA name) as a list
     of `(name, primitive, properties)`: the key exchange, the signature,

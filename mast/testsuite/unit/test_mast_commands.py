@@ -535,7 +535,9 @@ class TestKinds(PluginsCase):
                 ((Collector("acme.c", ("a",), "bolt.collect"),),
                  "not one of its commands"),
                 ((Collector("acme.c", ("a",), "acme.collect",
-                            params="acme"),), "module:function")):
+                            params="acme"),), "module:function"),
+                ((Collector("acme.c", ("a",), "acme.collect",
+                            ports="acme"),), "the ports")):
             plugins.reset()
             bad, _ = fake_plugin("acme", kinds=(Kind("a", "A"),),
                                  collectors=collectors)
