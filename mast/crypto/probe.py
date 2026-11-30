@@ -256,8 +256,8 @@ def targets_of(target, snapshot_id=None):
     `([(host, port, what)], snapshot_id)`, where `what` says what the
     port is (`kind` is `listener`, with the `domain`, `class` and `name`
     of the asset, or `management`), and may have the `server_name` to
-    send (SNI). A port is probed once, with the first `what` given for
-    it.
+    send (SNI). A port is probed once for each SNI name, with the first
+    `what` given for it.
 
     The listeners come from the snapshot `snapshot_id` (the newest that
     worked if None; there may be none): those that the collector of the
@@ -284,7 +284,7 @@ def targets_of(target, snapshot_id=None):
         listed = _listeners(target, snapshot_id) \
             if snapshot_id is not None else []
     for host, port, what in listed:
-        found.setdefault((host, port), what)
+        found.setdefault((host, port, what.get("server_name")), what)
     # Every TLS endpoint of the target and of each entry of its
     # extensions, at its own port
     for trust in target.trust:
@@ -292,11 +292,11 @@ def targets_of(target, snapshot_id=None):
         if not port:
             continue
         name = trust.title or trust.endpoint
-        found.setdefault((target.address, port), {
+        found.setdefault((target.address, port, None), {
             "kind": "management",
             "name": "{} ({})".format(name, trust.scope) if trust.scope
             else name})
-    return [(host, port, what) for (host, port), what in found.items()], \
+    return [(host, port, what) for (host, port, _), what in found.items()], \
         snapshot_id
 
 
@@ -398,8 +398,11 @@ def latest_results(target_ids=None):
                 CryptoProbeResult.id.in_(newest))))
         found = {}
         for row in sorted(rows, key=lambda r: r.id):
-            # Two results of one port at the same time: the later one
-            found[(row.target_id, row.host, row.port)] = {
+            # Two results of one port (and SNI name) at the same time:
+            # the later one
+            name = ((row.result or {}).get("target") or {}).get(
+                "server_name")
+            found[(row.target_id, row.host, row.port, name)] = {
                 "id": row.id, "target_id": row.target_id,
                 "host": row.host, "port": row.port,
                 "probed_at": row.probed_at, "job_id": row.job_id,

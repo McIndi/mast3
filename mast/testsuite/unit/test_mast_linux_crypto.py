@@ -357,6 +357,23 @@ class TestEndpoints(CollectCase):
         # The SSH port is not TLS: not probed
         self.assertNotIn(self.server.port, {p for p, _ in found})
 
+    def test_two_names_of_one_port_are_two_probes(self):
+        from mast.crypto import probe
+        registry.update("web1", attributes={"tls_endpoints": "\n".join([
+            "{} shop.example".format(self.known.port),
+            "{} blog.example".format(self.known.port)])})
+        result = probe.probe(appliances=["web1"], timeout=3)
+        # Each offer is a handshake, with its name
+        self.assertEqual(set(self.known.names),
+                         {"blog.example", "shop.example"})
+        latest = probe.latest_results([registry.by_name("web1").id])
+        self.assertEqual(sorted(r["result"]["target"].get("server_name")
+                                for r in latest if r["port"] ==
+                                self.known.port),
+                         ["blog.example", "shop.example"])
+        self.assertEqual(len([r for r in result.rows
+                              if r[2] == str(self.known.port)]), 2)
+
     def test_an_endpoint_that_is_not_one(self):
         target = mock.Mock(address="10.0.0.7", attr=lambda name: {
             "tls_endpoints": "443\n[::1]:8443 a.example\nweb:443\n443"}[name])
