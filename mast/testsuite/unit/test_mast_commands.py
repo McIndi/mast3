@@ -549,6 +549,20 @@ class TestKinds(PluginsCase):
                              says)
             self.assertIn(says, plugins.failure("acme").reason)
 
+    def test_the_connectivity_test_of_a_kind(self):
+        # Its own, else its credential test; and the check of the manifest
+        self.assertEqual(plugins.connectivity_test("datapower"),
+                         "datapower.test-connectivity")
+        self.assertEqual(plugins.connectivity_test("linux"),
+                         "linux.check-credentials")
+        self.assertIsNone(plugins.connectivity_test("endpoint"))
+        plugins.reset()
+        bad, _ = fake_plugin("acme", kinds=(Kind(
+            "a", "A", connectivity_test="no dot"),))
+        self.use(bad)
+        self.assertEqual(self.failure("acme").problem, plugins.INVALID)
+        self.assertIn("connectivity test", plugins.failure("acme").reason)
+
     def test_a_status_or_choices_that_cannot_be_used(self):
         for kwargs, says in (({"status": "acme.status"}, "its status"),
                              ({"choices": "acme:choices"}, "its choices")):

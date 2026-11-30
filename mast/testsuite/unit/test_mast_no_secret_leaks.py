@@ -266,9 +266,9 @@ class TestNoSecretLeaks(WebCase):
         found = answer.get_json()
         # It asked the appliance; SSH is refused before the login, as
         # the host key of dp-fake is not pinned
-        self.assertEqual(found["rows"][0]["appliance"], "dp-fake", found)
+        self.assertEqual(found["rows"][0]["target"], "dp-fake", found)
         self.assertIn("NotPinned", found["rows"][0]["problem"])
-        job_ids.append(found["job_id"])
+        job_ids.extend(found["job_ids"])
 
         # A terminal: a typed password for the login, and another one
         # typed at a password prompt (a fake shell, which echoes both)

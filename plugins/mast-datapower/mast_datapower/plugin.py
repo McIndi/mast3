@@ -48,6 +48,8 @@ DATAPOWER = Kind(
     # SOMA and SSH both log in with a password
     credential_types=("password",),
     credential_test="datapower.check-credentials",
+    # The Test button of the target bar: SOMA and SSH
+    connectivity_test="datapower.test-connectivity",
     # The scope of an asset of the crypto inventory
     scope="domain",
     attributes=(

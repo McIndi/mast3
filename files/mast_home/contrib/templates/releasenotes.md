@@ -45,6 +45,11 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **Test in the target bar tests each kind its own way** (step 11): SOMA
+and SSH for a DataPower appliance, an SSH login for a Linux host. The
+JSON of `POST /api/v1/connectivity` changed: `{job_ids, rows}`, a row of
+`{target, ok, firmware, problem, details}`.
+
 * **The Targets page** (step 11) comes first in the web UI: each target
 that you may see, with its kind, fleets, last collection (the crypto
 inventory, and the status from its plugin), whether that is fresh, and
