@@ -481,11 +481,9 @@ class TestAppliancesPage(WebCase):
         return client.open("/api/v1" + path, method=method, json=body,
                            headers={"X-CSRF-Token": self.token(client)})
 
-    def test_it_is_the_first_page(self):
+    def test_it_is_in_the_navigation(self):
+        # After the Targets page of core, which comes first
         self.login("viewer")
-        answer = self.client.get("/")
-        self.assertEqual(answer.status_code, 302)
-        self.assertTrue(answer.location.endswith("/appliances"))
         page = self.client.get("/appliances").get_data(as_text=True)
         self.assertIn('href="/appliances"', page)
         # Its script and style sheet load, as modules of the same site

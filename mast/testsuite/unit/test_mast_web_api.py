@@ -145,17 +145,17 @@ class TestApiAccess(ApiCase):
         self.assertIn("datapower-operator", me["groups"])
         self.assertEqual(me["csrf_token"], self.token())
         self.assertEqual([page["name"] for page in me["pages"]],
-                         ["appliances", "crypto", "jobs", "commands",
+                         ["targets", "appliances", "crypto", "jobs", "commands",
                           "terminal"])
         self.assertTrue(me["may"]["submit"])
         self.assertFalse(me["may"]["cancel-any"])
 
     def test_the_pages_of_each_role(self):
-        expected = {"viewer": ["appliances", "crypto", "jobs"],
-                    "operator": ["appliances", "crypto", "jobs", "commands",
-                                 "terminal"],
-                    "admin": ["appliances", "crypto", "jobs", "commands",
-                              "terminal", "admin"]}
+        expected = {"viewer": ["targets", "appliances", "crypto", "jobs"],
+                    "operator": ["targets", "appliances", "crypto", "jobs",
+                                 "commands", "terminal"],
+                    "admin": ["targets", "appliances", "crypto", "jobs",
+                              "commands", "terminal", "admin"]}
         for role, pages in expected.items():
             with self.subTest(role=role):
                 client = self.app.test_client()
@@ -215,8 +215,8 @@ class TestPages(ApiCase):
 
     def test_home_goes_to_the_first_page(self):
         self.login("viewer")
-        # The Appliances page of the DataPower plugin comes first
-        self.assertEqual(self.client.get("/").location, "/appliances")
+        # The Targets page of core comes first: it needs no plugin
+        self.assertEqual(self.client.get("/").location, "/targets")
 
     def test_the_navigation_shows_only_allowed_pages(self):
         self.login("operator")

@@ -75,7 +75,7 @@ __all__ = ["Manifest", "Kind", "Group", "Collector", "Migrations", "Failure", "G
            "BROKEN", "INCOMPATIBLE", "CONFLICT", "INVALID", "MISSING",
            "manifests", "failures", "failure", "distribution", "fail",
            "kinds", "provider_of", "lineage", "capabilities", "accepting",
-           "base_of", "scope_of", "collectors", "collector_of", "choice_modules", "schema", "endpoints_of", "schema_version", "is_name",
+           "base_of", "scope_of", "collectors", "collector_of", "choice_modules", "status_functions", "schema", "endpoints_of", "schema_version", "is_name",
            "credential_types", "credential_test", "CREDENTIAL_TYPES",
            "Attribute", "Endpoint", "ATTRIBUTE_TYPES", "PROTOCOLS", "reset"]
 
@@ -350,6 +350,12 @@ class Manifest(object):
     inventory (`mast.crypto.rules`), imported when the rules are
     loaded. Their ids start with `provider.`.
     * `collectors`: its `Collector`s of the crypto inventory.
+    * `status`: `module:function` that gives the status of its targets in
+    a few words, for the Targets page of the web UI, or None. It is
+    called with a list of `mast.registry.Target`s (of its kinds) and
+    returns `{target name: {"collected_at": datetime or None, "ok": bool
+    or None, "summary": text, "error": text or None}}`; a target that it
+    has nothing on is left out.
     * `choices`: the module that fills its widgets that are a choice from
     a list, for the web UI, or None. It has `is_choice(widget)`,
     `choices(widget)`, `ask(widget, targets, credentials, timeout,
@@ -372,6 +378,7 @@ class Manifest(object):
     rule_packs: tuple = field(default=())
     collectors: tuple = field(default=())
     choices: str = None
+    status: str = None
 
 
 @dataclass(frozen=True)
@@ -652,6 +659,10 @@ def _check(entry_point, manifest, distribution):
     problem = _collectors_problem(manifest)
     if problem:
         return (INVALID, problem, None)
+    if manifest.status is not None and (
+            not isinstance(manifest.status, str) or ":" not in manifest.status):
+        return (INVALID, "its status {!r} is not module:function".format(
+            manifest.status), None)
     if manifest.choices is not None and (
             not isinstance(manifest.choices, str) or not manifest.choices
             or ":" in manifest.choices):
@@ -1035,6 +1046,18 @@ def collectors():
     return [(name, collector)
             for name, (manifest, _) in sorted(_loaded()[0].items())
             for collector in manifest.collectors]
+
+
+def status_functions():
+    """
+    _function_: `mast.plugins.status_functions()`
+
+    The status functions of the plugins that are used (`Manifest.status`),
+    as `[(provider, module:function)]`.
+    """
+    return [(name, manifest.status)
+            for name, (manifest, _) in sorted(_loaded()[0].items())
+            if manifest.status]
 
 
 def choice_modules():

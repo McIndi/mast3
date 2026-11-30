@@ -122,6 +122,7 @@ manifest = Manifest(
     retention="mast_datapower.status.retention:prune",
     rule_packs=("mast_datapower.crypto.rules.datapower",),
     choices="mast_datapower.plugin_utils.choices",
+    status="mast_datapower.status.summary:summary",
     collectors=(Collector(
         "datapower.config", ("datapower",), "datapower.collect-crypto",
         params="mast_datapower.crypto.inventory:child_params",

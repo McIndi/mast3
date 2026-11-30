@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Targets · MAST{% endblock %}
+{% block content %}
+<h1 class="h4">Targets</h1>
+<p class="small text-body-secondary">Each registered target that you may see: its kind, its fleets, its last collection (the crypto inventory, and the status of its plugin), and its errors. A collection older than {{ stale_hours }} hours is stale. An admin adds targets in Admin → Targets.</p>
+{% if not rows %}
+<p class="text-body-secondary" data-no-targets>There are no targets that you may see.</p>
+{% else %}
+<div class="table-responsive">
+    <table class="table table-sm align-middle">
+        <thead><tr><th>Target</th><th>Kind</th><th>Address</th><th>Fleets</th><th>Last collection</th><th>Crypto inventory</th><th>Status</th><th>Errors</th></tr></thead>
+        <tbody data-target-rows>
+        {% for row in rows %}
+            <tr data-target="{{ row.name }}">
+                <td class="font-monospace">{{ row.name }}</td>
+                <td>{{ row.kind }}{% if row.extensions %} <span class="small text-body-secondary">+ {{ row.extensions|join(", ") }}</span>{% endif %}</td>
+                <td class="font-monospace small">{{ row.address }}</td>
+                <td>{{ row.fleets|join(", ") or "—" }}</td>
+                <td data-freshness="{{ row.freshness }}">
+                    {% if row.freshness == "never" %}<span class="badge text-bg-secondary">never</span>
+                    {% else %}<span class="badge {{ "text-bg-success" if row.freshness == "fresh" else "text-bg-warning" }}">{{ row.freshness }}</span> <span class="small">{{ row.last_collection }}</span>{% endif %}
+                </td>
+                <td class="small">{% if row.inventory %}{{ row.inventory.completeness or "" }} · {{ row.inventory.collected_at }}{% else %}—{% endif %}</td>
+                <td class="small">{% for item in row.status %}<div><span class="text-body-secondary">{{ item.provider }}:</span> {{ item.summary or "" }}</div>{% else %}—{% endfor %}</td>
+                <td class="small text-danger">{% for error in row.errors %}<div>{{ error }}</div>{% endfor %}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}
