@@ -426,7 +426,7 @@ def collect(host, target, started_at=None):
     `host` (a `mast_linux.host.Host` that is logged in), and return what
     was read as a `mast.crypto.records.Collected` dict.
     """
-    from mast import __version__
+    from mast_linux.plugin import __version__
     from mast_linux import status
     found = _Collector(host)
     sources = sources_of(target)

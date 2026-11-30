@@ -14,12 +14,11 @@
 #
 # Copyright 2015-2024, McIndi Solutions, All rights reserved.
 """
-mast ssh: the DataPower CLI over SSH, on several appliances at once:
-`mast datapower ssh` on the command line (`__main__`), and the Terminal page of
-the web UI (`page`, `sessions`), whose sessions are jobs of the command
-`ssh.terminal` (`terminal`).
-"""
-from mast import __version__  # noqa: F401
+mast network:
 
-# The job of a session of the Terminal page (ssh.terminal)
-from .terminal import cli  # noqa: E402,F401
+A set of tools for automating routine network administration
+tasks associated with IBM DataPower appliances.
+"""
+import os
+from .network import *
+from mast_datapower.plugin import __version__

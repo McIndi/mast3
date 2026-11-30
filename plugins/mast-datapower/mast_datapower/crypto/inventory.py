@@ -648,7 +648,7 @@ def save(target_id, collected, now, job_id=None, error=None,
     (`mast_datapower.crypto.normalize`), each object with its
     configuration as its native record.
     """
-    from mast import __version__
+    from mast_datapower.plugin import __version__
     from mast.crypto import writer
     from .normalize import COLLECTOR, normalize
     collected = collected or {}

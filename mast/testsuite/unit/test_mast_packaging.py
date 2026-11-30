@@ -57,18 +57,23 @@ PAGE_PACKAGES = ("mast.crypto", "mast_datapower.ssh",
                  "mast_datapower.status")
 
 
+# The distributions of MAST (step 1): the core and its two plugins
+CORE = "mcindi-mast"
+DISTRIBUTIONS = (CORE, "mcindi-mast-datapower", "mcindi-mast-linux")
+
+
 def _installed_distribution():
     try:
-        return metadata.distribution("mast")
+        return metadata.distribution(CORE)
     except metadata.PackageNotFoundError:
         return None
 
 
-def _entry_points(group):
+def _entry_points(group, names=DISTRIBUTIONS):
     return {
         ep.name: ep
         for ep in metadata.entry_points().select(group=group)
-        if ep.dist is not None and ep.dist.metadata["Name"] == "mast"
+        if ep.dist is not None and ep.dist.metadata["Name"] in names
     }
 
 
@@ -84,7 +89,8 @@ class TestMASTMetadataExists(unittest.TestCase):
         if _installed_distribution() is None:
             self.assertFalse(
                 _installed_from_site_packages(),
-                "mast is in site-packages but has no 'mast' package metadata")
+                "mast is in site-packages but has no 'mcindi-mast' package "
+                "metadata")
 
 
 @unittest.skipIf(_installed_distribution() is None,
@@ -95,7 +101,7 @@ class TestMASTPackaging(unittest.TestCase):
         # mast/__init__.py sets "0.0.0" when the metadata is missing. Every
         # other test passes with that value, so check it here.
         self.assertNotEqual(mast.__version__, "0.0.0")
-        self.assertEqual(mast.__version__, metadata.version("mast"))
+        self.assertEqual(mast.__version__, metadata.version(CORE))
 
     def test_version_looks_like_a_version(self):
         # From 4.0, MAST has its own versions: 4.0.0, and 4.0.0.dev0,
@@ -109,11 +115,34 @@ class TestMASTPackaging(unittest.TestCase):
         # before, Python finds `mast.egg-info` there first, and its
         # file list has `LICENSE` where an installed MAST has
         # `licenses/LICENSE`. The field is the same in both.
-        self.assertEqual(
-            metadata.metadata("mast").get_all("License-File"), ["LICENSE"],
-            "LICENSE is not in the metadata")
-        self.assertEqual(metadata.metadata("mast")["License-Expression"],
-                         "GPL-3.0-only")
+        for name in DISTRIBUTIONS:
+            with self.subTest(distribution=name):
+                self.assertEqual(
+                    metadata.metadata(name).get_all("License-File"),
+                    ["LICENSE"], "LICENSE is not in the metadata")
+                self.assertEqual(
+                    metadata.metadata(name)["License-Expression"],
+                    "GPL-3.0-only")
+
+    def test_each_plugin_is_its_own_distribution(self):
+        # Each plugin is installed by its distribution, which needs a
+        # range of core, the range that its manifest declares
+        from packaging.requirements import Requirement
+        from mast import plugins
+        for provider, name in (("datapower", "mcindi-mast-datapower"),
+                               ("linux", "mcindi-mast-linux")):
+            with self.subTest(plugin=provider):
+                self.assertEqual(plugins.distribution(provider), name)
+                core = [Requirement(r) for r in metadata.requires(name)
+                        if Requirement(r).name == CORE]
+                self.assertEqual(len(core), 1)
+                self.assertEqual(str(core[0].specifier),
+                                 str(Requirement("x" + plugins.manifests()[
+                                     provider].core).specifier))
+        # Core needs neither plugin
+        self.assertFalse([r for r in metadata.requires(CORE) or []
+                          if Requirement(r).name in DISTRIBUTIONS[1:]
+                          and not Requirement(r).marker])
 
     def test_the_classic_plugin_group_is_gone(self):
         # The tabs of the classic GUI were removed in R-1
@@ -221,7 +250,8 @@ class TestMASTPackaging(unittest.TestCase):
         except ImportError:
             self.skipTest("packaging is not installed")
         pending = [(Requirement(r), {"extra": ""})
-                   for r in metadata.requires("mast") or []]
+                   for name in DISTRIBUTIONS
+                   for r in metadata.requires(name) or []]
         checked = set()
         while pending:
             requirement, environment = pending.pop()

@@ -28,11 +28,12 @@ class HomeFilesError(SetupError):
     code = 5
 
 
-def run(command, **kwargs):
-    """Run a command, log it and fail on a non-zero exit status."""
+def run(command, check=True, **kwargs):
+    """Run a command, log it and fail on a non-zero exit status (unless
+    `check` is false)."""
     command = [str(part) for part in command]
     log.info("Running: " + " ".join(command))
-    return subprocess.run(command, check=True, **kwargs)
+    return subprocess.run(command, check=check, **kwargs)
 
 
 def python_executable(home, version, platform):
@@ -79,8 +80,10 @@ def export_requirements(repo, destination):
     """
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    run(["uv", "export", "--frozen", "--no-dev", "--no-emit-project",
-         "--format", "requirements-txt", "--output-file", destination],
+    # Of every distribution of the workspace, without themselves
+    run(["uv", "export", "--frozen", "--no-dev", "--all-packages",
+         "--no-emit-workspace", "--format", "requirements-txt",
+         "--output-file", destination],
         cwd=repo, stdout=subprocess.DEVNULL)
     return destination
 
@@ -108,34 +111,51 @@ def install_requirements(python, requirements, python_platform=None):
     run(command + ["--requirements", requirements])
 
 
-def build_wheel(repo, out_dir):
+# The distributions of MAST (step 1 of docs/design/mast-4.0.md): the
+# core, at the root of the repository, and the plugins, members of its
+# uv workspace. The installer has them all.
+DISTRIBUTIONS = {
+    "mcindi-mast": ".",
+    "mcindi-mast-datapower": "plugins/mast-datapower",
+    "mcindi-mast-linux": "plugins/mast-linux",
+}
+
+
+def build_wheels(repo, out_dir):
     """
-    Build the MAST wheel and return its path. uv builds the sdist first
-    and the wheel from the sdist, in a clean folder. A wheel built in the
-    checkout can contain stale modules from the `build/lib` folder of
-    setuptools.
+    Build the wheel of each of `DISTRIBUTIONS` and return their paths.
+    uv builds each sdist first and the wheel from the sdist, in a clean
+    folder. A wheel built in the checkout can contain stale modules from
+    the `build/lib` folder of setuptools.
     """
     out_dir = Path(out_dir)
     shutil.rmtree(out_dir, ignore_errors=True)
-    run(["uv", "build", "--out-dir", out_dir, repo])
-    wheels = list(out_dir.glob("mast-*.whl"))
-    if len(wheels) != 1:
-        raise SetupError(f"Expected one MAST wheel in {out_dir}, found {wheels}")
-    return wheels[0]
+    run(["uv", "build", "--all-packages", "--out-dir", out_dir],
+        cwd=repo)
+    found = []
+    for name in DISTRIBUTIONS:
+        stem = name.replace("-", "_")
+        wheels = list(out_dir.glob(stem + "-*.whl"))
+        if len(wheels) != 1:
+            raise SetupError(
+                f"Expected one wheel of {name} in {out_dir}, found {wheels}")
+        found.append(wheels[0])
+    return found
 
 
-def install_mast(python, source, editable=False):
+def install_mast(python, sources, editable=False):
     """
-    Install MAST into the interpreter of a home, without dependencies.
-    `source` is a wheel, or the checkout when `editable` is true. Call
+    Install MAST (each of `DISTRIBUTIONS`) into the interpreter of a home,
+    without dependencies. `sources` are the wheels, or the folders of the
+    distributions in the checkout when `editable` is true. Call
     `scripts.make_relocatable` after the last install.
     """
     command = ["uv", "pip", "install", "--python", python, "--no-deps",
-               "--link-mode", "copy", "--compile-bytecode", "--reinstall-package", "mast"]
-    if editable:
-        command += ["--editable", source]
-    else:
-        command += [source]
+               "--link-mode", "copy", "--compile-bytecode"]
+    for name in DISTRIBUTIONS:
+        command += ["--reinstall-package", name]
+    for source in sources:
+        command += ["--editable", source] if editable else [source]
     run(command)
 
 

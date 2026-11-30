@@ -136,20 +136,30 @@ def _remove_dangling_links(home, source):
 def packages_stamp(repo):
     """A hash of what decides the installed packages."""
     sha256 = hashlib.sha256()
-    for name in ("uv.lock", "pyproject.toml"):
+    names = ["uv.lock"] + [
+        str(Path(folder) / "pyproject.toml")
+        for folder in assemble.DISTRIBUTIONS.values()]
+    for name in names:
         sha256.update((Path(repo) / name).read_bytes())
     return sha256.hexdigest()
 
 
 def install_packages(repo, python, home):
     """
-    Install the locked dependencies and an editable MAST into the
-    interpreter of the home.
+    Install the locked dependencies and an editable MAST (the core and
+    each plugin) into the interpreter of the home.
     """
     requirements = assemble.export_requirements(
         repo, Path(home) / STATE_DIR / "requirements.txt")
     assemble.install_requirements(python, requirements)
-    assemble.install_mast(python, Path(repo).resolve(), editable=True)
+    # The one distribution of MAST before 4.0 step 1 (mast): its entry
+    # points would give each plugin a second time
+    assemble.run(["uv", "pip", "uninstall", "--python", python, "mast"],
+                 check=False)
+    assemble.install_mast(
+        python, [(Path(repo) / folder).resolve()
+                 for folder in assemble.DISTRIBUTIONS.values()],
+        editable=True)
 
 
 def describe_deletion(home):

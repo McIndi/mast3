@@ -129,8 +129,8 @@ def build(args, platform, machine):
     if platform == "linux":
         python_platform = assemble.linux_platform(args.linux_glibc, machine)
     assemble.install_requirements(python, requirements, python_platform)
-    wheel = assemble.build_wheel(REPO, build_directory / "wheel")
-    assemble.install_mast(python, wheel)
+    wheels = assemble.build_wheels(REPO, build_directory / "wheel")
+    assemble.install_mast(python, wheels)
     scripts.make_relocatable(python, platform)
     assemble.copy_home_files(REPO, home)
     assemble.write_launchers(REPO, home, version, platform)

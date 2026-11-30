@@ -20,7 +20,16 @@ _module_: `mast_linux.plugin`
 The manifest of the Linux plugin (`mast.plugins.Manifest`). It imports
 nothing else of the plugin.
 """
-from mast import __version__
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("mcindi-mast-linux")
+except PackageNotFoundError:
+    __version__ = "0.0.0"
+
+# The versions of core that it works with (mcindi-mast): the range of
+# its distribution's dependency
+CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
     COLLECT_CRYPTO, TEST_CREDENTIALS, Attribute, Collector, Endpoint, Group,
     Kind, Manifest)
@@ -77,7 +86,7 @@ manifest = Manifest(
     title="Linux",
     version=__version__,
     api=1,
-    core="=={}".format(__version__),
+    core=CORE,
     commands="mast_linux.commands:cli",
     kinds=(LINUX,),
     groups=GROUPS,

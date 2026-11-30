@@ -45,6 +45,13 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **MAST is three distributions** (step 1): the core, `mcindi-mast`
+(was `mast`), and the plugins `mcindi-mast-datapower` and
+`mcindi-mast-linux`. Each plugin has its own version and works with a
+range of core (`>=4.0.0.dev0,<5`, see `mast plugins list`). The
+installer has all three. A development home made before is updated by
+`./mast-setup --development-mode`, which removes the old `mast`.
+
 * **The plugins are packages of their own** (step 1): `mast.datapower`
 is `mast_datapower`, and `mast.linux` is `mast_linux`. A script that
 imports them must change (`from mast_datapower.datapower import

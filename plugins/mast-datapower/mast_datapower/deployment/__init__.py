@@ -14,11 +14,11 @@
 #
 # Copyright 2015-2024, McIndi Solutions, All rights reserved.
 """
-mast backups:
+mast deployment
 
-A set of tools for automating routine backup/checkpoint
-related tasks associated with IBM DataPower appliances.
+A set of utilities which can simplify, automate and audit
+your DataPower service deployments and migrations.
 """
-from .backups import *
+from .deployment import *
 import os
-from mast import __version__
+from mast_datapower.plugin import __version__
