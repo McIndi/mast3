@@ -22,13 +22,17 @@ nothing else of the plugin.
 """
 from mast import __version__
 from mast.plugins import (
-    TEST_CREDENTIALS, Attribute, Endpoint, Group, Kind, Manifest)
+    COLLECT_CRYPTO, TEST_CREDENTIALS, Attribute, Collector, Endpoint, Group,
+    Kind, Manifest)
 
 __all__ = ["manifest", "LINUX", "GROUPS"]
 
 LINUX = Kind(
     "linux", "Linux host",
-    capabilities=(TEST_CREDENTIALS,),
+    capabilities=(TEST_CREDENTIALS, COLLECT_CRYPTO),
+    # The scope of an asset of the crypto inventory: its certificate
+    # source
+    scope="source",
     # A host can take a password, a key, or both (see the credential
     # types of a target, mast.registry)
     credential_types=("password", "ssh-key"),
@@ -41,6 +45,16 @@ LINUX = Kind(
         Attribute("command_timeout", "int", default=30,
                   help="The seconds to wait for one operation on the "
                        "host."),
+        Attribute("cert_sources", "text", default="",
+                  help="The certificate sources of the crypto inventory, "
+                       "one absolute path per line: a directory, whose "
+                       "files are read, or a file."),
+        Attribute("cert_roots", "text", default="",
+                  help="The roots that a certificate source must be "
+                       "under, one per line. The default is /etc/ssl, "
+                       "/etc/pki, /etc/letsencrypt, /etc/nginx, "
+                       "/etc/httpd, /etc/apache2 and "
+                       "/usr/local/share/ca-certificates."),
     ),
     endpoints=(Endpoint("ssh", "ssh", "ssh_port", "SSH"),))
 
@@ -60,4 +74,6 @@ manifest = Manifest(
     core="=={}".format(__version__),
     commands="mast.linux.commands:cli",
     kinds=(LINUX,),
-    groups=GROUPS)
+    groups=GROUPS,
+    rule_packs=("mast.linux.rules",),
+    collectors=(Collector("linux.files", ("linux",), "linux.collect-crypto"),))

@@ -63,12 +63,16 @@ class SSHServer(object):
     """An SSH server on 127.0.0.1 that takes the password `secret` of
     the user `ops`, or the key `authorized`, and answers the fixed
     operations. `commands` has every command that it was asked to run,
-    and `logins` how each login was made."""
+    and `logins` how each login was made. With `run`, a command that is
+    not a fixed operation is given to `run(command)`, which returns
+    `(status, stdout)`; `sent` has all that the server sent."""
 
-    def __init__(self, authorized=None):
+    def __init__(self, authorized=None, run=None):
         self.host_key = paramiko.Ed25519Key.from_private_key(
             __import__("io").StringIO(ssh_key()))
         self.authorized = authorized
+        self.run = run
+        self.sent = []
         self.commands = []
         self.logins = []
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -133,6 +137,12 @@ class SSHServer(object):
                     if command in OUTPUTS:
                         channel.sendall(OUTPUTS[command].encode())
                         channel.send_exit_status(0)
+                    elif server.run is not None:
+                        status, out = server.run(command)
+                        server.sent.append(out)
+                        if out:
+                            channel.sendall(out)
+                        channel.send_exit_status(status)
                     else:
                         channel.send_stderr(b"not allowed\n")
                         channel.send_exit_status(127)

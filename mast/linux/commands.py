@@ -25,11 +25,12 @@ from mast.cli.results import current_identity
 from mast.linux import host as hosts
 from mast.linux import status
 
-__all__ = ["cli", "LinuxParams", "get_status", "check_credentials"]
+__all__ = ["cli", "LinuxParams", "get_status", "check_credentials",
+           "collect_crypto"]
 
 cli = Cli(
-    description="Linux hosts: their status and the test of a credential, "
-                "over SSH, with fixed operations.",
+    description="Linux hosts: their status, the test of a credential and "
+                "the crypto inventory, over SSH, with fixed operations.",
     provider="linux", targets=("linux",), prog="mast linux")
 
 
@@ -147,3 +148,47 @@ def check_credentials(params: LinuxParams):
             rows.append([target.name, "no", "unknown", "", _problem(exc)])
     return _Rows(("target", "works", "can change", "firmware", "problem"),
                  rows)
+
+
+@cli.command("collect-crypto", effect="read", group="inventory",
+             exclusive=False, passive=True)
+def collect_crypto(params: LinuxParams):
+    """Read the crypto inventory of each host and keep it as a snapshot:
+the certificates, CA bundles and key files of its certificate sources
+(cert_sources), under its permitted roots (cert_roots). Only
+certificates leave the host: a key file is known by its owner, group,
+mode and size. mast crypto inventory runs this for each Linux host."""
+    from mast.crypto import writer
+    from mast.jobs.runner import current_job
+    from mast.linux import crypto
+    from datetime import datetime, timezone
+    job_id = current_job()
+    rows = []
+    for target, username, password, identity in _logins(params):
+        say("Reading the crypto inventory of {}".format(target.name))
+        started = datetime.now(timezone.utc)
+        collected, error = None, None
+        try:
+            with hosts.connect(target, username, password, identity,
+                               warn=say) as host:
+                collected = crypto.collect(host, target, started_at=started)
+        except Exception as exc:
+            error = _problem(exc)
+        snapshot = writer.write(
+            target.id, collected, job_id=job_id, error=error, kind="linux",
+            collector=crypto.COLLECTOR, at=datetime.now(timezone.utc))
+        findings = ""
+        if error is None:
+            from mast.crypto.posture import evaluate
+            try:
+                findings = str(evaluate(snapshot))
+            except Exception as exc:
+                say("Could not run the posture rules: {}".format(
+                    _problem(exc)))
+        collected = collected or {}
+        rows.append([target.name, str(snapshot),
+                     str(len(collected.get("assets", []))),
+                     str(len(collected.get("problems", []))), findings,
+                     error or ""])
+    return _Rows(("target", "snapshot", "assets", "problems", "findings",
+                  "problem"), rows)

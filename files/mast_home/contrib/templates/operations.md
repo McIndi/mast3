@@ -766,6 +766,40 @@ a parameter of the job, so it is not in the database even encrypted
 with the job. `connect_timeout` and `command_timeout` (seconds) are
 attributes of the target.
 
+### The crypto inventory of a Linux host
+
+`mast crypto inventory` reads a Linux host with `mast linux
+collect-crypto`: the certificates, CA bundles and private key files of
+its **certificate sources**, the attribute `cert_sources` (one absolute
+path per line: a directory, whose files are read, or one file). A
+source must be under a permitted root (`cert_roots`, one per line; the
+default is `/etc/ssl`, `/etc/pki`, `/etc/letsencrypt`, `/etc/nginx`,
+`/etc/httpd`, `/etc/apache2` and `/usr/local/share/ca-certificates`);
+any other is a problem of the snapshot, which is then partial.
+
+    :::bash
+    ./mast targets update -n web1 \
+        -s cert_sources=$'/etc/ssl/certs\n/etc/nginx/tls'
+    ./mast crypto inventory -a web1 --credential web-key
+
+* Only certificates leave the host. They are extracted there with
+`openssl` (which must be installed; without it, the snapshot is partial
+and only the key files are known). A file with several certificates is
+a trust store.
+* A private key is never read by MAST: `grep -q` says only whether a
+file holds one. A key file is known by its path, owner, group, mode and
+size, and whether the user that MAST logs in as can read it; a file
+that this user cannot read is taken for a key by its name (`.key`). Its
+algorithm and size are not collected, unless the same file holds its
+certificate.
+* The rule `linux.key-file-exposed` (high) finds a key file that every
+user can read or write, or that the user of MAST can read: MAST needs
+the certificates only, so give it a user that cannot read the keys.
+* The operations are fixed (`find`, `openssl`, `grep -q`, `test -r`),
+each on one quoted path under a permitted root. Symbolic links are
+followed (`/etc/ssl/certs` is mostly links), but what comes back is
+still only certificates, or a yes or a no.
+
 # Stored credentials
 
 An admin can store a user name with a password, or with an SSH private
