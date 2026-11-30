@@ -1,7 +1,10 @@
 # MAST in containers
 
-The image of MAST (`Containerfile`) has the core and the DataPower plugin,
-installed from the same `uv.lock` as the installer. It holds no secret,
+The image of MAST (`Containerfile`) has the core and the plugins of its
+bundle (`--build-arg PLUGINS=none`, `linux`, `datapower` or `all`, the
+default), installed from the same `uv.lock` as the installer. Each
+release publishes the four on GHCR: `ghcr.io/mcindi/mast:VERSION` (both
+plugins), `VERSION-core`, `VERSION-linux` and `VERSION-datapower`. It holds no secret,
 runs as a user with no privilege (uid 10001), and works with a read-only
 root file system: everything that MAST writes is in its home, the volume
 `/mast/home`, and in `/tmp`.

@@ -153,15 +153,21 @@ jobs:
       - name: Run the integration tests against a DataPower container
         run: uv run --locked pytest mast/testsuite/integration
 
-  # The image of MAST (files/container): it builds, init makes a home and
-  # its database, and web answers over HTTPS with a read-only root file
-  # system (the setup page, 503, as there is no admin yet).
+  # The image of MAST (files/container), of each bundle: it builds, init
+  # makes a home and its database, and web answers over HTTPS with a
+  # read-only root file system (the setup page, 503, as there is no admin
+  # yet).
   image:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        plugins: [all, none, linux, datapower]
+    name: image (${{ matrix.plugins }})
     steps:
       - uses: actions/checkout@v4
       - name: Build the image
-        run: docker build -f files/container/Containerfile -t mast .
+        run: docker build -f files/container/Containerfile --build-arg PLUGINS=${{ matrix.plugins }} -t mast .
       - name: Run init, then web
         run: |
           docker volume create mast-home

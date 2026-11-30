@@ -45,6 +45,12 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **Four bundles** (step 12), as installers and as images: the core
+alone, with the Linux plugin, with the DataPower plugin, or with both
+(the installer whose name has no bundle, as before). Each release
+publishes the images on GHCR (`ghcr.io/mcindi/mast:VERSION`,
+`VERSION-core`, `VERSION-linux`, `VERSION-datapower`).
+
 * **An image of MAST** (step 12): `files/container/Containerfile`, with
 the roles `init`, `web` and `worker`, and `files/container/compose.yaml`
 for several containers with PostgreSQL. See "Installing in containers"

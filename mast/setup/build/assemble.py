@@ -73,16 +73,20 @@ def upgrade_pip(python):
     run([python, "-m", "pip", "install", "--upgrade", "--no-warn-script-location", "pip"])
 
 
-def export_requirements(repo, destination):
+def export_requirements(repo, destination, bundle="all"):
     """
-    Write the runtime dependencies of uv.lock, with hashes and platform
-    markers, to `destination`. `--frozen` uses the lock as it is and
-    fails if there is none.
+    Write the runtime dependencies of uv.lock of the distributions of
+    `bundle` (see `BUNDLES`), with hashes and platform markers, to
+    `destination`. `--frozen` uses the lock as it is and fails if there
+    is none.
     """
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    # Of every distribution of the workspace, without themselves
-    run(["uv", "export", "--frozen", "--no-dev", "--all-packages",
+    # Of these distributions of the workspace, without themselves
+    packages = []
+    for name in BUNDLES[bundle]:
+        packages += ["--package", name]
+    run(["uv", "export", "--frozen", "--no-dev", *packages,
          "--no-emit-workspace", "--format", "requirements-txt",
          "--output-file", destination],
         cwd=repo, stdout=subprocess.DEVNULL)
@@ -121,10 +125,23 @@ DISTRIBUTIONS = {
     "mcindi-mast-linux": "plugins/mast-linux",
 }
 
+# The bundles of the installer and of the image: the core, with none, one
+# or both of the plugins. `all` is the bundle of before.
+BUNDLES = {
+    "none": ("mcindi-mast",),
+    "linux": ("mcindi-mast", "mcindi-mast-linux"),
+    "datapower": ("mcindi-mast", "mcindi-mast-datapower"),
+    "all": tuple(DISTRIBUTIONS),
+}
+# What the name of an installer says of its bundle (`archive_name`)
+BUNDLE_NAMES = {"none": "_core", "linux": "_linux", "datapower": "_datapower",
+                "all": ""}
 
-def build_wheels(repo, out_dir):
+
+def build_wheels(repo, out_dir, bundle="all"):
     """
-    Build the wheel of each of `DISTRIBUTIONS` and return their paths.
+    Build the wheel of each distribution of `bundle` (see `BUNDLES`) and
+    return their paths.
     uv builds each sdist first and the wheel from the sdist, in a clean
     folder. A wheel built in the checkout can contain stale modules from
     the `build/lib` folder of setuptools.
@@ -134,7 +151,7 @@ def build_wheels(repo, out_dir):
     run(["uv", "build", "--all-packages", "--out-dir", out_dir],
         cwd=repo)
     found = []
-    for name in DISTRIBUTIONS:
+    for name in BUNDLES[bundle]:
         stem = name.replace("-", "_")
         wheels = list(out_dir.glob(stem + "-*.whl"))
         if len(wheels) != 1:
@@ -167,17 +184,20 @@ LOCAL_DIR = "etc/local"
 PLACEHOLDER = ".empty"
 
 
-def home_sources(repo):
+def home_sources(repo, bundle="all"):
     """
     The folders of the files of a home (step 12 of
     docs/design/mast-4.0.md): core's `mast/_home`, and the `_home` folder
-    of each plugin's package in `plugins/`.
+    of the package of each plugin of `bundle` (see `BUNDLES`).
     """
     repo = Path(repo)
-    return [repo / "mast" / "_home"] + sorted(repo.glob("plugins/*/*/_home"))
+    folders = [repo / DISTRIBUTIONS[name] for name in BUNDLES[bundle]
+               if DISTRIBUTIONS[name] != "."]
+    return [repo / "mast" / "_home"] + sorted(
+        found for folder in folders for found in folder.glob("*/_home"))
 
 
-def tracked_home_files(repo):
+def tracked_home_files(repo, bundle="all"):
     """
     Return `{path relative to the home: source file}` for the files that
     git tracks in the folders of `home_sources` (the index, so a file
@@ -186,7 +206,7 @@ def tracked_home_files(repo):
     """
     repo = Path(repo)
     found = {}
-    for folder in home_sources(repo):
+    for folder in home_sources(repo, bundle):
         prefix = folder.relative_to(repo).as_posix() + "/"
         output = subprocess.check_output(
             ["git", "ls-files", "-z", "--", prefix], cwd=repo)
@@ -202,7 +222,7 @@ def tracked_home_files(repo):
     return dict(sorted(found.items()))
 
 
-def copy_home_files(repo, home):
+def copy_home_files(repo, home, bundle="all"):
     """
     Copy the files of a home that git tracks (`tracked_home_files`) into
     the home. Files that are not tracked (logs and caches of a local run)
@@ -211,7 +231,7 @@ def copy_home_files(repo, home):
     `etc/local` other than its placeholder: every installation would
     get it, a key of the web GUI for example.
     """
-    tracked = tracked_home_files(repo)
+    tracked = tracked_home_files(repo, bundle)
     top_files = [p for p in tracked if "/" not in p]
     if top_files:
         raise HomeFilesError(
@@ -260,16 +280,20 @@ def read_mast_version(python, home):
     return output.strip().decode()
 
 
-def archive_name(mast_version, python_version, platform, machine):
+def archive_name(mast_version, python_version, platform, machine,
+                 bundle="all"):
     """
     Return the file name of the installer, without `.zip`. Windows and
     Linux are built for x86_64 only. macOS is built for Intel and for
-    Apple silicon, so the macOS name has the architecture.
+    Apple silicon, so the macOS name has the architecture. The name says
+    the bundle (`BUNDLE_NAMES`), except for `all`, whose name is that of
+    before.
     """
     archive_platform = platform
     if platform == "darwin":
         archive_platform = f"{platform}-{machine}"
-    return f"MAST-{mast_version}_py{python_version}_{archive_platform}"
+    return (f"MAST-{mast_version}{BUNDLE_NAMES[bundle]}_py{python_version}"
+            f"_{archive_platform}")
 
 
 def _is_inside(path, root):

@@ -1,27 +1,41 @@
-# The image of MAST (step 12 of docs/design/mast-4.0.md): core and the
-# DataPower plugin, from the same uv.lock as the installer. Build it from
-# the root of a checkout:
+# The image of MAST (step 12 of docs/design/mast-4.0.md), from the same
+# uv.lock as the installer. Build it from the root of a checkout, with
+# the plugins of its bundle: none (the core alone), linux, datapower, or
+# all (the default):
 #
 #   podman build -f files/container/Containerfile -t mast .
+#   podman build -f files/container/Containerfile --build-arg PLUGINS=linux -t mast:linux .
 #
 # It holds no secret and runs as a user with no privilege; its root file
 # system can be read-only. Everything MAST writes is in its home, a
 # volume at /mast/home. See files/container/README.md.
 
 FROM docker.io/library/python:3.15-slim AS build
+ARG PLUGINS=all
 RUN pip install --no-cache-dir uv==0.13.9
 WORKDIR /src
 COPY . .
-RUN uv build --all-packages --out-dir /wheels \
-    && uv export --frozen --no-dev --all-packages --no-emit-workspace \
+# The distributions of the bundle, as `mast.setup.build.assemble.BUNDLES`
+RUN case "$PLUGINS" in \
+        none) names="mcindi-mast" ;; \
+        linux) names="mcindi-mast mcindi-mast-linux" ;; \
+        datapower) names="mcindi-mast mcindi-mast-datapower" ;; \
+        all) names="mcindi-mast mcindi-mast-linux mcindi-mast-datapower" ;; \
+        *) echo "PLUGINS is none, linux, datapower or all" >&2; exit 1 ;; \
+    esac \
+    && mkdir /wheels \
+    && packages="" && for name in $names; do \
+        packages="$packages --package $name"; \
+        uv build --package "$name" --wheel --out-dir /wheels; \
+    done \
+    && uv export --frozen --no-dev $packages --no-emit-workspace \
        --format requirements-txt --output-file /wheels/requirements.txt
 
 FROM docker.io/library/python:3.15-slim
 COPY --from=build /wheels /tmp/wheels
 RUN pip install --no-cache-dir --require-hashes \
         -r /tmp/wheels/requirements.txt \
-    && pip install --no-cache-dir --no-deps \
-        /tmp/wheels/mcindi_mast-*.whl /tmp/wheels/mcindi_mast_datapower-*.whl \
+    && pip install --no-cache-dir --no-deps /tmp/wheels/*.whl \
     && rm -rf /tmp/wheels \
     && useradd --uid 10001 --user-group --no-create-home --home-dir /mast mast \
     && mkdir -p /mast/home && chown mast:mast /mast/home

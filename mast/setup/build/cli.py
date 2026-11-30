@@ -85,6 +85,10 @@ def parser(settings):
         "--cache-directory", type=Path, default=REPO / "build-cache",
         help="The directory for downloads. It is kept between builds.")
     cli.add_argument(
+        "--plugins", choices=tuple(assemble.BUNDLES), default="all",
+        help="The plugins of the installer: none (the core alone), linux, "
+             "datapower, or all. Its name says which, but for all")
+    cli.add_argument(
         "--log-level", type=int, default=30,
         help="The level (0-50) at which to filter log messages (lower is more verbose)")
     return cli
@@ -127,9 +131,10 @@ def build(args, platform, machine):
     build_directory = args.build_directory
     home = build_directory / "assemble"
     shutil.rmtree(home, ignore_errors=True)
-    shutil.rmtree(args.dist_directory, ignore_errors=True)
     home.mkdir(parents=True)
-    args.dist_directory.mkdir(parents=True)
+    # The installers of the other bundles stay: a release builds them all
+    args.dist_directory.mkdir(parents=True, exist_ok=True)
+    bundle = args.plugins
 
     tag = resolve_tag(args.python_build_standalone)
     archive, version = python_dist.fetch_python(
@@ -137,19 +142,23 @@ def build(args, platform, machine):
     python = assemble.unpack_python(archive, home, version, platform)
     assemble.upgrade_pip(python)
     requirements = assemble.export_requirements(
-        REPO, build_directory / "requirements.txt")
+        REPO, build_directory / "requirements.txt", bundle)
     python_platform = None
     if platform == "linux":
         python_platform = assemble.linux_platform(args.linux_glibc, machine)
     assemble.install_requirements(python, requirements, python_platform)
-    wheels = assemble.build_wheels(REPO, build_directory / "wheel")
+    wheels = assemble.build_wheels(REPO, build_directory / "wheel", bundle)
     assemble.install_mast(python, wheels)
     scripts.make_relocatable(python, platform)
-    assemble.copy_home_files(REPO, home)
+    assemble.copy_home_files(REPO, home, bundle)
     assemble.write_launchers(REPO, home, version, platform)
     mast_version = assemble.read_mast_version(python, home)
     assemble.check_bundle(home)
-    name = assemble.archive_name(mast_version, version, platform, machine)
+    name = assemble.archive_name(mast_version, version, platform, machine,
+                                 bundle)
+    previous = args.dist_directory / (name + ".zip")
+    if previous.exists():
+        previous.unlink()
     zip_file = assemble.make_zip(home, args.dist_directory, name)
     log.warning(f"Built {zip_file}")
     return zip_file
