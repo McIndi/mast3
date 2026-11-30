@@ -62,6 +62,7 @@ __all__ = [
     "ScheduleInfo", "ScheduleError", "UnknownSchedule", "ScheduleTaken",
     "add", "update", "remove", "get", "list_schedules", "run_now",
     "fire_due", "next_runs", "QueueScheduler", "PRINCIPAL_PREFIX",
+    "validate",
     "principal_for", "run_as_of",
 ]
 
@@ -184,7 +185,21 @@ def _as_schedule(name, creator):
     return Principal(PRINCIPAL_PREFIX + name, user=creator.acts_for)
 
 
-def _check(command, params, principal, name, rights=True):
+def validate(command, params):
+    """
+    _function_: `mast.jobs.schedules.validate(command, params)`
+
+    Whether `command` with `params` can be a schedule, as `add` checks
+    it, but not its targets (they may not be registered yet) nor the
+    rights of who it runs as (a draft's are checked when it is enabled):
+    the command runs as a job, the parameters are valid, hold no
+    password, and name a stored credential where the command talks to
+    targets. Raises `ScheduleError`.
+    """
+    _check(command, params, None, None, rights=False, targets=False)
+
+
+def _check(command, params, principal, name, rights=True, targets=True):
     """Return the parameters of `command` as JSON types, after the
     checks of a schedule; without `rights`, not whether its jobs would
     be allowed (a draft, checked when it is enabled). Raises
@@ -216,6 +231,8 @@ def _check(command, params, principal, name, rights=True):
         raise ScheduleError(
             "{} talks to appliances: a schedule of it needs a stored "
             "credential (credential).".format(command))
+    if not targets:
+        return model.model_dump(mode="json")
     try:
         targets = queue._targets(cmd, model)
     except queue.TargetRefused as exc:

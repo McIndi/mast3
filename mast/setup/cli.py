@@ -143,7 +143,10 @@ def main(argv=None):
 
 def _import(args):
     """mast setup import-v3: in the 4.0 home, which it enters."""
+    import os
     from mast import home
+    # Before entering the home, which changes the current folder
+    args.source = os.path.abspath(args.source)
     try:
         home.enter(args.home or None)
     except home.MastHomeNotFound as exc:

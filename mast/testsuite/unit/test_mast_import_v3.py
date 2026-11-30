@@ -162,6 +162,27 @@ class TestPlan(ImportCase):
         self.assertEqual(digest(self.database), before)
         self.assertNotIn(SECRET, json.dumps(found.json()))
 
+    def test_the_rehearsal_tells_the_schedules_that_apply_refuses(self):
+        connection = sqlite3.connect(self.database)
+        connection.executescript("""
+INSERT INTO schedules VALUES (3, 'odd', 'backups.normal-backup',
+  '{"appliances": ["prod"], "credential": "collector", "bogus": 1}',
+  '0 4 * * *', 1, '', 'alice');
+INSERT INTO schedules VALUES (4, 'elsewhere', 'backups.normal-backup',
+  '{"appliances": ["nowhere"], "credential": "collector"}',
+  '0 5 * * *', 1, '', 'alice');
+""")
+        connection.commit()
+        connection.close()
+        found = dict(import_v3.plan(self.source).unsupported)
+        self.assertIn("4.0 refuses it", found["odd"])
+        self.assertIn("nowhere are not appliances", found["elsewhere"])
+        # And apply does not import them either
+        done = import_v3.apply(self.source)
+        self.assertEqual([s[0] for s in done.schedules], ["nightly"])
+        self.assertEqual([s.name for s in schedules.list_schedules()],
+                         ["nightly"])
+
     def test_another_revision_is_refused(self):
         other = tempfile.mkdtemp(dir=self.tmp)
         make_v3_home(other, revision="0010")
@@ -251,6 +272,17 @@ class TestCommand(ImportCase):
         with redirect_stdout(out):
             status = cli.main(list(argv))
         return status, out.getvalue()
+
+    def test_a_relative_source(self):
+        # SOURCE is taken from where the command runs, not from the home
+        # that it enters
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(os.path.dirname(self.source))
+        status, out = self.run_cli("import-v3",
+                                   os.path.basename(self.source))
+        self.assertEqual(status, 0, out)
+        self.assertIn(self.source, out)
 
     def test_rehearse_then_apply(self):
         status, out = self.run_cli("import-v3", self.source)

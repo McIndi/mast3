@@ -219,6 +219,24 @@ def _schedule(row):
     return new, params, None
 
 
+def _missing(cmd, params, known, credentials):
+    """Why a schedule's targets or credential would not be there after
+    the import (they are not in the source), or None."""
+    from mast.cli import params as cli_params
+    for spec in cli_params.options(cmd.model):
+        value = params.get(spec.name)
+        if spec.target and value:
+            names = [value] if isinstance(value, str) else list(value)
+            gone = [n for n in names if n not in known]
+            if gone:
+                return "its targets {} are not appliances or environments " \
+                       "of the source".format(", ".join(gone))
+    if params.get("credential") and params["credential"] not in credentials:
+        return "its stored credential {} is not in the source".format(
+            params["credential"])
+    return None
+
+
 def plan(source):
     """
     _function_: `mast.setup.import_v3.plan(source)`
@@ -260,8 +278,24 @@ def plan(source):
             what = "NOT importable: its password cannot be decrypted " \
                    "with the keys of the source, or is another's"
         found.credentials.append((row["name"], what))
+    from mast.jobs import registry as commands, schedules
+    known = {r["name"] for r in rows["appliances"]} | {
+        r["name"] for r in rows["environments"]}
+    credentials = {r["name"] for r in rows["credentials"]}
     for row in rows["schedules"]:
-        command, _, why = _schedule(row)
+        command, params, why = _schedule(row)
+        if command is not None:
+            # What apply would refuse, but for the rights of its user,
+            # which are reviewed when it is enabled
+            try:
+                schedules.validate(command, params)
+                why = _missing(commands.resolve(command), params, known,
+                               credentials)
+            except Exception as exc:
+                why = "4.0 refuses it: {}".format(
+                    str(exc).splitlines()[0][:200])
+            if why:
+                command = None
         if command is None:
             found.unsupported.append((row["name"], why))
         else:
