@@ -323,8 +323,63 @@ def _run_and_wait(command, model, who, seconds):
     return job_id, info
 
 
-# The command of the Test button of the target bar
-CONNECTIVITY_COMMAND = "datapower.test-connectivity"
+def _test_groups(names):
+    """The targets of the bar by the command that tests them
+    (`mast.plugins.connectivity_test` of their kind): `({command:
+    [names]}, [names that none tests])`. A name that is not registered
+    goes to the first command, which says so."""
+    from mast import plugins, registry
+    groups, untested = {}, []
+    for name in names:
+        try:
+            found = registry.resolve([name])
+        except registry.UnknownName:
+            found = []
+        commands = []
+        for target in found:
+            test = None
+            for kind in registry.kinds_of(target):
+                test = test or plugins.connectivity_test(kind)
+            commands.append(test)
+        if not found or None in commands:
+            untested.append(name)
+            continue
+        for command in dict.fromkeys(commands):
+            groups.setdefault(command, []).append(name)
+    return groups, untested
+
+
+def _test_params(model, names, body, timeout):
+    """The parameters of a test command for `names`, with the
+    credentials of the bar."""
+    specs = {spec.name: spec for spec in cli_params.options(model)}
+    field = next((spec.name for spec in specs.values() if spec.target),
+                 "appliances")
+    params = {field: list(names)}
+    if "timeout" in specs:
+        params["timeout"] = timeout
+    if body.get("credential"):
+        params["credential"] = str(body["credential"])
+    else:
+        params["credentials"] = [str(c) for c in body.get("credentials") or []]
+        if "no_check_hostname" in specs:
+            params["no_check_hostname"] = bool(body.get("no_check_hostname"))
+    return params
+
+
+def _test_row(row):
+    """A row of a test command, as the target bar shows it: `ok` if its
+    `works` is yes, or else if every column of yes or no says yes."""
+    name = row.get("target") or row.get("appliance") or ""
+    if "works" in row:
+        ok = row["works"] == "yes"
+    else:
+        answers = [v for v in row.values() if v in ("yes", "no")]
+        ok = bool(answers) and all(v == "yes" for v in answers)
+    return {"target": name, "ok": ok, "firmware": row.get("firmware") or "",
+            "problem": row.get("problem") or "",
+            "details": {k: v for k, v in row.items()
+                        if k not in ("target", "appliance", "problem")}}
 
 
 @blueprint.post("/connectivity")
@@ -332,50 +387,55 @@ def connectivity():
     """
     _function_: `mast.web.api.connectivity()`
 
-    Test whether MAST can log in to the appliances of the target bar:
-    `{appliances, credentials | credential, no_check_hostname}`. It runs
-    a passive job of `system.test-connectivity` (SOMA and SSH for each
-    appliance) and waits for it. The answer is `{job_id, rows}`, a row
-    of `{appliance, soma, firmware, ssh, problem}` for each appliance,
-    or an error that names the job.
+    Test whether MAST can log in to the targets of the target bar:
+    `{appliances, credentials | credential, no_check_hostname}`. For
+    each kind, it runs a passive job of the command that tests it
+    (`mast.plugins.connectivity_test`: SOMA and SSH for a DataPower
+    appliance, SSH for a Linux host) and waits for it. The answer is
+    `{job_ids, rows}`, a row of `{target, ok, firmware, problem,
+    details}` for each target, or an error that names the job.
 
     Exposed at: `/api/v1/connectivity` via POST
     """
     who = principal()
-    jobs_auth.authorize(who, "submit", command=CONNECTIVITY_COMMAND)
     body = _body()
-    appliances = [str(a) for a in body.get("appliances") or [] if str(a)]
-    if not appliances:
-        return error(422, "Add the appliances to the target bar first.")
+    names = [str(a) for a in body.get("appliances") or [] if str(a)]
+    if not names:
+        return error(422, "Add the targets to the target bar first.")
+    if not body.get("credential") and not body.get("credentials"):
+        return error(422, "Type a user name and a password, or choose a "
+                          "stored credential.")
+    groups, untested = _test_groups(names)
+    if untested:
+        return error(422, "MAST cannot test {}: no kind of it has a test "
+                          "of the login, or it is not registered.".format(
+                              ", ".join(untested)))
     timeout = 20
-    params = {"appliances": appliances, "timeout": timeout}
-    if body.get("credential"):
-        params["credential"] = str(body["credential"])
-    else:
-        params["credentials"] = [str(c) for c in body.get("credentials") or []]
-        params["no_check_hostname"] = bool(body.get("no_check_hostname"))
-        if not params["credentials"]:
-            return error(422, "Type a user name and a password, or choose a "
-                              "stored credential.")
-    found = catalog.find(CONNECTIVITY_COMMAND)
-    try:
-        model = found.model(**params)
-    except ValidationError as exc:
-        return error(422, "; ".join(cli_params.error_messages(
-            found.model, exc, flags=False)))
-    # Two logins for each appliance, at most `timeout` each
-    job_id, info = _run_and_wait(CONNECTIVITY_COMMAND, model, who,
-                                 2 * timeout + LOOKUP_GRACE_SECONDS)
-    if info.status not in FINISHED:
-        return error(504, "The test did not end in time. See the job "
-                          "{}.".format(job_id))
-    result = queue.result(job_id, who)
-    data = result.data if result is not None else None
-    if not data or not data.get("rows"):
-        return error(502, "The test failed: {} (job {})".format(
-            (info.error or info.status).splitlines()[0][:200], job_id))
-    rows = [dict(zip(data.get("columns") or [], row)) for row in data["rows"]]
-    return flask.jsonify({"job_id": job_id, "rows": rows})
+    rows, job_ids = [], []
+    for command, members in groups.items():
+        jobs_auth.authorize(who, "submit", command=command)
+        found = catalog.find(command)
+        try:
+            model = found.model(**_test_params(found.model, members, body,
+                                               timeout))
+        except ValidationError as exc:
+            return error(422, "; ".join(cli_params.error_messages(
+                found.model, exc, flags=False)))
+        # Two logins for each target, at most `timeout` each
+        job_id, info = _run_and_wait(command, model, who,
+                                     2 * timeout + LOOKUP_GRACE_SECONDS)
+        job_ids.append(job_id)
+        if info.status not in FINISHED:
+            return error(504, "The test did not end in time. See the job "
+                              "{}.".format(job_id))
+        result = queue.result(job_id, who)
+        data = result.data if result is not None else None
+        if not data or not data.get("rows"):
+            return error(502, "The test failed: {} (job {})".format(
+                (info.error or info.status).splitlines()[0][:200], job_id))
+        rows += [_test_row(dict(zip(data.get("columns") or [], row)))
+                 for row in data["rows"]]
+    return flask.jsonify({"job_ids": job_ids, "rows": rows})
 
 
 def _upload_path(token):

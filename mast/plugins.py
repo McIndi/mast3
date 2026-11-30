@@ -76,7 +76,8 @@ __all__ = ["Manifest", "Kind", "Group", "Collector", "Migrations", "Failure", "G
            "manifests", "failures", "failure", "distribution", "fail",
            "kinds", "provider_of", "lineage", "capabilities", "accepting",
            "base_of", "scope_of", "collectors", "collector_of", "choice_modules", "status_functions", "schema", "endpoints_of", "schema_version", "is_name",
-           "credential_types", "credential_test", "CREDENTIAL_TYPES",
+           "credential_types", "credential_test", "connectivity_test",
+           "CREDENTIAL_TYPES",
            "Attribute", "Endpoint", "ATTRIBUTE_TYPES", "PROTOCOLS", "reset"]
 
 # The group of the entry points of the plugins
@@ -202,6 +203,12 @@ class Kind(object):
     * `scope`: What the scope of an asset of its crypto inventory is
     called (`domain` for DataPower), for the exports
     (`mast:domain`). An extension has the scope of its base kind.
+    * `connectivity_test`: The id of the command that the Test button of
+    the target bar of the web UI runs on its targets, if not its
+    `credential_test`: one that takes the credentials of the bar and
+    returns a table with a row for each target (`target` or
+    `appliance`, and `works`, or columns of `yes` and `no`, `firmware`
+    and `problem`).
     """
     name: str
     title: str
@@ -213,6 +220,7 @@ class Kind(object):
     credential_types: tuple = field(default=())
     credential_test: str = None
     scope: str = "scope"
+    connectivity_test: str = None
 
 
 # The kinds of target of core itself, which no plugin may give: a TCP or
@@ -574,6 +582,11 @@ def _schema_problem(kind):
             or kind.credential_test.count(".") != 1):
         return "the credential test {!r} of the kind {} is not the id of " \
                "a command".format(kind.credential_test, kind.name)
+    if kind.connectivity_test is not None and (
+            not isinstance(kind.connectivity_test, str)
+            or kind.connectivity_test.count(".") != 1):
+        return "the connectivity test {!r} of the kind {} is not the id " \
+               "of a command".format(kind.connectivity_test, kind.name)
     if not isinstance(kind.version, int) or kind.version < 1:
         return "the version of the kind {} is not a number from 1".format(
             kind.name)
@@ -1149,6 +1162,22 @@ def credential_test(kind):
         if known[name].credential_test:
             return known[name].credential_test
     return None
+
+
+def connectivity_test(kind):
+    """
+    _function_: `mast.plugins.connectivity_test(kind)`
+
+    Return the id of the command that tests whether MAST can log in to a
+    target of `kind` (the Test button of the target bar): the
+    `connectivity_test` of the nearest kind of its lineage that has one,
+    else its `credential_test`; None if there is neither.
+    """
+    known = kinds()
+    for name in lineage(kind):
+        if known[name].connectivity_test:
+            return known[name].connectivity_test
+    return credential_test(kind)
 
 
 def schema_version(kind):

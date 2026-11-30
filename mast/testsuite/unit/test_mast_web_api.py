@@ -800,7 +800,8 @@ if __name__ == "__main__":
 
 class TestConnectivity(ApiCase):
     """The Test button of the target bar: POST /api/v1/connectivity
-    runs a passive job of datapower.test-connectivity."""
+    runs a passive job of the test of each kind of its targets
+    (datapower.test-connectivity, linux.check-credentials)."""
 
     def setUp(self):
         super().setUp()
@@ -843,15 +844,54 @@ class TestConnectivity(ApiCase):
         self.assertEqual(answer.status_code, 200, answer.get_json())
         found = answer.get_json()
         self.assertEqual(found["rows"], [
-            {"appliance": "dp1", "soma": "yes", "firmware": "IDG.11.0.0.3",
-             "ssh": "yes", "problem": ""},
-            {"appliance": "dp2", "soma": "yes", "firmware": "IDG.11.0.0.3",
-             "ssh": "no", "problem": "SSH: refused"}])
-        job = jobs.get(found["job_id"])
+            {"target": "dp1", "ok": True, "firmware": "IDG.11.0.0.3",
+             "problem": "", "details": {"soma": "yes", "ssh": "yes",
+                                        "firmware": "IDG.11.0.0.3"}},
+            {"target": "dp2", "ok": False, "firmware": "IDG.11.0.0.3",
+             "problem": "SSH: refused", "details": {
+                 "soma": "yes", "ssh": "no", "firmware": "IDG.11.0.0.3"}}])
+        job_id, = found["job_ids"]
+        job = jobs.get(job_id)
         self.assertEqual((job.command, job.submitted_by),
                          ("datapower.test-connectivity", "operator"))
         self.assertTrue(job.passive)
         self.assertNotIn(SECRET, answer.get_data(as_text=True))
+
+    def test_each_kind_by_its_test(self):
+        # An appliance and a Linux host: a job of the test of each kind;
+        # the host's port is closed, so its login fails
+        import socket
+        free = socket.create_server(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+        free.close()
+        from mast import registry as targets
+        targets.add("web1", "linux", "127.0.0.1",
+                     attributes={"ssh_port": port, "connect_timeout": 2})
+        # The commands of the Linux plugin come with its group
+        from mast import permissions
+        permissions.sync_plugin_groups()
+        permissions.add_member("linux-reader", "operator")
+        self.login("operator")
+        answer = self.api_post("/connectivity", {
+            "appliances": ["dp1", "web1"], "credentials": ["ops:" + SECRET]})
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        found = answer.get_json()
+        self.assertEqual(sorted(jobs.get(j).command for j in found["job_ids"]),
+                         ["datapower.test-connectivity",
+                          "linux.check-credentials"])
+        rows = {r["target"]: r for r in found["rows"]}
+        self.assertTrue(rows["dp1"]["ok"])
+        self.assertFalse(rows["web1"]["ok"])
+        self.assertTrue(rows["web1"]["problem"])
+
+    def test_a_target_that_none_can_test(self):
+        from mast import registry as targets
+        targets.add("db1", "endpoint", "10.0.0.9", attributes={"port": 5432})
+        self.login("operator")
+        answer = self.api_post("/connectivity", {
+            "appliances": ["db1"], "credentials": ["a:b"]})
+        self.assertEqual(answer.status_code, 422)
+        self.assertIn("cannot test db1", answer.get_json()["error"])
 
     def test_it_needs_appliances_and_credentials(self):
         self.login("operator")

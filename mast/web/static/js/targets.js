@@ -13,9 +13,10 @@
 // appliance of the bar (GET /api/v1/credentials?appliances=...). A viewer
 // may not list them, and sees no picker.
 //
-// Test asks whether MAST can log in to each appliance with these
-// credentials, to SOMA and to SSH (POST /api/v1/connectivity, a passive
-// job of system.test-connectivity), and shows the answer by each name.
+// Test asks whether MAST can log in to each target with these
+// credentials (POST /api/v1/connectivity: a passive job of the test of
+// each kind, SOMA and SSH for an appliance, SSH for a Linux host), and
+// shows the answer by each name.
 import {api, el} from "./api.js";
 
 const KEY = "mast.targets";
@@ -47,8 +48,11 @@ function saveCredential(name) {
 
 const listeners = [];
 let names = load();
-// The answer of the last Test, by appliance: {soma, ssh, firmware, problem}
+// The answer of the last Test, by target: {target, ok, firmware, problem,
+// details}
 let tested = {};
+// The names of the checks of a test, for people
+const LABELS = {soma: "SOMA", ssh: "SSH", works: "Login"};
 
 // ?appliance=NAME in the URL adds an appliance, so that other pages can
 // link to "run a command on this appliance"
@@ -76,9 +80,14 @@ function render() {
         if (result) {
             const flag = (label, ok) => el("span", {className: "badge " + (ok ? "text-bg-success" : "text-bg-danger")},
                                            label + (ok ? " ok" : " failed"));
+            // A badge for each check of the test of its kind: SOMA and SSH
+            // of an appliance, the login of a Linux host
+            const checks = Object.entries(result.details || {})
+                .filter(([key, value]) => (value === "yes" || value === "no") && key !== "can change")
+                .map(([key, value]) => flag(LABELS[key] || key, value === "yes"));
             list.append(el("span", {className: "d-inline-flex gap-1 align-items-center me-2",
                                     title: [result.firmware, result.problem].filter(Boolean).join(" — ")},
-                           flag("SOMA", result.soma === "yes"), flag("SSH", result.ssh === "yes")));
+                           ...(checks.length ? checks : [flag("Login", result.ok)])));
         }
     }
 }
@@ -198,12 +207,13 @@ async function testConnectivity() {
     status.textContent = "Testing " + names.length + " appliance(s)…";
     try {
         const answer = await api.post("/connectivity", body);
-        tested = Object.fromEntries(answer.rows.map((r) => [r.appliance, r]));
-        const failed = answer.rows.filter((r) => r.soma !== "yes" || r.ssh !== "yes").length;
+        tested = Object.fromEntries(answer.rows.map((r) => [r.target, r]));
+        const failed = answer.rows.filter((r) => !r.ok).length;
         render();
         status.replaceChildren(failed ? failed + " of " + answer.rows.length + " could not log in to everything (hover for why). "
                                       : "All could log in. ",
-                               el("a", {href: "/jobs/" + encodeURIComponent(answer.job_id)}, "The job"));
+                               ...answer.job_ids.flatMap((id, n) => [n ? ", " : "",
+                                   el("a", {href: "/jobs/" + encodeURIComponent(id)}, answer.job_ids.length > 1 ? "job " + (n + 1) : "The job")]));
     } catch (error) {
         status.classList.add("text-danger");
         status.textContent = error.message;
