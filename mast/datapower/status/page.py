@@ -110,7 +110,7 @@ def _crypto():
     """The posture of each appliance from the crypto inventory, or {} if
     it cannot be read (the page shows the status anyway)."""
     try:
-        from mast.datapower.crypto import posture
+        from mast.crypto import posture
         return posture.summary()
     except Exception:
         from mast.logging import make_logger

@@ -197,6 +197,43 @@ class TestWriter(SqliteCase):
             self.assertEqual(session.scalars(select(CryptoAsset)).all(), [])
 
 
+class TestProbeTargets(SqliteCase):
+    """The ports that the probe takes from a snapshot without a collector
+    of the kind: each listener with a TLS server, and the TLS endpoints
+    of the kind."""
+
+    def test_the_listeners_and_the_endpoints_of_the_kind(self):
+        from mast.crypto import probe
+        target = registry.add("db1", "endpoint", "10.0.0.9",
+                              attributes={"port": 5432})
+        # Before a snapshot: the endpoint of the kind only
+        found, snapshot = probe.targets_of(target)
+        self.assertIsNone(snapshot)
+        self.assertEqual([(h, p) for h, p, _ in found], [("10.0.0.9", 5432)])
+        kept = writer.write(target.id, collected(
+            assets=collected()["assets"] + [
+                {"key": "p", "role": "listener", "name": "plain:80"},
+                {"key": "o", "role": "listener", "name": "own:8443"},
+                {"key": "d", "role": "listener", "name": "off:9443",
+                 "state": "disabled"}],
+            endpoints=[
+                {"asset": "l", "address": "0.0.0.0", "port": 443,
+                 "tls": "t"},
+                # No TLS: not probed
+                {"asset": "p", "address": "0.0.0.0", "port": 80},
+                {"asset": "o", "address": "10.9.9.9", "port": 8443,
+                 "tls": "t"},
+                {"asset": "d", "address": "0.0.0.0", "port": 9443,
+                 "tls": "t"}]))
+        found, snapshot = probe.targets_of(target)
+        self.assertEqual(snapshot, kept)
+        self.assertEqual(sorted((h, p, w["kind"], w.get("name"))
+                                for h, p, w in found), [
+            ("10.0.0.9", 443, "listener", "nginx:443"),
+            ("10.0.0.9", 5432, "management", "The TLS port"),
+            ("10.9.9.9", 8443, "listener", "own:8443")])
+
+
 class TestWriterPostgres(PostgresMixin, TestWriter):
     pass
 

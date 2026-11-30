@@ -15,7 +15,7 @@
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
 Unit tests for the posture rules of the crypto inventory
-(`mast.datapower.crypto.posture` and `mast.datapower.crypto.rules`).
+(`mast.crypto.posture` and `mast.datapower.crypto.rules`).
 Each rule has a test on a small snapshot made for it.
 """
 import os
@@ -27,7 +27,8 @@ from sqlalchemy import select
 
 from mast import jobs, registry
 from mast.credentials import store as credentials
-from mast.datapower.crypto import inventory, posture, rules
+from mast.crypto import posture
+from mast.datapower.crypto import inventory, rules
 from mast.datapower.crypto.models import DETAILS
 from mast.crypto.models import CryptoException, CryptoFinding, CryptoSnapshot
 from mast.datapower.crypto.rules import Settings
@@ -88,7 +89,7 @@ def baseline_only(case):
     every finding of the baseline rules, and the pqc pack (tested in
     test_mast_datapower_crypto_pqc) would add its own."""
     off = Settings(disabled_packs=frozenset(("pqc", "cnsa")))
-    for target in ("mast.datapower.crypto.posture.settings",
+    for target in ("mast.crypto.posture.settings",
                    "mast.datapower.crypto.rules.settings"):
         patcher = mock.patch(target, return_value=off)
         patcher.start()
@@ -972,7 +973,7 @@ class TestCryptoPage(WebCase):
                           .get_json()["schedules"][0]["credential"])
 
     def test_the_pqc_readiness_of_the_overview(self):
-        from mast.datapower.crypto import probe
+        from mast.crypto import probe
         dp1 = registry.by_name("dp1").id
         probe.save(dp1, self.second, "10.0.0.1", 443, {
             "ok": True, "offers": {"X25519MLKEM768": True}}, T0)
@@ -1016,7 +1017,7 @@ class TestCryptoPage(WebCase):
             self.asset_id("soon"))).get_json()["tls"])
 
     def test_probing_and_scheduling_the_probe(self):
-        from mast.datapower.crypto import probe
+        from mast.crypto import probe
         probe.save(registry.by_name("dp1").id, self.second, "10.0.0.1", 443, {
             "ok": True, "protocol": "TLSv1.3", "group": "X25519MLKEM768",
             "offers": {"X25519MLKEM768": True}, "notes": {}, "chain": [],

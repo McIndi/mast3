@@ -32,7 +32,7 @@ from mast import registry
 from mast.crypto import rules, writer
 from mast.crypto.rules import (
     ALIASES, RULES, Settings, baseline, cnsa, facts, pqc, qualified)
-from mast.datapower.crypto import posture
+from mast.crypto import posture
 from mast.crypto.models import CryptoException, CryptoFinding
 from mast.jobs import db
 from mast.testsuite.unit.test_mast_crypto_records import SHA, collected
@@ -70,7 +70,7 @@ class RulesCase(SqliteCase):
 
     def evaluate(self, found, settings=ALL):
         snapshot = writer.write(self.host, found)
-        with mock.patch("mast.datapower.crypto.posture.settings",
+        with mock.patch("mast.crypto.posture.settings",
                         return_value=settings):
             posture.evaluate(snapshot, now=T0, settings_=settings)
         return posture.findings_of([snapshot], now=T0)

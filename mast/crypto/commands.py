@@ -17,15 +17,13 @@
 """
 _module_: `mast.crypto.commands`
 
-The commands of `mast crypto`.
-
-Most of the code of the crypto inventory is still in
-`mast.datapower.crypto`; it moves to this package in step 8c.
+The commands of `mast crypto`. The Crypto page is still in
+`mast.datapower.crypto.page`; it moves to core in step 8c, part 5.
 """
 from mast.crypto.cli import cli
 
 from mast.crypto import export  # noqa: E402,F401
 from mast.crypto import inventory  # noqa: E402,F401
-from mast.datapower.crypto import posture, probe  # noqa: E402,F401
+from mast.crypto import posture, probe  # noqa: E402,F401
 
 __all__ = ["cli"]

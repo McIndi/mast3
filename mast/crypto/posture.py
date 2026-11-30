@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-_module_: `mast.datapower.crypto.posture`
+_module_: `mast.crypto.posture`
 
 The posture of the appliances: the findings of the rules
 (`mast.datapower.crypto.rules`) and the exceptions that accept some of
@@ -47,7 +47,7 @@ from mast.logging import make_logger
 from mast.crypto.cli import section as cli
 from mast.crypto.models import CryptoException, CryptoFinding, CryptoSnapshot
 from mast.crypto.models import CryptoAsset, CryptoCertificate
-from .rules import (RULES, SEVERITIES, Setup, View, qualified, self_checks,
+from mast.crypto.rules import (RULES, SEVERITIES, Setup, View, qualified, self_checks,
                     settings, snapshot_rules)
 
 __all__ = ["evaluate", "latest_snapshots", "findings_of", "self_check_findings",
@@ -114,7 +114,7 @@ def _active_exceptions(session, now):
 
 def evaluate(snapshot_id, now=None, settings_=None):
     """
-    _function_: `mast.datapower.crypto.posture.evaluate(snapshot_id,
+    _function_: `mast.crypto.posture.evaluate(snapshot_id,
     now=None, settings_=None)`
 
     Run the snapshot rules on the snapshot `snapshot_id` and store what
@@ -170,7 +170,7 @@ def latest_snapshots(session, target_ids=None, ok=True):
 
 def reapply(now=None):
     """
-    _function_: `mast.datapower.crypto.posture.reapply(now=None)`
+    _function_: `mast.crypto.posture.reapply(now=None)`
 
     Match the findings of the newest snapshot of each appliance against
     the exceptions again, after one was added or removed. Returns the
@@ -227,7 +227,7 @@ def _finding_json(rule_id, severity, subject, message, remediation,
 
 def findings_of(snapshot_ids, now=None):
     """
-    _function_: `mast.datapower.crypto.posture.findings_of(snapshot_ids,
+    _function_: `mast.crypto.posture.findings_of(snapshot_ids,
     now=None)`
 
     The stored findings of the snapshots `snapshot_ids`, as dicts, with
@@ -266,7 +266,7 @@ def findings_of(snapshot_ids, now=None):
 
 def self_check_findings(now=None, setup=None):
     """
-    _function_: `mast.datapower.crypto.posture.self_check_findings(
+    _function_: `mast.crypto.posture.self_check_findings(
     now=None, setup=None)`
 
     The findings of the MAST self-checks now, as dicts like those of
@@ -300,7 +300,7 @@ def self_check_findings(now=None, setup=None):
 
 def score(findings, settings_=None):
     """
-    _function_: `mast.datapower.crypto.posture.score(findings,
+    _function_: `mast.crypto.posture.score(findings,
     settings_=None)`
 
     The posture score of these findings (dicts): 100 minus the weight
@@ -327,7 +327,7 @@ def counts(findings):
 
 def summary(now=None):
     """
-    _function_: `mast.datapower.crypto.posture.summary(now=None)`
+    _function_: `mast.crypto.posture.summary(now=None)`
 
     The posture of each appliance from its newest snapshot that worked,
     for the Appliances page and the Crypto page: `{target_id:
@@ -396,7 +396,7 @@ def _exception_json(exception, now=None):
 
 def expiry_of(text, now=None):
     """
-    _function_: `mast.datapower.crypto.posture.expiry_of(text, now=None)`
+    _function_: `mast.crypto.posture.expiry_of(text, now=None)`
 
     The end of an exception from text: a date (`2027-03-31`, the end of
     that day in UTC), a time with a zone, or a number of days (`90d`).
@@ -427,7 +427,7 @@ def expiry_of(text, now=None):
 def add_exception(rule_id, object_pattern, reason, expires, principal,
                   appliance=None, domain=None, now=None):
     """
-    _function_: `mast.datapower.crypto.posture.add_exception(rule_id,
+    _function_: `mast.crypto.posture.add_exception(rule_id,
     object_pattern, reason, expires, principal, appliance=None,
     domain=None, now=None)`
 
@@ -486,7 +486,7 @@ def add_exception(rule_id, object_pattern, reason, expires, principal,
 
 def remove_exception(exception_id, principal, now=None):
     """
-    _function_: `mast.datapower.crypto.posture.remove_exception(
+    _function_: `mast.crypto.posture.remove_exception(
     exception_id, principal, now=None)`
 
     Remove an exception: its findings count again. `principal` needs
@@ -510,7 +510,7 @@ def remove_exception(exception_id, principal, now=None):
 
 def list_exceptions(now=None):
     """
-    _function_: `mast.datapower.crypto.posture.list_exceptions(now=None)`
+    _function_: `mast.crypto.posture.list_exceptions(now=None)`
 
     Every exception, the newest first, as dicts (with `expired`).
     """

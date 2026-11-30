@@ -126,7 +126,8 @@ keeps), the kinds it collects (and their extensions), its command
 applies, D-step 6) and, if its parameters are not the default
 `{"targets": [name], "credential"/"credentials"}`, a function that makes
 them from the options of the inventory. Its version is that of its
-plugin. It is declared in the manifest, not imported, so that MAST
+plugin. `ports` (optional, `module:function`) lists the TLS ports of a
+target from its snapshot, for `mast crypto probe`. It is declared in the manifest, not imported, so that MAST
 checks it without the code of the plugin.
 
 The command reads one target into a `Collected` object (pydantic:
@@ -353,9 +354,24 @@ completeness and the numbers of assets and findings.
 `datapower.collect-crypto` is DataPower's collector command, and
 `mast.datapower.crypto.inventory.child_params` makes its parameters.
 
-Still to do in 8c (part 4): the posture, the probe and the page moved to
-`mast.crypto`, the probe taking its management ports from the endpoints
-of the kind.
+## Status of 8c, part 4 (the posture and the probe in core)
+
+Built: `mast.crypto.posture` (the findings, the score, the exceptions),
+`mast.crypto.probe` and `mast.crypto.suites` (the names of the cipher
+suites) are in core, and `mast.crypto.certificates.parse` reads a
+certificate for the collectors and the probe (DataPower adds the key
+algorithm of its `CertificateDetails`). The probe takes the TLS
+endpoints of the kind at the ports of the registry (the XML management
+interface of DataPower), and the listeners of the snapshot from
+`Collector.ports` of the kind's collector, or else every endpoint of a
+listener with a TLS server. DataPower's `ports`
+(`mast.datapower.crypto.ports`) keeps its knowledge: the listeners of a
+server-side profile, the management services, the WebGUI, and the
+ports of the registry behind NAT. With no targets, the probe reads
+every registered target that has a collector.
+
+Still to do in 8c (part 5): the Crypto page in core, with DataPower's
+PQC readiness (its firmware and KEM settings) staying in the plugin.
 
 ## Decisions
 
