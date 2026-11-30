@@ -1662,8 +1662,12 @@ class TestCommandLine(CliCase):
                 status, out, err = self.run_cli(
                     "judge", "-a", "dp1", "-a", "bad1")
                 self.assertEqual((status, out), (1, "dp1\nbad1\n"))
+                # A slow machine may also say that the job waited in the
+                # queue (after 2 seconds, mast.jobs.client)
                 self.assertRegex(
-                    err, r"^The job \w{8} partial: The command reported "
+                    err, r"^(The job \w{8} waits in the queue\. Press "
+                         r"Ctrl-C to cancel it\.\n)?"
+                         r"The job \w{8} partial: The command reported "
                          r"that 1 of its 2 results failed\.\n$")
         status, out, err = self.run_cli("judge", "-a", "bad1")
         self.assertEqual((status, out), (1, "bad1\n"))
