@@ -389,6 +389,11 @@ class FakeEnvironment(object):
                  check_hostname=True):
         self.appliances = [FakeAppliance(name) for name in hostnames]
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
 
 class TestRetention(InventoryCase):
 
@@ -421,7 +426,7 @@ class TestCommands(InventoryCase):
 
     def setUp(self):
         super().setUp()
-        patcher = mock.patch("mast.plugin_utils.params.Environment",
+        patcher = mock.patch("mast.datapower.plugin_utils.params.Environment",
                              FakeEnvironment)
         patcher.start()
         self.addCleanup(patcher.stop)

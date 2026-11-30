@@ -95,7 +95,7 @@ class TestMASTImports(unittest.TestCase):
         self.assertTrue(hasattr(logging, "__version__"))
 
     def test_import_mast_plugin_utils(self):
-        import mast.plugin_utils as plugin_utils
+        import mast.datapower.plugin_utils as plugin_utils
         self.assertTrue(hasattr(plugin_utils, "__version__"))
 
     def test_import_mast_pprint(self):
@@ -129,3 +129,39 @@ class TestMASTImports(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCoreWithoutPlugins(unittest.TestCase):
+    """Core imports no plugin (step 9 of docs/design/mast-4.0.md): a
+    module of `mast` that is not a plugin's (`mast.datapower`,
+    `mast.linux`) nor a test names neither, in any import, at any
+    level. The plugins are found through their manifests."""
+
+    PLUGINS = ("mast.datapower", "mast.linux")
+
+    def test_core_imports_no_plugin(self):
+        import ast
+        from pathlib import Path
+        import mast
+        root = Path(mast.__file__).parent
+        found = []
+        for path in sorted(root.rglob("*.py")):
+            parts = path.relative_to(root).parts
+            if parts[0] in ("datapower", "linux", "testsuite"):
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                names = []
+                if isinstance(node, ast.Import):
+                    names = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module \
+                        and not node.level:
+                    names = [node.module] + [
+                        "{}.{}".format(node.module, a.name)
+                        for a in node.names]
+                for name in names:
+                    if any(name == p or name.startswith(p + ".")
+                           for p in self.PLUGINS):
+                        found.append("{}:{}: {}".format(
+                            path.relative_to(root), node.lineno, name))
+        self.assertEqual(found, [])

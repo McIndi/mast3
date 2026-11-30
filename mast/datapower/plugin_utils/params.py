@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-_module_: `mast.plugin_utils.params`
+_module_: `mast.datapower.plugin_utils.params`
 
 The parameters that the DataPower commands share, and the widgets that
 tell the web GUI how to ask for a value.
@@ -38,21 +38,9 @@ __all__ = [
 # A widget is the `widget` argument of `mast.cli.Option`. The command
 # line ignores it. `mast.web.catalog` uses it to build the web form.
 
-# The appliances and credentials that are selected at the top of the
-# web GUI. The form does not ask for them again.
-APPLIANCES = "appliances"
-CREDENTIALS = "credentials"
-# The name of a stored credential (see mast.credentials). The worker
-# puts its user name and password in the credentials just before the
-# command runs.
-STORED_CREDENTIAL = "stored_credential"
-# A file that the user uploads. The command receives the path of the
-# uploaded file on the MAST host.
-UPLOAD = "upload"
-# A directory or file that the command writes. The web GUI chooses the
-# path and gives the user a download link when the command finishes.
-OUT_DIR = "out_dir"
-OUT_FILE = "out_file"
+# The widgets of core, which the DataPower commands use too
+from mast.cli.widgets import (  # noqa: E402,F401
+    APPLIANCES, CREDENTIALS, OUT_DIR, OUT_FILE, STORED_CREDENTIAL, UPLOAD)
 
 # The default out_dir of the commands that take backups, or keep a copy
 # of what they delete or change (relative to MAST_HOME). The rest write
@@ -66,7 +54,7 @@ OBJECT_CLASS = "object_class"
 
 def configured(object_class):
     """
-    _function_: `mast.plugin_utils.params.configured(object_class)`
+    _function_: `mast.datapower.plugin_utils.params.configured(object_class)`
 
     Return the widget for a choice from the objects of `object_class`
     that exist on every selected appliance. `configured("Domain")` is
@@ -77,7 +65,7 @@ def configured(object_class):
 
 def timeout_option(default=120):
     """
-    _function_: `mast.plugin_utils.params.timeout_option(default=120)`
+    _function_: `mast.datapower.plugin_utils.params.timeout_option(default=120)`
 
     Return the `timeout` option of `ApplianceParams` with another
     default, for a command that needs longer:
@@ -95,7 +83,7 @@ def timeout_option(default=120):
 
 class ApplianceOptions(Params):
     """
-    _class_: `mast.plugin_utils.params.ApplianceOptions`
+    _class_: `mast.datapower.plugin_utils.params.ApplianceOptions`
 
     The parameters that say which appliances a command talks to, and
     how. Most commands use `ApplianceParams`, which also makes the
@@ -150,14 +138,14 @@ class ApplianceOptions(Params):
 
 class ApplianceParams(ApplianceOptions):
     """
-    _class_: `mast.plugin_utils.params.ApplianceParams`
+    _class_: `mast.datapower.plugin_utils.params.ApplianceParams`
 
     The parameters of every command that talks to appliances.
     """
 
     def environment(self):
         """
-        _method_: `mast.plugin_utils.params.ApplianceParams.environment(self)`
+        _method_: `mast.datapower.plugin_utils.params.ApplianceParams.environment(self)`
 
         Return the `mast.datapower.datapower.Environment` for the
         appliances and credentials in these parameters.
@@ -171,7 +159,7 @@ class ApplianceParams(ApplianceOptions):
 
 class SaveConfigParams(ApplianceParams):
     """
-    _class_: `mast.plugin_utils.params.SaveConfigParams`
+    _class_: `mast.datapower.plugin_utils.params.SaveConfigParams`
 
     The parameters of a command that can save the configuration after
     it changes it.

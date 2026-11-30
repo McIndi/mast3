@@ -26,9 +26,9 @@ from mast.cli import Cli, Option, say
 from time import time, sleep
 from mast.timestamp import Timestamp
 from mast.logging import make_logger, logged
-from mast.plugin_utils.params import (
+from mast.datapower.plugin_utils.params import (
     ApplianceParams, BACKUPS_DIR, OUT_DIR, UPLOAD, configured, timeout_option)
-from mast.plugin_utils.results import (
+from mast.datapower.plugin_utils.results import (
     ActionResults, ListResults, Report, SeeDownload, StatusResults)
 
 
@@ -283,7 +283,7 @@ def get_secure_backup(params: SecureBackup):
 
     if params.quiesce_before:
         resp = {}
-        for appliance in env.appliances:
+        for appliance in env.each():
             logger.info(
                 "Quiescing {} in preparation of Secure Backup".format(
                     appliance.hostname))
@@ -320,7 +320,7 @@ def get_secure_backup(params: SecureBackup):
 
     results = {}
     remove_results = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         directory = os.path.join(
             params.out_dir,
             appliance.hostname,
@@ -383,7 +383,7 @@ def get_secure_backup(params: SecureBackup):
 
     if params.unquiesce_after:
         resp = {}
-        for appliance in env.appliances:
+        for appliance in env.each():
             logger.info(
                 "Attempting to unquiesce {}".format(
                     str(appliance.hostname)))
@@ -540,7 +540,7 @@ def set_checkpoint(params: SetCheckpoint):
     t = Timestamp()
     results = {}
 
-    for appliance in env.appliances:
+    for appliance in env.each():
         say(appliance.hostname)
         _domains = params.Domain
         if "all-domains" in _domains:

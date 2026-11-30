@@ -127,6 +127,11 @@ class FakeEnvironment(object):
     """Environment, with the fake appliances of `appliances`."""
     appliances_by_name = {}
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
     def __init__(self, hostnames, credentials=None, timeout=120,
                  check_hostname=True):
         self.appliances = [
@@ -210,7 +215,7 @@ class CollectCase(SqliteCase):
         registry.add("dp2", "datapower", "10.0.0.2", attributes={"poll": True})
         registry.add("dp3", "datapower", "10.0.0.3")
         FakeEnvironment.appliances_by_name = {}
-        patcher = mock.patch("mast.plugin_utils.params.Environment",
+        patcher = mock.patch("mast.datapower.plugin_utils.params.Environment",
                              FakeEnvironment)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -458,7 +463,7 @@ class TestAppliancesPage(WebCase):
         credentials.record_test("collector", True, can_write=True,
                                 principal=ADMIN)
         FakeEnvironment.appliances_by_name = {}
-        patcher = mock.patch("mast.plugin_utils.params.Environment",
+        patcher = mock.patch("mast.datapower.plugin_utils.params.Environment",
                              FakeEnvironment)
         patcher.start()
         self.addCleanup(patcher.stop)

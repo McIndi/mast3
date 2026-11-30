@@ -17,7 +17,7 @@ import mast.hashes
 import mast.home
 import mast.jobs
 import mast.logging
-import mast.plugin_utils
+import mast.datapower.plugin_utils
 import mast.pprint
 import mast.timestamp
 import mast.xor
@@ -172,7 +172,7 @@ api_modules = LastUpdatedOrderedDict([
     (mast.home, LastUpdatedOrderedDict()),
     (mast.jobs, LastUpdatedOrderedDict()),
     (mast.logging, LastUpdatedOrderedDict()),
-    (mast.plugin_utils, LastUpdatedOrderedDict()),
+    (mast.datapower.plugin_utils, LastUpdatedOrderedDict()),
     (mast.pprint, LastUpdatedOrderedDict()),
     (mast.timestamp, LastUpdatedOrderedDict()),
     (mast.xor, LastUpdatedOrderedDict()),

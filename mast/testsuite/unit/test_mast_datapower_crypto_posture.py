@@ -426,6 +426,17 @@ class TestSelfChecks(PostureCase):
             [("core.mast-credential-unused", "changer"),
              ("core.mast-credential-unused", "collector")])
 
+    def test_a_tls_endpoint_of_any_kind(self):
+        # Not only the XML management of an appliance: every TLS
+        # endpoint that MAST connects to, of any kind of target
+        registry.add("db1", "endpoint", "10.0.0.9",
+                     attributes={"port": 5432})
+        registry.set_trust("db1", "tls", "none")
+        found = [f for f in posture.self_check_findings()
+                 if f["rule_id"] == "core.mast-tls-none"]
+        self.assertEqual([f["subject"] for f in found], ["db1"])
+        self.assertIn("The TLS port of db1", found[0]["message"])
+
     def test_a_self_check_counts_in_the_score_of_its_appliance(self):
         self.keep(snapshot([obj("CryptoKey", "k")]), appliance="dp2")
         posture.evaluate(self.latest("dp2"))
@@ -665,7 +676,7 @@ class TestCommands(PostureCase):
         with mock.patch.object(posture, "evaluate", return_value=4) as run:
             from mast.testsuite.unit.test_mast_datapower_crypto_inventory import (
                 FakeEnvironment)
-            with mock.patch("mast.plugin_utils.params.Environment",
+            with mock.patch("mast.datapower.plugin_utils.params.Environment",
                             FakeEnvironment):
                 result = inventory.inventory_appliance(appliances=["dp1"],
                                                        credentials=["u:p"],

@@ -105,10 +105,14 @@ manifest = Manifest(
     groups=GROUPS,
     migrations=Migrations(
         "mast.datapower:migrations",
-        tables=("status_latest", "status_samples", "status_rollups"),
-        head="0001", core="0001"),
+        tables=("status_latest", "status_samples", "status_rollups",
+                "crypto_cert_cache"),
+        # Its 0002 makes crypto_cert_cache, which core's 0006 drops: core
+        # is upgraded first, and both look whether the table is there
+        head="0002", core="0001"),
     retention="mast.datapower.status.retention:prune",
     rule_packs=("mast.datapower.crypto.rules.datapower",),
+    choices="mast.datapower.plugin_utils.choices",
     collectors=(Collector(
         "datapower.config", ("datapower",), "datapower.collect-crypto",
         params="mast.datapower.crypto.inventory:child_params",

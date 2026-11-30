@@ -95,12 +95,13 @@ class TestANewDatabase(SchemaCase):
     def test_core_and_each_plugin_have_their_version_table(self):
         found = schemas.revisions(db.engine())
         self.assertEqual(found, {"core": schemas.CORE_HEAD,
-                                 "datapower": "0001"})
+                                 "datapower": "0002"})
         self.assertIn("mast_schema_core", self.tables())
         self.assertIn("mast_schema_datapower", self.tables())
         self.assertNotIn("alembic_version", self.tables())
         self.assertEqual(schemas.owners(db.engine()), {"datapower": [
-            "status_latest", "status_rollups", "status_samples"]})
+            "crypto_cert_cache", "status_latest", "status_rollups",
+            "status_samples"]})
         self.assertEqual(db.revision(), db.HEAD)
 
     def test_the_seeded_sets(self):
@@ -126,11 +127,13 @@ class TestANewDatabase(SchemaCase):
 
     def test_the_plugin_declares_its_tables(self):
         from mast.datapower.plugin import manifest
+        import mast.datapower.crypto.models  # noqa: F401
         import mast.datapower.status.models  # noqa: F401
         from mast.jobs.models import Base
         self.assertEqual(
             set(manifest.migrations.tables),
-            {t for t in Base.metadata.tables if t.startswith("status_")})
+            {t for t in Base.metadata.tables if t.startswith("status_")}
+            | {"crypto_cert_cache"})
         self.assertFalse(set(manifest.migrations.tables) &
                          schemas.CORE_TABLES)
 

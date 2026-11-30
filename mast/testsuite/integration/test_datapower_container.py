@@ -188,14 +188,18 @@ class TestDomains(ContainerTestCase):
         finds a domain that was just made, on the appliance."""
         from unittest import mock
         from mast.datapower import system
-        from mast.plugin_utils import choices
+        from mast.datapower.plugin_utils import choices
         self.fresh_domain("listed")
 
+        from mast.datapower.datapower.environment import Environment
+
         class Env(object):
+            each = Environment.each
+
             def __init__(env, *args, **kwargs):
                 env.appliances = [self.dp]
 
-        with mock.patch("mast.plugin_utils.params.Environment", Env):
+        with mock.patch("mast.datapower.plugin_utils.params.Environment", Env):
             result = system.list_objects(
                 appliances=["dp"], credentials=["x:y"], ObjectClass="Domain")
         names = choices.from_result(result.data())

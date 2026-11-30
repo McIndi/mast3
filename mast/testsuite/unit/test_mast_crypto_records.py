@@ -33,7 +33,7 @@ from mast.crypto.models import (
 from mast.crypto.records import Collected
 from mast.datapower.crypto import inventory, normalize
 from mast.crypto.models import CryptoSnapshot
-from mast.jobs import db
+from mast.jobs import db, schemas
 from mast.testsuite.integration.crypto_lab import (
     ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
 from mast.testsuite.unit.test_mast_datapower_crypto_inventory import (
@@ -298,6 +298,35 @@ class TestOlderTables(SqliteCase):
             plain).get_columns("crypto_findings")})
         db.upgrade(plain)
 
+
+    def test_the_cert_cache_is_datapower_s(self):
+        # Core 0006 drops crypto_cert_cache, DataPower 0002 makes it;
+        # each looks whether it is there, in either order, both ways
+        plain = db._create_engine(
+            db.engine().url.render_as_string(hide_password=False))
+        self.addCleanup(plain.dispose)
+
+        def there():
+            return "crypto_cert_cache" in sa_inspect(plain).get_table_names()
+        self.assertTrue(there())
+        self.assertEqual(schemas.owners(plain)["datapower"][0],
+                         "crypto_cert_cache")
+        # Core back to 0005: the plugin keeps it (no second table); and
+        # core up again does not drop the plugin's table
+        db.downgrade("0005", plain)
+        self.assertTrue(there())
+        db.upgrade(plain)
+        self.assertTrue(there())
+        db.downgrade("0005", plain)
+        # The plugin back to 0001: core at 0005 had it, but the
+        # plugin's downgrade drops it
+        db.downgrade("0001", plain, owner="datapower")
+        self.assertFalse(there())
+        # Core 0006 with no table, then the plugin makes it again
+        db.upgrade(plain)
+        self.assertTrue(there())
+        self.assertEqual(schemas.revisions(plain),
+                         {"core": "0006", "datapower": "0002"})
 
     def test_target_id_both_ways(self):
         # Core migration 0005: appliance_id is target_id, with its

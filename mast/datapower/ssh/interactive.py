@@ -81,7 +81,7 @@ def initialize_appliances(env, domain='default', timeout=120):
     """This initiates an ssh session, extracts the prompt and
     displays the initial output."""
     responses = []
-    for appliance in env.appliances:
+    for appliance in env.each():
         _resp = appliance.ssh_connect(domain=domain, timeout=timeout)
         # Sanitize password from output
         password = appliance.credentials.split(":", 1)[1]
@@ -98,7 +98,7 @@ def issue_command(command, env, timeout=60, secret=False):
     """This method issues a command to the DataPower's CLI. A `secret`
     line (typed at a password prompt) is logged as ********."""
     responses = []
-    for appliance in env.appliances:
+    for appliance in env.each():
         resp = appliance.ssh_issue_command(command, secret=secret)
         responses.append(resp)
     return responses

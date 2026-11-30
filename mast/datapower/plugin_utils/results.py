@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-_module_: `mast.plugin_utils.results`
+_module_: `mast.datapower.plugin_utils.results`
 
 The results that the DataPower commands return. Each one is a
 `mast.cli.Result`: the command line prints it as text and the web GUI
@@ -33,7 +33,7 @@ __all__ = [
 
 def history(env):
     """
-    _function_: `mast.plugin_utils.results.history(env)`
+    _function_: `mast.datapower.plugin_utils.results.history(env)`
 
     Return the requests and responses of every appliance in `env` as
     one string.
@@ -79,7 +79,7 @@ class _EnvironmentResult(Result):
 
 class ActionResults(_EnvironmentResult):
     """
-    _class_: `mast.plugin_utils.results.ActionResults(responses, env=None, suffix=None)`
+    _class_: `mast.datapower.plugin_utils.results.ActionResults(responses, env=None, suffix=None)`
 
     The result of one action on each appliance. `responses` maps each
     hostname to the response from that appliance.
@@ -118,7 +118,7 @@ class ActionResults(_EnvironmentResult):
 
 class Report(_EnvironmentResult):
     """
-    _class_: `mast.plugin_utils.results.Report(env=None)`
+    _class_: `mast.datapower.plugin_utils.results.Report(env=None)`
 
     The result of a command that does several things in turn. The
     command adds the result of each step with `add`. The terminal gets
@@ -169,7 +169,7 @@ class Report(_EnvironmentResult):
 
 class CommonItems(_EnvironmentResult):
     """
-    _class_: `mast.plugin_utils.results.CommonItems(title, items, env=None)`
+    _class_: `mast.datapower.plugin_utils.results.CommonItems(title, items, env=None)`
 
     The items (users or groups, for example) on each appliance, and the
     items that every appliance has. `items` maps each hostname to a
@@ -200,7 +200,7 @@ class CommonItems(_EnvironmentResult):
 
 class SeeDownload(_EnvironmentResult):
     """
-    _class_: `mast.plugin_utils.results.SeeDownload(hosts, env=None, suffix=None)`
+    _class_: `mast.datapower.plugin_utils.results.SeeDownload(hosts, env=None, suffix=None)`
 
     The result of a command that wrote files. The command reports each
     file with `mast.cli.say` as it writes it, so the command line has
@@ -221,7 +221,7 @@ class SeeDownload(_EnvironmentResult):
 
 class ListResults(_EnvironmentResult):
     """
-    _class_: `mast.plugin_utils.results.ListResults(results, env=None,
+    _class_: `mast.datapower.plugin_utils.results.ListResults(results, env=None,
     title="Result", suffix=None)`
 
     A list of items for each key. `results` maps each key (usually a
@@ -250,7 +250,7 @@ class ListResults(_EnvironmentResult):
 
 class StatusResults(_EnvironmentResult):
     """
-    _class_: `mast.plugin_utils.results.StatusResults(results, env=None,
+    _class_: `mast.datapower.plugin_utils.results.StatusResults(results, env=None,
     suffix=None, failed=None)`
 
     One word of status ("Verified", "Failed") for each key. `results`

@@ -22,11 +22,11 @@ appliances.
 """
 from mast.cli import Cli, Option, say
 from mast.logging import make_logger, logged
-from mast.plugin_utils.params import (
+from mast.datapower.plugin_utils.params import (
     ApplianceParams, SaveConfigParams, configured)
-from mast.plugin_utils.results import ActionResults, CommonItems, Report
-from mast.plugin_utils.steps import perform as _perform
-from mast.plugin_utils.steps import save_config as _save_config
+from mast.datapower.plugin_utils.results import ActionResults, CommonItems, Report
+from mast.datapower.plugin_utils.steps import perform as _perform
+from mast.datapower.plugin_utils.steps import save_config as _save_config
 
 from mast.datapower.provider import cli as _provider  # noqa: E402
 
@@ -44,7 +44,7 @@ appliances."""
     env = params.environment()
 
     groups = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         groups[appliance.hostname] = appliance.groups
         logger.info(
             "Groups {} found for appliance {}".format(
@@ -123,7 +123,7 @@ of users common to all appliances."""
 
     logger.info("Attempting to list users for {}".format(str(env.appliances)))
     users = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         users[appliance.hostname] = appliance.users
         logger.debug(
             "Found users for {}: {}".format(
@@ -266,7 +266,7 @@ as well as the fallback users which are common to all appliances."""
     env = params.environment()
 
     users = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         logger.info(
             "Attempting to list RBM Fallback users on {}".format(
                 appliance.hostname))

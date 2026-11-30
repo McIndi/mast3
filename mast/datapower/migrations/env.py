@@ -24,6 +24,7 @@ from alembic import context
 
 # The models of the plugin, so that autogenerate sees its tables
 import mast.datapower.status.models  # noqa: F401
+import mast.datapower.crypto.models  # noqa: F401
 
 
 # Alembic executes this file to run the migrations. Anything else that

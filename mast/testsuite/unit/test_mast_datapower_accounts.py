@@ -30,7 +30,7 @@ from unittest import mock
 import mast.datapower.accounts as accounts
 from mast.cli import captured
 from mast.datapower.accounts.accounts import cli
-from mast.plugin_utils.results import ActionResults, CommonItems, Report
+from mast.datapower.plugin_utils.results import ActionResults, CommonItems, Report
 
 
 class FakeResponse(object):
@@ -58,6 +58,11 @@ class FakeEnvironment(object):
         ]
         self.actions = []
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
     def perform_action(self, action, **kwargs):
         self.actions.append((action, kwargs))
         return {"dp1": FakeResponse(), "dp2": FakeResponse(ok=False)}
@@ -69,7 +74,7 @@ class TestAccountsCommands(unittest.TestCase):
 
     def setUp(self):
         patch = mock.patch(
-            "mast.plugin_utils.params.Environment", FakeEnvironment)
+            "mast.datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
         self.addCleanup(patch.stop)
 

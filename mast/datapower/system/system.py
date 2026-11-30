@@ -30,13 +30,13 @@ from mast.xor import xorencode
 from mast.logging import make_logger
 from mast.timestamp import Timestamp
 from mast.datapower import datapower
-from mast.plugin_utils.params import (
+from mast.datapower.plugin_utils.params import (
     ApplianceParams, SaveConfigParams, BACKUPS_DIR, OBJECT_CLASS, OUT_DIR,
     OUT_FILE, STATUS_PROVIDER, UPLOAD, configured, timeout_option)
-from mast.plugin_utils.results import (
+from mast.datapower.plugin_utils.results import (
     ActionResults, CommonItems, Report, SeeDownload, StatusResults, history)
-from mast.plugin_utils.steps import perform
-from mast.plugin_utils.steps import save_config as save_default_domain
+from mast.datapower.plugin_utils.steps import perform
+from mast.datapower.plugin_utils.steps import save_config as save_default_domain
 from mast.datapower.backups import get_normal_backup
 
 from mast.datapower.provider import cli as _provider  # noqa: E402
@@ -233,7 +233,7 @@ def _each_domain(env, domains, action, skip_default=False):
     appliance, without the default domain if skip_default is True.
     Return the responses, with "hostname-domain" as the key."""
     responses = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         _domains = list(domains)
         if "all-domains" in _domains:
             _domains = [
@@ -323,7 +323,7 @@ action that changes nothing: a user that may only read is refused.
 `mast credentials test` uses this to test a stored credential."""
     env = params.environment()
     rows = []
-    for appliance in env.appliances:
+    for appliance in env.each():
         say("Checking the credentials on {}".format(appliance.hostname))
         rows.append(_check_credentials(appliance))
     return CredentialChecks(rows)
@@ -678,7 +678,7 @@ domains."""
     env = params.environment()
 
     domains = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         logger.info("Attempting to retrieve a list of domains for {}".format(
             str(appliance)))
         domains[appliance.hostname] = sorted(appliance.domains)
@@ -915,7 +915,7 @@ come back up in time, the appliances after it are not rebooted."""
     env = params.environment()
 
     responses = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         msg = "Attempting to reboot {}".format(appliance.hostname)
         logger.info(msg)
         say(msg)
@@ -982,7 +982,7 @@ def reload_appliance(params: ReloadAppliance):
     env = params.environment()
 
     resp = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         msg = "Attempting to reload {}".format(appliance.hostname)
         logger.info(msg)
         say(msg)
@@ -1068,7 +1068,7 @@ and save the configuration. Each step can be turned off."""
     logger.info("Attempting to upgrade the firmware of {}".format(
         str(env.appliances)))
 
-    for appliance in env.appliances:
+    for appliance in env.each():
         # The parameters that every step needs to reach this appliance
         one = dict(
             appliances=appliance.hostname,
@@ -1304,7 +1304,7 @@ optionally overwriting dst."""
     env = params.environment()
 
     resp = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         logger.info("Attempting to copy file on {} from {} to {}".format(
             appliance.hostname, params.src, params.dst))
         fin = appliance.getfile(domain=params.Domain, filename=params.src)
@@ -1406,7 +1406,7 @@ up the file locally."""
     env = params.environment()
     if params.backup:
         resp = {}
-        for appliance in env.appliances:
+        for appliance in env.each():
             _out_dir = os.path.join(params.out_dir, appliance.hostname)
             os.makedirs(_out_dir, exist_ok=True)
             resp[appliance.hostname] = appliance.del_file(
@@ -1425,7 +1425,7 @@ appliance(s)."""
     env = params.environment()
     report = Report(env)
     responses = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         msg = "Generating Error report on {}".format(appliance.hostname)
         say(msg)
         appliance.log_info(msg)
@@ -1462,7 +1462,7 @@ currently configured location on the specified appliance(s)."""
     env = params.environment()
     out_dir = params.out_dir
 
-    for appliance in env.appliances:
+    for appliance in env.each():
         os.makedirs(os.path.join(out_dir, appliance.hostname), exist_ok=True)
     ers = _pmr_get_error_report_settings(env.appliances)
     _pmr_download_error_reports(env.appliances, out_dir, ers, "")
@@ -1511,7 +1511,7 @@ in the specified domain."""
     t = Timestamp()
     env = params.environment()
 
-    for appliance in env.appliances:
+    for appliance in env.each():
         _out_dir = os.path.join(
             params.out_dir, t.timestamp, appliance.hostname)
         os.makedirs(_out_dir, exist_ok=True)
@@ -1828,7 +1828,7 @@ whether every appliance has each one. The web UI fills its lists of
 objects (the domains, for example) with this command."""
     env = params.environment()
     found = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         response = appliance.get_status("ObjectStatus", domain=params.Domain)
         names = set()
         for node in response.xml.findall(
@@ -1908,7 +1908,7 @@ taking copies of the files as backups."""
         dirs.append('logstore:/')
 
     rows = []
-    for appliance in env.appliances:
+    for appliance in env.each():
         for _dir in dirs:
             _clean_dir(
                 appliance,

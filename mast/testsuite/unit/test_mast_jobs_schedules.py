@@ -652,7 +652,7 @@ class TestRetention(RetentionCase):
         # empties; the others write to tmp/
         from mast.cli import params as cli_params
         from mast.jobs import registry as jobs_registry
-        from mast.plugin_utils.params import BACKUPS_DIR, OUT_DIR
+        from mast.datapower.plugin_utils.params import BACKUPS_DIR, OUT_DIR
         backups = {"datapower.normal-backup", "datapower.secure-backup",
                    "datapower.export", "datapower.del-file",
                    "datapower.clean-up", "datapower.predeploy",
@@ -851,7 +851,7 @@ class TestScheduleApi(WebCase):
                 "out_dir": "/etc"}))
         self.assertEqual(answer.status_code, 201, answer.get_json())
         # The default of the model: a scheduled backup is kept
-        from mast.plugin_utils.params import BACKUPS_DIR
+        from mast.datapower.plugin_utils.params import BACKUPS_DIR
         self.assertEqual(answer.get_json()["params"]["out_dir"], BACKUPS_DIR)
 
     def test_an_upload_cannot_be_scheduled(self):

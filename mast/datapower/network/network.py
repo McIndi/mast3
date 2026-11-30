@@ -25,10 +25,10 @@ from pydantic import field_validator
 from mast.cli import Cli, Option, Table, say
 import mast.datapower.datapower as datapower
 from mast.logging import make_logger, logged
-from mast.plugin_utils.params import (
+from mast.datapower.plugin_utils.params import (
     ApplianceParams, SaveConfigParams, configured)
-from mast.plugin_utils.results import ActionResults, Report, history
-from mast.plugin_utils.steps import perform, save_config
+from mast.datapower.plugin_utils.results import ActionResults, Report, history
+from mast.datapower.plugin_utils.steps import perform, save_config
 
 
 from mast.datapower.provider import cli as _provider  # noqa: E402
@@ -92,7 +92,7 @@ on the specified appliances."""
         "Attempting to check connectivity of {}".format(str(env.appliances)))
 
     rows = []
-    for appliance in env.appliances:
+    for appliance in env.each():
         xml = str(appliance.check_xml_mgmt())
         logger.debug("connectivity to xml mgmt interface: {}".format(xml))
         web = str(appliance.check_web_mgmt())
@@ -126,7 +126,7 @@ host at each remote port."""
             str(params.remote_ports)))
 
     rows = []
-    for appliance in env.appliances:
+    for appliance in env.each():
         for host in params.remote_hosts:
             for port in params.remote_ports:
                 resp = appliance.TCPConnectionTest(

@@ -34,7 +34,7 @@ from unittest import mock
 import mast.datapower.system as system
 from mast.cli import Table, Text, captured
 from mast.datapower.system.system import XMLResults, cli
-from mast.plugin_utils.results import (
+from mast.datapower.plugin_utils.results import (
     ActionResults, CommonItems, Report, SeeDownload, StatusResults)
 from mast.xor import xorencode
 
@@ -127,6 +127,11 @@ class FakeEnvironment(object):
     # The parameters of every environment that the commands made
     made = []
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
     def __init__(self, hostnames, credentials=None, timeout=120,
                  check_hostname=True):
         if isinstance(hostnames, str):
@@ -163,7 +168,7 @@ class SystemTestCase(unittest.TestCase):
         FakeAppliance.log = []
         FakeEnvironment.made = []
         for target, new in (
-                ("mast.plugin_utils.params.Environment", FakeEnvironment),
+                ("mast.datapower.plugin_utils.params.Environment", FakeEnvironment),
                 ("mast.datapower.system.system.sleep", mock.Mock())):
             patch = mock.patch(target, new)
             self.sleep = patch.start()
@@ -300,7 +305,7 @@ class TestSystemCommands(SystemTestCase):
         self.assertEqual({kwargs["domain"] for _, _, kwargs in self.calls("get_status")},
                          {"default"})
         # What the web UI offers: the objects that every appliance has
-        from mast.plugin_utils import choices
+        from mast.datapower.plugin_utils import choices
         self.assertEqual(choices.from_result(result.data()), ["default"])
         self.assertEqual(choices.from_result(None), [])
 

@@ -27,9 +27,9 @@ from mast.datapower import datapower
 from mast.timestamp import Timestamp
 from mast.pprint import format_xml
 from mast.logging import make_logger, logged
-from mast.plugin_utils.params import (
+from mast.datapower.plugin_utils.params import (
     ApplianceParams, BACKUPS_DIR, OUT_DIR, UPLOAD, configured)
-from mast.plugin_utils.results import (
+from mast.datapower.plugin_utils.results import (
     ActionResults, ListResults, SeeDownload)
 
 from mast.datapower.provider import cli as _provider  # noqa: E402
@@ -116,7 +116,7 @@ def _import(params: Import):
     results = {}
     out_dir = os.path.join(params.out_dir, "import_results", t.timestamp)
     os.makedirs(out_dir)
-    for appliance in env.appliances:
+    for appliance in env.each():
         say(appliance.hostname)
         results[appliance.hostname] = {}
         domains = params.Domain
@@ -245,7 +245,7 @@ def list_probes(params: ListProbes):
     """Lists all enabled probes in all specified domains"""
     env = params.environment()
     results = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         domains = params.Domain
         if "all-domains" in domains:
             domains = appliance.domains

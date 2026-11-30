@@ -22,7 +22,7 @@ job and does it itself; it is not offered on the Commands page, and no
 worker runs it.
 """
 from mast.cli import Cli, Option, Params
-from mast.plugin_utils.params import APPLIANCES, STORED_CREDENTIAL
+from mast.datapower.plugin_utils.params import APPLIANCES, STORED_CREDENTIAL
 
 __all__ = ["cli", "Terminal", "terminal"]
 

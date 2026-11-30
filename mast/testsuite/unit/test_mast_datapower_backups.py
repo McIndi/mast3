@@ -34,7 +34,7 @@ from unittest import mock
 import mast.datapower.backups as backups
 from mast.cli import captured
 from mast.datapower.backups.backups import cli
-from mast.plugin_utils.results import (
+from mast.datapower.plugin_utils.results import (
     ActionResults, ListResults, Report, SeeDownload, StatusResults)
 
 
@@ -96,6 +96,11 @@ class FakeAppliance(object):
 class FakeEnvironment(object):
     backup = zip_bytes()
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
     def __init__(self, hostnames, *args, **kwargs):
         self.created_with = (hostnames, args, kwargs)
         self.appliances = [FakeAppliance()]
@@ -117,7 +122,7 @@ class TestBackupsCommands(unittest.TestCase):
     def setUp(self):
         for patch in (
                 mock.patch(
-                    "mast.plugin_utils.params.Environment", FakeEnvironment),
+                    "mast.datapower.plugin_utils.params.Environment", FakeEnvironment),
                 mock.patch("mast.datapower.backups.backups.sleep")):
             patch.start()
             self.addCleanup(patch.stop)

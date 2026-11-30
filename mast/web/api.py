@@ -218,11 +218,9 @@ def choices(widget):
 
     Exposed at: `/api/v1/choices/<widget>` via POST
     """
-    # Imported here: the choices are of the DataPower commands
-    from mast.plugin_utils import choices as dp_choices
-    if not dp_choices.is_choice(widget):
+    provider = _choices_of(widget)
+    if provider is None:
         return error(404, "{} is not a choice widget.".format(widget))
-    env = None
     if widget.startswith("configured:"):
         jobs_auth.authorize(principal(), "submit")
         body = _body()
@@ -233,19 +231,18 @@ def choices(widget):
         try:
             # Asking the appliances is running the lookup on them
             jobs_auth.authorize(principal(), "submit",
-                                command=dp_choices.LOOKUP_COMMAND,
+                                command=provider.LOOKUP_COMMAND,
                                 targets=appliances)
         except registry.UnknownName as exc:
             return error(400, str(exc))
         if body.get("credential"):
-            return _lookup(widget, appliances, body)
-        from mast.datapower.datapower import Environment
+            return _lookup(provider, widget, appliances, body)
         try:
-            env = Environment(
-                appliances, [str(c) for c in body.get("credentials") or []],
+            found = provider.ask(
+                widget, appliances,
+                [str(c) for c in body.get("credentials") or []],
                 timeout=int(body.get("timeout") or 30),
                 check_hostname=not body.get("no_check_hostname"))
-            found = dp_choices.choices(widget, env)
         except Exception as exc:
             make_logger("gui").warning(
                 "Could not list {} on {}: {}".format(
@@ -254,7 +251,7 @@ def choices(widget):
                               "{}: {}".format(widget.split(":", 1)[1],
                                               type(exc).__name__))
         return flask.jsonify({"choices": found})
-    return flask.jsonify({"choices": dp_choices.choices(widget)})
+    return flask.jsonify({"choices": provider.choices(widget)})
 
 
 # How long a lookup with a stored credential may take, on top of the
@@ -262,24 +259,41 @@ def choices(widget):
 LOOKUP_GRACE_SECONDS = 15
 
 
-def _lookup(widget, appliances, body):
+def _choices_of(widget):
+    """The choices module of the plugin that fills `widget`
+    (`mast.plugins.Manifest.choices`), or None."""
+    import importlib
+
+    from mast import plugins
+    for provider, module in plugins.choice_modules():
+        try:
+            found = importlib.import_module(module)
+        except Exception:
+            make_logger("gui").exception(
+                "The choices of {} did not load".format(provider))
+            continue
+        if found.is_choice(widget):
+            return found
+    return None
+
+
+def _lookup(provider, widget, appliances, body):
     """The objects of a `configured:<Class>` widget, asked by a
     passive job with a stored credential."""
-    from mast.plugin_utils import choices as dp_choices
     who = principal()
     timeout = int(body.get("timeout") or 30)
-    params = dp_choices.lookup_params(
+    params = provider.lookup_params(
         widget, appliances, str(body["credential"]),
         no_check_hostname=body.get("no_check_hostname"), timeout=timeout)
-    found = catalog.find(dp_choices.LOOKUP_COMMAND)
-    jobs_auth.authorize(who, "submit", command=dp_choices.LOOKUP_COMMAND)
+    found = catalog.find(provider.LOOKUP_COMMAND)
+    jobs_auth.authorize(who, "submit", command=provider.LOOKUP_COMMAND)
     try:
         model = found.model(**params)
     except ValidationError as exc:
         return error(422, "; ".join(cli_params.error_messages(
             found.model, exc, flags=False)))
     # Refusals of the credential (Forbidden) are answered with 403
-    job_id, info = _run_and_wait(dp_choices.LOOKUP_COMMAND, model, who,
+    job_id, info = _run_and_wait(provider.LOOKUP_COMMAND, model, who,
                                  timeout + LOOKUP_GRACE_SECONDS)
     what = widget.split(":", 1)[1]
     if info.status not in FINISHED:
@@ -291,7 +305,7 @@ def _lookup(widget, appliances, body):
                                             .splitlines()[0][:200], job_id))
     found_result = queue.result(job_id, who)
     return flask.jsonify({
-        "choices": dp_choices.from_result(
+        "choices": provider.from_result(
             found_result.data if found_result else None),
         "job_id": job_id})
 

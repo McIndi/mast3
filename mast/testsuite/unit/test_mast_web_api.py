@@ -34,7 +34,7 @@ from mast import jobs
 from mast.auth import users
 from mast.cli import Cli, Option, Params, Table, Text
 from mast.jobs import queue, registry
-from mast.plugin_utils import results as dp_results
+from mast.datapower.plugin_utils import results as dp_results
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, submit
 from mast.testsuite.unit.web_helpers import PASSWORD, WebCase
 from mast.web import api, catalog, uploads, widgets
@@ -621,7 +621,7 @@ class TestChoices(ApiCase):
 
     def test_configured_asks_the_appliances(self):
         self.login("operator")
-        from mast.plugin_utils import choices
+        from mast.datapower.plugin_utils import choices
         with mock.patch("mast.datapower.datapower.Environment") as env, \
                 mock.patch.object(choices, "choices",
                                   return_value=["default", "dev"]) as asked:
@@ -826,7 +826,7 @@ class TestConnectivity(ApiCase):
         class Env(object):
             def __init__(self, names, credentials=None, **kwargs):
                 self.appliances = [mock.Mock(hostname=n) for n in names]
-        patcher = mock.patch("mast.plugin_utils.params.Environment", Env)
+        patcher = mock.patch("mast.datapower.plugin_utils.params.Environment", Env)
         patcher.start()
         self.addCleanup(patcher.stop)
 

@@ -27,8 +27,8 @@ from mast.logging import make_logger
 from mast.timestamp import Timestamp
 import xml.etree.cElementTree as etree
 import mast.datapower.datapower as datapower
-from mast.plugin_utils.params import ApplianceParams, OUT_DIR, OUT_FILE
-from mast.plugin_utils.results import Report, SeeDownload, history
+from mast.datapower.plugin_utils.params import ApplianceParams, OUT_DIR, OUT_FILE
+from mast.datapower.plugin_utils.results import Report, SeeDownload, history
 from dateutil import parser, tz, relativedelta
 from mast import __version__
 
@@ -114,7 +114,7 @@ A spreadsheet. The web GUI also shows a table."""
         "time-until-expiration",
     ]
     rows = [header_row]
-    for appliance in env.appliances:
+    for appliance in env.each():
         logger.info("Checking appliance {}".format(appliance.hostname))
         say(appliance.hostname)
         _domains = domains
@@ -282,7 +282,7 @@ A table and an excel spreadsheet."""
                   "modified"]
     rows = [header_row]
 
-    for appliance in env.appliances:
+    for appliance in env.each():
         say(appliance.hostname)
         domain = "default"
 
@@ -360,7 +360,7 @@ Downloaded files"""
     logger = make_logger("export-certs")
     env = params.environment()
 
-    for appliance in env.appliances:
+    for appliance in env.each():
         logger.info("Checking appliance {}".format(appliance.hostname))
         say(appliance.hostname)
 

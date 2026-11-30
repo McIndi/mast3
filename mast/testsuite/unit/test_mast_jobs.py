@@ -114,6 +114,27 @@ def make_cli():
 
     meeting = threading.Barrier(2, timeout=10)
 
+    @cli.command("each", effect="change")
+    def each(params: Work):
+        """Work on each appliance in turn; one whose name starts with
+        "bad" fails, and the rest are not attempted."""
+        from mast.cli.results import each_target
+        for name in each_target(params.appliances):
+            if name.startswith("bad"):
+                raise RuntimeError("the appliance said no")
+        return Text("each done")
+
+    @cli.command("nested", effect="change")
+    def nested(params: Work):
+        """Run, on each appliance, a step that loops over its own
+        targets (as deploy runs other commands on each appliance)."""
+        from mast.cli.results import each_target
+        for name in each_target(params.appliances):
+            for part in each_target([name, name + "-part"]):
+                if part.startswith("bad") and part.endswith("-part"):
+                    raise RuntimeError("the appliance said no")
+        return Text("nested done")
+
     @cli.command("meet", effect="change")
     def meet(params: Work):
         """Wait for another job that runs at the same time."""
@@ -322,10 +343,12 @@ class TestSchema(JobsCase):
             context = MigrationContext.configure(
                 connection, opts={"include_object": tables_of_models})
             self.assertEqual(compare_metadata(context, Base.metadata), [])
+        # The models of the DataPower plugin are loaded too: the tables
+        # that its manifest names are its own
+        from mast.datapower.plugin import manifest
         self.assertEqual(
-            set(Base.metadata.tables) - {"status_latest", "status_samples",
-                                         "status_rollups",
-                                         "mast_schema_tables"},
+            set(Base.metadata.tables) - set(manifest.migrations.tables)
+            - {"mast_schema_tables"},
             schemas.CORE_TABLES - {"mast_schema_tables"})
 
     def test_head_is_the_newest_migration(self):
@@ -2266,3 +2289,71 @@ class TestCommandLineProcessPostgres(PostgresMixin, TestCommandLineProcess):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTheOutcomeOfEachTarget(JobsCase):
+    """A command that fails part way through its targets (step 9): the
+    job says what happened to each, and is partial if some were done."""
+
+    def run_each(self, appliances):
+        job_id = jobs.submit("test.each", {"appliances": appliances})
+        jobs.run_next("w1")
+        return jobs.get(job_id)
+
+    def test_some_were_done(self):
+        info = self.run_each(["dp1", "bad2", "dp3"])
+        self.assertEqual(info.status, jobs.PARTIAL)
+        self.assertEqual(
+            info.error, "bad2 failed: RuntimeError: the appliance said no; "
+                        "done on dp1; not attempted on dp3.")
+
+    def test_a_loop_in_a_loop(self):
+        # The outer loop is what the command did to each appliance
+        job_id = jobs.submit("test.nested",
+                             {"appliances": ["dp1", "bad2", "dp3"]})
+        jobs.run_next("w1")
+        info = jobs.get(job_id)
+        self.assertEqual(info.status, jobs.PARTIAL)
+        self.assertEqual(
+            info.error, "bad2 failed: RuntimeError: the appliance said no; "
+                        "done on dp1; not attempted on dp3.")
+
+    def test_none_was_done(self):
+        info = self.run_each(["bad1", "dp1"])
+        self.assertEqual(info.status, jobs.FAILED)
+        self.assertEqual(
+            info.error, "bad1 failed: RuntimeError: the appliance said no; "
+                        "not attempted on dp1.")
+
+    def test_all_were_done(self):
+        self.assertEqual(self.run_each(["dp1", "dp2"]).status,
+                         jobs.SUCCEEDED)
+
+    def test_a_command_that_tracks_nothing(self):
+        # It failed: what it did to each target is not known
+        job_id = jobs.submit("test.work", {"appliances": ["dp1"],
+                                           "fail": True})
+        jobs.run_next("w1")
+        info = jobs.get(job_id)
+        self.assertEqual((info.status, info.error),
+                         (jobs.FAILED,
+                          "RuntimeError: the appliance said no"))
+
+    def test_the_appliances_of_an_environment(self):
+        # DataPower goes through Environment.each: the name of an
+        # appliance in the registry, else its hostname
+        from types import SimpleNamespace
+        from mast.cli.results import tracking_targets
+        from mast.datapower.datapower.environment import Environment
+        env = SimpleNamespace(appliances=[
+            SimpleNamespace(hostname="10.0.0.1",
+                            _record=SimpleNamespace(name="dp1")),
+            SimpleNamespace(hostname="10.0.0.2")])
+        with tracking_targets() as tracker:
+            with self.assertRaises(RuntimeError):
+                for appliance in Environment.each(env):
+                    if appliance.hostname == "10.0.0.2":
+                        raise RuntimeError("no")
+        self.assertEqual((tracker.progress.done, tracker.progress.current),
+                         (["dp1"], "10.0.0.2"))
+

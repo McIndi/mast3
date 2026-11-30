@@ -45,7 +45,7 @@ from mast.jobs import db, queue
 from mast.jobs import registry as commands
 from mast.jobs.auth import Forbidden, Principal
 from mast.jobs.models import Job, JobEvent, JobResult
-from mast.plugin_utils.params import ApplianceOptions
+from mast.datapower.plugin_utils.params import ApplianceOptions
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
 from mast.testsuite.unit.web_helpers import WebCase
 
@@ -940,7 +940,7 @@ class TestCredentialsApi(WebCase):
 
     def test_choices_from_the_appliances_with_a_stored_credential(self):
         from mast.datapower.system.system import OBJECTS_HEADER
-        from mast.plugin_utils import choices
+        from mast.datapower.plugin_utils import choices
         self.login("admin")
         self.add()
         operator = self.app.test_client()

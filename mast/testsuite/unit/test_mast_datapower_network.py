@@ -31,7 +31,7 @@ import mast.datapower.network as network
 from mast.cli import Table, captured
 from mast.datapower.network.network import (
     EthernetInterfaceResults, cli)
-from mast.plugin_utils.results import ActionResults, Report
+from mast.datapower.plugin_utils.results import ActionResults, Report
 
 ENVELOPE = (
     '<env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/envelope/">'
@@ -100,6 +100,11 @@ class FakeEnvironment(object):
     }
     routing_status_3 = True
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
     def __init__(self, hostnames, credentials=None, timeout=120,
                  check_hostname=True):
         self.appliances = [FakeAppliance("dp1"), FakeAppliance("dp2")]
@@ -130,7 +135,7 @@ class TestNetworkCommands(unittest.TestCase):
 
     def setUp(self):
         patch = mock.patch(
-            "mast.plugin_utils.params.Environment", FakeEnvironment)
+            "mast.datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
         self.addCleanup(patch.stop)
 
