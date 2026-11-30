@@ -211,7 +211,10 @@ def upgrade(path):
             else:
                 _write(target + ".new", data)
                 found["kept"].append(relative)
-                entry["sha256"] = known or current
+                # What setup wrote, if it wrote it, else nothing: never
+                # the file of here, which would then look untouched and
+                # be written over at the next upgrade
+                entry["sha256"] = known
         record[relative] = entry
     for relative in sorted(set(record) - set(files)):
         found["gone"].append(relative)

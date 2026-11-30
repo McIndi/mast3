@@ -133,6 +133,20 @@ class TestUpgrade(SetupCase):
         self.assertEqual(setup.upgrade(self.path)["kept"],
                          ["etc/default/ssh.conf"])
 
+    def test_a_file_of_here_that_setup_never_wrote(self):
+        # A file of the home that setup has no record of, where a package
+        # now gives one: kept, again and again, never taken for setup's
+        ssh = self.file("etc/default/ssh.conf")
+        Path(ssh).write_text("# mine\n")
+        record_path = self.file(setup.RECORD)
+        record = json.loads(Path(record_path).read_text())
+        del record["files"]["etc/default/ssh.conf"]
+        Path(record_path).write_text(json.dumps(record))
+        for _ in range(3):
+            self.assertEqual(setup.upgrade(self.path)["kept"],
+                             ["etc/default/ssh.conf"])
+            self.assertEqual(Path(ssh).read_text(), "# mine\n")
+
     def test_a_file_that_no_package_gives(self):
         record_path = self.file(setup.RECORD)
         record = json.loads(Path(record_path).read_text())
