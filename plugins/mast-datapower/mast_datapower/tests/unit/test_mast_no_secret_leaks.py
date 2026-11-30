@@ -278,7 +278,7 @@ class TestNoSecretLeaks(WebCase):
     def use_a_terminal(self, operator):
         from mast_datapower.ssh import page as terminal_page
         from mast_datapower.ssh import sessions
-        from mast.testsuite.unit.test_mast_datapower_ssh_terminal import (
+        from mast_datapower.tests.unit.test_mast_datapower_ssh_terminal import (
             FakeShell)
         manager = sessions.SessionManager(
             shell_factory=FakeShell,

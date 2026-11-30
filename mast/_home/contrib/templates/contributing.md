@@ -43,7 +43,7 @@ Python that MAST needs.
     git clone https://github.com/McIndi/mast3
     cd mast3
     uv sync
-    uv run pytest mast/testsuite/unit mast/testsuite/regression mast/testsuite/build
+    uv run pytest mast/testsuite/unit mast/testsuite/regression mast/testsuite/build plugins/mast-datapower/mast_datapower/tests/unit plugins/mast-linux/mast_linux/tests/unit
 
 To run MAST as users do, make a development home. It has the layout,
 the launchers and the Python of the installer, with the code of your
@@ -410,9 +410,10 @@ dependency is checked for known vulnerabilities on each pull request.
 | Tests | Where | Needs | Run |
 |---|---|---|---|
 | Unit and regression | `mast/testsuite/unit`, `mast/testsuite/regression` | Nothing | `uv run pytest mast/testsuite/unit mast/testsuite/regression` |
+| The tests of a plugin | `plugins/mast-*/mast_*/tests/unit` (and `integration`), in the package of the plugin (`Manifest.tests`), so that they come with it | Nothing (integration: as below) | `uv run pytest plugins/mast-linux/mast_linux/tests/unit` |
 | The build tool | `mast/testsuite/build` | Nothing (the slow build tests need `MAST_SETUP_TEST_BUILD=true`) | `uv run pytest mast/testsuite/build` |
-| Against DataPower | `mast/testsuite/integration` | podman or docker, and `MAST_TEST_DATAPOWER_ACCEPT_LICENSE=true` | `uv run pytest mast/testsuite/integration` |
-| Against a Linux host | `mast/testsuite/integration/test_linux_container.py` | podman or docker (it builds an open-source image of Alpine, OpenSSH and NGINX) | `uv run pytest mast/testsuite/integration/test_linux_container.py` |
+| Against DataPower | `plugins/mast-datapower/mast_datapower/tests/integration` | podman or docker, and `MAST_TEST_DATAPOWER_ACCEPT_LICENSE=true` | `uv run pytest plugins/mast-datapower/mast_datapower/tests/integration` |
+| Against a Linux host | `plugins/mast-linux/mast_linux/tests/integration` | podman or docker (it builds an open-source image of Alpine, OpenSSH and NGINX) | `uv run pytest plugins/mast-linux/mast_linux/tests/integration` |
 | The installed product | `mast/testsuite/integration/test_installed.py` | A home in `MAST_TEST_HOME` (Linux and macOS) | `MAST_TEST_HOME=.dev/mast_home uv run pytest mast/testsuite/integration/test_installed.py` |
 
 The tests make their own MAST home (`conftest.py`), so they do not

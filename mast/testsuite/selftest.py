@@ -113,9 +113,28 @@ def suites(params):
         names.append("regression")
     found = []
     for name in names:
-        start = os.path.join(here, name)
-        found.append(unittest.defaultTestLoader.discover(
-            start_dir=start, top_level_dir=start))
+        for start in [os.path.join(here, name)] + _plugin_tests(name):
+            found.append(unittest.defaultTestLoader.discover(
+                start_dir=start, top_level_dir=start))
+    return found
+
+
+def _plugin_tests(name):
+    """The folders of the tests `name` (unit, integration) of each
+    installed plugin (`mast.plugins.Manifest.tests`)."""
+    import importlib
+    from mast import plugins
+    found = []
+    for provider, manifest in sorted(plugins.manifests().items()):
+        if not manifest.tests:
+            continue
+        try:
+            package = importlib.import_module(manifest.tests)
+        except ImportError:
+            continue
+        folder = os.path.join(os.path.dirname(package.__file__), name)
+        if os.path.isdir(folder):
+            found.append(folder)
     return found
 
 

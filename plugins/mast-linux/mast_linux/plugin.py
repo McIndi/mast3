@@ -91,5 +91,6 @@ manifest = Manifest(
     kinds=(LINUX,),
     groups=GROUPS,
     rule_packs=("mast_linux.rules",),
+    tests="mast_linux.tests",
     collectors=(Collector("linux.files", ("linux",), "linux.collect-crypto",
                           ports="mast_linux.crypto:ports"),))

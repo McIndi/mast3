@@ -36,7 +36,7 @@ from mast.crypto.models import (
     CryptoRelation, CryptoSnapshot)
 from mast.jobs import db
 from mast_linux import commands, crypto, host as hosts
-from mast.testsuite.unit.test_mast_linux import LinuxCase, SSHServer
+from mast_linux.tests.unit.test_mast_linux import LinuxCase, SSHServer
 
 NOW = datetime.now(timezone.utc)
 
@@ -378,8 +378,7 @@ class TestEndpoints(CollectCase):
         # The listener and the server of one endpoint, and two SNI names
         # of one port, are each a component of their own
         from mast.crypto import export, probe
-        from mast.testsuite.unit.test_mast_datapower_crypto_inventory import (
-            cyclonedx_errors)
+        from mast.testsuite.cyclonedx import cyclonedx_errors
         registry.update("web1", attributes={"tls_endpoints": "\n".join([
             "{} shop.example".format(self.known.port),
             "{} blog.example".format(self.known.port)])})

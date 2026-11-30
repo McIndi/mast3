@@ -258,7 +258,7 @@ from mast.crypto import posture  # noqa: E402
 from mast_datapower.crypto import inventory  # noqa: E402
 from mast.crypto import probe as probe_module  # noqa: E402
 from mast.crypto.rules import Settings  # noqa: E402
-from mast.testsuite.unit.test_mast_datapower_crypto_posture import (  # noqa: E402
+from mast_datapower.tests.unit.test_mast_datapower_crypto_posture import (  # noqa: E402
     D, T0, PostureCase, certificate, obj, snapshot)
 
 BOTH = {"TLSv1d0": "off", "TLSv1d1": "off", "TLSv1d2": "on", "TLSv1d3": "on"}
@@ -495,7 +495,7 @@ import threading  # noqa: E402
 
 from mast.testsuite.unit.test_mast_jobs import (  # noqa: E402
     PostgresMixin, SqliteCase)
-from mast.testsuite.unit.test_mast_datapower_tls import Certificates  # noqa: E402
+from mast_datapower.tests.unit.test_mast_datapower_tls import Certificates  # noqa: E402
 
 GROUPS = hasattr(ssl.SSLContext, "set_groups")
 

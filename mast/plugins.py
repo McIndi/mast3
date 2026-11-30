@@ -364,6 +364,9 @@ class Manifest(object):
     returns `{target name: {"collected_at": datetime or None, "ok": bool
     or None, "summary": text, "error": text or None}}`; a target that it
     has nothing on is left out.
+    * `tests`: the package of its tests, with the packages `unit` and
+    `integration`, which `mast selftest` and the tests of a checkout run
+    with those of core, or None.
     * `home`: the package whose folder `_home` has the files that the
     plugin gives a MAST home (`mast setup install`, see `mast.setup`):
     its configuration in `etc/default`, its data, its scripts. None if
@@ -392,6 +395,7 @@ class Manifest(object):
     choices: str = None
     status: str = None
     home: str = None
+    tests: str = None
 
 
 @dataclass(frozen=True)
@@ -677,6 +681,11 @@ def _check(entry_point, manifest, distribution):
     problem = _collectors_problem(manifest)
     if problem:
         return (INVALID, problem, None)
+    if manifest.tests is not None and (
+            not isinstance(manifest.tests, str) or not manifest.tests
+            or ":" in manifest.tests):
+        return (INVALID, "its tests {!r} are not a package".format(
+            manifest.tests), None)
     if manifest.home is not None and (
             not isinstance(manifest.home, str) or not manifest.home
             or ":" in manifest.home):

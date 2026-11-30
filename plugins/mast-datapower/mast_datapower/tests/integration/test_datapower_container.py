@@ -40,7 +40,7 @@ import unittest
 import zipfile
 
 from mast_datapower.datapower import DataPower
-from mast.testsuite.integration.container import (
+from mast_datapower.tests.integration.container import (
     ContainerUnavailable,
     DataPowerContainer,
     PASSWORD,
@@ -248,7 +248,7 @@ class TestCryptoInventory(ContainerTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        from mast.testsuite.integration import crypto_lab
+        from mast_datapower.tests.integration import crypto_lab
         crypto_lab.make_lab(cls.dp, cls.DOMAIN)
         cls.addClassCleanup(cls.dp.del_domain, cls.DOMAIN)
 
@@ -256,7 +256,7 @@ class TestCryptoInventory(ContainerTestCase):
         from unittest import mock
         from mast_datapower.crypto import inventory
         from mast_datapower.crypto.models import EXPORT
-        from mast.testsuite.integration.crypto_lab import (
+        from mast_datapower.tests.integration.crypto_lab import (
             ALIAS_PASSWORD, LAB, PLAINTEXT_PASSWORD)
         by_details = inventory.collect(self.dp, [self.DOMAIN], delay=0.1)
         with mock.patch.object(inventory, "spec_for",
@@ -297,7 +297,7 @@ class TestCryptoInventory(ContainerTestCase):
         # What this firmware answers is checked as core's records
         # (step 8a), and has the roles and links of the lab
         from mast_datapower.crypto import inventory, normalize
-        from mast.testsuite.integration.crypto_lab import (
+        from mast_datapower.tests.integration.crypto_lab import (
             ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
         found = inventory.collect(self.dp, [self.DOMAIN], delay=0.1)
         records = normalize.normalize(found)
@@ -342,10 +342,9 @@ class TestCryptoInventory(ContainerTestCase):
         from mast.crypto import export
         from mast_datapower.crypto import inventory
         from mast.jobs import db
-        from mast.testsuite.integration.crypto_lab import (
+        from mast_datapower.tests.integration.crypto_lab import (
             ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
-        from mast.testsuite.unit.test_mast_datapower_crypto_inventory import (
-            cyclonedx_errors)
+        from mast.testsuite.cyclonedx import cyclonedx_errors
         db.configure("sqlite:///" + os.path.join(self.workdir, "export.sqlite"))
         self.addCleanup(db.configure, None)
         target = registry.add("lab", "datapower", "10.0.0.1")
@@ -623,7 +622,7 @@ class TestTerminal(ContainerTestCase):
         from mast_datapower.ssh import sessions
         from mast.jobs import db
         from mast.jobs.auth import Principal
-        from mast.testsuite.integration.container import PASSWORD, USERNAME
+        from mast_datapower.tests.integration.container import PASSWORD, USERNAME
         db.configure("sqlite:///" + os.path.join(self.workdir, "jobs.sqlite"))
         self.addCleanup(db.configure, None)
         container = self.container
