@@ -32,7 +32,7 @@ from mast.crypto.models import (
     CryptoRelation, CryptoTLS)
 from mast.crypto.records import Collected
 from mast.datapower.crypto import inventory, normalize
-from mast.datapower.crypto.models import CryptoSnapshot
+from mast.crypto.models import CryptoSnapshot
 from mast.jobs import db
 from mast.testsuite.integration.crypto_lab import (
     ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
@@ -260,6 +260,39 @@ class TestOlderTables(SqliteCase):
         self.assertIn("object_id", {c["name"] for c in sa_inspect(
             plain).get_columns("crypto_findings")})
         db.upgrade(plain)
+
+
+    def test_target_id_both_ways(self):
+        # Core migration 0005: appliance_id is target_id, with its
+        # foreign key and its index, and back
+        plain = db._create_engine(
+            db.engine().url.render_as_string(hide_password=False))
+        self.addCleanup(plain.dispose)
+
+        def shape(column):
+            found = {}
+            for table in ("crypto_snapshots", "crypto_probe_results"):
+                inspector = sa_inspect(plain)
+                found[table] = (
+                    [f["name"] for f in inspector.get_foreign_keys(table)
+                     if f["referred_table"] == "targets"],
+                    [i["name"] for i in inspector.get_indexes(table)
+                     if column in i["column_names"]])
+            return found
+        self.assertEqual(shape("target_id"), {
+            "crypto_snapshots": (["fk_crypto_snapshots_target_id_targets"],
+                                 ["ix_crypto_snapshots_target_at"]),
+            "crypto_probe_results": (
+                ["fk_crypto_probe_results_target_id_targets"],
+                ["ix_crypto_probe_results_target_at"])})
+        db.downgrade("0004", plain)
+        self.assertEqual(shape("appliance_id")["crypto_snapshots"], (
+            ["fk_crypto_snapshots_appliance_id_targets"],
+            ["ix_crypto_snapshots_appliance_at"]))
+        db.upgrade(plain)
+        self.assertEqual(
+            shape("target_id")["crypto_probe_results"][0],
+            ["fk_crypto_probe_results_target_id_targets"])
 
 
 class TestOlderTablesPostgres(PostgresMixin, TestOlderTables):

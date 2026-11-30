@@ -33,7 +33,7 @@ from mast.crypto import rules, writer
 from mast.crypto.rules import (
     ALIASES, RULES, Settings, baseline, cnsa, facts, pqc, qualified)
 from mast.datapower.crypto import posture
-from mast.datapower.crypto.models import CryptoException, CryptoFinding
+from mast.crypto.models import CryptoException, CryptoFinding
 from mast.jobs import db
 from mast.testsuite.unit.test_mast_crypto_records import SHA, collected
 from mast.testsuite.unit.test_mast_credentials import ADMIN, role_users

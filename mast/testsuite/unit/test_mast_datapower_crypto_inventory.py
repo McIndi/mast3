@@ -31,8 +31,8 @@ from sqlalchemy import select, text
 
 from mast import jobs, registry
 from mast.datapower.crypto import inventory
-from mast.datapower.crypto.models import (
-    DETAILS, EXPORT, CryptoCertCache, CryptoSnapshot)
+from mast.datapower.crypto.models import DETAILS, EXPORT, CryptoCertCache
+from mast.crypto.models import CryptoSnapshot
 from mast.crypto.models import (
     CryptoAsset, CryptoCertificate, CryptoRelation)
 from mast.jobs import db
@@ -577,7 +577,7 @@ class TestExport(InventoryCase):
     def test_a_cbom_has_files_probes_findings_and_the_appliance(self):
         from mast.crypto import export
         from mast.datapower.crypto import probe
-        appliance_id = registry.by_name("dp1").id
+        target_id = registry.by_name("dp1").id
         with db.session(write=False) as session:
             served = session.scalars(
                 select(CryptoCertificate.sha256).join(
@@ -589,7 +589,7 @@ class TestExport(InventoryCase):
                  "curve": "secp384r1", "sig_alg": "ecdsa-with-SHA384",
                  "not_after": "2027-01-01T00:00:00+00:00",
                  "self_signed": False}
-        probe.save(appliance_id, self.newest, "10.0.0.1", 443, {
+        probe.save(target_id, self.newest, "10.0.0.1", 443, {
             "ok": True, "error": None, "protocol": "TLSv1.3",
             "cipher": "TLS_AES_256_GCM_SHA384", "group": "X25519MLKEM768",
             "chain": [{"sha256": served}, other],

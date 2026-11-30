@@ -65,7 +65,7 @@ from mast.logging import make_logger
 from mast.crypto.cli import section as cli
 from mast.crypto.models import CryptoAsset, CryptoEndpoint, CryptoRelation
 
-from .models import CryptoProbeResult
+from mast.crypto.models import CryptoProbeResult
 
 __all__ = ["probe_port", "targets_of", "probe", "OFFERS", "save",
            "latest_results"]
@@ -323,12 +323,12 @@ def _target(text):
 # Keeping it
 # ==========
 
-def save(appliance_id, snapshot_id, host, port, result, now, job_id=None):
+def save(target_id, snapshot_id, host, port, result, now, job_id=None):
     """Keep one probe result. Returns its id."""
     from mast.jobs import db
     with db.session() as session:
         row = CryptoProbeResult(
-            appliance_id=appliance_id, snapshot_id=snapshot_id,
+            target_id=target_id, snapshot_id=snapshot_id,
             job_id=job_id, host=host, port=port, probed_at=now,
             result=result)
         session.add(row)
@@ -336,48 +336,48 @@ def save(appliance_id, snapshot_id, host, port, result, now, job_id=None):
         return row.id
 
 
-def latest_results(appliance_ids=None):
+def latest_results(target_ids=None):
     """
     _function_: `mast.datapower.crypto.probe.latest_results(
-    appliance_ids=None)`
+    target_ids=None)`
 
     The results of the newest probe of each appliance (all of its ports
     have the time of that run, so a port that is no longer probed is
     left out), and the newest result of each port that belongs to no
-    appliance: dicts with `id`, `appliance_id`, `host`, `port`,
+    appliance: dicts with `id`, `target_id`, `host`, `port`,
     `probed_at`, `job_id` and `result`.
     """
     from sqlalchemy import and_, func
 
     from mast.jobs import db
     with db.session(write=False) as session:
-        runs = select(CryptoProbeResult.appliance_id,
+        runs = select(CryptoProbeResult.target_id,
                       func.max(CryptoProbeResult.probed_at).label("at")) \
-            .where(CryptoProbeResult.appliance_id.is_not(None)) \
-            .group_by(CryptoProbeResult.appliance_id).subquery()
+            .where(CryptoProbeResult.target_id.is_not(None)) \
+            .group_by(CryptoProbeResult.target_id).subquery()
         query = select(CryptoProbeResult).join(runs, and_(
-            runs.c.appliance_id == CryptoProbeResult.appliance_id,
+            runs.c.target_id == CryptoProbeResult.target_id,
             runs.c.at == CryptoProbeResult.probed_at))
-        if appliance_ids is not None:
+        if target_ids is not None:
             query = query.where(
-                CryptoProbeResult.appliance_id.in_(list(appliance_ids)))
+                CryptoProbeResult.target_id.in_(list(target_ids)))
         rows = list(session.scalars(query))
-        if appliance_ids is None:
+        if target_ids is None:
             newest = select(func.max(CryptoProbeResult.id)) \
-                .where(CryptoProbeResult.appliance_id.is_(None)) \
+                .where(CryptoProbeResult.target_id.is_(None)) \
                 .group_by(CryptoProbeResult.host, CryptoProbeResult.port)
             rows += list(session.scalars(select(CryptoProbeResult).where(
                 CryptoProbeResult.id.in_(newest))))
         found = {}
         for row in sorted(rows, key=lambda r: r.id):
             # Two results of one port at the same time: the later one
-            found[(row.appliance_id, row.host, row.port)] = {
-                "id": row.id, "appliance_id": row.appliance_id,
+            found[(row.target_id, row.host, row.port)] = {
+                "id": row.id, "target_id": row.target_id,
                 "host": row.host, "port": row.port,
                 "probed_at": row.probed_at, "job_id": row.job_id,
                 "result": row.result or {}}
         return sorted(found.values(), key=lambda r: (
-            r["appliance_id"] is None, r["appliance_id"] or 0, r["host"],
+            r["target_id"] is None, r["target_id"] or 0, r["host"],
             r["port"]))
 
 

@@ -87,18 +87,18 @@ def _iso(value):
 
 def _snapshot_ids(session, snapshot=None, targets=()):
     from mast import registry
-    from mast.datapower.crypto.models import CryptoSnapshot
+    from mast.crypto.models import CryptoSnapshot
     if snapshot is not None:
         return [snapshot]
     # The newest snapshot that worked, of the normalized records
-    query = (select(CryptoSnapshot.appliance_id,
+    query = (select(CryptoSnapshot.target_id,
                     func.max(CryptoSnapshot.id))
              .where(CryptoSnapshot.ok.is_(True),
                     CryptoSnapshot.kind.is_not(None))
-             .group_by(CryptoSnapshot.appliance_id))
+             .group_by(CryptoSnapshot.target_id))
     if targets:
         ids = [t.id for t in (registry.by_name(n) for n in targets) if t]
-        query = query.where(CryptoSnapshot.appliance_id.in_(ids))
+        query = query.where(CryptoSnapshot.target_id.in_(ids))
     return sorted(i for _, i in session.execute(query))
 
 
@@ -119,7 +119,7 @@ def load(snapshot=None, targets=()):
     from mast.crypto.models import (
         CryptoAsset, CryptoCertificate, CryptoEndpoint, CryptoKeyDetails,
         CryptoRelation, CryptoTLS)
-    from mast.datapower.crypto.models import CryptoSnapshot
+    from mast.crypto.models import CryptoSnapshot
     from mast.datapower.crypto.posture import findings_of
     from mast.datapower.crypto.probe import latest_results
     names = {t.id: t.name for t in registry.list_targets()}
@@ -139,7 +139,7 @@ def load(snapshot=None, targets=()):
                 .order_by(CryptoAsset.scope, CryptoAsset.native_class,
                           CryptoAsset.name, CryptoAsset.id))}
             found.append({
-                "snapshot": row, "target": names.get(row.appliance_id, ""),
+                "snapshot": row, "target": names.get(row.target_id, ""),
                 "kind": row.kind, "assets": assets,
                 "certificates": by_asset(session, CryptoCertificate, row.id),
                 "keys": by_asset(session, CryptoKeyDetails, row.id),
@@ -151,11 +151,11 @@ def load(snapshot=None, targets=()):
                     .order_by(CryptoRelation.id))),
             })
     probes = {}
-    for result in latest_results({s["snapshot"].appliance_id for s in found}):
-        probes.setdefault(result["appliance_id"], []).append(result)
+    for result in latest_results({s["snapshot"].target_id for s in found}):
+        probes.setdefault(result["target_id"], []).append(result)
     for snap in found:
         snap["findings"] = findings_of([snap["snapshot"].id])
-        snap["probes"] = probes.get(snap["snapshot"].appliance_id, [])
+        snap["probes"] = probes.get(snap["snapshot"].target_id, [])
     return found
 
 

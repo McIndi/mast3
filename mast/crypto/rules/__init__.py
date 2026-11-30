@@ -488,8 +488,7 @@ class View(object):
         from mast.crypto.models import (
             CryptoAsset, CryptoCertificate, CryptoEndpoint, CryptoKeyDetails,
             CryptoRelation, CryptoTLS)
-        from mast.datapower.crypto.models import (
-            CryptoProbeResult, CryptoSnapshot)
+        from mast.crypto.models import CryptoProbeResult, CryptoSnapshot
         from mast.jobs import db
         with db.session(write=False) as session:
             snapshot = session.get(CryptoSnapshot, snapshot_id)
@@ -504,18 +503,18 @@ class View(object):
                 ("keys", CryptoKeyDetails), ("tls", CryptoTLS),
                 ("endpoints", CryptoEndpoint),
                 ("relations", CryptoRelation))}
-            target_id = snapshot.appliance_id
+            target_id = snapshot.target_id
             probes = {}
             oldest = _aware(snapshot.collected_at) - timedelta(
                 days=(settings or Settings()).get("pqc", "probe_max_age_days"))
             newest = session.scalar(
                 select(func.max(CryptoProbeResult.probed_at))
-                .where(CryptoProbeResult.appliance_id == target_id))
+                .where(CryptoProbeResult.target_id == target_id))
             if newest is not None and _aware(newest) >= oldest:
                 # The newest run of the probe of the target
                 for row in session.scalars(
                         select(CryptoProbeResult)
-                        .where(CryptoProbeResult.appliance_id == target_id)
+                        .where(CryptoProbeResult.target_id == target_id)
                         .where(CryptoProbeResult.probed_at == newest)
                         .order_by(CryptoProbeResult.id)):
                     probes[(row.host, row.port)] = {

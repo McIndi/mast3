@@ -45,7 +45,7 @@ from mast.plugins import COLLECT_CRYPTO
 from mast.logging import make_logger
 
 from mast.crypto.cli import section as cli
-from .models import CryptoException, CryptoFinding, CryptoSnapshot
+from mast.crypto.models import CryptoException, CryptoFinding, CryptoSnapshot
 from mast.crypto.models import CryptoAsset, CryptoCertificate
 from .rules import (RULES, SEVERITIES, Setup, View, qualified, self_checks,
                     settings, snapshot_rules)
@@ -156,16 +156,16 @@ def evaluate(snapshot_id, now=None, settings_=None):
     return len(found)
 
 
-def latest_snapshots(session, appliance_ids=None, ok=True):
-    """`{appliance_id: snapshot_id}`: the newest snapshot of each
+def latest_snapshots(session, target_ids=None, ok=True):
+    """`{target_id: snapshot_id}`: the newest snapshot of each
     appliance (that worked, if `ok`)."""
-    query = select(CryptoSnapshot.appliance_id, func.max(CryptoSnapshot.id))
+    query = select(CryptoSnapshot.target_id, func.max(CryptoSnapshot.id))
     if ok:
         query = query.where(CryptoSnapshot.ok.is_(True))
-    if appliance_ids is not None:
-        query = query.where(CryptoSnapshot.appliance_id.in_(appliance_ids))
-    return {appliance_id: snapshot_id for appliance_id, snapshot_id in
-            session.execute(query.group_by(CryptoSnapshot.appliance_id))}
+    if target_ids is not None:
+        query = query.where(CryptoSnapshot.target_id.in_(target_ids))
+    return {target_id: snapshot_id for target_id, snapshot_id in
+            session.execute(query.group_by(CryptoSnapshot.target_id))}
 
 
 def reapply(now=None):
@@ -185,15 +185,15 @@ def reapply(now=None):
         exceptions = _active_exceptions(session, now)
         latest = latest_snapshots(session)
         rows = session.execute(
-            select(CryptoFinding, CryptoSnapshot.appliance_id,
+            select(CryptoFinding, CryptoSnapshot.target_id,
                    CryptoAsset.scope, CryptoAsset.name)
             .join(CryptoSnapshot, CryptoSnapshot.id == CryptoFinding.snapshot_id)
             .outerjoin(CryptoAsset, CryptoAsset.id == CryptoFinding.asset_id)
             .where(CryptoFinding.snapshot_id.in_(list(latest.values()) or [0])))
-        for finding, appliance_id, domain, name in rows:
+        for finding, target_id, domain, name in rows:
             domain, name = _domain_name(finding, domain, name)
             exception = _exception_for(
-                exceptions, finding.rule_id, names.get(appliance_id), domain,
+                exceptions, finding.rule_id, names.get(target_id), domain,
                 name, finding.subject, now)
             finding.exception_id = exception.id if exception else None
             covered += exception is not None
@@ -243,7 +243,7 @@ def findings_of(snapshot_ids, now=None):
     found = []
     with db.session(write=False) as session:
         rows = session.execute(
-            select(CryptoFinding, CryptoSnapshot.appliance_id,
+            select(CryptoFinding, CryptoSnapshot.target_id,
                    CryptoAsset, CryptoException)
             .join(CryptoSnapshot, CryptoSnapshot.id == CryptoFinding.snapshot_id)
             .outerjoin(CryptoAsset, CryptoAsset.id == CryptoFinding.asset_id)
@@ -251,14 +251,14 @@ def findings_of(snapshot_ids, now=None):
                        CryptoException.id == CryptoFinding.exception_id)
             .where(CryptoFinding.snapshot_id.in_(list(snapshot_ids) or [0]))
             .order_by(CryptoFinding.id))
-        for finding, appliance_id, asset, exception in rows:
+        for finding, target_id, asset, exception in rows:
             domain, name = _domain_name(finding, getattr(asset, "scope", None),
                                         getattr(asset, "name", None))
             found.append(_finding_json(
                 finding.rule_id, finding.severity, finding.subject,
                 finding.message, finding.remediation, exception, now,
                 id=finding.id, snapshot_id=finding.snapshot_id,
-                appliance=names.get(appliance_id, ""), domain=domain,
+                appliance=names.get(target_id, ""), domain=domain,
                 name=name, asset_id=finding.asset_id,
                 object_class=getattr(asset, "native_class", None)))
     return found
@@ -330,7 +330,7 @@ def summary(now=None):
     _function_: `mast.datapower.crypto.posture.summary(now=None)`
 
     The posture of each appliance from its newest snapshot that worked,
-    for the Appliances page and the Crypto page: `{appliance_id:
+    for the Appliances page and the Crypto page: `{target_id:
     {snapshot_id, collected_at, score, counts, nearest_expiry}}`. The
     self-checks of an appliance count in its score. An appliance with
     no snapshot is not in it.
@@ -365,11 +365,11 @@ def summary(now=None):
     findings = findings_of(latest.values(), now)
     checks = [f for f in self_check_findings(now) if f["appliance"]]
     found = {}
-    for appliance_id, snapshot_id in latest.items():
+    for target_id, snapshot_id in latest.items():
         mine = [f for f in findings if f["snapshot_id"] == snapshot_id]
-        mine += [f for f in checks if by_name.get(f["appliance"]) == appliance_id]
+        mine += [f for f in checks if by_name.get(f["appliance"]) == target_id]
         expiry = nearest.get(snapshot_id)
-        found[appliance_id] = {
+        found[target_id] = {
             "snapshot_id": snapshot_id,
             "collected_at": _iso(when.get(snapshot_id)),
             "score": score(mine, settings_), "counts": counts(mine),
