@@ -279,7 +279,10 @@ jobs:
         env:
           LATEST: ${{ needs.line.outputs.latest }}
         run: |
+          # The tag names the images (4.0.0-rc1); mast version says the
+          # version of the package (4.0.0), as the installer checks do
           version="${GITHUB_REF_NAME#v}"
+          package=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mast"
           for plugins in all none linux datapower; do
             case "$plugins" in
@@ -294,7 +297,7 @@ jobs:
               -v "home-$plugins:/mast/home" "$image:$tag" init
             docker run --rm --read-only --tmpfs /tmp \
               -v "home-$plugins:/mast/home" "$image:$tag" version \
-              | grep -F "Version $version"
+              | grep -F "Version $package"
             docker push "$image:$tag"
           done
           case "$GITHUB_REF_NAME" in *-*) LATEST=false ;; esac
