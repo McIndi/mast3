@@ -252,9 +252,9 @@ class DataPowerContainer(object):
             self.started = False
 
     def datapower(self, domain="default"):
-        """Return a `mast.datapower.datapower.DataPower` object that is
+        """Return a `mast_datapower.datapower.DataPower` object that is
         connected to this container."""
-        from mast.datapower.datapower import DataPower
+        from mast_datapower.datapower import DataPower
         return DataPower(
             "127.0.0.1",
             "{}:{}".format(USERNAME, PASSWORD),

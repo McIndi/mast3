@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the commands of mast.datapower.accounts, with the
+Unit tests for the commands of mast_datapower.accounts, with the
 appliances replaced by fakes. The integration tests run the same
 commands against a real DataPower.
 """
@@ -27,10 +27,10 @@ from xml.etree import ElementTree as etree
 
 from unittest import mock
 
-import mast.datapower.accounts as accounts
+import mast_datapower.accounts as accounts
 from mast.cli import captured
-from mast.datapower.accounts.accounts import cli
-from mast.datapower.plugin_utils.results import ActionResults, CommonItems, Report
+from mast_datapower.accounts.accounts import cli
+from mast_datapower.plugin_utils.results import ActionResults, CommonItems, Report
 
 
 class FakeResponse(object):
@@ -59,7 +59,7 @@ class FakeEnvironment(object):
         self.actions = []
 
     # The real one: it keeps the outcome of each appliance
-    from mast.datapower.datapower.environment import Environment as _Env
+    from mast_datapower.datapower.environment import Environment as _Env
     each = _Env.each
     del _Env
 
@@ -74,7 +74,7 @@ class TestAccountsCommands(unittest.TestCase):
 
     def setUp(self):
         patch = mock.patch(
-            "mast.datapower.plugin_utils.params.Environment", FakeEnvironment)
+            "mast_datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -177,7 +177,7 @@ class TestAccountsCommands(unittest.TestCase):
             accounts.add_user(appliances=["dp1"], password="p")
 
     def test_passwords_are_not_in_repr(self):
-        from mast.datapower.accounts.accounts import AddUser, ChangePassword
+        from mast_datapower.accounts.accounts import AddUser, ChangePassword
         for params in (
                 AddUser(username="u", password="hunter2",
                         credentials=["admin:hunter2"]),

@@ -92,7 +92,7 @@ class TestIds(RulesCase):
                     # A rule of a plugin is in its package, and applies
                     # to its kinds
                     self.assertTrue(module.startswith(
-                        "mast.{}.".format(provider)))
+                        "mast_{}.".format(provider)))
                     self.assertEqual(item.kinds, (provider,))
 
     def test_the_ids_from_before(self):
@@ -273,9 +273,9 @@ class TestPacks(RulesCase):
         from mast import plugins
         self.assertIn("rule_packs", plugins._check.__code__.co_names +
                       tuple(inspect.getsource(plugins._check).split()))
-        from mast.datapower.plugin import manifest
+        from mast_datapower.plugin import manifest
         self.assertEqual(manifest.rule_packs,
-                         ("mast.datapower.crypto.rules.datapower",))
+                         ("mast_datapower.crypto.rules.datapower",))
 
 
 class TestMigration(SqliteCase):

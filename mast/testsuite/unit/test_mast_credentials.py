@@ -45,7 +45,7 @@ from mast.jobs import db, queue
 from mast.jobs import registry as commands
 from mast.jobs.auth import Forbidden, Principal
 from mast.jobs.models import Job, JobEvent, JobResult
-from mast.datapower.plugin_utils.params import ApplianceOptions
+from mast_datapower.plugin_utils.params import ApplianceOptions
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
 from mast.testsuite.unit.web_helpers import WebCase
 
@@ -660,7 +660,7 @@ class TestCheckCredentialsCommand(unittest.TestCase):
         return appliance
 
     def test_rows(self):
-        from mast.datapower.system.system import _check_credentials
+        from mast_datapower.system.system import _check_credentials
         self.assertEqual(_check_credentials(self.appliance()),
                          ["dp1", "yes", "IDG.11.0.0.3", "yes", ""])
         denied = "<dp:log-event level='error'>Permission Denied.</dp:log-event>"
@@ -757,7 +757,7 @@ class TestMastCredentials(CredentialsCase):
         rows = [["dp1", "yes", "IDG.11.0.0.3", "yes", ""]]
 
         def check(params):
-            from mast.datapower.system.system import CredentialChecks
+            from mast_datapower.system.system import CredentialChecks
             seen[:] = params.credentials
             return CredentialChecks(rows)
 
@@ -916,7 +916,7 @@ class TestCredentialsApi(WebCase):
         command = commands.resolve(TEST_COMMAND)
 
         def check(params):
-            from mast.datapower.system.system import CredentialChecks
+            from mast_datapower.system.system import CredentialChecks
             return CredentialChecks([["dp1", "yes", "IDG.11", "no", ""]])
 
         with mock.patch.object(command, "fn", check):
@@ -939,8 +939,8 @@ class TestCredentialsApi(WebCase):
                          .status_code, 409)
 
     def test_choices_from_the_appliances_with_a_stored_credential(self):
-        from mast.datapower.system.system import OBJECTS_HEADER
-        from mast.datapower.plugin_utils import choices
+        from mast_datapower.system.system import OBJECTS_HEADER
+        from mast_datapower.plugin_utils import choices
         self.login("admin")
         self.add()
         operator = self.app.test_client()

@@ -25,7 +25,7 @@ children has not finished;
 * the uses of stored credentials and the audit events;
 * what each plugin keeps, as its manifest says (`Manifest.retention`):
 DataPower deletes the samples of the status of the appliances, and the
-hourly and daily rollups (`mast.datapower.status.retention`), after the
+hourly and daily rollups (`mast_datapower.status.retention`), after the
 daily rollups of the days that ended are made;
 * the snapshots of the crypto inventory, but the newest of each
 target (`mast.crypto.models`);

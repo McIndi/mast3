@@ -4,7 +4,7 @@ from time import sleep
 from mast.cli import Cli
 from mast.cli import Params, Option
 from mast.logging import make_logger
-from mast.datapower import datapower
+from mast_datapower import datapower
 from mast.timestamp import Timestamp
 import xml.etree.cElementTree as etree
 

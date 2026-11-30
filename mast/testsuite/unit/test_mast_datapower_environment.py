@@ -14,12 +14,12 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unittests for mast.datapower.datapower.environment
+Unittests for mast_datapower.datapower.environment
 """
 import unittest
 
 from mast import registry
-from mast.datapower.datapower import DataPower, Environment, environment
+from mast_datapower.datapower import DataPower, Environment, environment
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
 
 

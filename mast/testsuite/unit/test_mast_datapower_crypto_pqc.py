@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for `mast.datapower.crypto.pqc`: `effective_groups` against
+Unit tests for `mast_datapower.crypto.pqc`: `effective_groups` against
 every raw result of the container tests of 2026-11-21
 (`mast/testsuite/data/pqc-research/`), inbound (DataPower as the
 server) and outbound (DataPower as the client).
@@ -24,7 +24,7 @@ import os
 import re
 import unittest
 
-from mast.datapower.crypto import pqc
+from mast_datapower.crypto import pqc
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data",
                     "pqc-research")
@@ -255,7 +255,7 @@ from unittest import mock  # noqa: E402
 
 from mast import registry  # noqa: E402
 from mast.crypto import posture  # noqa: E402
-from mast.datapower.crypto import inventory  # noqa: E402
+from mast_datapower.crypto import inventory  # noqa: E402
 from mast.crypto import probe as probe_module  # noqa: E402
 from mast.crypto.rules import Settings  # noqa: E402
 from mast.testsuite.unit.test_mast_datapower_crypto_posture import (  # noqa: E402

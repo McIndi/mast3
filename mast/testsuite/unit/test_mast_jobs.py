@@ -55,8 +55,8 @@ import mast.auth.models  # noqa: F401
 import mast.registry.models  # noqa: F401
 import mast.permissions.models  # noqa: F401
 import mast.credentials.models  # noqa: F401
-import mast.datapower.status.models  # noqa: F401
-import mast.datapower.crypto.models  # noqa: F401
+import mast_datapower.status.models  # noqa: F401
+import mast_datapower.crypto.models  # noqa: F401
 from mast.jobs.worker import Plugin, Worker
 
 POSTGRES_URL = os.environ.get("MAST_TEST_JOBS_DB_URL")
@@ -332,7 +332,7 @@ class PostgresMixin(object):
 class TestSchema(JobsCase):
     def test_the_migrations_make_the_tables_of_the_models(self):
         from mast.jobs import schemas
-        import mast.datapower.status.models  # noqa: F401
+        import mast_datapower.status.models  # noqa: F401
 
         def tables_of_models(obj, name, type_, reflected, compare_to):
             # The version tables and the record of the tables of the
@@ -345,7 +345,7 @@ class TestSchema(JobsCase):
             self.assertEqual(compare_metadata(context, Base.metadata), [])
         # The models of the DataPower plugin are loaded too: the tables
         # that its manifest names are its own
-        from mast.datapower.plugin import manifest
+        from mast_datapower.plugin import manifest
         self.assertEqual(
             set(Base.metadata.tables) - set(manifest.migrations.tables)
             - {"mast_schema_tables"},
@@ -1124,7 +1124,7 @@ class TestRunner(JobsCase):
     def test_a_request_to_an_appliance_is_a_checkpoint(self):
         # A real command: the request is stopped before it is sent
         from mast.cli import guarded
-        from mast.datapower.datapower import WSClientLib
+        from mast_datapower.datapower import WSClientLib
 
         class Stop(BaseException):
             pass
@@ -1880,7 +1880,7 @@ class TestCommandLine(CliCase):
         self.assertIn("--detach", err)
 
     def test_xor_is_not_queued(self):
-        from mast.datapower.system import cli as system
+        from mast_datapower.system import cli as system
         self.assertFalse(system.commands["xor"].queued)
         status, out, _ = self.run_cli("xor", "-s", "admin:hunter2", cli=system)
         self.assertEqual(status, 0)
@@ -1896,7 +1896,7 @@ class TestCommandLine(CliCase):
         self.assertTrue(jobs.resolve("datapower.normal-backup").exclusive)
 
     def test_every_plugin_command_can_be_a_job(self):
-        from mast.datapower.commands import cli
+        from mast_datapower.commands import cli
         self.assertEqual(cli.provider, "datapower")
         for name in cli.commands:
             self.assertIs(jobs.resolve("datapower." + name),
@@ -2344,7 +2344,7 @@ class TestTheOutcomeOfEachTarget(JobsCase):
         # appliance in the registry, else its hostname
         from types import SimpleNamespace
         from mast.cli.results import tracking_targets
-        from mast.datapower.datapower.environment import Environment
+        from mast_datapower.datapower.environment import Environment
         env = SimpleNamespace(appliances=[
             SimpleNamespace(hostname="10.0.0.1",
                             _record=SimpleNamespace(name="dp1")),

@@ -170,9 +170,9 @@ class TestEnter(HomeTestCase):
 
 class TestSomaSpecFile(HomeTestCase):
 
-    @mock.patch("mast.datapower.datapower.DataPower.Request")
+    @mock.patch("mast_datapower.datapower.DataPower.Request")
     def test_relative_spec_file_is_in_mast_home(self, request):
-        from mast.datapower.datapower import DataPower
+        from mast_datapower.datapower import DataPower
         os.chdir(self.outside)
         DataPower("test", "user:pass", test_case="etc/v11.0.0.3-C.xml")
         spec_file = request.call_args.args[-1]
@@ -180,9 +180,9 @@ class TestSomaSpecFile(HomeTestCase):
             mast.config.MAST_HOME, "etc", "v11.0.0.3-C.xml"))
         self.assertTrue(os.path.isfile(spec_file))
 
-    @mock.patch("mast.datapower.datapower.DataPower.Request")
+    @mock.patch("mast_datapower.datapower.DataPower.Request")
     def test_absolute_spec_file_is_unchanged(self, request):
-        from mast.datapower.datapower import DataPower
+        from mast_datapower.datapower import DataPower
         spec_file = os.path.join(self.outside, "spec.xml")
         DataPower("test", "user:pass", test_case=spec_file)
         self.assertEqual(request.call_args.args[-1], spec_file)

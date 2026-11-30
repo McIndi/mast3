@@ -45,6 +45,13 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **The plugins are packages of their own** (step 1): `mast.datapower`
+is `mast_datapower`, and `mast.linux` is `mast_linux`. A script that
+imports them must change (`from mast_datapower.datapower import
+DataPower`). Their log files are named after them too
+(`var/log/mast_datapower.deployment.log`). The commands, their ids and
+their permission paths (`mast/datapower/...`) do not change.
+
 * **A job that fails part way says what happened to each target**
 (step 9). A DataPower command that fails on one appliance of several
 still stops there, but its job now names the appliances it was done
@@ -52,7 +59,7 @@ on, the one that failed and why, and those not attempted; it is
 `partial` (exit status 1) if some were done, not `failed`.
 
 * **Core has no DataPower code** (step 9). `mast.plugin_utils` is
-`mast.datapower.plugin_utils` (a script that imports it must change),
+`mast_datapower.plugin_utils` (a script that imports it must change),
 and core's widgets are `mast.cli.widgets`. Run `./mast jobs upgrade-db`:
 core revision `0006` and DataPower revision `0002` move the cache of
 parsed certificates (`crypto_cert_cache`) to the plugin; it starts empty

@@ -3,9 +3,9 @@ import openpyxl
 from lxml import etree
 from mast.cli import Cli
 from mast.cli import Params, Option
-from mast.datapower import datapower
+from mast_datapower import datapower
 from mast.logging import make_logger
-from mast.datapower.datapower import MGMT_NAMESPACE
+from mast_datapower.datapower import MGMT_NAMESPACE
 
 class Main(Params):
     appliances: list[str] = Option(

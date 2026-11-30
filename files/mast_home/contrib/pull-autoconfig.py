@@ -1,4 +1,4 @@
-from mast.datapower import datapower
+from mast_datapower import datapower
 import mast.cli as cli
 from mast.cli import Params, Option
 import os

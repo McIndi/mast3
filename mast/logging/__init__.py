@@ -128,8 +128,8 @@ def make_logger(
     Arguments passed to this function determine the format,
     level, filename, time unit, interval, backup count and
     whether to propagate messages to parent loggers (defined
-    by dot seperated heirarchy ie in `mast.datapower`,
-    `datapower` is a logger with a parent logger of mast).
+    by dot separated hierarchy ie in `mast.jobs`,
+    `jobs` is a logger with a parent logger of mast).
 
     Parameters:
 
@@ -150,7 +150,7 @@ def make_logger(
     * `interval`: The number of time units to wait before rolling the
     log files as detailed [here](https://docs.python.org/3/library/logging.handlers.html#timedrotatingfilehandler)
     * `propagate`: Whether to propagate log messages up the ancestry chain
-    (ie. if you have a logger `mast.datapower`, and propagate is set to
+    (ie. if you have a logger `mast.jobs`, and propagate is set to
     `False` messages sent to the this logger will not be propagated to the
     `mast` logger). See [here](https://docs.python.org/3/library/logging.html#logging.Logger.propagate)
     for more details.

@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the commands of mast.datapower.crypto, with the
+Unit tests for the commands of mast_datapower.crypto, with the
 appliances replaced by fakes.
 """
 import contextlib
@@ -29,9 +29,9 @@ from xml.etree import ElementTree as etree
 from unittest import mock
 import openpyxl
 
-import mast.datapower.crypto as crypto
+import mast_datapower.crypto as crypto
 from mast.cli import Table, captured
-from mast.datapower.plugin_utils.results import Report, SeeDownload
+from mast_datapower.plugin_utils.results import Report, SeeDownload
 
 ENVELOPE = (
     '<env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/envelope/">'
@@ -96,7 +96,7 @@ class FakeEnvironment(object):
         self.appliances = [FakeAppliance()]
 
     # The real one: it keeps the outcome of each appliance
-    from mast.datapower.datapower.environment import Environment as _Env
+    from mast_datapower.datapower.environment import Environment as _Env
     each = _Env.each
     del _Env
 
@@ -105,9 +105,9 @@ class TestCryptoCommands(unittest.TestCase):
 
     def setUp(self):
         for target, new in (
-                ("mast.datapower.plugin_utils.params.Environment", FakeEnvironment),
-                ("mast.datapower.crypto.make_logger", mock.Mock()),
-                ("mast.datapower.crypto.sleep", mock.Mock())):
+                ("mast_datapower.plugin_utils.params.Environment", FakeEnvironment),
+                ("mast_datapower.crypto.make_logger", mock.Mock()),
+                ("mast_datapower.crypto.sleep", mock.Mock())):
             patch = mock.patch(target, new)
             patch.start()
             self.addCleanup(patch.stop)

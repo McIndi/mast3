@@ -14,8 +14,8 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the Terminal page (`mast.datapower.ssh.sessions` and
-`mast.datapower.ssh.page`), with a fake shell in place of SSH.
+Unit tests for the Terminal page (`mast_datapower.ssh.sessions` and
+`mast_datapower.ssh.page`), with a fake shell in place of SSH.
 """
 import os
 import tempfile
@@ -26,8 +26,8 @@ from unittest import mock
 from mast import jobs, registry
 from mast.auth import users
 from mast.credentials import store as credentials
-from mast.datapower.ssh import page as terminal_page
-from mast.datapower.ssh import sessions
+from mast_datapower.ssh import page as terminal_page
+from mast_datapower.ssh import sessions
 from mast.jobs.auth import Principal
 from mast.testsuite.unit.test_mast_credentials import ADMIN, role_users
 from mast.testsuite.unit.registry_helpers import register
@@ -572,7 +572,7 @@ class TestTerminalPage(WebCase):
                                                 "credential": "changer"},
                           "0 3 * * *", principal=ADMIN)
         # A worker that took it anyway would refuse to run it
-        from mast.datapower.ssh.terminal import terminal
+        from mast_datapower.ssh.terminal import terminal
         with self.assertRaises(RuntimeError):
             terminal(appliances=["dp1"])
 
@@ -620,7 +620,7 @@ class TestMastSsh(TerminalCase):
                            ["dp1"], principal=ADMIN)
 
     def recorder(self, name):
-        from mast.datapower.ssh.interactive import _Recorder
+        from mast_datapower.ssh.interactive import _Recorder
         return _Recorder(name, ["dp1"])
 
     def test_a_stored_credential_needs_change_and_a_pinned_host_key(self):
@@ -650,7 +650,7 @@ class TestMastSsh(TerminalCase):
 
     def test_a_secret_line_is_not_logged(self):
         import logging
-        from mast.datapower.datapower import DataPower
+        from mast_datapower.datapower import DataPower
 
         class Channel(object):
             def __init__(self):
@@ -691,8 +691,8 @@ class TestMastSsh(TerminalCase):
         # read with its own line, and the welcome is not in the answer
         # of the first command.
         import sys
-        from mast.datapower.datapower import DataPower
-        module = sys.modules["mast.datapower.datapower.DataPower"]
+        from mast_datapower.datapower import DataPower
+        module = sys.modules["mast_datapower.datapower.DataPower"]
 
         class Channel(object):
             def __init__(self):

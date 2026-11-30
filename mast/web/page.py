@@ -25,7 +25,7 @@ manifest (`mast.plugins.Manifest.pages`), as `module:attribute` of a
 `Page`:
 
     :::python
-    manifest = Manifest(..., pages=("mast.datapower.status.page:page",))
+    manifest = Manifest(..., pages=("mast_datapower.status.page:page",))
 
 A page of a plugin is loaded only if the plugin is used: a plugin that
 was left out has no pages. If a page of a plugin cannot be loaded, or

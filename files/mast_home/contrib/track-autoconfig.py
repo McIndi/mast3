@@ -6,7 +6,7 @@ from pygments.formatters import TerminalFormatter
 import mast.pprint as pprint
 from dulwich import porcelain as git
 from mast.timestamp import Timestamp
-from mast.datapower import datapower
+from mast_datapower import datapower
 from mast.logging import make_logger
 from io import StringIO
 from mast.cli import Cli

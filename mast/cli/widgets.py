@@ -19,7 +19,7 @@ _module_: `mast.cli.widgets`
 The widgets of core: the `widget` of a `mast.cli.Option` says how the
 web UI shows it (`mast.web.widgets`); the command line ignores it. A
 plugin may have widgets of its own (DataPower's, in
-`mast.datapower.plugin_utils.params`).
+`mast_datapower.plugin_utils.params`).
 """
 
 __all__ = ["APPLIANCES", "CREDENTIALS", "STORED_CREDENTIAL", "UPLOAD",

@@ -41,7 +41,7 @@ Options:
         clear the screen between outputs
 """
 
-from mast.datapower.datapower import Environment, STATUS_XPATH
+from mast_datapower.datapower import Environment, STATUS_XPATH
 import re
 import os
 import sys

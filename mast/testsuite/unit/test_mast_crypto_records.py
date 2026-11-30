@@ -16,7 +16,7 @@
 """
 Unit tests for the normalized records of the crypto inventory (step 8a):
 `mast.crypto.records`, core's writer (`mast.crypto.writer`) and the
-records of DataPower (`mast.datapower.crypto.normalize`), on what the
+records of DataPower (`mast_datapower.crypto.normalize`), on what the
 DataPower 11.0.0.3 container of `mast/testsuite/data/crypto` answered.
 """
 import os
@@ -31,7 +31,7 @@ from mast.crypto.models import (
     CryptoAsset, CryptoCertificate, CryptoEndpoint, CryptoKeyDetails,
     CryptoRelation, CryptoTLS)
 from mast.crypto.records import Collected
-from mast.datapower.crypto import inventory, normalize
+from mast_datapower.crypto import inventory, normalize
 from mast.crypto.models import CryptoSnapshot
 from mast.jobs import db, schemas
 from mast.testsuite.integration.crypto_lab import (
@@ -476,7 +476,7 @@ class TestDataPower(SqliteCase):
                          {"class": "CryptoIdentCred", "name": "lab-idcred"})
 
     def test_what_names_an_object_or_a_file(self):
-        from mast.datapower.crypto.normalize import normalize
+        from mast_datapower.crypto.normalize import normalize
         found = dict(self.found, objects=dict(self.found["objects"]))
         key = (DOMAIN, "SSLServerProfile", "lab-server-profile")
         found["objects"][key] = dict(found["objects"][key], attrs=dict(

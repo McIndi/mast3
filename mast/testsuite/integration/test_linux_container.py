@@ -132,7 +132,7 @@ class LinuxHostCase(unittest.TestCase):
         registry.pin("web1", "ssh", self.host.host_key(), "test")
 
     def collect(self, credential=PASSWORD):
-        from mast.linux import commands
+        from mast_linux import commands
         return commands.collect_crypto(
             targets=["web1"],
             credentials=["{}:{}".format(USERNAME, credential)])
@@ -203,7 +203,7 @@ class TestTheHost(LinuxHostCase):
 
     def test_no_key_leaves_the_host(self):
         # Every answer of the host, as the collector reads it
-        from mast.linux import host as hosts
+        from mast_linux import host as hosts
         answers = []
         real = hosts.Host.run_on
 

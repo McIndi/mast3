@@ -9,7 +9,7 @@ from datetime import datetime
 from dateutil import parser, tz
 from collections import defaultdict
 from mast.logging import make_logger
-import mast.datapower.datapower as datapower
+import mast_datapower.datapower as datapower
 
 def insert_newlines(string, every=64):
     return '\n'.join(string[i:i+every] for i in range(0, len(string), every))

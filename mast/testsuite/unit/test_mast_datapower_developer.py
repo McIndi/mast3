@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the commands of mast.datapower.developer, with the
+Unit tests for the commands of mast_datapower.developer, with the
 appliances replaced by fakes. The integration tests run the same
 commands against a real DataPower.
 """
@@ -30,10 +30,10 @@ from xml.etree import ElementTree as etree
 
 from unittest import mock
 
-import mast.datapower.developer as developer
+import mast_datapower.developer as developer
 from mast.cli import captured
-from mast.datapower.developer.developer import cli
-from mast.datapower.plugin_utils.results import ActionResults, ListResults, SeeDownload
+from mast_datapower.developer.developer import cli
+from mast_datapower.plugin_utils.results import ActionResults, ListResults, SeeDownload
 
 
 class FakeResponse(object):
@@ -78,7 +78,7 @@ class FakeEnvironment(object):
         self.actions = []
 
     # The real one: it keeps the outcome of each appliance
-    from mast.datapower.datapower.environment import Environment as _Env
+    from mast_datapower.datapower.environment import Environment as _Env
     each = _Env.each
     del _Env
 
@@ -93,14 +93,14 @@ class TestDeveloperCommands(unittest.TestCase):
 
     def setUp(self):
         patch = mock.patch(
-            "mast.datapower.plugin_utils.params.Environment", FakeEnvironment)
+            "mast_datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
         self.addCleanup(patch.stop)
         self.out_dir = tempfile.mkdtemp(dir=os.path.join(
             os.environ["MAST_HOME"], "tmp"))
 
     def test_environment_is_built_from_the_shared_parameters(self):
-        from mast.datapower.system import system
+        from mast_datapower.system import system
         result = system.flush_document_cache(
             appliances=["dp1"], credentials=["user:pass"], timeout=5,
             no_check_hostname=True, Domain="default", xml_manager="default")

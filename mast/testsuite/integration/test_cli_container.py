@@ -24,7 +24,7 @@ The commands run with a private MAST_HOME, so that the tests can add
 the container to `hosts.conf`, `appliances.conf` and
 `environments.conf` and leave the real configuration alone.
 
-By default the commands run as `python -m mast.datapower.<module>` with
+By default the commands run as `python -m mast_datapower.<module>` with
 the interpreter of the tests. If MAST_TEST_HOME names a MAST home (a
 development home made by `./mast-setup --development-mode`, or an
 unzipped installer), the commands run through the launchers of that

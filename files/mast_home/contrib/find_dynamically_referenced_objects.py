@@ -4,7 +4,7 @@ from mast.cli import Cli
 from mast.cli import Params, Option
 from glob import glob
 from mast.logging import make_logger
-from mast.datapower.datapower import CONFIG_XPATH
+from mast_datapower.datapower import CONFIG_XPATH
 from collections import defaultdict
 from lxml import etree
 

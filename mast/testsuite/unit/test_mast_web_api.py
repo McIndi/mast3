@@ -34,7 +34,7 @@ from mast import jobs
 from mast.auth import users
 from mast.cli import Cli, Option, Params, Table, Text
 from mast.jobs import queue, registry
-from mast.datapower.plugin_utils import results as dp_results
+from mast_datapower.plugin_utils import results as dp_results
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, submit
 from mast.testsuite.unit.web_helpers import PASSWORD, WebCase
 from mast.web import api, catalog, uploads, widgets
@@ -621,8 +621,8 @@ class TestChoices(ApiCase):
 
     def test_configured_asks_the_appliances(self):
         self.login("operator")
-        from mast.datapower.plugin_utils import choices
-        with mock.patch("mast.datapower.datapower.Environment") as env, \
+        from mast_datapower.plugin_utils import choices
+        with mock.patch("mast_datapower.datapower.Environment") as env, \
                 mock.patch.object(choices, "choices",
                                   return_value=["default", "dev"]) as asked:
             answer = self.api_post("/choices/configured:Domain", {
@@ -775,8 +775,8 @@ class TestResultData(unittest.TestCase):
         self.assertEqual(data["items"][1]["text"], "a step")
 
     def test_xml_and_ethernet_results(self):
-        from mast.datapower.network.network import EthernetInterfaceResults
-        from mast.datapower.system.system import XMLResults
+        from mast_datapower.network.network import EthernetInterfaceResults
+        from mast_datapower.system.system import XMLResults
         for result in (XMLResults("status"), EthernetInterfaceResults({})):
             with self.subTest(result=type(result).__name__):
                 data = result.data()
@@ -812,7 +812,7 @@ class TestConnectivity(ApiCase):
             jobs.run_next("w-test")
             return job_id
         self.start.side_effect = start_and_run
-        from mast.datapower.system import system as dp_system
+        from mast_datapower.system import system as dp_system
 
         def tested(appliance, timeout):
             ok = appliance.hostname != "dp2"
@@ -826,7 +826,7 @@ class TestConnectivity(ApiCase):
         class Env(object):
             def __init__(self, names, credentials=None, **kwargs):
                 self.appliances = [mock.Mock(hostname=n) for n in names]
-        patcher = mock.patch("mast.datapower.plugin_utils.params.Environment", Env)
+        patcher = mock.patch("mast_datapower.plugin_utils.params.Environment", Env)
         patcher.start()
         self.addCleanup(patcher.stop)
 

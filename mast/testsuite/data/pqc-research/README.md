@@ -14,4 +14,4 @@ against a Python server that offers `X25519MLKEM768`, `X25519` or the
 OpenSSL default.
 
 `test_mast_datapower_crypto_pqc` checks
-`mast.datapower.crypto.pqc.effective_groups` against every row.
+`mast_datapower.crypto.pqc.effective_groups` against every row.

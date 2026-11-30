@@ -137,7 +137,7 @@ class TestDevelopmentMode(unittest.TestCase):
             # Nothing that the run wrote is in the clone.
             status = subprocess.run(["git", "status", "--porcelain"], cwd=clone,
                                     capture_output=True, text=True, check=True).stdout
-            self.assertEqual(status.split("\n")[0].strip(), "M mast/datapower/system/system.py")
+            self.assertEqual(status.split("\n")[0].strip(), "M mast_datapower/system/system.py")
             self.assertEqual(len(status.strip().splitlines()), 1, status)
 
 

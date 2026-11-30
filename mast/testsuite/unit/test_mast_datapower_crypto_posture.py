@@ -29,8 +29,8 @@ from mast import jobs, registry
 from mast.credentials import store as credentials
 from mast.crypto import posture
 from mast.crypto import rules
-from mast.datapower.crypto import inventory
-from mast.datapower.crypto.models import DETAILS
+from mast_datapower.crypto import inventory
+from mast_datapower.crypto.models import DETAILS
 from mast.crypto.models import CryptoException, CryptoFinding, CryptoSnapshot
 from mast.crypto.rules import Settings
 from mast.jobs import db
@@ -676,7 +676,7 @@ class TestCommands(PostureCase):
         with mock.patch.object(posture, "evaluate", return_value=4) as run:
             from mast.testsuite.unit.test_mast_datapower_crypto_inventory import (
                 FakeEnvironment)
-            with mock.patch("mast.datapower.plugin_utils.params.Environment",
+            with mock.patch("mast_datapower.plugin_utils.params.Environment",
                             FakeEnvironment):
                 result = inventory.inventory_appliance(appliances=["dp1"],
                                                        credentials=["u:p"],

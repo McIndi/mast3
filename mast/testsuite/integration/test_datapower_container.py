@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Integration tests for `mast.datapower.datapower.DataPower`.
+Integration tests for `mast_datapower.datapower.DataPower`.
 
 The test classes share one DataPower container. Each class uses its
 own domain, user and object names, and removes what it creates, so the
@@ -39,7 +39,7 @@ import time
 import unittest
 import zipfile
 
-from mast.datapower.datapower import DataPower
+from mast_datapower.datapower import DataPower
 from mast.testsuite.integration.container import (
     ContainerUnavailable,
     DataPowerContainer,
@@ -187,11 +187,11 @@ class TestDomains(ContainerTestCase):
         """The command that fills the lists of objects in the web UI
         finds a domain that was just made, on the appliance."""
         from unittest import mock
-        from mast.datapower import system
-        from mast.datapower.plugin_utils import choices
+        from mast_datapower import system
+        from mast_datapower.plugin_utils import choices
         self.fresh_domain("listed")
 
-        from mast.datapower.datapower.environment import Environment
+        from mast_datapower.datapower.environment import Environment
 
         class Env(object):
             each = Environment.each
@@ -199,7 +199,7 @@ class TestDomains(ContainerTestCase):
             def __init__(env, *args, **kwargs):
                 env.appliances = [self.dp]
 
-        with mock.patch("mast.datapower.plugin_utils.params.Environment", Env):
+        with mock.patch("mast_datapower.plugin_utils.params.Environment", Env):
             result = system.list_objects(
                 appliances=["dp"], credentials=["x:y"], ObjectClass="Domain")
         names = choices.from_result(result.data())
@@ -209,7 +209,7 @@ class TestDomains(ContainerTestCase):
     def test_a_status_poll(self):
         """The status providers of mast-status collect, on this
         firmware."""
-        from mast.datapower.status import collector
+        from mast_datapower.status import collector
         self.fresh_domain("polled")
         values = collector.poll(self.dp, delay=0.1)
         detail = values.pop("detail")
@@ -254,8 +254,8 @@ class TestCryptoInventory(ContainerTestCase):
 
     def test_both_methods_find_the_same(self):
         from unittest import mock
-        from mast.datapower.crypto import inventory
-        from mast.datapower.crypto.models import EXPORT
+        from mast_datapower.crypto import inventory
+        from mast_datapower.crypto.models import EXPORT
         from mast.testsuite.integration.crypto_lab import (
             ALIAS_PASSWORD, LAB, PLAINTEXT_PASSWORD)
         by_details = inventory.collect(self.dp, [self.DOMAIN], delay=0.1)
@@ -296,7 +296,7 @@ class TestCryptoInventory(ContainerTestCase):
     def test_the_normalized_records(self):
         # What this firmware answers is checked as core's records
         # (step 8a), and has the roles and links of the lab
-        from mast.datapower.crypto import inventory, normalize
+        from mast_datapower.crypto import inventory, normalize
         from mast.testsuite.integration.crypto_lab import (
             ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
         found = inventory.collect(self.dp, [self.DOMAIN], delay=0.1)
@@ -340,7 +340,7 @@ class TestCryptoInventory(ContainerTestCase):
 
         from mast import registry
         from mast.crypto import export
-        from mast.datapower.crypto import inventory
+        from mast_datapower.crypto import inventory
         from mast.jobs import db
         from mast.testsuite.integration.crypto_lab import (
             ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
@@ -613,14 +613,14 @@ if __name__ == "__main__":
 
 
 class TestTerminal(ContainerTestCase):
-    """A session of the Terminal page (mast.datapower.ssh.sessions) to
+    """A session of the Terminal page (mast_datapower.ssh.sessions) to
     the container: two lines, the transcript, the job."""
 
     def test_a_session(self):
         import types
 
         from mast import jobs
-        from mast.datapower.ssh import sessions
+        from mast_datapower.ssh import sessions
         from mast.jobs import db
         from mast.jobs.auth import Principal
         from mast.testsuite.integration.container import PASSWORD, USERNAME

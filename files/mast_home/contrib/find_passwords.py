@@ -4,7 +4,7 @@ from lxml import etree
 from mast.cli import Cli
 from mast.cli import Params, Option
 from mast.logging import make_logger
-from mast.datapower.datapower import Environment
+from mast_datapower.datapower import Environment
 
 def get_obj_path(node):
     return '/{}/{}[@name="{}"]'.format(

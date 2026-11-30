@@ -1,5 +1,5 @@
 from collections import defaultdict
-from mast.datapower import datapower
+from mast_datapower import datapower
 from mast.logging import make_logger
 from mast.cli import Cli
 from mast.cli import Params, Option
