@@ -795,6 +795,16 @@ certificate.
 * The rule `linux.key-file-exposed` (high) finds a key file that every
 user can read or write, or that the user of MAST can read: MAST needs
 the certificates only, so give it a user that cannot read the keys.
+* `tls_endpoints` names the TLS ports to read, one per line: `host:port`
+(`[address]:port` for IPv6), or a port of the host's own address, then
+the SNI name if the server needs one (`443 shop.example.com`). MAST
+connects to each from the MAST host, as a client (no operation runs on
+the host for it), and keeps the certificate that it presents: one of
+the certificates of the sources if the fingerprint is the same, else
+the certificate as seen. Its protocols, ciphers and groups are not
+collected here; `mast crypto probe` probes these ports, with their SNI
+names. An endpoint that cannot be reached is down, and the snapshot is
+partial.
 * The operations are fixed (`find`, `openssl`, `grep -q`, `test -r`),
 each on one quoted path under a permitted root. Symbolic links are
 followed (`/etc/ssl/certs` is mostly links), but what comes back is
