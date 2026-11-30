@@ -100,6 +100,11 @@ class FakeEnvironment(object):
     }
     routing_status_3 = True
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
     def __init__(self, hostnames, credentials=None, timeout=120,
                  check_hostname=True):
         self.appliances = [FakeAppliance("dp1"), FakeAppliance("dp2")]

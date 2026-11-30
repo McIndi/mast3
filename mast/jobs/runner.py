@@ -76,7 +76,8 @@ import traceback
 import uuid
 
 from mast.cli import Result, guarded, listening
-from mast.cli.results import stored_credential, stored_identity, strip_ansi
+from mast.cli.results import (
+    stored_credential, stored_identity, strip_ansi, tracking_targets)
 from mast.jobs import config, queue, secrets
 from mast.jobs.models import CANCELLED, FAILED, PARTIAL, SUCCEEDED
 from mast.logging import make_logger
@@ -457,6 +458,7 @@ def _call(job_id, worker_id, store, guard, redact, lease=None):
     Put the function that removes the secret parameters of the job in
     `redact[0]`. Return the arguments for `queue.finish`, not yet
     redacted."""
+    tracker = None
     try:
         command, values = queue.load(job_id, worker_id)
         # A target that was removed or changed since the job was queued
@@ -489,7 +491,8 @@ def _call(job_id, worker_id, store, guard, redact, lease=None):
             with listening(lambda message: store(strip_ansi(message))), \
                     guarded(guard), \
                     _stored_credential(name if found else None), \
-                    stored_identity(identity):
+                    stored_identity(identity), \
+                    tracking_targets() as tracker:
                 result = command.fn(command.model(**values))
         finally:
             _current.reset(token)
@@ -511,8 +514,14 @@ def _call(job_id, worker_id, store, guard, redact, lease=None):
         return {"status": FAILED,
                 "error": "The command exited with status {}".format(exc.code)}
     except Exception as exc:
-        return {"status": FAILED,
-                "error": "{}: {}".format(type(exc).__name__, exc),
+        error = "{}: {}".format(type(exc).__name__, exc)
+        progress = tracker.progress if tracker is not None else None
+        if progress is None or not progress.targets:
+            return {"status": FAILED, "error": error,
+                    "history": traceback.format_exc()}
+        # What happened to each target: partial if some were done
+        return {"status": PARTIAL if progress.done else FAILED,
+                "error": progress.describe(error),
                 "history": traceback.format_exc()}
     if not isinstance(result, Result):
         return {"status": SUCCEEDED}

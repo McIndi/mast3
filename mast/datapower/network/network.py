@@ -92,7 +92,7 @@ on the specified appliances."""
         "Attempting to check connectivity of {}".format(str(env.appliances)))
 
     rows = []
-    for appliance in env.appliances:
+    for appliance in env.each():
         xml = str(appliance.check_xml_mgmt())
         logger.debug("connectivity to xml mgmt interface: {}".format(xml))
         web = str(appliance.check_web_mgmt())
@@ -126,7 +126,7 @@ host at each remote port."""
             str(params.remote_ports)))
 
     rows = []
-    for appliance in env.appliances:
+    for appliance in env.each():
         for host in params.remote_hosts:
             for port in params.remote_ports:
                 resp = appliance.TCPConnectionTest(

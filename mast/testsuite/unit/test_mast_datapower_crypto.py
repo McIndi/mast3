@@ -95,6 +95,11 @@ class FakeEnvironment(object):
     def __init__(self, hostnames, *args, **kwargs):
         self.appliances = [FakeAppliance()]
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
 
 class TestCryptoCommands(unittest.TestCase):
 

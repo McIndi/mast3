@@ -209,7 +209,7 @@ model. This is `list-domains`, a little shortened:
         common domains."""
         env = params.environment()
         domains = {{}}
-        for appliance in env.appliances:
+        for appliance in env.each():
             say("Asking {{}} for its domains".format(appliance.hostname))
             domains[appliance.hostname] = sorted(appliance.domains)
         return CommonItems("Domains", domains, env)
@@ -293,7 +293,12 @@ your own can return a `Table` from `table()` (see
 `mast.datapower.plugin_utils.results`). Escape every value from an appliance in
 `html()`: the web UI puts that HTML into the page. The outcome of the result
 (`succeeded`, `partial` or `failed`) is the status of the job and
-decides the exit status of the program.
+decides the exit status of the program. Go through the appliances with
+`env.each()` (or `env.perform_action`), not `env.appliances`: if the
+command fails part way, its job then says on which appliances it was
+done, which one failed and which were not attempted, and is `partial`
+if some were done. A command of another plugin does the same with
+`mast.cli.results.each_target`.
 
 The new command is on the command line, in both web GUIs and in the
 CLI Reference at once: the Commands page of the web UI makes its form

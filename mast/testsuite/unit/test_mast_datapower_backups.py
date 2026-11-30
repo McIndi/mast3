@@ -96,6 +96,11 @@ class FakeAppliance(object):
 class FakeEnvironment(object):
     backup = zip_bytes()
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
     def __init__(self, hostnames, *args, **kwargs):
         self.created_with = (hostnames, args, kwargs)
         self.appliances = [FakeAppliance()]

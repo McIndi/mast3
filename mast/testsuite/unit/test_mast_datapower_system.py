@@ -127,6 +127,11 @@ class FakeEnvironment(object):
     # The parameters of every environment that the commands made
     made = []
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
     def __init__(self, hostnames, credentials=None, timeout=120,
                  check_hostname=True):
         if isinstance(hostnames, str):

@@ -114,7 +114,7 @@ A spreadsheet. The web GUI also shows a table."""
         "time-until-expiration",
     ]
     rows = [header_row]
-    for appliance in env.appliances:
+    for appliance in env.each():
         logger.info("Checking appliance {}".format(appliance.hostname))
         say(appliance.hostname)
         _domains = domains
@@ -282,7 +282,7 @@ A table and an excel spreadsheet."""
                   "modified"]
     rows = [header_row]
 
-    for appliance in env.appliances:
+    for appliance in env.each():
         say(appliance.hostname)
         domain = "default"
 
@@ -360,7 +360,7 @@ Downloaded files"""
     logger = make_logger("export-certs")
     env = params.environment()
 
-    for appliance in env.appliances:
+    for appliance in env.each():
         logger.info("Checking appliance {}".format(appliance.hostname))
         say(appliance.hostname)
 

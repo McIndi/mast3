@@ -49,6 +49,7 @@ __all__ = ["Result", "Text", "Table", "say", "captured", "listening",
            "checkpoint", "guarded", "stored_credential",
            "using_stored_credential", "stored_credential_name",
            "SSHIdentity", "stored_identity", "current_identity",
+           "each_target", "tracking_targets", "TargetProgress",
            "SUCCEEDED", "PARTIAL", "FAILED"]
 
 # The values of Result.outcome. The job queue uses the same words for
@@ -61,6 +62,7 @@ _sink = contextvars.ContextVar("mast_cli_sink", default=None)
 _guard = contextvars.ContextVar("mast_cli_guard", default=None)
 _stored = contextvars.ContextVar("mast_cli_stored_credential", default=False)
 _identity = contextvars.ContextVar("mast_cli_identity", default=None)
+_tracker = contextvars.ContextVar("mast_cli_target_tracker", default=None)
 
 # The escape codes of a terminal: CSI (colors, cursor moves), OSC
 # (titles) and the short two-character ones
@@ -374,3 +376,82 @@ class Table(Result):
             out.append("</tr>")
         out.append("</table>")
         return "\n".join(out)
+
+
+# The outcome of each target
+# ==========================
+
+class TargetProgress(object):
+    """
+    _class_: `mast.cli.results.TargetProgress`
+
+    How far a command got through its targets (`each_target`): the
+    names of the `targets`, those that are `done`, and the one it was at
+    (`current`), if any. When the command fails, `describe` says what
+    happened to each target.
+    """
+
+    def __init__(self, targets):
+        self.targets = list(targets)
+        self.done = []
+        self.current = None
+
+    def describe(self, error):
+        """What happened to each target, for a command that failed with
+        `error` (text)."""
+        parts = []
+        if self.current is not None:
+            parts.append("{} failed: {}".format(self.current, error))
+        else:
+            parts.append("It failed after its targets: {}".format(error))
+        if self.done:
+            parts.append("done on {}".format(", ".join(self.done)))
+        rest = [t for t in self.targets
+                if t not in self.done and t != self.current]
+        if rest:
+            parts.append("not attempted on {}".format(", ".join(rest)))
+        return "; ".join(parts) + "."
+
+
+class _Tracker(object):
+    progress = None
+
+
+@contextlib.contextmanager
+def tracking_targets():
+    """
+    _function_: `mast.cli.results.tracking_targets()`
+
+    Keep the progress of the targets of what runs in the block: it yields
+    an object whose `progress` is the last `TargetProgress` that
+    `each_target` made in it, or None. The runner of the jobs uses it to
+    say what a command that failed did to each target.
+    """
+    tracker = _Tracker()
+    token = _tracker.set(tracker)
+    try:
+        yield tracker
+    finally:
+        _tracker.reset(token)
+
+
+def each_target(items, name=str):
+    """
+    _function_: `mast.cli.results.each_target(items, name=str)`
+
+    Yield each of `items` (the targets of a command, in order), keeping
+    which are done and which one the command is at, so that if it fails
+    its job says what happened to each target: done, failed or not
+    attempted (`tracking_targets`). `name` gives the name of an item.
+    """
+    items = list(items)
+    progress = TargetProgress(name(item) for item in items)
+    tracker = _tracker.get()
+    if tracker is not None:
+        tracker.progress = progress
+    for item, label in zip(items, progress.targets):
+        progress.current = label
+        yield item
+        progress.done.append(label)
+        progress.current = None
+

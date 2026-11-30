@@ -116,7 +116,7 @@ def _import(params: Import):
     results = {}
     out_dir = os.path.join(params.out_dir, "import_results", t.timestamp)
     os.makedirs(out_dir)
-    for appliance in env.appliances:
+    for appliance in env.each():
         say(appliance.hostname)
         results[appliance.hostname] = {}
         domains = params.Domain
@@ -245,7 +245,7 @@ def list_probes(params: ListProbes):
     """Lists all enabled probes in all specified domains"""
     env = params.environment()
     results = {}
-    for appliance in env.appliances:
+    for appliance in env.each():
         domains = params.Domain
         if "all-domains" in domains:
             domains = appliance.domains

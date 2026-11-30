@@ -79,6 +79,11 @@ class FakeEnvironment(object):
         self.appliances = [FakeAppliance()]
         self.actions = []
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
     def perform_action(self, action, **kwargs):
         self.actions.append((action, kwargs))
         if action == "getfile":

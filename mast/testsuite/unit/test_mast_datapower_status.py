@@ -127,6 +127,11 @@ class FakeEnvironment(object):
     """Environment, with the fake appliances of `appliances`."""
     appliances_by_name = {}
 
+    # The real one: it keeps the outcome of each appliance
+    from mast.datapower.datapower.environment import Environment as _Env
+    each = _Env.each
+    del _Env
+
     def __init__(self, hostnames, credentials=None, timeout=120,
                  check_hostname=True):
         self.appliances = [

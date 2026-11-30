@@ -706,7 +706,7 @@ yourself only to read one appliance again."""
     from mast.datapower.plugin_utils.results import history
     env = params.environment()
     rows, oks = [], []
-    for appliance in env.appliances:
+    for appliance in env.each():
         record = getattr(appliance, "_record", None)
         started = _now()
         try:

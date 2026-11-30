@@ -45,6 +45,12 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **A job that fails part way says what happened to each target**
+(step 9). A DataPower command that fails on one appliance of several
+still stops there, but its job now names the appliances it was done
+on, the one that failed and why, and those not attempted; it is
+`partial` (exit status 1) if some were done, not `failed`.
+
 * **Core has no DataPower code** (step 9). `mast.plugin_utils` is
 `mast.datapower.plugin_utils` (a script that imports it must change),
 and core's widgets are `mast.cli.widgets`. Run `./mast jobs upgrade-db`:

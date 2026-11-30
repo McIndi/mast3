@@ -116,12 +116,23 @@ class Environment(object):
         if not hasattr(self, 'appliances') or not self.appliances:
             raise IndexError("appliances not defined in environment")
         responses = {}
-        for appliance in self.appliances:
+        for appliance in self.each():
             if not hasattr(appliance, func):
                 raise ValueError(
                     "Method %s does not exist in DataPower class" % (func))
             responses[appliance.hostname] = getattr(appliance, func)(**kwargs)
         return responses
+
+    def each(self):
+        """
+        _method_: `Environment.each(self)`
+
+        Yield each appliance, in order, keeping which are done
+        (`mast.cli.results.each_target`): if the command fails, its job
+        says what happened to each appliance.
+        """
+        from mast.cli.results import each_target
+        return each_target(self.appliances, _name_of)
 
     def common_config(self, _class):
         """Find configuration objects across the environment which
@@ -179,3 +190,11 @@ class Environment(object):
 #    def _call_method(self, func, hostname, out_queue, **kwargs):
 #        out_queue.put((hostname, func(**kwargs)))
 #
+
+
+def _name_of(appliance):
+    """The name of an appliance for people: its name in the registry,
+    else its hostname."""
+    record = getattr(appliance, "_record", None)
+    return getattr(record, "name", None) or appliance.hostname
+

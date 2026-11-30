@@ -234,7 +234,7 @@ Here is what is possible (will be done in this order):
     report = Report()
 
     # Loop through appliances so we will only affect one appliance at a time
-    for appliance in env.appliances:
+    for appliance in env.each():
 
         # Secure Backup
         if params.do_secure_backup:
@@ -404,7 +404,7 @@ an object audit."""
     # Each step is the result of another command, with its own history
     report = Report()
 
-    for appliance in env.appliances:
+    for appliance in env.each():
         appliance.log_info("Deployment started on {}".format(
             appliance.hostname))
         # The parameters that every step needs to reach this appliance
@@ -539,7 +539,7 @@ DO NOT RUN AS ROOT!!!"""
     # Each step is the result of another command, with its own history
     report = Report()
 
-    for appliance in env.appliances:
+    for appliance in env.each():
         one = dict(
             appliances=[appliance.hostname],
             credentials=[appliance.credentials],
@@ -612,7 +612,7 @@ def _password_map_alias(params, method, action, message, **kwargs):
             failed.append(key)
         say("\t\t{}".format("\n\t\t".join(lines).strip()))
 
-    for appliance in env.appliances:
+    for appliance in env.each():
         say(appliance.hostname)
         say("\t" + message)
         response = getattr(appliance, method)(
