@@ -124,6 +124,17 @@ def make_cli():
                 raise RuntimeError("the appliance said no")
         return Text("each done")
 
+    @cli.command("nested", effect="change")
+    def nested(params: Work):
+        """Run, on each appliance, a step that loops over its own
+        targets (as deploy runs other commands on each appliance)."""
+        from mast.cli.results import each_target
+        for name in each_target(params.appliances):
+            for part in each_target([name, name + "-part"]):
+                if part.startswith("bad") and part.endswith("-part"):
+                    raise RuntimeError("the appliance said no")
+        return Text("nested done")
+
     @cli.command("meet", effect="change")
     def meet(params: Work):
         """Wait for another job that runs at the same time."""
@@ -2291,6 +2302,17 @@ class TestTheOutcomeOfEachTarget(JobsCase):
 
     def test_some_were_done(self):
         info = self.run_each(["dp1", "bad2", "dp3"])
+        self.assertEqual(info.status, jobs.PARTIAL)
+        self.assertEqual(
+            info.error, "bad2 failed: RuntimeError: the appliance said no; "
+                        "done on dp1; not attempted on dp3.")
+
+    def test_a_loop_in_a_loop(self):
+        # The outer loop is what the command did to each appliance
+        job_id = jobs.submit("test.nested",
+                             {"appliances": ["dp1", "bad2", "dp3"]})
+        jobs.run_next("w1")
+        info = jobs.get(job_id)
         self.assertEqual(info.status, jobs.PARTIAL)
         self.assertEqual(
             info.error, "bad2 failed: RuntimeError: the appliance said no; "

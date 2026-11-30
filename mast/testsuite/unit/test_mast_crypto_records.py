@@ -311,9 +311,13 @@ class TestOlderTables(SqliteCase):
         self.assertTrue(there())
         self.assertEqual(schemas.owners(plain)["datapower"][0],
                          "crypto_cert_cache")
-        # Core back to 0005: the plugin keeps it (no second table)
+        # Core back to 0005: the plugin keeps it (no second table); and
+        # core up again does not drop the plugin's table
         db.downgrade("0005", plain)
         self.assertTrue(there())
+        db.upgrade(plain)
+        self.assertTrue(there())
+        db.downgrade("0005", plain)
         # The plugin back to 0001: core at 0005 had it, but the
         # plugin's downgrade drops it
         db.downgrade("0001", plain, owner="datapower")

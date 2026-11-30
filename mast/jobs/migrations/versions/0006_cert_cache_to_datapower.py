@@ -18,7 +18,8 @@ the certificates that the DataPower collector read (`crypto_cert_cache`)
 is a table of the DataPower plugin now (its revision 0002), not of
 core. It is only a cache: it is dropped here and made again, empty, by
 the plugin. Both check whether the table is there, so that their order
-does not matter."""
+does not matter; and this one keeps it if the plugin is at its 0002
+already (core taken back to 0005 and up again)."""
 import sqlalchemy as sa
 from alembic import op
 
@@ -34,8 +35,19 @@ def _exists():
     return TABLE in sa.inspect(op.get_bind()).get_table_names()
 
 
+def _plugin_has_it():
+    """True if the DataPower plugin is at its revision 0002 or newer: the
+    table is its own then (core was taken back to 0005 and up again)."""
+    bind = op.get_bind()
+    if "mast_schema_datapower" not in sa.inspect(bind).get_table_names():
+        return False
+    found = bind.execute(sa.text(
+        "SELECT version_num FROM mast_schema_datapower")).scalar()
+    return bool(found) and found.isdigit() and int(found) >= 2
+
+
 def upgrade():
-    if _exists():
+    if _exists() and not _plugin_has_it():
         op.drop_table(TABLE)
 
 

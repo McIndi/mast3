@@ -415,6 +415,8 @@ class TargetProgress(object):
 
 class _Tracker(object):
     progress = None
+    # How many each_target loops run now, one in the other
+    depth = 0
 
 
 @contextlib.contextmanager
@@ -443,15 +445,27 @@ def each_target(items, name=str):
     which are done and which one the command is at, so that if it fails
     its job says what happened to each target: done, failed or not
     attempted (`tracking_targets`). `name` gives the name of an item.
+    In a loop of another `each_target`, the outer loop's progress is
+    the one that is kept.
     """
     items = list(items)
     progress = TargetProgress(name(item) for item in items)
     tracker = _tracker.get()
+    # A loop in a loop (a command that runs other commands on each
+    # target, as deploy does) keeps the progress of the outer one: that
+    # is what the command did to each target
+    outer = tracker is None or tracker.depth == 0
     if tracker is not None:
-        tracker.progress = progress
-    for item, label in zip(items, progress.targets):
-        progress.current = label
-        yield item
-        progress.done.append(label)
-        progress.current = None
+        if outer:
+            tracker.progress = progress
+        tracker.depth += 1
+    try:
+        for item, label in zip(items, progress.targets):
+            progress.current = label
+            yield item
+            progress.done.append(label)
+            progress.current = None
+    finally:
+        if tracker is not None:
+            tracker.depth -= 1
 
