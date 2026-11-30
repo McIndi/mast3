@@ -43,6 +43,16 @@ cannot read is known by its name (`.key`). Its algorithm and size are
 Each certificate and key is `stored-in` the `file` asset of its source,
 and its scope is the source. Nothing secret leaves the host: no key, no
 content of a file that holds one.
+
+The explicit TLS endpoints (`tls_endpoints`: `host:port` or a port,
+then the SNI name) are read from MAST, as a client: each is a
+`listener` that `uses` a `tls-server`, which `presents` its
+certificate: one of the sources if the fingerprint is the same, else a
+certificate seen on the wire. Its protocols, ciphers and groups are
+`not collected`: one handshake says what was negotiated (kept in its
+native record), not what the server allows; `mast crypto probe` sees
+that, on the ports that `ports` gives it, with their SNI names. An
+endpoint that cannot be reached is `down`, and a problem.
 """
 import posixpath
 import re
@@ -50,7 +60,8 @@ from datetime import datetime, timezone
 
 from mast.linux import host as hosts
 
-__all__ = ["COLLECTOR", "collect", "sources_of", "roots_of", "DEFAULT_ROOTS"]
+__all__ = ["COLLECTOR", "collect", "sources_of", "roots_of", "endpoints_of",
+           "ports", "DEFAULT_ROOTS"]
 
 COLLECTOR = "linux.files"
 
@@ -90,6 +101,65 @@ def sources_of(target):
     return found
 
 
+def endpoints_of(target):
+    """
+    _function_: `mast.linux.crypto.endpoints_of(target)`
+
+    The explicit TLS endpoints of a host (`tls_endpoints`), as `[(host,
+    port, server_name)]`, in order and without repeats. A line is
+    `host:port` (`[address]:port` for IPv6) or a port of the host's own
+    address, then the SNI name, if any. Raises `ValueError` for a line
+    that is not one.
+    """
+    found = []
+    for line in _lines(target.attr("tls_endpoints")):
+        parts = line.split()
+        if len(parts) > 2:
+            raise ValueError("{!r} is not host:port [server name]".format(
+                line))
+        where, name = parts[0], parts[1] if len(parts) == 2 else None
+        if where.isdigit():
+            host, port = target.address, where
+        else:
+            host, sep, port = where.rpartition(":")
+            host = host.strip("[]")
+            if not sep or not host:
+                raise ValueError("{!r} is not host:port [server name]"
+                                 .format(line))
+        if not port.isdigit() or not 0 < int(port) < 65536:
+            raise ValueError("{!r} has no port from 1 to 65535".format(line))
+        item = (host, int(port), name)
+        if item not in found:
+            found.append(item)
+    return found
+
+
+def _endpoint_label(host, port, name):
+    where = "[{}]:{}".format(host, port) if ":" in host else \
+        "{}:{}".format(host, port)
+    return "{} ({})".format(where, name) if name else where
+
+
+def ports(target, snapshot_id):
+    """
+    _function_: `mast.linux.crypto.ports(target, snapshot_id)`
+
+    The TLS ports of a host for `mast crypto probe`
+    (`mast.plugins.Collector.ports`): its explicit TLS endpoints, each
+    with its SNI name. The snapshot is not needed: the endpoints are the
+    host's attributes.
+    """
+    try:
+        endpoints = endpoints_of(target)
+    except ValueError:
+        return []
+    return [(host, port, {"kind": "listener", "domain": "",
+                          "class": "tls-listener",
+                          "name": _endpoint_label(host, port, name),
+                          "server_name": name})
+            for host, port, name in endpoints]
+
+
 def roots_of(target):
     """
     _function_: `mast.linux.crypto.roots_of(target)`
@@ -123,6 +193,7 @@ class _Collector(object):
     def __init__(self, host):
         self.host = host
         self.assets, self.certificates, self.keys = [], [], []
+        self.tls, self.endpoints = [], []
         self.relations, self.problems = [], []
         self.openssl = True
         self.der = False
@@ -264,6 +335,89 @@ class _Collector(object):
                                    "type": "stored-in"})
 
 
+def _endpoints(found, target, timeout):
+    """Connect to each explicit TLS endpoint, as a client, and keep its
+    listener, its TLS server and the certificate that it presents: one
+    of the certificates of the sources if its fingerprint is one, else a
+    certificate seen on the wire. One handshake says what was
+    negotiated, not what the server allows: its protocols, ciphers and
+    groups are `not collected` (the probe sees them)."""
+    from mast.crypto.certificates import parse
+    from mast.crypto.probe import handshake
+    try:
+        endpoints = endpoints_of(target)
+    except ValueError as exc:
+        found.problem("", "the TLS endpoints are not read: {}".format(exc))
+        return
+    # Each copy of a certificate in the sources, by its fingerprint
+    by_sha = {}
+    for item in found.certificates:
+        by_sha.setdefault(item["sha256"], []).append(item["asset"])
+    seen = {}
+    for host, port, name in endpoints:
+        label = _endpoint_label(host, port, name)
+        where = "{}|{}|{}".format(host, port, name or "")
+        native = {"host": host, "port": port, "server_name": name}
+        listener = "listener:" + where
+        try:
+            answer = handshake(host, port, server_name=name,
+                               timeout=timeout)
+        except Exception as exc:
+            reason = "{}: {}".format(type(exc).__name__, exc).splitlines()[0]
+            found.asset(listener, "listener", "", label, state="down",
+                        state_reason=reason[:300],
+                        native_class="tls-listener", native=native)
+            found.endpoints.append({"asset": listener, "address": host,
+                                    "port": port})
+            found.problem("", "not reached: {}".format(reason), label)
+            continue
+        server = "tls:" + where
+        found.asset(listener, "listener", "", label, state="up",
+                    native_class="tls-listener", native=native)
+        found.asset(server, "tls-server", "", label, state="up",
+                    facts_missing={"protocols": "not collected",
+                                   "ciphers": "not collected",
+                                   "groups": "not collected"},
+                    native_class="tls-server", native=dict(
+                        native, negotiated={
+                            "protocol": answer.get("protocol"),
+                            "cipher": answer.get("cipher"),
+                            "group": answer.get("group")}))
+        found.tls.append({"asset": server, "source": "observed"})
+        found.endpoints.append({"asset": listener, "address": host,
+                                "port": port, "tls": server})
+        found.relations.append({"source": listener, "target": server,
+                                "type": "uses"})
+        chain = answer.get("chain") or []
+        if not chain:
+            continue
+        try:
+            facts = parse(chain[0])
+        except Exception as exc:
+            found.problem("", "its certificate cannot be read: {}".format(
+                str(exc)[:200]), label)
+            continue
+        sha = facts["sha256"]
+        certs = by_sha.get(sha) or ([seen[sha]] if sha in seen else [])
+        if not certs:
+            # Not in a source: the certificate seen on the wire
+            cert = "seen:" + facts["sha256"]
+            seen[facts["sha256"]] = cert
+            found.asset(cert, "certificate", "", facts.get("subject") or
+                        facts["sha256"][:16], state="enabled",
+                        native_class="observed",
+                        native={"seen_on": label})
+            found.certificates.append(dict(
+                {k: facts.get(k) for k in (
+                    "sha256", "subject", "issuer", "serial", "sig_alg",
+                    "key_alg", "key_bits", "curve", "not_before",
+                    "not_after", "sans", "self_signed")}, asset=cert))
+            certs = [cert]
+        for cert in certs:
+            found.relations.append({"source": server, "target": cert,
+                                    "type": "presents"})
+
+
 def collect(host, target, started_at=None):
     """
     _function_: `mast.linux.crypto.collect(host, target, started_at=None)`
@@ -276,11 +430,13 @@ def collect(host, target, started_at=None):
     from mast.linux import status
     found = _Collector(host)
     sources = sources_of(target)
-    if not sources:
-        found.problem("", "no certificate source is named (cert_sources)")
+    if not sources and not target.attr("tls_endpoints"):
+        found.problem("", "no certificate source or TLS endpoint is named "
+                          "(cert_sources, tls_endpoints)")
     roots = roots_of(target)
     for source in sources:
         found.source(source, roots)
+    _endpoints(found, target, int(target.attr("connect_timeout", 15)))
     facts = {}
     try:
         release = status.os_release(host.run("os-release"))
@@ -298,5 +454,6 @@ def collect(host, target, started_at=None):
         "collector_version": __version__, "started_at": started_at,
         "collected_at": _now(), "facts": facts, "assets": found.assets,
         "certificates": found.certificates, "keys": found.keys,
+        "tls": found.tls, "endpoints": found.endpoints,
         "relations": found.relations, "problems": found.problems}
 

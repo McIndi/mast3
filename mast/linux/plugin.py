@@ -55,6 +55,12 @@ LINUX = Kind(
                        "/etc/pki, /etc/letsencrypt, /etc/nginx, "
                        "/etc/httpd, /etc/apache2 and "
                        "/usr/local/share/ca-certificates."),
+        Attribute("tls_endpoints", "text", default="",
+                  help="The TLS endpoints of the crypto inventory, one "
+                       "per line: host:port, or a port of the host's "
+                       "address, then the SNI name if the server needs "
+                       "one (web1.example.com:443 shop.example.com). "
+                       "MAST connects to each, as a client."),
     ),
     endpoints=(Endpoint("ssh", "ssh", "ssh_port", "SSH"),))
 
@@ -76,4 +82,5 @@ manifest = Manifest(
     kinds=(LINUX,),
     groups=GROUPS,
     rule_packs=("mast.linux.rules",),
-    collectors=(Collector("linux.files", ("linux",), "linux.collect-crypto"),))
+    collectors=(Collector("linux.files", ("linux",), "linux.collect-crypto",
+                          ports="mast.linux.crypto:ports"),))

@@ -210,6 +210,8 @@ uv run pytest mast/testsuite/integration
 
 Without that variable, or without a container runtime, the integration tests are skipped.
 
+The tests of the Linux plugin (`test_linux_container.py`) start a Linux host of their own: an Alpine container with OpenSSH and NGINX, all open source, which they build from `mast/testsuite/integration/linux` the first time (this needs the network). They need only a container runtime, and are skipped without one.
+
 | Variable | Effect |
 |---|---|
 | `MAST_TEST_DATAPOWER_ACCEPT_LICENSE` | Must be `true` for the tests to run. |

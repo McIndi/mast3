@@ -168,7 +168,7 @@ class _Snapshot(object):
         self.target = snap["target"]
         self.scope = scope_of(snap["kind"]) if snap["kind"] else "scope"
         self.assets = snap["assets"]
-        self.refs = {i: self.ref(a) for i, a in self.assets.items()}
+        self.refs = self._unique_refs()
         self.users, self.uses = {}, {}
         for relation in snap["relations"]:
             if relation.source_id in self.assets and \
@@ -177,6 +177,25 @@ class _Snapshot(object):
                     (relation.source_id, relation.type))
                 self.uses.setdefault(relation.source_id, []).append(
                     (relation.target_id, relation.type))
+
+    def _unique_refs(self):
+        """The `bom-ref` of each asset, by id: `ref`, and for two assets
+        of one ref, the role and then the id after it, so that no two
+        components of a document have one ref."""
+        found, taken = {}, {}
+        for i, asset in sorted(self.assets.items()):
+            taken.setdefault(self.ref(asset), []).append(i)
+        for ref, ids in taken.items():
+            if len(ids) == 1:
+                found[ids[0]] = ref
+                continue
+            roles = [self.assets[i].role for i in ids]
+            for i in ids:
+                role = self.assets[i].role
+                found[i] = "{}#{}".format(ref, role) \
+                    if roles.count(role) == 1 else \
+                    "{}#{}-{}".format(ref, role, i)
+        return found
 
     def ref(self, asset):
         what = "file" if asset.role == "file" else \
@@ -449,7 +468,10 @@ def cbom(snapshots, now=None):
         for probe in snap.get("probes", ()):
             result = probe["result"] or {}
             where = "{}:{}".format(probe["host"], probe["port"])
-            ref = "{}/probe/{}".format(target, where)
+            # Two SNI names of one port are two probes
+            name = (result.get("target") or {}).get("server_name")
+            ref = "{}/probe/{}{}".format(target, where,
+                                         "/" + name if name else "")
             protocol = {"type": "tls"}
             if result.get("protocol"):
                 protocol["version"] = _version(result["protocol"])

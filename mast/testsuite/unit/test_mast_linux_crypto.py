@@ -258,6 +258,161 @@ class TestCollect(CollectCase):
         self.assertEqual(snap.completeness, "failed")
 
 
+class TLSServer(object):
+    """A TLS server on 127.0.0.1 that presents `cert` (PEM, with its
+    `key`) and keeps the SNI names that it was sent."""
+
+    def __init__(self, folder, cert, key):
+        import socket
+        import ssl
+        import threading
+        path = tempfile.mkdtemp(dir=folder)
+        write(os.path.join(path, "c.pem"), cert)
+        write(os.path.join(path, "k.pem"), key, 0o600)
+        self.names = []
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.context.load_cert_chain(os.path.join(path, "c.pem"),
+                                     os.path.join(path, "k.pem"))
+        self.context.sni_callback = \
+            lambda sock, name, ctx: self.names.append(name)
+        self.sock = socket.create_server(("127.0.0.1", 0))
+        self.port = self.sock.getsockname()[1]
+        self.stopped = False
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self):
+        while not self.stopped:
+            try:
+                raw, _ = self.sock.accept()
+            except OSError:
+                return
+            try:
+                with self.context.wrap_socket(raw, server_side=True) as tls:
+                    tls.recv(1)
+            except Exception:
+                pass
+
+    def stop(self):
+        self.stopped = True
+        self.sock.close()
+
+
+class TestEndpoints(CollectCase):
+
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(self.certs, "combined.pem"), "rb") as f:
+            text = f.read()
+        key = text[:text.index(b"-----END PRIVATE KEY-----") + 26]
+        # It presents the certificate of the sources (server.pem)
+        self.known = TLSServer(self.tmp, self.server_pem, key)
+        self.addCleanup(self.known.stop)
+        other, other_key = make_cert("elsewhere.example")
+        self.other = TLSServer(self.tmp, other, other_key)
+        self.addCleanup(self.other.stop)
+        import socket
+        free = socket.create_server(("127.0.0.1", 0))
+        self.closed = free.getsockname()[1]
+        free.close()
+        registry.update("web1", attributes={"tls_endpoints": "\n".join([
+            "{} shop.example".format(self.known.port),
+            "127.0.0.1:{}".format(self.other.port),
+            "127.0.0.1:{}".format(self.closed)])})
+
+    def test_what_the_endpoints_present(self):
+        snapshot, _ = self.collect()
+        assets = self.assets(snapshot)
+        known = "127.0.0.1:{} (shop.example)".format(self.known.port)
+        other = "127.0.0.1:{}".format(self.other.port)
+        closed = "127.0.0.1:{}".format(self.closed)
+        self.assertEqual(self.known.names, ["shop.example"])
+        self.assertEqual(assets[("", "listener", known)].state, "up")
+        self.assertEqual(assets[("", "listener", closed)].state, "down")
+        server = assets[("", "tls-server", known)]
+        self.assertEqual(server.facts_missing["protocols"], "not collected")
+        self.assertTrue(server.native["negotiated"]["protocol"])
+        with db.session(write=False) as session:
+            presents = {(r.source_id, r.target_id) for r in session.scalars(
+                select(CryptoRelation).where(
+                    CryptoRelation.snapshot_id == snapshot,
+                    CryptoRelation.type == "presents"))}
+            snap = session.get(CryptoSnapshot, snapshot)
+        # Matched by fingerprint: each copy in the sources
+        for name in ("server.pem", "combined.pem"):
+            self.assertIn((server.id, assets[(self.certs, "certificate",
+                                              name)].id), presents)
+        # Not in a source: the certificate seen on the wire
+        seen = assets[("", "certificate", "CN=elsewhere.example")]
+        self.assertEqual(seen.native_class, "observed")
+        self.assertIn((assets[("", "tls-server", other)].id, seen.id),
+                      presents)
+        self.assertIn(("", closed), {(p["scope"], p["object"])
+                                     for p in snap.problems})
+
+    def test_the_probe_sends_the_server_name(self):
+        from mast.crypto import probe
+        ports, _ = probe.targets_of(registry.by_name("web1"))
+        found = {(p, w.get("server_name")) for _, p, w in ports}
+        self.assertIn((self.known.port, "shop.example"), found)
+        # The SSH port is not TLS: not probed
+        self.assertNotIn(self.server.port, {p for p, _ in found})
+
+    def test_two_names_of_one_port_are_two_probes(self):
+        from mast.crypto import probe
+        registry.update("web1", attributes={"tls_endpoints": "\n".join([
+            "{} shop.example".format(self.known.port),
+            "{} blog.example".format(self.known.port)])})
+        result = probe.probe(appliances=["web1"], timeout=3)
+        # Each offer is a handshake, with its name
+        self.assertEqual(set(self.known.names),
+                         {"blog.example", "shop.example"})
+        latest = probe.latest_results([registry.by_name("web1").id])
+        self.assertEqual(sorted(r["result"]["target"].get("server_name")
+                                for r in latest if r["port"] ==
+                                self.known.port),
+                         ["blog.example", "shop.example"])
+        self.assertEqual(len([r for r in result.rows
+                              if r[2] == str(self.known.port)]), 2)
+
+    def test_the_export_tells_each_part_apart(self):
+        # The listener and the server of one endpoint, and two SNI names
+        # of one port, are each a component of their own
+        from mast.crypto import export, probe
+        from mast.testsuite.unit.test_mast_datapower_crypto_inventory import (
+            cyclonedx_errors)
+        registry.update("web1", attributes={"tls_endpoints": "\n".join([
+            "{} shop.example".format(self.known.port),
+            "{} blog.example".format(self.known.port)])})
+        snapshot, _ = self.collect()
+        probe.probe(appliances=["web1"], timeout=3)
+        document = export.cbom(export.load(snapshot))
+        refs = [c["bom-ref"] for c in document["components"]]
+        self.assertEqual(len(refs), len(set(refs)), sorted(refs))
+        probes = [r for r in refs if "/probe/" in r]
+        self.assertEqual(len(probes), 2, probes)
+        depends = {d["ref"]: d.get("dependsOn", [])
+                   for d in document.get("dependencies", [])}
+        listener = [r for r in refs if "tls-listener" in r
+                    and "shop.example" in r]
+        server = [r for r in refs if "tls-server" in r
+                  and "shop.example" in r]
+        self.assertEqual(len(listener), 1, refs)
+        self.assertIn(server[0], depends[listener[0]])
+        self.assertNotIn(listener[0], depends[listener[0]])
+        self.assertEqual(cyclonedx_errors(document), [])
+
+    def test_an_endpoint_that_is_not_one(self):
+        target = mock.Mock(address="10.0.0.7", attr=lambda name: {
+            "tls_endpoints": "443\n[::1]:8443 a.example\nweb:443\n443"}[name])
+        self.assertEqual(crypto.endpoints_of(target), [
+            ("10.0.0.7", 443, None), ("::1", 8443, "a.example"),
+            ("web", 443, None)])
+        for text in ("web", "web:0", "web:443 a b", ":443"):
+            target = mock.Mock(address="h", attr=lambda name, t=text: t)
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                crypto.endpoints_of(target)
+
+
 class TestWithoutOpenSSL(CollectCase):
 
     missing = ("openssl",)

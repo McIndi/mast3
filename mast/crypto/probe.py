@@ -68,7 +68,7 @@ from mast.crypto.models import CryptoAsset, CryptoEndpoint
 
 from mast.crypto.models import CryptoProbeResult
 
-__all__ = ["probe_port", "targets_of", "host_of", "probe", "OFFERS", "save",
+__all__ = ["probe_port", "handshake", "targets_of", "host_of", "probe", "OFFERS", "save",
            "latest_results"]
 
 # The offers, in order: (name, minimum and maximum version, groups)
@@ -171,12 +171,28 @@ def _server_name(host):
         return host
 
 
-def probe_port(host, port, timeout=10):
+def handshake(host, port, server_name=None, timeout=10):
+    """
+    _function_: `mast.crypto.probe.handshake(host, port,
+    server_name=None, timeout=10)`
+
+    One TLS handshake of a default client that checks nothing, with the
+    SNI `server_name` (default: `host` if it is not an IP address).
+    Returns `{protocol, cipher, group, chain}`, where `chain` is the DER
+    of each certificate that the server sent. Raises `OSError` or
+    `ssl.SSLError`.
+    """
+    return _handshake(_context(), host, port, timeout,
+                      server_name or _server_name(host))
+
+
+def probe_port(host, port, timeout=10, server_name=None):
     """
     _function_: `mast.crypto.probe.probe_port(host, port,
-    timeout=10)`
+    timeout=10, server_name=None)`
 
-    Probe one port. Returns a dict:
+    Probe one port, with the SNI `server_name` (default: `host` if it
+    is not an IP address). Returns a dict:
 
     * `ok`: a default client could connect; else `error` says why.
     * `protocol`, `cipher`, `group` (None on a Python without
@@ -185,7 +201,7 @@ def probe_port(host, port, timeout=10):
     if it could not be tried, and `notes[name]` says why.
     * `python`, `openssl`: what made the offers.
     """
-    name = _server_name(host)
+    name = server_name or _server_name(host)
     found = {"ok": False, "error": None, "protocol": None, "cipher": None,
              "group": None, "chain": [], "offers": {}, "notes": {},
              "python": "{}.{}.{}".format(*sys.version_info[:3]),
@@ -239,7 +255,9 @@ def targets_of(target, snapshot_id=None):
     `mast.registry.Target`), and the snapshot that they come from:
     `([(host, port, what)], snapshot_id)`, where `what` says what the
     port is (`kind` is `listener`, with the `domain`, `class` and `name`
-    of the asset, or `management`).
+    of the asset, or `management`), and may have the `server_name` to
+    send (SNI). A port is probed once for each SNI name, with the first
+    `what` given for it.
 
     The listeners come from the snapshot `snapshot_id` (the newest that
     worked if None; there may be none): those that the collector of the
@@ -266,7 +284,7 @@ def targets_of(target, snapshot_id=None):
         listed = _listeners(target, snapshot_id) \
             if snapshot_id is not None else []
     for host, port, what in listed:
-        found.setdefault((host, port), what)
+        found.setdefault((host, port, what.get("server_name")), what)
     # Every TLS endpoint of the target and of each entry of its
     # extensions, at its own port
     for trust in target.trust:
@@ -274,11 +292,11 @@ def targets_of(target, snapshot_id=None):
         if not port:
             continue
         name = trust.title or trust.endpoint
-        found.setdefault((target.address, port), {
+        found.setdefault((target.address, port, None), {
             "kind": "management",
             "name": "{} ({})".format(name, trust.scope) if trust.scope
             else name})
-    return [(host, port, what) for (host, port), what in found.items()], \
+    return [(host, port, what) for (host, port, _), what in found.items()], \
         snapshot_id
 
 
@@ -380,8 +398,11 @@ def latest_results(target_ids=None):
                 CryptoProbeResult.id.in_(newest))))
         found = {}
         for row in sorted(rows, key=lambda r: r.id):
-            # Two results of one port at the same time: the later one
-            found[(row.target_id, row.host, row.port)] = {
+            # Two results of one port (and SNI name) at the same time:
+            # the later one
+            name = ((row.result or {}).get("target") or {}).get(
+                "server_name")
+            found[(row.target_id, row.host, row.port, name)] = {
                 "id": row.id, "target_id": row.target_id,
                 "host": row.host, "port": row.port,
                 "probed_at": row.probed_at, "job_id": row.job_id,
@@ -492,7 +513,8 @@ each port accepts. Needs no credential. The group checks need Python
 
     def one(item):
         appliance, snapshot_id, host, port, target = item
-        result = probe_port(host, port, timeout=params.timeout)
+        result = probe_port(host, port, timeout=params.timeout,
+                            server_name=target.get("server_name"))
         result["target"] = target
         save(appliance.id if appliance else None, snapshot_id, host, port,
              result, run_at, job_id=job_id)

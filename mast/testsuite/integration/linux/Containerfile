@@ -1,0 +1,12 @@
+# The Linux host of the integration tests of the Linux plugin (step 10
+# of docs/design/mast-4.0.md): OpenSSH and NGINX, open source. The tests
+# write the certificates, keys and NGINX configuration into it.
+FROM docker.io/library/alpine:3.22
+RUN apk add --no-cache openssh-server openssl nginx findutils \
+    && adduser -D -s /bin/sh mast \
+    && mkdir -p /run/nginx /etc/nginx/tls \
+    && rm -f /etc/nginx/http.d/default.conf
+COPY start.sh /start.sh
+RUN chmod 0755 /start.sh
+EXPOSE 2222 8443
+CMD ["/start.sh"]

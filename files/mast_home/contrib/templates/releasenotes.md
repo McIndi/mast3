@@ -51,7 +51,11 @@ reads the certificates, CA bundles and key files of the host's
 certificate sources (`cert_sources`, under `cert_roots`). Only
 certificates leave the host; a key file is known by its metadata. A new
 rule, `linux.key-file-exposed`, finds a key file that others, or the user
-of MAST, can read. See "The crypto inventory of a Linux host" in the
+of MAST, can read. The TLS endpoints of a host
+(`tls_endpoints`: `host:port` or a port, then the SNI name) are read from
+MAST as a client; the certificate that each presents is matched to those
+of the sources by fingerprint, and `mast crypto probe` probes them with
+their SNI names. See "The crypto inventory of a Linux host" in the
 operations guide.
 
 * **The Crypto page shows every target that has a crypto collector**,

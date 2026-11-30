@@ -405,6 +405,7 @@ dependency is checked for known vulnerabilities on each pull request.
 | Unit and regression | `mast/testsuite/unit`, `mast/testsuite/regression` | Nothing | `uv run pytest mast/testsuite/unit mast/testsuite/regression` |
 | The build tool | `tools` | Nothing (the slow build tests need `MAST_SETUP_TEST_BUILD=true`) | `uv run pytest tools` |
 | Against DataPower | `mast/testsuite/integration` | podman or docker, and `MAST_TEST_DATAPOWER_ACCEPT_LICENSE=true` | `uv run pytest mast/testsuite/integration` |
+| Against a Linux host | `mast/testsuite/integration/test_linux_container.py` | podman or docker (it builds an open-source image of Alpine, OpenSSH and NGINX) | `uv run pytest mast/testsuite/integration/test_linux_container.py` |
 | The installed product | `mast/testsuite/integration/test_installed.py` | A home in `MAST_TEST_HOME` (Linux and macOS) | `MAST_TEST_HOME=.dev/mast_home uv run pytest mast/testsuite/integration/test_installed.py` |
 
 The tests make their own MAST home (`conftest.py`), so they do not
