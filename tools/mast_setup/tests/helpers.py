@@ -54,7 +54,7 @@ class FakeRepoTestCase(unittest.TestCase):
         git(self.repo, "add", "-A")
 
     def write_home_file(self, relative, contents=""):
-        path = self.repo / "files" / "mast_home" / relative
+        path = self.repo / "mast" / "_home" / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(contents)
         return path

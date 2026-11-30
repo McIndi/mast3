@@ -177,7 +177,7 @@ uv run pytest mast/testsuite/unit mast/testsuite/regression tools
 ```
 
 - MAST is installed editable, so a change to the code is live.
-- The files of `files/mast_home` that git tracks (`etc/default`, the SOMA specs, the web templates and static files) are links to the checkout, so a change to them is live too.
+- The files of a home that git tracks (`mast/_home`, and the `_home` of each plugin) (`etc/default`, the SOMA specs, the web templates and static files) are links to the checkout, so a change to them is live too.
 - What MAST writes (`etc/local`, `var/log`, `tmp` and so on) stays in `.dev/mast_home` and never shows in `git status`. Put your local configuration in `.dev/mast_home/etc/local`, and your appliances in the registry with `.dev/mast_home/mast targets`.
 - Run the command again after you pull: it links new files, removes stale links, and updates the libraries when `uv.lock` changed. `--recreate` starts from an empty home.
 - On Windows, links need developer mode. Without it the files are copied, and you run the command again after you change them.
@@ -241,8 +241,8 @@ McIndi offers commercial support, commercial licensing, and DataPower engineerin
 
 ## Links
 
-- [Operator's Guide](files/mast_home/contrib/templates/operations.md): running MAST for a team
-- [Contributor's Guide](files/mast_home/contrib/templates/contributing.md): how MAST is put together, and how to change it
+- [Operator's Guide](mast/_home/contrib/templates/operations.md): running MAST for a team
+- [Contributor's Guide](mast/_home/contrib/templates/contributing.md): how MAST is put together, and how to change it
 - [Issue tracker](https://github.com/McIndi/mast3/issues)
 - [Pull requests](https://github.com/McIndi/mast3/pulls)
 - [MAST on mcindi.com](https://www.mcindi.com/software/mast/)

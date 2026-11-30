@@ -364,6 +364,10 @@ class Manifest(object):
     returns `{target name: {"collected_at": datetime or None, "ok": bool
     or None, "summary": text, "error": text or None}}`; a target that it
     has nothing on is left out.
+    * `home`: the package whose folder `_home` has the files that the
+    plugin gives a MAST home (`mast setup install`, see `mast.setup`):
+    its configuration in `etc/default`, its data, its scripts. None if
+    it gives none.
     * `choices`: the module that fills its widgets that are a choice from
     a list, for the web UI, or None. It has `is_choice(widget)`,
     `choices(widget)`, `ask(widget, targets, credentials, timeout,
@@ -387,6 +391,7 @@ class Manifest(object):
     collectors: tuple = field(default=())
     choices: str = None
     status: str = None
+    home: str = None
 
 
 @dataclass(frozen=True)
@@ -672,6 +677,11 @@ def _check(entry_point, manifest, distribution):
     problem = _collectors_problem(manifest)
     if problem:
         return (INVALID, problem, None)
+    if manifest.home is not None and (
+            not isinstance(manifest.home, str) or not manifest.home
+            or ":" in manifest.home):
+        return (INVALID, "its home {!r} is not a package".format(
+            manifest.home), None)
     if manifest.status is not None and (
             not isinstance(manifest.status, str) or ":" not in manifest.status):
         return (INVALID, "its status {!r} is not module:function".format(

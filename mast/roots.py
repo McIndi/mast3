@@ -85,6 +85,10 @@ ROOTS = {
     "plugins": Root(
         "mast.plugins_cli:cli",
         "The installed plugins."),
+    "setup": Root(
+        "mast.setup.cli:main",
+        "Make a MAST home, or bring one up to date (needs no home).",
+        program=True),
     "login": Root(
         "mast.auth.session:login",
         "Log in on the command line, as a user of MAST.", program=True),

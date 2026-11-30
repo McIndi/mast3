@@ -1,10 +1,11 @@
 """
 Lay out a MAST home in a folder: the interpreter, the dependencies,
-MAST, the files of `files/mast_home` and the launchers.
+MAST, the files of a home (`mast/_home`, and the `_home` of each
+plugin, see `home_sources`) and the launchers.
 
 The installer and the development home use the same steps. They differ
 in how MAST is installed (a wheel, or editable) and in how the files of
-`files/mast_home` get into the home (copies, or links). See develop.py.
+a home get into it (copies, or links). See develop.py.
 """
 import json
 import logging
@@ -166,24 +167,46 @@ LOCAL_DIR = "etc/local"
 PLACEHOLDER = ".empty"
 
 
+def home_sources(repo):
+    """
+    The folders of the files of a home (step 12 of
+    docs/design/mast-4.0.md): core's `mast/_home`, and the `_home` folder
+    of each plugin's package in `plugins/`.
+    """
+    repo = Path(repo)
+    return [repo / "mast" / "_home"] + sorted(repo.glob("plugins/*/*/_home"))
+
+
 def tracked_home_files(repo):
     """
-    Return the paths, relative to `files/mast_home`, of the files that
-    git tracks there (the index, so a file that was just added counts).
+    Return `{path relative to the home: source file}` for the files that
+    git tracks in the folders of `home_sources` (the index, so a file
+    that was just added counts). Two that give the same file are an
+    error.
     """
-    output = subprocess.check_output(
-        ["git", "ls-files", "-z", "--", "files/mast_home"], cwd=repo)
-    prefix = "files/mast_home/"
-    return sorted(name[len(prefix):]
-                  for name in output.decode("utf-8").split("\0")
-                  if name.startswith(prefix))
+    repo = Path(repo)
+    found = {}
+    for folder in home_sources(repo):
+        prefix = folder.relative_to(repo).as_posix() + "/"
+        output = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", prefix], cwd=repo)
+        for name in output.decode("utf-8").split("\0"):
+            if not name.startswith(prefix) or "/__pycache__/" in name:
+                continue
+            relative = name[len(prefix):]
+            if relative in found:
+                raise HomeFilesError(
+                    f"{relative} is given by both {found[relative]} and "
+                    f"{repo / name}")
+            found[relative] = repo / name
+    return dict(sorted(found.items()))
 
 
 def copy_home_files(repo, home):
     """
-    Copy the files of `files/mast_home` that git tracks into the home.
-    Files that are not tracked (logs and caches of a local run) are not
-    shipped. A file at the top of `files/mast_home` is an error: the top
+    Copy the files of a home that git tracks (`tracked_home_files`) into
+    the home. Files that are not tracked (logs and caches of a local run)
+    are not shipped. A file at the top of a home is an error: the top
     of a home has only folders and the launchers. So is a file in
     `etc/local` other than its placeholder: every installation would
     get it, a key of the web GUI for example.
@@ -192,20 +215,19 @@ def copy_home_files(repo, home):
     top_files = [p for p in tracked if "/" not in p]
     if top_files:
         raise HomeFilesError(
-            f"Non-directory item in files/mast_home: {', '.join(top_files)}")
+            f"Non-directory item in the files of a home: {', '.join(top_files)}")
     local = [p for p in tracked if p.startswith(LOCAL_DIR + "/")
              and p != LOCAL_DIR + "/" + PLACEHOLDER]
     if local:
         raise HomeFilesError(
-            "These files of files/mast_home/{} are tracked, and would be in "
+            "These files of {} of a home are tracked, and would be in "
             "every installation: {}. etc/local holds the keys and the "
             "settings of one installation, which MAST makes when it runs. "
             "Remove them from git.".format(LOCAL_DIR, ", ".join(local)))
-    source = Path(repo) / "files" / "mast_home"
-    for relative in tracked:
+    for relative, source in tracked.items():
         destination = Path(home) / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source / relative, destination)
+        shutil.copy2(source, destination)
 
 
 def write_launchers(repo, home, version, platform):

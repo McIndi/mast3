@@ -60,12 +60,12 @@ checkout, so a change to the code is live:
 
 | Part | Where | What it does |
 |---|---|---|
-| The home | `mast/home.py`, `files/mast_home` | Finds `MAST_HOME` and enters it. `files/mast_home` is the layout of a home: the default configuration, the web GUI, `contrib`. |
+| The home | `mast/home.py`, `mast/setup`, `mast/_home` | `mast.home` finds `MAST_HOME` and enters it. `mast/_home` is the layout of a home and core's files in it (the default configuration, the documents, `contrib/gendocs.py`); each plugin adds its own from the `_home` folder of its package (DataPower's SOMA specs, `appliances.conf`, `status.conf` and its scripts). `mast setup install` and `mast setup upgrade` (`mast.setup`) make a home from them. |
 | The `mast` command | `mast/main.py`, `mast/roots.py` | `mast ROOT ...`: the roots of core (`mast targets`, `mast jobs`, `mast web` ...) and the provider of each plugin (`mast datapower`). |
 | The command registry | `mast/jobs/registry.py`, `mast/plugins.py` | One registry of the commands of core and of the plugins, by id (`PROVIDER.NAME`). A plugin is found through its entry point `mast_plugin`; one that cannot be loaded is left out and `mast plugins list` says why. `mast/v3.py` maps the command ids of 3.x to those of 4.0. |
 | The command line | `mast/cli` | `Cli` turns functions into sub-commands. A `Params` model declares the options of a command; the command line, the web form and the help are made from it. A command returns a `Result`. |
 | The job queue | `mast/jobs` | Every invocation of a DataPower command is a job. `queue` stores the jobs (SQLite or PostgreSQL; `schemas` runs the Alembic migrations of core and of each plugin), `runner` runs one, `worker` is `mast worker`, `client` submits a job and follows it, `secrets` encrypts the credentials of a waiting job. |
-| DataPower | `plugins/mast-datapower/mast_datapower/datapower` | `DataPower` talks to one appliance through its XML management interface (SOMA and AMP) and SSH. `Environment` is a group of appliances. The SOMA spec files are in `files/mast_home/etc`. |
+| DataPower | `plugins/mast-datapower/mast_datapower/datapower` | `DataPower` talks to one appliance through its XML management interface (SOMA and AMP) and SSH. `Environment` is a group of appliances. The SOMA spec files are in `plugins/mast-datapower/mast_datapower/_home/etc`. |
 | Who the target is | `mast/trust.py` | Every connection that can carry a password checks the identity of the endpoint first: its TLS certificate (by a certificate authority or a pin) or its SSH host key (a pin), as the trust of the endpoint in the registry says, and refuses an endpoint whose pin must be reviewed. `preview` reads a certificate or host key for `mast targets pin`. |
 | The DataPower plugin | `plugins/mast-datapower` (the distribution `mcindi-mast-datapower`, the package `mast_datapower`) | Its manifest (`plugin.py`), its one `Cli` (`provider.py`) and the list of its modules (`commands.py`). Each module registers its commands in a category of that `Cli`: `accounts`, `backups`, `crypto`, `deployment`, `developer`, `network`, `status`, `system`, `terminal`. `crypto`, `ssh` and `status` also have a page of the web UI. |
 | The Linux plugin | `plugins/mast-linux` (the distribution `mcindi-mast-linux`, the package `mast_linux`) | Its manifest (`plugin.py`, the kind `linux` and the group `linux-reader`), its commands (`commands.py`: `get-status`, `check-credentials`), the SSH connection and its fixed operations (`host.py`: nothing else runs on a host) and their parsing (`status.py`). A stored SSH key reaches a command only in memory (`mast.cli.results.current_identity`). |
@@ -429,7 +429,7 @@ tests with `mast selftest --unit`.
 * **The README** is the front page of the repository: what MAST does,
 the quick start, the job queue, development and tests.
 * **This documentation** is made from the files in
-`files/mast_home/contrib/templates`. `contrib/gendocs.py` turns them
+`mast/_home/contrib/templates`. `contrib/gendocs.py` turns them
 into HTML, and adds the CLI Reference and the API Reference from the
 code:
 

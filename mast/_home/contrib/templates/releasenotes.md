@@ -45,6 +45,15 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **`mast setup install` and `mast setup upgrade`** (step 12): make a home
+from the installed packages (`pip install mcindi-mast-datapower`), and
+bring it up to date after an upgrade, keeping the files that you changed
+(the new ones as `NAME.new`) and never touching `etc/local`. See
+"Installing from the packages" in the installation guide. In the
+repository, the files of a home moved from `files/mast_home` to
+`mast/_home` (core) and `plugins/mast-datapower/mast_datapower/_home`
+(DataPower).
+
 * **Admin → Permissions** (step 11): the groups and the permission
 sets, to add, change and delete, and why a user may or may not do
 something, with the rules that decide, as `mast permissions check` says.

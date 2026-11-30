@@ -6,7 +6,8 @@ interpreter of the installer, that runs the code of the checkout.
   dependencies from the same exported uv.lock.
 * MAST is installed editable, so the launchers run the code of the
   checkout.
-* Every file that git tracks under `files/mast_home` is a symlink to the
+* Every file of a home that git tracks (`mast/_home`, `plugins/*/*/_home`)
+  is a symlink to the
   file in the checkout, so an edit to a template, to `etc/default` or to
   a SOMA spec is live. The `.empty` placeholders are not linked; their
   folders are made.
@@ -64,7 +65,7 @@ class _Linker:
                 self.copied = True
                 self.warn(
                     f"Could not make a symlink ({e}). The files of "
-                    "files/mast_home are copied instead, so a change to "
+                    "the home are copied instead, so a change to "
                     "them is not live: run ./mast-setup --development-mode "
                     "again after you change them. On Windows, turn on "
                     "developer mode to allow symlinks.")
@@ -72,7 +73,8 @@ class _Linker:
 
 def link_home_files(repo, home, warn=log.warning):
     """
-    Link the tracked files of `files/mast_home` into the home, and
+    Link the tracked files of a home (`assemble.tracked_home_files`)
+    into the home, and
     remove the links that this function made before for files that are
     no longer tracked. Return the list of managed paths.
 
@@ -81,7 +83,7 @@ def link_home_files(repo, home, warn=log.warning):
     """
     repo = Path(repo).resolve()
     home = Path(home)
-    source = repo / "files" / "mast_home"
+    sources = assemble.home_sources(repo)
     state = home / STATE_DIR
     state.mkdir(parents=True, exist_ok=True)
     managed_file = state / MANAGED_FILE
@@ -89,12 +91,11 @@ def link_home_files(repo, home, warn=log.warning):
 
     linker = _Linker(warn)
     managed = []
-    for relative in assemble.tracked_home_files(repo):
+    for relative, target in assemble.tracked_home_files(repo).items():
         path = home / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         if Path(relative).name == PLACEHOLDER:
             continue
-        target = source / relative
         if _same_link(path, target):
             managed.append(relative)
             continue
@@ -113,13 +114,16 @@ def link_home_files(repo, home, warn=log.warning):
         if path.is_symlink() or path.is_file():
             log.info(f"Removing {path}: it is no longer tracked")
             path.unlink()
-    _remove_dangling_links(home, source)
+    _remove_dangling_links(home, sources)
     managed_file.write_text("".join(f"{m}\n" for m in managed))
     return managed
 
 
-def _remove_dangling_links(home, source):
-    """Remove links into files/mast_home whose target is gone."""
+def _remove_dangling_links(home, sources):
+    """Remove links into the folders of the files of a home (or the
+    files/mast_home of before) whose target is gone."""
+    roots = [str(s) for s in sources] + [
+        str(Path(sources[0]).parents[1] / "files" / "mast_home")]
     for dirpath, dirnames, filenames in os.walk(home):
         if Path(dirpath) == home:
             # The interpreter is not linked. Do not walk it.
@@ -128,7 +132,7 @@ def _remove_dangling_links(home, source):
             path = Path(dirpath) / name
             if path.is_symlink() and not path.exists():
                 target = os.readlink(path)
-                if target.startswith(str(source)):
+                if any(target.startswith(r) for r in roots):
                     log.info(f"Removing {path}: its target {target} is gone")
                     path.unlink()
 
@@ -185,7 +189,7 @@ def develop(repo, home, platform, prepare_python, install=install_packages,
     """
     repo = Path(repo).resolve()
     home = Path(home)
-    if not repo.joinpath("files", "mast_home").is_dir():
+    if not repo.joinpath("mast", "_home").is_dir():
         raise SetupError(f"{repo} is not a MAST checkout")
     if recreate and home.exists():
         for line in describe_deletion(home):

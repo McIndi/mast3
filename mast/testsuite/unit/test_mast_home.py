@@ -119,10 +119,8 @@ class TestFindHome(HomeTestCase):
             capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("MastHomeNotFound", result.stderr)
-        self.assertIn(
-            "Set MAST_HOME, run MAST from its folder with its launchers, or "
-            "make a development home with ./mast-setup --development-mode.",
-            result.stderr)
+        self.assertIn(home.HELP, result.stderr)
+        self.assertIn("mast setup install PATH", result.stderr)
 
     def test_import_sets_the_environment_variable(self):
         # Programs that MAST starts read MAST_HOME from the environment.
