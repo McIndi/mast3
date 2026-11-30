@@ -199,6 +199,59 @@ jobs:
           & "$env:RUNNER_TEMP\mast\mast.bat" selftest --unit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # The other bundles of the installer (step 12): the core alone, and
+      # with each plugin. Their names say which; the full one, tested
+      # above, keeps the name of before.
+      - name: Build the other bundles
+        shell: bash
+        run: |
+          for plugins in none linux datapower; do
+            python mast-setup --log-level 20 --plugins "$plugins"
+          done
+          ls dist
+          test "$(ls dist/*.zip | wc -l)" = 4
+
+      - name: Check the other bundles (Linux and macOS)
+        if: runner.os != 'Windows'
+        run: |
+          for bundle in core linux datapower; do
+            home="$RUNNER_TEMP/mast-$bundle"
+            mkdir "$home"
+            unzip -q dist/MAST-*_${bundle}_py*.zip -d "$home"
+            "$home/mast" version | grep -F "Version $MAST_VERSION"
+            "$home/mast" plugins list > plugins.txt
+            cat plugins.txt
+            case "$bundle" in
+              core) ! grep -qE "^(datapower|linux) " plugins.txt ;;
+              linux) grep -qE "^linux .* loaded" plugins.txt && ! grep -q "^datapower " plugins.txt ;;
+              datapower) grep -qE "^datapower .* loaded" plugins.txt && ! grep -q "^linux " plugins.txt ;;
+            esac
+          done
+
+      - name: Check the other bundles (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($bundle in @("core", "linux", "datapower")) {
+            $home_ = "$env:RUNNER_TEMP\mast-$bundle"
+            $zip = Get-ChildItem "dist\MAST-*_${bundle}_py*.zip"
+            Expand-Archive -Path $zip.FullName -DestinationPath $home_
+            $output = & "$home_\mast.bat" version | Out-String
+            if (-not $output.Contains("Version $env:MAST_VERSION")) {
+              Write-Error "The $bundle bundle did not report version $env:MAST_VERSION"
+              exit 1
+            }
+            $plugins = & "$home_\mast.bat" plugins list | Out-String
+            Write-Host $plugins
+            $datapower = $plugins -match "(?m)^datapower .* loaded"
+            $linux = $plugins -match "(?m)^linux .* loaded"
+            $expected = @{core = @($false, $false); linux = @($false, $true); datapower = @($true, $false)}[$bundle]
+            if ($datapower -ne $expected[0] -or $linux -ne $expected[1]) {
+              Write-Error "The $bundle bundle has the wrong plugins"
+              exit 1
+            }
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.os }}
@@ -206,6 +259,52 @@ jobs:
           if-no-files-found: error
           # The archive is already compressed.
           compression-level: 0
+
+  # The images of MAST (files/container) on GHCR, one for each bundle:
+  # VERSION is core with both plugins; VERSION-core, VERSION-linux and
+  # VERSION-datapower the others. latest follows the full bundle of the
+  # newest release of the line.
+  images:
+    needs: [line, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build, check and push the images
+        env:
+          LATEST: ${{ needs.line.outputs.latest }}
+        run: |
+          # The tag names the images (4.0.0-rc1); mast version says the
+          # version of the package (4.0.0), as the installer checks do
+          version="${GITHUB_REF_NAME#v}"
+          package=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mast"
+          for plugins in all none linux datapower; do
+            case "$plugins" in
+              all) tag="$version" ;;
+              none) tag="$version-core" ;;
+              *) tag="$version-$plugins" ;;
+            esac
+            docker build -f files/container/Containerfile \
+              --build-arg PLUGINS="$plugins" -t "$image:$tag" .
+            docker volume create "home-$plugins"
+            docker run --rm --read-only --tmpfs /tmp \
+              -v "home-$plugins:/mast/home" "$image:$tag" init
+            docker run --rm --read-only --tmpfs /tmp \
+              -v "home-$plugins:/mast/home" "$image:$tag" version \
+              | grep -F "Version $package"
+            docker push "$image:$tag"
+          done
+          case "$GITHUB_REF_NAME" in *-*) LATEST=false ;; esac
+          if [ "$LATEST" = "true" ]; then
+            docker tag "$image:$version" "$image:latest"
+            docker push "$image:latest"
+          fi
 
   release:
     needs: [line, build]

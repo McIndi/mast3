@@ -152,3 +152,32 @@ jobs:
         run: uv sync --locked
       - name: Run the integration tests against a DataPower container
         run: uv run --locked pytest mast/testsuite/integration
+
+  # The image of MAST (files/container), of each bundle: it builds, init
+  # makes a home and its database, and web answers over HTTPS with a
+  # read-only root file system (the setup page, 503, as there is no admin
+  # yet).
+  image:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        plugins: [all, none, linux, datapower]
+    name: image (${{ matrix.plugins }})
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -f files/container/Containerfile --build-arg PLUGINS=${{ matrix.plugins }} -t mast .
+      - name: Run init, then web
+        run: |
+          docker volume create mast-home
+          docker run --rm --read-only --tmpfs /tmp -v mast-home:/mast/home mast init
+          docker run -d --name web --read-only --tmpfs /tmp -v mast-home:/mast/home -p 5000:5000 mast web
+          for i in $(seq 1 30); do
+            code=$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:5000/login || true)
+            [ "$code" = "503" ] && break
+            sleep 1
+          done
+          docker logs web
+          test "$code" = "503"
+          docker exec web id -u | grep -qx 10001

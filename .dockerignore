@@ -1,0 +1,10 @@
+# What the build of the image (files/container/Containerfile) leaves out
+# of the checkout: environments, homes and builds of this machine
+.git
+.venv
+.dev
+build
+build-cache
+dist
+**/*.egg-info
+**/__pycache__

@@ -1,0 +1,57 @@
+# MAST in containers, with PostgreSQL (step 12 of docs/design/mast-4.0.md).
+#
+#   podman build -f files/container/Containerfile -t mast .
+#   podman compose -f files/container/compose.yaml up -d
+#   podman compose -f files/container/compose.yaml run --rm init users add-first-admin -u NAME
+#
+# init makes the home (or brings it up to date) and upgrades the database
+# before web and workers start. The home volume holds the configuration,
+# the logs and the keys of this installation (etc/local: jobs.key,
+# credentials.key, server.key), which web and the workers share; back it
+# up, and keep it as secret as the keys. The image has none of them.
+
+x-mast: &mast
+  image: mast
+  read_only: true
+  tmpfs: [/tmp]
+  volumes: [home:/mast/home]
+  environment:
+    MAST_JOBS_DB_URL: postgresql+psycopg://mast:${POSTGRES_PASSWORD:-change-me}@db:5432/mast
+
+services:
+  db:
+    image: docker.io/library/postgres:17-alpine
+    environment:
+      POSTGRES_USER: mast
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: mast
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mast"]
+      interval: 5s
+      retries: 20
+
+  init:
+    <<: *mast
+    command: ["init"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  web:
+    <<: *mast
+    command: ["web"]
+    ports: ["5000:5000"]
+    restart: unless-stopped
+    depends_on:
+      init: {condition: service_completed_successfully}
+
+  worker:
+    <<: *mast
+    command: ["worker"]
+    restart: unless-stopped
+    depends_on:
+      init: {condition: service_completed_successfully}
+
+volumes:
+  home:
+  db:

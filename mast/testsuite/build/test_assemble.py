@@ -9,7 +9,7 @@ from pathlib import Path
 from mast.setup.build import assemble
 from mast.setup.build.assemble import BundleError
 
-from .helpers import FakeRepoTestCase, git
+from .helpers import HOME_FILES, FakeRepoTestCase, git
 
 
 class TestCheckBundle(FakeRepoTestCase):
@@ -94,6 +94,38 @@ class TestLayout(FakeRepoTestCase):
                          "MAST-3.14.10_py3.14.10_windows")
         self.assertEqual(assemble.archive_name("3.14.10", "3.14.10", "darwin", "arm64"),
                          "MAST-3.14.10_py3.14.10_darwin-arm64")
+
+    def test_the_name_of_each_bundle(self):
+        found = [assemble.archive_name("4.0.0", "3.15.2", "linux", "x86_64",
+                                       bundle)
+                 for bundle in ("all", "none", "linux", "datapower")]
+        self.assertEqual(found, [
+            "MAST-4.0.0_py3.15.2_linux", "MAST-4.0.0_core_py3.15.2_linux",
+            "MAST-4.0.0_linux_py3.15.2_linux",
+            "MAST-4.0.0_datapower_py3.15.2_linux"])
+
+    def test_the_home_files_of_a_bundle(self):
+        # Each plugin of the bundle adds the files of its _home; core's
+        # are in every bundle
+        self.write_home_file("etc/default/server.conf")
+        for plugin, name in (("mast-datapower", "mast_datapower"),
+                             ("mast-linux", "mast_linux")):
+            path = self.repo / "plugins" / plugin / name / "_home" / "etc" / \
+                (plugin + ".conf")
+            path.parent.mkdir(parents=True)
+            path.write_text("x")
+        git(self.repo, "add", "-A")
+        for bundle, expected in (
+                ("none", {"etc/default/server.conf"}),
+                ("linux", {"etc/default/server.conf", "etc/mast-linux.conf"}),
+                ("datapower", {"etc/default/server.conf",
+                               "etc/mast-datapower.conf"}),
+                ("all", {"etc/default/server.conf", "etc/mast-linux.conf",
+                         "etc/mast-datapower.conf"})):
+            with self.subTest(bundle=bundle):
+                found = set(assemble.tracked_home_files(self.repo, bundle))
+                self.assertEqual(found - set(HOME_FILES), expected
+                                 - set(HOME_FILES))
 
     def test_copy_home_files_copies_only_tracked_files(self):
         self.write_home_file("var/log/flask.log", "a local log\n")

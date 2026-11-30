@@ -1,0 +1,41 @@
+#!/bin/sh
+# The entry point of the image of MAST: `mast-container ROLE [ARGS]`.
+#
+#   init     make the home in /mast/home (or bring it up to date), with a
+#            self-signed certificate for the web UI if it has none, and
+#            upgrade the database. Run it before the services, after each
+#            new image.
+#   web      the web UI and its API, on port 5000.
+#   worker   a worker of the job queue, which also queues the jobs of the
+#            schedules (once for all the workers).
+#   ROOT     any other root of mast (`mast-container users add-first-admin
+#            -u NAME`).
+set -eu
+role="${1:-web}"
+[ "$#" -gt 0 ] && shift
+case "$role" in
+    init)
+        if [ -f "$MAST_HOME/etc/default/server.conf" ]; then
+            mast setup upgrade --home "$MAST_HOME"
+        else
+            mast setup install --no-record "$MAST_HOME"
+        fi
+        # The web UI listens on every address of the container
+        if [ ! -f "$MAST_HOME/etc/local/server.conf" ]; then
+            printf '[server]\nhost = 0.0.0.0\n' > "$MAST_HOME/etc/local/server.conf"
+        fi
+        if [ ! -f "$MAST_HOME/etc/crypto/private/mast.key" ]; then
+            (cd "$MAST_HOME" && python contrib/gen-cert.py)
+        fi
+        exec mast jobs upgrade-db
+        ;;
+    web)
+        exec mast web "$@"
+        ;;
+    worker)
+        exec mast worker "$@"
+        ;;
+    *)
+        exec mast "$role" "$@"
+        ;;
+esac
