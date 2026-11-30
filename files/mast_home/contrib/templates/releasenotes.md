@@ -45,6 +45,10 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **Admin → Permissions** (step 11): the groups and the permission
+sets, to add, change and delete, and why a user may or may not do
+something, with the rules that decide, as `mast permissions check` says.
+
 * **Test in the target bar tests each kind its own way** (step 11): SOMA
 and SSH for a DataPower appliance, an SSH login for a Linux host. The
 JSON of `POST /api/v1/connectivity` changed: `{job_ids, rows}`, a row of

@@ -19,7 +19,9 @@ _module_: `mast.web.pages.admin`
 
 The Admin pages: Users (list the users, add one with a temporary
 password, choose their groups, disable and enable, set a new temporary
-password, and delete), Appliances (the appliance registry,
+password, and delete), Permissions (the groups and the permission sets,
+and why a user may or may not do something, whose JSON routes are in
+`mast.web.permissions`), Appliances (the appliance registry,
 whose JSON routes are in `mast.web.api`), Credentials (the
 credential store, whose JSON routes are in `mast.web.credentials`),
 Schedules (the scheduled jobs, whose JSON routes are in
@@ -261,6 +263,22 @@ def targets_page():
     return flask.render_template("admin_targets.html")
 
 
+@blueprint.get("/admin/permissions")
+def permissions_page():
+    """
+    _function_: `mast.web.pages.admin.permissions_page()`
+
+    Admin → Permissions: the groups (their permission sets and members),
+    the permission sets (their rules), and why a user may or may not do
+    something, with the rules that decide (`/api/v1/groups`,
+    `/api/v1/permission-sets`, `/api/v1/permissions/check`, see
+    `mast.web.permissions`).
+
+    Exposed at: `/admin/permissions` via GET
+    """
+    return flask.render_template("admin_permissions.html")
+
+
 @blueprint.get("/admin/schedules")
 def schedules_page():
     """
@@ -338,6 +356,7 @@ def list_plugins():
 page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
             blueprint=blueprint, nav=(("Users", "/admin/users"),
                                       ("Targets", "/admin/targets"),
+                                      ("Permissions", "/admin/permissions"),
                                       ("Credentials", "/admin/credentials"),
                                       ("Schedules", "/admin/schedules"),
                                       ("Plugins", "/admin/plugins")))
