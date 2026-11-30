@@ -32,7 +32,7 @@ import subprocess
 import time
 import uuid
 
-from mast.testsuite.integration.container import (
+from mast.testsuite.integration.runtime import (
     ContainerUnavailable, find_runtime)
 
 __all__ = ["LinuxContainer", "PASSWORD", "USERNAME"]

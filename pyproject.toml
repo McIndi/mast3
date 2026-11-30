@@ -74,6 +74,18 @@ dev = [
 
 # The three distributions of MAST 4.0 (step 1 of docs/design/mast-4.0.md)
 # in one repository: this one (the core) and the plugins.
+# pytest takes the root of the checkout as its root, whatever tests it
+# is given, so that conftest.py (the private home of the tests) applies
+# to the tests of the plugins too. With no arguments, it runs the unit
+# tests of core and of the plugins.
+[tool.pytest.ini_options]
+testpaths = [
+    "mast/testsuite/unit", "mast/testsuite/regression",
+    "mast/testsuite/build",
+    "plugins/mast-datapower/mast_datapower/tests/unit",
+    "plugins/mast-linux/mast_linux/tests/unit",
+]
+
 [tool.uv.workspace]
 members = ["plugins/mast-datapower", "plugins/mast-linux"]
 

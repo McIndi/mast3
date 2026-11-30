@@ -49,12 +49,18 @@ from mast import setup  # noqa: E402
 setup.install(_home, record=False)
 for _name in ("etc/local", "tmp", "var/log"):
     os.makedirs(os.path.join(_home, *_name.split("/")), exist_ok=True)
-# MAST runs with its home as the current directory, as the
-# launchers do. mast.home only finds the home here; it does not
-# import mast.config.
-from mast import home
-home.enter(_home)
+# MAST reads its home from MAST_HOME when mast.config is imported, below
+os.environ["MAST_HOME"] = _home
 atexit.register(shutil.rmtree, _tmp, ignore_errors=True)
+
+
+def pytest_configure(config):
+    """MAST runs with its home as the current directory, as the launchers
+    do. pytest finds its testpaths (pyproject.toml) from the current
+    directory first, so the home is entered only now, before any test
+    module is imported."""
+    from mast import home
+    home.enter(_home)
 
 # The tests act for their own users, never for the token of the person
 # who runs them (mast login, mast --as, MAST_TOKEN): see

@@ -40,7 +40,7 @@ import tempfile
 import unittest
 import zipfile
 
-from mast.testsuite.integration.container import (
+from mast_datapower.tests.integration.container import (
     PASSWORD,
     SOMA_PORT,
     SSH_PORT,
@@ -48,7 +48,7 @@ from mast.testsuite.integration.container import (
     WEB_PORT,
 )
 from mast.testsuite.integration.homes import TEST_HOME, copy_home
-from mast.testsuite.integration.test_datapower_container import (
+from mast_datapower.tests.integration.test_datapower_container import (
     ContainerTestCase,
     GOOD_PASSWORD,
 )

@@ -42,6 +42,9 @@ changes something no other class can tolerate, such as the password
 of the admin account, starts a private `DataPowerContainer`.
 """
 import atexit
+
+from mast.testsuite.integration.runtime import (  # noqa: F401
+    ContainerUnavailable, find_runtime)
 import os
 import shutil
 import ssl
@@ -83,24 +86,6 @@ exit
 
 ssh 0.0.0.0 {ssh_port}
 """.format(web_port=WEB_PORT, soma_port=SOMA_PORT, ssh_port=SSH_PORT)
-
-
-class ContainerUnavailable(Exception):
-    """The integration tests cannot start a DataPower container."""
-
-
-def find_runtime():
-    """Return the path of the container runtime, or raise
-    `ContainerUnavailable`."""
-    names = [os.environ.get("MAST_TEST_CONTAINER_RUNTIME")]
-    if not names[0]:
-        names = ["podman", "docker"]
-    for name in names:
-        path = shutil.which(name)
-        if path:
-            return path
-    raise ContainerUnavailable(
-        "No container runtime found (looked for {})".format(", ".join(names)))
 
 
 def license_accepted():

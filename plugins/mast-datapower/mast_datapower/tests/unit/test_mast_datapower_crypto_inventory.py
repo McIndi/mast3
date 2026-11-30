@@ -16,7 +16,7 @@
 """
 Unit tests for the crypto inventory (`mast_datapower.crypto.inventory`),
 on what a DataPower 11.0.0.3 container answered for the domain of
-`mast.testsuite.integration.crypto_lab` (`mast/testsuite/data/crypto`).
+`mast_datapower.tests.integration.crypto_lab` (`mast/testsuite/data/crypto`).
 """
 import hashlib
 import os
@@ -37,7 +37,7 @@ from mast.crypto.models import CryptoSnapshot
 from mast.crypto.models import (
     CryptoAsset, CryptoCertificate, CryptoRelation)
 from mast.jobs import db
-from mast.testsuite.integration.crypto_lab import (
+from mast_datapower.tests.integration.crypto_lab import (
     ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
 
@@ -597,30 +597,7 @@ class TestCommands(InventoryCase):
                       str(found.exception))
 
 
-SCHEMAS = Path(__file__).resolve().parents[1] / "data" / "cyclonedx"
-
-
-def cyclonedx_errors(document):
-    """The errors of `document` against the CycloneDX 1.6 schema. The
-    test is skipped where jsonschema, a development dependency, is not
-    installed (`mast selftest` in an installed home)."""
-    import json
-    try:
-        from jsonschema import Draft7Validator
-        from referencing import Registry, Resource
-    except ImportError:
-        raise unittest.SkipTest(
-            "jsonschema is not installed: the CycloneDX schema is checked "
-            "only in a development checkout")
-    schemas = {name: json.loads((SCHEMAS / name).read_text())
-               for name in ("bom-1.6.schema.json", "spdx.schema.json",
-                            "jsf-0.82.schema.json")}
-    resources = [(n, Resource.from_contents(s)) for n, s in schemas.items()]
-    resources += [(s["$id"], Resource.from_contents(s))
-                  for s in schemas.values() if "$id" in s]
-    validator = Draft7Validator(schemas["bom-1.6.schema.json"],
-                                registry=Registry().with_resources(resources))
-    return list(validator.iter_errors(document))
+from mast.testsuite.cyclonedx import cyclonedx_errors  # noqa: E402,F401
 
 
 class TestExport(InventoryCase):

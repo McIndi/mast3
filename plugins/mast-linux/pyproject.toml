@@ -48,3 +48,7 @@ include = ["mast_linux", "mast_linux.*"]
 
 [tool.setuptools]
 include-package-data = false
+
+[tool.setuptools.package-data]
+# The Linux host of the integration tests (an image that they build)
+"mast_linux" = ["tests/integration/linux/*"]

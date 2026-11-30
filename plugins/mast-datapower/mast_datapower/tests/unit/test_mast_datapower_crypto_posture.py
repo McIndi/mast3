@@ -674,7 +674,7 @@ class TestCommands(PostureCase):
     def test_the_inventory_runs_the_rules(self):
         # mast crypto inventory evaluates each snapshot it keeps
         with mock.patch.object(posture, "evaluate", return_value=4) as run:
-            from mast.testsuite.unit.test_mast_datapower_crypto_inventory import (
+            from mast_datapower.tests.unit.test_mast_datapower_crypto_inventory import (
                 FakeEnvironment)
             with mock.patch("mast_datapower.plugin_utils.params.Environment",
                             FakeEnvironment):
