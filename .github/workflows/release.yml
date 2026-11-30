@@ -228,6 +228,30 @@ jobs:
             esac
           done
 
+      - name: Check the other bundles (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($bundle in @("core", "linux", "datapower")) {
+            $home_ = "$env:RUNNER_TEMP\mast-$bundle"
+            $zip = Get-ChildItem "dist\MAST-*_${bundle}_py*.zip"
+            Expand-Archive -Path $zip.FullName -DestinationPath $home_
+            $output = & "$home_\mast.bat" version | Out-String
+            if (-not $output.Contains("Version $env:MAST_VERSION")) {
+              Write-Error "The $bundle bundle did not report version $env:MAST_VERSION"
+              exit 1
+            }
+            $plugins = & "$home_\mast.bat" plugins list | Out-String
+            Write-Host $plugins
+            $datapower = $plugins -match "(?m)^datapower .* loaded"
+            $linux = $plugins -match "(?m)^linux .* loaded"
+            $expected = @{core = @($false, $false); linux = @($false, $true); datapower = @($true, $false)}[$bundle]
+            if ($datapower -ne $expected[0] -or $linux -ne $expected[1]) {
+              Write-Error "The $bundle bundle has the wrong plugins"
+              exit 1
+            }
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.os }}
