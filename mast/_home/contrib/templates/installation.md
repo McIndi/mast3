@@ -100,6 +100,36 @@ checkout, and run its `init` role before its `web` and `worker` roles:
 are. The image runs as a user with no privilege and works with
 `--read-only --tmpfs /tmp`.
 
+# Upgrading from MAST 3.x
+
+MAST 4.0 does not open a 3.x installation: install 4.0 in a new home
+and import 3.x into it, once. Upgrade 3.x to its newest release first
+(its database at the revision `0011`), and stop its workers and mastd,
+so that nothing changes while you import.
+
+    :::bash
+    mast setup install /opt/mast4/home
+    mast setup import-v3 /opt/mast3            # a rehearsal: it only reports
+    mast setup import-v3 /opt/mast3 --apply    # the import
+
+The rehearsal lists what would be imported, and what would not and why.
+The import brings in:
+
+* the users, with their passwords, in the groups of their roles;
+* the appliances, as targets of the kind `datapower`, with their ports,
+their trust and their pins;
+* the environments, as fleets, with their production flag;
+* the stored credentials, decrypted with the keys of 3.x and encrypted
+again with those of 4.0, in memory only;
+* the schedules, as disabled drafts. 4.0 checks who may use what more
+closely than 3.x: review each one, give its user the rights it needs
+(for example `x` on the stored credential that it uses), then enable it
+with `mast schedules enable -n NAME`.
+
+The jobs, the crypto inventory and the status history stay in 3.x,
+which the import only reads. To go back, stop 4.0 and start 3.x again;
+what you changed in 4.0 is not copied back.
+
 # The job queue
 
 Each command of the DataPower plugins, and each form of the web GUI, is a job in the

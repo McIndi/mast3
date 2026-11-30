@@ -57,6 +57,22 @@ def _parser():
     found.add_argument("--home", help="The home (the default: --home of "
                                       "mast, MAST_HOME, or the home of "
                                       "this virtual environment).")
+    found = commands.add_parser(
+        "import-v3", help="Import a MAST 3.x installation (a rehearsal, "
+                          "unless --apply).",
+        description="Show what the import of the 3.x installation at "
+                    "SOURCE would bring into this new 4.0 home, and with "
+                    "--apply import it: users, targets, fleets, stored "
+                    "credentials and, as disabled drafts, schedules. The "
+                    "source is only read. Its database must be at the 3.x "
+                    "revision 0011.")
+    found.add_argument("source", help="The home of the 3.x installation.")
+    found.add_argument("--apply", action="store_true",
+                       help="Import, into a home with no targets, users, "
+                            "credentials or schedules yet.")
+    found.add_argument("--home", help="The 4.0 home (the default: --home "
+                                      "of mast, MAST_HOME, or the home of "
+                                      "this virtual environment).")
     for name, text in (
             ("develop", "Make or update the development home of this "
                         "checkout (.dev/mast_home), which runs its code."),
@@ -87,6 +103,8 @@ def main(argv=None):
     if args.command is None:
         parser.print_help()
         return 0
+    if args.command == "import-v3":
+        return _import(args)
     if args.command in ("develop", "build"):
         from mast.setup.build import cli as build
         options = list(extra) + list(args.options)
@@ -121,3 +139,41 @@ def main(argv=None):
             relative))
     print("Next: mast jobs upgrade-db.")
     return 0
+
+
+def _import(args):
+    """mast setup import-v3: in the 4.0 home, which it enters."""
+    from mast import home
+    try:
+        home.enter(args.home or None)
+    except home.MastHomeNotFound as exc:
+        print("mast setup: {}".format(exc), file=sys.stderr)
+        return 2
+    from mast.jobs import db
+    from mast.setup import import_v3
+    try:
+        db.engine()
+        found = import_v3.apply(args.source) if args.apply \
+            else import_v3.plan(args.source)
+    except import_v3.ImportRefused as exc:
+        print("mast setup: {}".format(exc), file=sys.stderr)
+        return 1
+    print("{} the MAST 3.x installation {} (revision {}):".format(
+        "Imported" if args.apply else "The import would bring in",
+        found.source, found.revision))
+    for title, items in (("Users", found.users), ("Targets", found.targets),
+                         ("Fleets", found.fleets),
+                         ("Stored credentials", found.credentials),
+                         ("Schedules", found.schedules),
+                         ("Not imported, unsupported", found.unsupported),
+                         ("Left in the 3.x installation", found.left)):
+        print("\n{} ({}):".format(title, len(items)))
+        for name, what in items:
+            print("  {}: {}".format(name, what))
+    if args.apply:
+        print("\nThe schedules are disabled: review each one and enable it "
+              "(mast schedules enable -n NAME).")
+    else:
+        print("\nNothing was changed. Run again with --apply to import.")
+    return 0
+
