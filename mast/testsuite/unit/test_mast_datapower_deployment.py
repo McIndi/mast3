@@ -32,7 +32,7 @@ from unittest import mock
 import mast.datapower.deployment as deployment
 from mast.cli import Text, captured
 from mast.datapower.deployment.deployment import cli
-from mast.plugin_utils.results import Report, SeeDownload
+from mast.datapower.plugin_utils.results import Report, SeeDownload
 
 
 
@@ -92,7 +92,7 @@ class TestDeploymentCommands(unittest.TestCase):
 
     def setUp(self):
         patch = mock.patch(
-            "mast.plugin_utils.params.Environment", FakeEnvironment)
+            "mast.datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
         self.addCleanup(patch.stop)
         self.out_dir = tempfile.mkdtemp(dir=os.path.join(

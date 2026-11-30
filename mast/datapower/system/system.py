@@ -30,13 +30,13 @@ from mast.xor import xorencode
 from mast.logging import make_logger
 from mast.timestamp import Timestamp
 from mast.datapower import datapower
-from mast.plugin_utils.params import (
+from mast.datapower.plugin_utils.params import (
     ApplianceParams, SaveConfigParams, BACKUPS_DIR, OBJECT_CLASS, OUT_DIR,
     OUT_FILE, STATUS_PROVIDER, UPLOAD, configured, timeout_option)
-from mast.plugin_utils.results import (
+from mast.datapower.plugin_utils.results import (
     ActionResults, CommonItems, Report, SeeDownload, StatusResults, history)
-from mast.plugin_utils.steps import perform
-from mast.plugin_utils.steps import save_config as save_default_domain
+from mast.datapower.plugin_utils.steps import perform
+from mast.datapower.plugin_utils.steps import save_config as save_default_domain
 from mast.datapower.backups import get_normal_backup
 
 from mast.datapower.provider import cli as _provider  # noqa: E402

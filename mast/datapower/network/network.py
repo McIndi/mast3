@@ -25,10 +25,10 @@ from pydantic import field_validator
 from mast.cli import Cli, Option, Table, say
 import mast.datapower.datapower as datapower
 from mast.logging import make_logger, logged
-from mast.plugin_utils.params import (
+from mast.datapower.plugin_utils.params import (
     ApplianceParams, SaveConfigParams, configured)
-from mast.plugin_utils.results import ActionResults, Report, history
-from mast.plugin_utils.steps import perform, save_config
+from mast.datapower.plugin_utils.results import ActionResults, Report, history
+from mast.datapower.plugin_utils.steps import perform, save_config
 
 
 from mast.datapower.provider import cli as _provider  # noqa: E402

@@ -59,11 +59,10 @@ __all__ = [
 
 CORE = "core"
 # The newest revision of the tables of core, in mast/jobs/migrations
-CORE_HEAD = "0005"
+CORE_HEAD = "0006"
 CORE_LOCATION = "mast.jobs:migrations"
 
-# The tables of core. The crypto tables are those of core already: step
-# 8 moves their code from the DataPower plugin into core.
+# The tables of core
 CORE_TABLES = frozenset((
     "jobs", "job_targets", "job_events", "job_results", "workers",
     "schedules",
@@ -73,7 +72,7 @@ CORE_TABLES = frozenset((
     "permission_sets", "user_groups", "group_permission_sets",
     "group_members", "plugin_groups",
     "credentials", "credential_bindings", "credential_uses", "audit_events",
-    "crypto_snapshots", "crypto_cert_cache", "crypto_exceptions",
+    "crypto_snapshots", "crypto_exceptions",
     "crypto_findings", "crypto_probe_results",
     "crypto_assets", "crypto_certificates", "crypto_keys", "crypto_tls",
     "crypto_endpoints", "crypto_relations",
@@ -84,7 +83,7 @@ CORE_TABLES = frozenset((
 CORE_MODELS = (
     "mast.jobs.models", "mast.auth.models", "mast.registry.models",
     "mast.permissions.models", "mast.credentials.models",
-    "mast.datapower.crypto.models", "mast.crypto.models")
+    "mast.crypto.models")
 
 # The table that MAST 3.x and the development of 4.0 kept their revision
 # in, and the one revision of it that is taken over

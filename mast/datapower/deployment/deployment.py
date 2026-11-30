@@ -25,9 +25,9 @@ from time import sleep
 from typing import Literal
 from pydantic import model_validator
 from mast.cli import Cli, Option, Table, say
-from mast.plugin_utils.params import (
+from mast.datapower.plugin_utils.params import (
     ApplianceParams, BACKUPS_DIR, OUT_DIR, UPLOAD, configured, timeout_option)
-from mast.plugin_utils.results import Report, SeeDownload, StatusResults
+from mast.datapower.plugin_utils.results import Report, SeeDownload, StatusResults
 from mast.timestamp import Timestamp
 from mast.logging import make_logger, logged
 

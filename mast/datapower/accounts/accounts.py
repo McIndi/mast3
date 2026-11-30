@@ -22,11 +22,11 @@ appliances.
 """
 from mast.cli import Cli, Option, say
 from mast.logging import make_logger, logged
-from mast.plugin_utils.params import (
+from mast.datapower.plugin_utils.params import (
     ApplianceParams, SaveConfigParams, configured)
-from mast.plugin_utils.results import ActionResults, CommonItems, Report
-from mast.plugin_utils.steps import perform as _perform
-from mast.plugin_utils.steps import save_config as _save_config
+from mast.datapower.plugin_utils.results import ActionResults, CommonItems, Report
+from mast.datapower.plugin_utils.steps import perform as _perform
+from mast.datapower.plugin_utils.steps import save_config as _save_config
 
 from mast.datapower.provider import cli as _provider  # noqa: E402
 

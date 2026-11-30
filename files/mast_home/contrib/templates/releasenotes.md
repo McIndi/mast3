@@ -45,6 +45,14 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **Core has no DataPower code** (step 9). `mast.plugin_utils` is
+`mast.datapower.plugin_utils` (a script that imports it must change),
+and core's widgets are `mast.cli.widgets`. Run `./mast jobs upgrade-db`:
+core revision `0006` and DataPower revision `0002` move the cache of
+parsed certificates (`crypto_cert_cache`) to the plugin; it starts empty
+and fills again at the next inventory. `core.mast-tls-none` now finds
+any TLS endpoint of any target whose certificate MAST does not check.
+
 * **The crypto inventory of Linux hosts** (step 10b): `mast linux
 collect-crypto`, which `mast crypto inventory` runs for each Linux host,
 reads the certificates, CA bundles and key files of the host's

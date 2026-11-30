@@ -31,7 +31,7 @@ import mast.datapower.network as network
 from mast.cli import Table, captured
 from mast.datapower.network.network import (
     EthernetInterfaceResults, cli)
-from mast.plugin_utils.results import ActionResults, Report
+from mast.datapower.plugin_utils.results import ActionResults, Report
 
 ENVELOPE = (
     '<env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/envelope/">'
@@ -130,7 +130,7 @@ class TestNetworkCommands(unittest.TestCase):
 
     def setUp(self):
         patch = mock.patch(
-            "mast.plugin_utils.params.Environment", FakeEnvironment)
+            "mast.datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
         self.addCleanup(patch.stop)
 

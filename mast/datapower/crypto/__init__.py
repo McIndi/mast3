@@ -27,8 +27,8 @@ from mast.logging import make_logger
 from mast.timestamp import Timestamp
 import xml.etree.cElementTree as etree
 import mast.datapower.datapower as datapower
-from mast.plugin_utils.params import ApplianceParams, OUT_DIR, OUT_FILE
-from mast.plugin_utils.results import Report, SeeDownload, history
+from mast.datapower.plugin_utils.params import ApplianceParams, OUT_DIR, OUT_FILE
+from mast.datapower.plugin_utils.results import Report, SeeDownload, history
 from dateutil import parser, tz, relativedelta
 from mast import __version__
 

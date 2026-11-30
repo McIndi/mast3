@@ -46,7 +46,7 @@ from sqlalchemy import func, select
 
 from mast.cli import Option, Params, Table, say
 from mast.plugins import COLLECT_CRYPTO
-from mast.plugin_utils.params import OUT_FILE
+from mast.cli.widgets import OUT_FILE
 
 from mast.crypto.cli import section as cli
 

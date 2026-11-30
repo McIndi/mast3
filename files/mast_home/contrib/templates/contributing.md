@@ -70,7 +70,7 @@ checkout, so a change to the code is live:
 | The DataPower plugin | `mast/datapower` | Its manifest (`plugin.py`), its one `Cli` (`provider.py`) and the list of its modules (`commands.py`). Each module registers its commands in a category of that `Cli`: `accounts`, `backups`, `crypto`, `deployment`, `developer`, `network`, `status`, `system`, `terminal`. `crypto`, `ssh` and `status` also have a page of the web UI. |
 | The Linux plugin | `mast/linux` | Its manifest (`plugin.py`, the kind `linux` and the group `linux-reader`), its commands (`commands.py`: `get-status`, `check-credentials`), the SSH connection and its fixed operations (`host.py`: nothing else runs on a host) and their parsing (`status.py`). A stored SSH key reaches a command only in memory (`mast.cli.results.current_identity`). |
 | The crypto inventory | `mast/crypto`, `mast/datapower/crypto` | `mast crypto ...` belongs to core (`mast/crypto/cli.py`); the code is still in `mast/datapower/crypto` until the collector interface of design step 8. |
-| Shared pieces of commands | `mast/plugin_utils` | `params` (the appliance options and the widgets of the web form), `results` (the results that DataPower commands return), `steps` (perform an action on each appliance), `choices` (the choice lists of the web forms). |
+| Shared pieces of commands | `mast/datapower/plugin_utils` | `params` (the appliance options and the widgets of the web form), `results` (the results that DataPower commands return), `steps` (perform an action on each appliance), `choices` (the choice lists of the web forms). |
 | The web UI | `mast/web` | The Flask application (`create_app`), served by CherryPy (`server`). The login and the check of the session (`auth`), the CSRF token, the session key and the security headers (`security`), the JSON API (`api`, `catalog`, `uploads`), the pages (`page`, `pages`) and their templates and scripts. |
 | The registry | `mast/registry` | The targets (a base kind, attributes, extensions, a revision) and the fleets (of one kind), and the trust of each endpoint, in the job database. `resolve` turns the names that users type into registered targets; `accepts` says whether a command takes a target. `files` imports and exports the configuration files of MAST 3.15.2. `mast targets` and `mast fleets` are `mast/registry/cli.py`. |
 | Permissions | `mast/permissions` | Permission sets (rules of a path, `r`/`w`/`x` allowed or denied, and a scope of targets or fleets, kept by id) and groups of users; `decide` and `check_command` say whether a user may do something and which rules decide. `mast permissions` and `mast groups` are `cli.py`; the API is `mast/web/permissions.py`. |
@@ -194,8 +194,8 @@ model. This is `list-domains`, a little shortened:
 
     :::python
     from mast.cli import say
-    from mast.plugin_utils.params import ApplianceParams
-    from mast.plugin_utils.results import CommonItems
+    from mast.datapower.plugin_utils.params import ApplianceParams
+    from mast.datapower.plugin_utils.results import CommonItems
 
     from mast.datapower.provider import cli as provider
 
@@ -220,7 +220,7 @@ DataPower command has: `-a` (appliances), `-c` (credentials), `-t`
 
     :::python
     from mast.cli import Option
-    from mast.plugin_utils.params import SaveConfigParams
+    from mast.datapower.plugin_utils.params import SaveConfigParams
 
 
     class AddDomain(SaveConfigParams):
@@ -238,7 +238,8 @@ command (`Command.secret_params`).
 such as `appliances` in `ApplianceParams`. A command that accepts
 targets must have one, and a command without targets must not.
 * `widget` tells the web form how to ask for the value; see the
-widgets in `mast/plugin_utils/params.py`, for example `UPLOAD` for a
+widgets in `mast/cli/widgets.py` (core's) and `mast/datapower/plugin_utils/params.py`
+(DataPower's), for example `UPLOAD` for a
 file and `configured("Domain")` for a choice of domains.
 * `help` is shown in `--help`, in the web GUI and in the CLI Reference.
 
@@ -280,16 +281,16 @@ The web UI does not offer it.
 **Progress and steps.** Call `say` between the steps of a command, so
 the user sees the progress. A job is cancelled at its next step: at a
 `say`, and before each request to an appliance. Use `Report`, `perform`
-and `save_config` of `mast.plugin_utils` for a command that does
+and `save_config` of `mast.datapower.plugin_utils` for a command that does
 several things on each appliance, as `add-domain` does.
 
 **The result.** Return a `Result`: `Text` and `Table` from `mast.cli`,
-or a result of `mast.plugin_utils.results`. The command line prints its
+or a result of `mast.datapower.plugin_utils.results`. The command line prints its
 text, and the web UI shows its `data()`
 as a table that can be sorted and filtered (or its HTML, if `data()` is
 None). A result that is a table gets `data()` from `Table`; a result of
 your own can return a `Table` from `table()` (see
-`mast.plugin_utils.results`). Escape every value from an appliance in
+`mast.datapower.plugin_utils.results`). Escape every value from an appliance in
 `html()`: the web UI puts that HTML into the page. The outcome of the result
 (`succeeded`, `partial` or `failed`) is the status of the job and
 decides the exit status of the program.
@@ -370,7 +371,7 @@ a number input for an `int` or a `float`, and a text input otherwise.
 A unit test checks that every widget of every command is in the map,
 and that the two maps are the same. A new widget needs a control in
 `forms.js`, an entry in both maps, and, for a choice, a case in
-`mast.plugin_utils.choices`.
+`mast.datapower.plugin_utils.choices`.
 
 # Conventions
 

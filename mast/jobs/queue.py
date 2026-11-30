@@ -82,7 +82,7 @@ __all__ = [
 ]
 
 # The widget of the parameter that names a stored credential, see
-# mast.plugin_utils.params.STORED_CREDENTIAL
+# mast.cli.widgets.STORED_CREDENTIAL
 STORED_CREDENTIAL_WIDGET = "stored_credential"
 
 # A target that is not an appliance starts with this. No address of

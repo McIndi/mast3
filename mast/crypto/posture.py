@@ -339,7 +339,7 @@ def summary(now=None):
     from mast.jobs import db
     now = now or _now()
     settings_ = settings()
-    by_name = {a.name: a.id for a in registry.list_targets("datapower")}
+    by_name = {t.name: t.id for t in registry.list_targets()}
     with db.session(write=False) as session:
         latest = latest_snapshots(session)
         when = {snapshot_id: collected for snapshot_id, collected in

@@ -57,7 +57,7 @@ from sqlalchemy import select
 
 from mast.cli import Option, Table, say
 from mast.logging import make_logger
-from mast.plugin_utils.params import ApplianceParams, timeout_option
+from mast.datapower.plugin_utils.params import ApplianceParams, timeout_option
 
 from mast.datapower.provider import cli as _provider
 
@@ -703,7 +703,7 @@ def inventory_appliance(params: CollectCrypto):
 snapshot. mast crypto inventory runs this for each appliance; run it
 yourself only to read one appliance again."""
     from mast.jobs.runner import current_job
-    from mast.plugin_utils.results import history
+    from mast.datapower.plugin_utils.results import history
     env = params.environment()
     rows, oks = [], []
     for appliance in env.appliances:

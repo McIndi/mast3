@@ -27,9 +27,9 @@ from mast.datapower import datapower
 from mast.timestamp import Timestamp
 from mast.pprint import format_xml
 from mast.logging import make_logger, logged
-from mast.plugin_utils.params import (
+from mast.datapower.plugin_utils.params import (
     ApplianceParams, BACKUPS_DIR, OUT_DIR, UPLOAD, configured)
-from mast.plugin_utils.results import (
+from mast.datapower.plugin_utils.results import (
     ActionResults, ListResults, SeeDownload)
 
 from mast.datapower.provider import cli as _provider  # noqa: E402

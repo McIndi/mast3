@@ -322,10 +322,12 @@ class TestSchema(JobsCase):
             context = MigrationContext.configure(
                 connection, opts={"include_object": tables_of_models})
             self.assertEqual(compare_metadata(context, Base.metadata), [])
+        # The models of the DataPower plugin are loaded too: the tables
+        # that its manifest names are its own
+        from mast.datapower.plugin import manifest
         self.assertEqual(
-            set(Base.metadata.tables) - {"status_latest", "status_samples",
-                                         "status_rollups",
-                                         "mast_schema_tables"},
+            set(Base.metadata.tables) - set(manifest.migrations.tables)
+            - {"mast_schema_tables"},
             schemas.CORE_TABLES - {"mast_schema_tables"})
 
     def test_head_is_the_newest_migration(self):

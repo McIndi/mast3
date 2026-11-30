@@ -14,21 +14,21 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-_module_: `mast.plugin_utils.steps`
+_module_: `mast.datapower.plugin_utils.steps`
 
 The steps that many DataPower commands have in common. Each one
 performs an action on every appliance and adds the responses to a
-`mast.plugin_utils.results.Report`.
+`mast.datapower.plugin_utils.results.Report`.
 """
 from mast.cli import say
-from mast.plugin_utils.results import ActionResults
+from mast.datapower.plugin_utils.results import ActionResults
 
 __all__ = ["perform", "save_config"]
 
 
 def perform(env, report, logger, action, suffix, **kwargs):
     """
-    _function_: `mast.plugin_utils.steps.perform(env, report, logger,
+    _function_: `mast.datapower.plugin_utils.steps.perform(env, report, logger,
     action, suffix, **kwargs)`
 
     Perform `action` on each appliance in `env` and add the responses
@@ -42,7 +42,7 @@ def perform(env, report, logger, action, suffix, **kwargs):
 
 def save_config(env, report, logger, domain="default"):
     """
-    _function_: `mast.plugin_utils.steps.save_config(env, report,
+    _function_: `mast.datapower.plugin_utils.steps.save_config(env, report,
     logger, domain="default")`
 
     Save the configuration of `domain` on each appliance in `env` and

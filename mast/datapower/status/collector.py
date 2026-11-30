@@ -53,7 +53,7 @@ from sqlalchemy import select
 from mast.cli import Cli, Option, Table, say
 from mast.cli.results import stored_credential_name
 from mast.logging import make_logger
-from mast.plugin_utils.params import ApplianceParams, timeout_option
+from mast.datapower.plugin_utils.params import ApplianceParams, timeout_option
 
 __all__ = ["cli", "Collect", "collect", "poll", "parse_uptime"]
 
@@ -357,5 +357,5 @@ Run it on a schedule with a stored credential for collecting."""
             error or ("" if appliance.hostname in registered
                       else "Not registered: not kept")])
         oks.append(error is None)
-    from mast.plugin_utils.results import history
+    from mast.datapower.plugin_utils.results import history
     return Collected(rows, oks, history=history(env))

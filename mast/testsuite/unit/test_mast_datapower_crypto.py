@@ -31,7 +31,7 @@ import openpyxl
 
 import mast.datapower.crypto as crypto
 from mast.cli import Table, captured
-from mast.plugin_utils.results import Report, SeeDownload
+from mast.datapower.plugin_utils.results import Report, SeeDownload
 
 ENVELOPE = (
     '<env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/envelope/">'
@@ -100,7 +100,7 @@ class TestCryptoCommands(unittest.TestCase):
 
     def setUp(self):
         for target, new in (
-                ("mast.plugin_utils.params.Environment", FakeEnvironment),
+                ("mast.datapower.plugin_utils.params.Environment", FakeEnvironment),
                 ("mast.datapower.crypto.make_logger", mock.Mock()),
                 ("mast.datapower.crypto.sleep", mock.Mock())):
             patch = mock.patch(target, new)

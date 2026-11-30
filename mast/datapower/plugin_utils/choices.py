@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-_module_: `mast.plugin_utils.choices`
+_module_: `mast.datapower.plugin_utils.choices`
 
 The values that the web GUIs offer for the widgets that are a choice
 from a list:
@@ -29,11 +29,14 @@ credentials, here (`choices`); with a stored credential, as a job of
 `LOOKUP_COMMAND` (`lookup_params` and `from_result`), so that the
 queue checks the credential and records its use.
 
-The JSON API of the web UI calls `choices`.
+It is the choices module of the DataPower plugin
+(`mast.plugins.Manifest.choices`): the JSON API of the web UI calls its
+`is_choice`, `choices`, `ask`, `lookup_params` and `from_result`, and
+runs its `LOOKUP_COMMAND`.
 """
-from mast.plugin_utils import params as widgets
+from mast.datapower.plugin_utils import params as widgets
 
-__all__ = ["choices", "is_choice", "UnknownWidget", "STATUS_PROVIDERS",
+__all__ = ["choices", "is_choice", "ask", "UnknownWidget", "STATUS_PROVIDERS",
            "OBJECT_STATUS_ARGS", "LOOKUP_COMMAND", "lookup_params",
            "from_result"]
 
@@ -49,7 +52,7 @@ class UnknownWidget(ValueError):
 
 def is_choice(widget):
     """
-    _function_: `mast.plugin_utils.choices.is_choice(widget)`
+    _function_: `mast.datapower.plugin_utils.choices.is_choice(widget)`
 
     Return True if `widget` is a choice that `choices` can fill.
     """
@@ -60,7 +63,7 @@ def is_choice(widget):
 
 def choices(widget, env=None):
     """
-    _function_: `mast.plugin_utils.choices.choices(widget, env=None)`
+    _function_: `mast.datapower.plugin_utils.choices.choices(widget, env=None)`
 
     Return the list of values for `widget`. Raises `UnknownWidget` if
     it is not a choice.
@@ -87,10 +90,25 @@ def choices(widget, env=None):
     raise UnknownWidget(widget)
 
 
+def ask(widget, appliances, credentials, timeout=30, check_hostname=True):
+    """
+    _function_: `mast.datapower.plugin_utils.choices.ask(widget,
+    appliances, credentials, timeout=30, check_hostname=True)`
+
+    The values of a `configured:<Class>` widget, asked of `appliances`
+    with the typed `credentials` (a stored credential goes through a
+    job of `LOOKUP_COMMAND` instead).
+    """
+    from mast.datapower.datapower import Environment
+    env = Environment(appliances, credentials, timeout=timeout,
+                      check_hostname=check_hostname)
+    return choices(widget, env)
+
+
 def lookup_params(widget, appliances, credential, no_check_hostname=False,
                   timeout=30):
     """
-    _function_: `mast.plugin_utils.choices.lookup_params(widget,
+    _function_: `mast.datapower.plugin_utils.choices.lookup_params(widget,
     appliances, credential, no_check_hostname=False, timeout=30)`
 
     The parameters of a job of `LOOKUP_COMMAND` that lists the objects
@@ -107,7 +125,7 @@ def lookup_params(widget, appliances, credential, no_check_hostname=False,
 
 def from_result(data):
     """
-    _function_: `mast.plugin_utils.choices.from_result(data)`
+    _function_: `mast.datapower.plugin_utils.choices.from_result(data)`
 
     The names that every appliance has, from the `data()` of a result
     of `LOOKUP_COMMAND`.

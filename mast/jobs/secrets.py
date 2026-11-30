@@ -49,7 +49,7 @@ __all__ = ["seal", "unseal", "scrub", "redactor", "redact_data", "Redactor",
 
 _MARK = "$secret"
 
-# The widget of the credentials, see mast.plugin_utils.params.CREDENTIALS
+# The widget of the credentials, see mast.cli.widgets.CREDENTIALS
 CREDENTIALS_WIDGET = "credentials"
 
 # What stands in the place of a secret value in the record of a job

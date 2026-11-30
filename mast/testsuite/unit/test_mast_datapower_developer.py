@@ -33,7 +33,7 @@ from unittest import mock
 import mast.datapower.developer as developer
 from mast.cli import captured
 from mast.datapower.developer.developer import cli
-from mast.plugin_utils.results import ActionResults, ListResults, SeeDownload
+from mast.datapower.plugin_utils.results import ActionResults, ListResults, SeeDownload
 
 
 class FakeResponse(object):
@@ -88,7 +88,7 @@ class TestDeveloperCommands(unittest.TestCase):
 
     def setUp(self):
         patch = mock.patch(
-            "mast.plugin_utils.params.Environment", FakeEnvironment)
+            "mast.datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
         self.addCleanup(patch.stop)
         self.out_dir = tempfile.mkdtemp(dir=os.path.join(

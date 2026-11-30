@@ -26,9 +26,9 @@ from mast.cli import Cli, Option, say
 from time import time, sleep
 from mast.timestamp import Timestamp
 from mast.logging import make_logger, logged
-from mast.plugin_utils.params import (
+from mast.datapower.plugin_utils.params import (
     ApplianceParams, BACKUPS_DIR, OUT_DIR, UPLOAD, configured, timeout_option)
-from mast.plugin_utils.results import (
+from mast.datapower.plugin_utils.results import (
     ActionResults, ListResults, Report, SeeDownload, StatusResults)
 
 

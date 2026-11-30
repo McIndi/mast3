@@ -421,7 +421,7 @@ class TestCommands(InventoryCase):
 
     def setUp(self):
         super().setUp()
-        patcher = mock.patch("mast.plugin_utils.params.Environment",
+        patcher = mock.patch("mast.datapower.plugin_utils.params.Environment",
                              FakeEnvironment)
         patcher.start()
         self.addCleanup(patcher.stop)

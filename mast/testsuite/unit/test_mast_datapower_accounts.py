@@ -30,7 +30,7 @@ from unittest import mock
 import mast.datapower.accounts as accounts
 from mast.cli import captured
 from mast.datapower.accounts.accounts import cli
-from mast.plugin_utils.results import ActionResults, CommonItems, Report
+from mast.datapower.plugin_utils.results import ActionResults, CommonItems, Report
 
 
 class FakeResponse(object):
@@ -69,7 +69,7 @@ class TestAccountsCommands(unittest.TestCase):
 
     def setUp(self):
         patch = mock.patch(
-            "mast.plugin_utils.params.Environment", FakeEnvironment)
+            "mast.datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
         self.addCleanup(patch.stop)
 

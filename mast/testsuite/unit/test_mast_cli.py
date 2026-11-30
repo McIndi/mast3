@@ -365,7 +365,7 @@ class TestOutcome(unittest.TestCase):
             self.assertEqual(result.outcome, "succeeded")
 
     def test_the_results_of_the_datapower_commands(self):
-        from mast.plugin_utils.results import (
+        from mast.datapower.plugin_utils.results import (
             ActionResults, ListResults, Report, SeeDownload, StatusResults)
         good = ActionResults({"dp1": True, "dp2": True})
         mixed = ActionResults({"dp1": True, "dp2": None})

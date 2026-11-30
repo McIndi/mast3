@@ -30,19 +30,23 @@ def _aware(value):
     return value
 
 
-@check("core.mast-tls-none", "high", "Appliance certificate not checked")
+@check("core.mast-tls-none", "high", "Target certificate not checked")
 def tls_none(setup):
-    """A registered appliance whose XML management interface (the
-    endpoint soma) has the trust `none`: MAST does not check its
-    certificate, so anyone in between could read the credentials that
-    MAST sends."""
-    for appliance in setup.appliances:
-        trust = appliance.trust_for("soma")
-        if trust is not None and trust.mode == "none":
+    """A TLS endpoint of a registered target (the XML management
+    interface of an appliance, or any other of its kinds) that has the
+    trust `none`: MAST does not check its certificate, so anyone in
+    between could read the credentials that MAST sends."""
+    for target in setup.appliances:
+        for trust in getattr(target, "trust", None) or ():
+            if trust.protocol != "tls" or trust.mode != "none":
+                continue
+            where = trust.title or trust.endpoint
+            if trust.scope:
+                where = "{} ({})".format(where, trust.scope)
             yield Finding(
-                subject=appliance.name, appliance=appliance.name,
-                message="MAST does not check the TLS certificate of {} "
-                        "(trust none).".format(appliance.name),
+                subject=target.name, appliance=target.name,
+                message="MAST does not check the TLS certificate of {} of "
+                        "{} (trust none).".format(where, target.name),
                 remediation="Pin its certificate (Admin → Targets → Trust) "
                             "or give a CA bundle that validates it.")
 

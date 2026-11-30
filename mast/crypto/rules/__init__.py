@@ -168,7 +168,7 @@ class Rule(object):
         return self.id.split(".", 1)[0]
 
     def applies(self, kind):
-        return self.kinds is None or (kind or "datapower") in self.kinds
+        return self.kinds is None or kind in self.kinds
 
     def run(self, target):
         found = []
@@ -193,7 +193,7 @@ class Rule(object):
                 finding.name = finding.subject
             if isinstance(target, View):
                 finding.appliance = finding.appliance or target.appliance_name
-                advise = ADVICE.get((self.id, kind or "datapower"))
+                advise = ADVICE.get((self.id, kind))
                 if advise is not None:
                     # It may change the finding, return a remediation, or
                     # return False: the finding does not apply to this
@@ -448,7 +448,7 @@ class View(object):
                  probes=None, assets=(), certificates=(), keys=(), tls=(),
                  endpoints=(), relations=()):
         self.snapshot = snapshot
-        self.kind = getattr(snapshot, "kind", None) or "datapower"
+        self.kind = getattr(snapshot, "kind", None)
         self.firmware = snapshot.firmware
         self.probes = list(probes or [])
         self.now = snapshot.collected_at
@@ -598,6 +598,6 @@ class Setup(object):
     def load(cls, now=None, settings_=None):
         from mast import registry
         from mast.credentials import store
-        return cls(registry.list_targets("datapower"),
+        return cls(registry.list_targets(),
                    store.list_credentials(),
                    now or datetime.now(timezone.utc), settings_ or settings())
