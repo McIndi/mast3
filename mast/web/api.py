@@ -349,9 +349,9 @@ def _test_groups(names):
     return groups, untested
 
 
-def _test_params(model, names, body, timeout):
+def _test_params(model, names, body, timeout, credentials):
     """The parameters of a test command for `names`, with the
-    credentials of the bar."""
+    `credentials` of the bar for them (or its stored credential)."""
     specs = {spec.name: spec for spec in cli_params.options(model)}
     field = next((spec.name for spec in specs.values() if spec.target),
                  "appliances")
@@ -361,10 +361,28 @@ def _test_params(model, names, body, timeout):
     if body.get("credential"):
         params["credential"] = str(body["credential"])
     else:
-        params["credentials"] = [str(c) for c in body.get("credentials") or []]
+        params["credentials"] = list(credentials)
         if "no_check_hostname" in specs:
             params["no_check_hostname"] = bool(body.get("no_check_hostname"))
     return params
+
+
+def _test_budget(names, timeout):
+    """How long to wait for the test of `names`: two logins for each
+    target, one after the other (a command may test its targets in
+    turn), each at most `timeout` or the target's own `connect_timeout`
+    and `command_timeout`."""
+    from mast import registry
+    total = 0
+    for name in names:
+        longest = timeout
+        for target in registry.resolve([name]):
+            longest = max([longest] + [
+                int(target.attr(a) or 0)
+                for a in ("connect_timeout", "command_timeout")
+                if str(target.attr(a) or "").isdigit()])
+        total += 2 * longest
+    return total + LOOKUP_GRACE_SECONDS
 
 
 def _test_row(row):
@@ -411,19 +429,24 @@ def connectivity():
                           "of the login, or it is not registered.".format(
                               ", ".join(untested)))
     timeout = 20
+    typed = [str(c) for c in body.get("credentials") or []]
+    # One credential for each name of the bar goes with its name into
+    # the job of its kind; one for all goes to every job
+    paired = len(typed) > 1 and len(typed) == len(names)
+    by_name = dict(zip(names, typed)) if paired else {}
     rows, job_ids = [], []
     for command, members in groups.items():
         jobs_auth.authorize(who, "submit", command=command)
         found = catalog.find(command)
+        credentials = [by_name[n] for n in members] if paired else typed
         try:
             model = found.model(**_test_params(found.model, members, body,
-                                               timeout))
+                                               timeout, credentials))
         except ValidationError as exc:
             return error(422, "; ".join(cli_params.error_messages(
                 found.model, exc, flags=False)))
-        # Two logins for each target, at most `timeout` each
         job_id, info = _run_and_wait(command, model, who,
-                                     2 * timeout + LOOKUP_GRACE_SECONDS)
+                                     _test_budget(members, timeout))
         job_ids.append(job_id)
         if info.status not in FINISHED:
             return error(504, "The test did not end in time. See the job "
