@@ -58,7 +58,8 @@ class OnTargets(Params):
 
 def fake_plugin(provider, commands=("look",), manifest_provider=None,
                 cli_provider=None, broken=False, api=1, core=">=4.0.0.dev0",
-                kinds=(), effect="change", targets=(), pages=(), needs=()):
+                kinds=(), effect="change", targets=(), pages=(), needs=(),
+                collectors=()):
     """An entry point of `mast_plugin` whose manifest and commands are in
     a module made here. Its commands take the parameter `targets` if
     they accept `targets`. Return (entry point, module name)."""
@@ -67,7 +68,7 @@ def fake_plugin(provider, commands=("look",), manifest_provider=None,
     module.manifest = plugins.Manifest(
         provider=manifest_provider or provider, title=provider.title(),
         version="1.0", api=api, core=core, commands="{}:cli".format(name),
-        kinds=kinds, pages=pages)
+        kinds=kinds, pages=pages, collectors=collectors)
     if broken:
         module.manifest = plugins.Manifest(
             provider=provider, title="Broken", version="1.0", api=1,
@@ -520,6 +521,50 @@ class TestKinds(PluginsCase):
         self.use(bad)
         self.assertEqual(self.failure("acme").problem, plugins.INVALID)
         self.assertIn("scope", plugins.failure("acme").reason)
+
+    def test_collectors_that_cannot_be_used(self):
+        from mast.plugins import Collector
+        for collectors, says in (
+                ("acme.config", "not a tuple"),
+                (("acme.config",), "is not a Collector"),
+                ((Collector("config", ("a",), "acme.collect"),),
+                 "does not start with"),
+                ((Collector("acme.c", ("a",), "acme.collect"),
+                  Collector("acme.c", ("a",), "acme.collect")), "two"),
+                ((Collector("acme.c", "a", "acme.collect"),), "kinds"),
+                ((Collector("acme.c", ("a",), "bolt.collect"),),
+                 "not one of its commands"),
+                ((Collector("acme.c", ("a",), "acme.collect",
+                            params="acme"),), "module:function")):
+            plugins.reset()
+            bad, _ = fake_plugin("acme", kinds=(Kind("a", "A"),),
+                                 collectors=collectors)
+            self.use(bad)
+            self.assertEqual(self.failure("acme").problem, plugins.INVALID,
+                             says)
+            self.assertIn(says, plugins.failure("acme").reason)
+
+    def test_the_collector_of_a_kind(self):
+        from mast.plugins import Collector
+        linux, _ = fake_plugin("linux", kinds=(Kind("linux", "Linux"),),
+                               collectors=(Collector(
+                                   "linux.files", ("linux",),
+                                   "linux.collect"),))
+        django, _ = fake_plugin("django", kinds=(
+            Kind("django", "Django", extends="linux"),
+            Kind("wagtail", "Wagtail", extends="django")),
+            collectors=(Collector("django.settings", ("django",),
+                                  "django.collect"),))
+        self.use(linux, django)
+        # The nearest kind wins
+        self.assertEqual(plugins.collector_of("wagtail")[1].name,
+                         "django.settings")
+        self.assertEqual(plugins.collector_of("linux"),
+                         ("linux", Collector("linux.files", ("linux",),
+                                             "linux.collect")))
+        self.assertIsNone(plugins.collector_of("endpoint"))
+        self.assertEqual([c.name for _, c in plugins.collectors()],
+                         ["datapower.config", "django.settings", "linux.files"])
 
     def test_extensions_in_a_circle(self):
         first, _ = fake_plugin("acme", kinds=(Kind("a", "A", extends="b"),))

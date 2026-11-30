@@ -31,6 +31,15 @@ downgrade makes the tables again, empty. Core revision `0005` renames
 `appliance_id` of `crypto_snapshots` and `crypto_probe_results` to
 `target_id`, for a script that reads the database.
 
+* **`mast crypto inventory` takes targets** (step 8c). Its options are
+`--targets` (`-a`) and `--scopes` (`-d`); a schedule that names
+`appliances` and `domains` still works. Each row of its result is a
+target: its kind, its collector, the child job, the snapshot, how
+complete it is, and the numbers of assets and findings. A target whose
+kind has no collector is a row of its own that failed, and the job is
+`partial`.
+`mast datapower collect-crypto` no longer takes `--workers`.
+
 * **A new database, upgraded on purpose.** MAST 4.0 does not open the
 database of MAST 3.x: keep it for 3.x, and give 4.0 a new one (it is
 made when MAST first opens it); the import of 3.x comes with a later

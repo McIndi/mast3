@@ -416,7 +416,10 @@ and validation credentials, the crypto profiles, the TLS profiles
 only), the files of `cert:`, `pubcert:` and `sharedcert:`, and which
 object uses which, up to the listeners and the services. No password,
 key or file content is kept; a key with a plaintext password in its
-configuration is marked so. With no `-a`, every registered appliance.
+configuration is marked so. With no `-a`, every registered target that
+a collector can read (the DataPower appliances); `-d` names the domains.
+Each row of the result is a target, with its snapshot, how complete it
+is and the numbers of its assets and findings.
 
     :::bash
     ./mast crypto inventory --credential collector
@@ -424,7 +427,8 @@ configuration is marked so. With no `-a`, every registered appliance.
     ./mast schedules add -n crypto-inventory -c crypto.inventory \
         -t "0 2 * * *" -s credential=collector
 
-* Each appliance is a child job of the inventory: the Jobs page shows
+* Each target is a child job of the inventory, run by the collector of
+its kind (`datapower.collect-crypto` for an appliance): the Jobs page shows
 them under it, each with its progress and its result. The children run
 in the same worker as their parent, a few at a time (`--workers`).
 * For each domain, MAST reads the running and the saved configuration

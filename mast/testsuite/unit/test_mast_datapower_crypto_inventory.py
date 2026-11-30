@@ -30,6 +30,7 @@ from lxml import etree
 from sqlalchemy import select, text
 
 from mast import jobs, registry
+from mast.crypto import inventory as core_inventory
 from mast.datapower.crypto import inventory
 from mast.datapower.crypto.models import DETAILS, EXPORT, CryptoCertCache
 from mast.crypto.models import CryptoSnapshot
@@ -429,7 +430,7 @@ class TestCommands(InventoryCase):
         parent = jobs.submit("core.crypto-inventory", {"credentials": ["u:p"],
                                                   "request_delay": 0})
         self.assertTrue(jobs.get(parent).passive)
-        self.assertEqual(jobs.get(parent).params["appliances"], ["dp1", "dp2"])
+        self.assertEqual(jobs.get(parent).params["targets"], ["dp1", "dp2"])
         jobs.run_next("w1")
         info = jobs.get(parent)
         self.assertEqual(info.status, jobs.SUCCEEDED, info.error)
@@ -439,10 +440,15 @@ class TestCommands(InventoryCase):
                             for c in children))
         rows = jobs.result(parent).data["rows"]
         self.assertEqual([r[0] for r in rows], ["dp1", "dp2"])
-        self.assertEqual(rows[0][4:7], ["details", "10", "3"])
+        self.assertEqual(rows[0][1:4], ["datapower", "datapower.config",
+                                        "succeeded"])
         with db.session(write=False) as session:
             snapshots = session.scalars(select(CryptoSnapshot)).all()
         self.assertEqual({s.job_id for s in snapshots}, {c.id for c in children})
+        # Each row: the child's job, its snapshot and what it holds
+        mine = {s.job_id: s for s in snapshots}
+        self.assertEqual(rows[0][5:7], [str(mine[rows[0][4]].id), "complete"])
+        self.assertGreater(int(rows[0][7]), 0)
 
     def test_an_environment_has_a_child_for_each_member(self):
         registry.fleet_add("lab", "datapower", members=["dp1", "dp2"])
@@ -466,8 +472,8 @@ class TestCommands(InventoryCase):
         registry.fleet_add("lab", "datapower", members=["dp1", "dp2"])
 
         def targets(appliances, credentials):
-            return inventory._targets(mock.Mock(
-                appliances=appliances, credentials=credentials))
+            return [(t.name, c) for t, c in core_inventory._resolved(
+                mock.Mock(targets=appliances, credentials=credentials))]
 
         # One set of credentials for every appliance
         self.assertEqual(targets(["lab", "dp3"], ["u:p"]),
@@ -482,16 +488,108 @@ class TestCommands(InventoryCase):
         self.assertEqual(targets(["lab"], []), [("dp1", []), ("dp2", [])])
 
     def test_without_a_job(self):
-        result = inventory.inventory(appliances=["dp1"], credentials=["u:p"],
-                                     request_delay=0)
-        self.assertEqual(result.data()["rows"][0][:2], ["dp1", "yes"])
+        result = core_inventory.inventory(targets=["dp1"],
+                                          credentials=["u:p"], request_delay=0)
+        self.assertEqual(result.data()["rows"][0][:4],
+                         ["dp1", "datapower", "datapower.config", "succeeded"])
+        self.assertEqual(result.data()["rows"][0][6], "complete")
+
+    def test_the_names_of_3x(self):
+        # A schedule made before 4.0 names appliances and domains
+        found = core_inventory.Inventory(appliances=["dp1"], domains=["d"],
+                                         credentials=["u:p"])
+        self.assertEqual((found.targets, found.scopes), (["dp1"], ["d"]))
+
+    def test_the_parameters_of_the_datapower_collector(self):
+        options = core_inventory._options(core_inventory.Inventory(
+            targets=["dp1"], scopes=["d"], credentials=["u:p"], timeout=5,
+            request_delay=0, no_check_hostname=True), ["u:p"])
+        self.assertEqual(inventory.child_params("dp1", options), {
+            "appliances": ["dp1"], "domains": ["d"], "timeout": 5,
+            "request_delay": 0.0, "credentials": ["u:p"],
+            "no_check_hostname": True})
+        options = dict(options, credential="collector", credentials=[])
+        self.assertEqual(inventory.child_params("dp1", options), {
+            "appliances": ["dp1"], "domains": ["d"], "timeout": 5,
+            "request_delay": 0.0, "credential": "collector"})
+
+    def test_a_target_without_a_collector_is_reported(self):
+        # A kind that can collect-crypto, but whose collector is not
+        # installed: the queue takes it, and the inventory reports it
+        real = core_inventory.collector_of
+
+        def collector_of(target):
+            return None if target.name == "dp2" else real(target)
+
+        with mock.patch.object(core_inventory, "collector_of", collector_of):
+            parent = jobs.submit("core.crypto-inventory", {
+                "targets": ["dp2", "dp1"], "credentials": ["u:p"],
+                "request_delay": 0})
+            jobs.run_next("w1")
+        info = jobs.get(parent)
+        # dp2 failed, dp1 is still read
+        self.assertEqual(info.status, jobs.PARTIAL)
+        self.assertEqual([c.targets for c in jobs.list_jobs(parent_id=parent)],
+                         [["dp1"]])
+
+    def test_the_rows_of_a_target_without_a_collector(self):
+        real = core_inventory.collector_of
+        with mock.patch.object(core_inventory, "collector_of",
+                               lambda t: None if t.name == "dp2" else real(t)):
+            result = core_inventory.inventory(
+                targets=["dp2", "dp1"], credentials=["u:p"], request_delay=0)
+        rows = result.data()["rows"]
+        self.assertEqual([r[:4] for r in rows],
+                         [["dp2", "datapower", "", "no collector"],
+                          ["dp1", "datapower", "datapower.config",
+                           "succeeded"]])
+        self.assertIn("No installed plugin collects", rows[0][9])
+        self.assertEqual(result.outcomes(), [False, True])
+
+    def test_a_target_that_cannot_collect_is_refused(self):
+        # A kind without collect-crypto is refused when the inventory is
+        # submitted, with the reason, as for any command
+        registry.add("db1", "endpoint", "10.0.0.9", attributes={"port": 5432})
+        self.assertEqual(core_inventory.Inventory(credentials=["u:p"]).targets,
+                         ["dp1", "dp2"])
+        with self.assertRaises(Exception) as found:
+            jobs.submit("core.crypto-inventory", {
+                "targets": ["db1", "dp1"], "credentials": ["u:p"]})
+        self.assertIn("db1 is of the kind endpoint", str(found.exception))
+
+    def test_the_collector_of_each_extension_is_tried(self):
+        from mast.plugins import Collector
+        base = Collector("base.c", ("base",), "base.collect")
+        special = Collector("special.c", ("special",), "special.collect")
+        lineage = {"base": ["base"], "special": ["special", "base"],
+                   "other": ["other", "base"]}
+        target = mock.Mock(kind="base")
+        with mock.patch("mast.registry.kinds_of",
+                        return_value=["base", "special", "other"]), \
+                mock.patch("mast.plugins.lineage", lineage.get), \
+                mock.patch("mast.plugins.collectors",
+                           return_value=[("b", base), ("s", special)]), \
+                mock.patch("mast.plugins.collector_of",
+                           return_value=("b", base)):
+            # "other", the last extension, has none: that of "special" wins
+            self.assertEqual(core_inventory.collector_of(target),
+                             ("s", special))
+        with mock.patch("mast.registry.kinds_of",
+                        return_value=["base", "other"]), \
+                mock.patch("mast.plugins.lineage", lineage.get), \
+                mock.patch("mast.plugins.collectors",
+                           return_value=[("b", base), ("s", special)]), \
+                mock.patch("mast.plugins.collector_of",
+                           return_value=("b", base)):
+            self.assertEqual(core_inventory.collector_of(target), ("b", base))
 
     def test_no_appliance_is_registered(self):
         registry.remove("dp1")
         registry.remove("dp2")
         with self.assertRaises(Exception) as found:
             jobs.submit("core.crypto-inventory", {"credentials": ["u:p"]})
-        self.assertIn("no registered appliance", str(found.exception))
+        self.assertIn("no registered target that a collector can read",
+                      str(found.exception))
 
 
 SCHEMAS = Path(__file__).resolve().parents[1] / "data" / "cyclonedx"

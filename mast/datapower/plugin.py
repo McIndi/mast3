@@ -25,8 +25,8 @@ has the version of MAST and works only with that version.
 """
 from mast import __version__
 from mast.plugins import (
-    COLLECT_CRYPTO, TEST_CREDENTIALS, Attribute, Endpoint, Group, Kind,
-    Manifest, Migrations)
+    COLLECT_CRYPTO, TEST_CREDENTIALS, Attribute, Collector, Endpoint, Group,
+    Kind, Manifest, Migrations)
 
 __all__ = ["manifest", "DATAPOWER", "GROUPS", "READ_COMMANDS"]
 
@@ -109,6 +109,9 @@ manifest = Manifest(
         head="0001", core="0001"),
     retention="mast.datapower.status.retention:prune",
     rule_packs=("mast.datapower.crypto.rules.datapower",),
+    collectors=(Collector(
+        "datapower.config", ("datapower",), "datapower.collect-crypto",
+        params="mast.datapower.crypto.inventory:child_params"),),
     pages=("mast.datapower.status.page:page",
            "mast.datapower.crypto.page:page",
            "mast.datapower.ssh.page:page"))

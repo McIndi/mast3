@@ -25,7 +25,7 @@ Most of the code of the crypto inventory is still in
 from mast.crypto.cli import cli
 
 from mast.crypto import export  # noqa: E402,F401
-from mast.datapower.crypto import inventory  # noqa: E402,F401
+from mast.crypto import inventory  # noqa: E402,F401
 from mast.datapower.crypto import posture, probe  # noqa: E402,F401
 
 __all__ = ["cli"]
