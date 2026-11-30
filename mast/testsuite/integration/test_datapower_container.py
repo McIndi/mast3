@@ -191,7 +191,11 @@ class TestDomains(ContainerTestCase):
         from mast.datapower.plugin_utils import choices
         self.fresh_domain("listed")
 
+        from mast.datapower.datapower.environment import Environment
+
         class Env(object):
+            each = Environment.each
+
             def __init__(env, *args, **kwargs):
                 env.appliances = [self.dp]
 
