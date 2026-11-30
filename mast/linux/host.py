@@ -64,6 +64,8 @@ PATH_OPERATIONS = {
     "der": "openssl x509 -inform DER -in {path} </dev/null",
     # 0 if the file holds a private key (PEM)
     "has-key": "grep -qs -e '-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----' {path}",
+    # 0 if the file holds a PEM certificate
+    "has-cert": "grep -qs -e '-----BEGIN CERTIFICATE-----' {path}",
     # 0 if the user of MAST can read the file
     "readable": "test -r {path}",
 }

@@ -103,6 +103,10 @@ class CollectCase(LinuxCase):
         # A key and its certificate in one file, that every user can read
         write(os.path.join(certs, "combined.pem"), server_key + server)
         write(os.path.join(certs, "README"), b"not a certificate\n")
+        # It looks like a certificate, but none can be read
+        write(os.path.join(certs, "broken.crt"),
+              b"-----BEGIN CERTIFICATE-----\nnot base64\n"
+              b"-----END CERTIFICATE-----\n")
         from cryptography import x509
         from cryptography.hazmat.primitives import serialization
         write(os.path.join(certs, "ca.der"), x509.load_pem_x509_certificate(
@@ -116,9 +120,10 @@ class CollectCase(LinuxCase):
         registry.update("web1", attributes={
             "ssh_port": self.server.port, "connect_timeout": 5,
             "cert_roots": self.root,
+            # The directory and a file of it: the file is read once
             "cert_sources": "\n".join([
-                certs, private, os.path.join(self.root, "missing"),
-                "/etc/shadow"])})
+                certs, private, os.path.join(certs, "server.pem"),
+                os.path.join(self.root, "missing"), "/etc/shadow"])})
         self.certs, self.private = certs, private
         self.pin()
 
@@ -154,6 +159,9 @@ class TestCollect(CollectCase):
             (certs, "certificate", "bundle.pem #2"),
             (certs, "private-key", "combined.pem"),
             (private, "file", private),
+            # The file named as a source of its own: read in the first
+            (os.path.join(certs, "server.pem"), "file",
+             os.path.join(certs, "server.pem")),
             (private, "private-key", "app.key")]
             + ([(private, "private-key", "locked.key")]
                if os.geteuid() != 0 else [])))
@@ -177,6 +185,12 @@ class TestCollect(CollectCase):
                    for p in snap.problems}
         self.assertIn((os.path.join(self.root, "missing"), "not read"), reasons)
         self.assertIn(("/etc/shadow", "not read"), reasons)
+        self.assertIn((certs, "no certificate could be read from it "
+                              "(malformed?)"),
+                      {(p["scope"], p["reason"]) for p in snap.problems})
+        self.assertEqual([p["object"] for p in snap.problems
+                          if "malformed" in p["reason"]],
+                         [os.path.join(certs, "broken.crt")])
         self.assertIn("CN=CA two", subjects)
         # The key of a file that holds its certificate has its algorithm
         combined = keys[os.path.join(certs, "combined.pem")]

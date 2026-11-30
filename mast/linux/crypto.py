@@ -30,6 +30,10 @@ each file, with the fixed operations of `mast.linux.host`:
 * its certificates are extracted on the host (`openssl`), and only they
 leave it: one is a `certificate`; several are a `trust-store` (a CA
 bundle) that `contains` them. A DER file is read too.
+* a file that looks like a certificate (a PEM header, or a name that
+ends in `.crt`, `.cer` or `.der`) but has none that can be read is a
+problem of the snapshot. A file in two sources (a directory and the
+file itself) is read once, in the first.
 * a file with a private key (`grep -q`, which says only yes or no) is a
 `private-key`, known by its metadata only: path, owner, group, mode,
 size, and whether the user of MAST can read it. A key file that MAST
@@ -122,6 +126,9 @@ class _Collector(object):
         self.relations, self.problems = [], []
         self.openssl = True
         self.der = False
+        # The files already read, by path: a file in two sources (a
+        # directory and the file itself) is read once, in the first
+        self.seen = set()
 
     def problem(self, scope, reason, path=None):
         self.problems.append({"scope": scope, "object": path,
@@ -175,6 +182,9 @@ class _Collector(object):
             self.file(home, source, path, owner, group, mode, size)
 
     def file(self, home, source, path, owner, group, mode, size):
+        if path in self.seen:
+            return
+        self.seen.add(path)
         self.der = False
         readable = self.host.run_on("readable", path, check=False)[0] == 0
         meta = {"path": path, "owner": owner, "group": group, "mode": mode,
@@ -190,6 +200,13 @@ class _Collector(object):
         if not readable and not has_key:
             self.problem(source, "the user of MAST cannot read it", path)
             return
+        if readable and not certs and self.openssl and (
+                _DER_NAME.search(path) or self.host.run_on(
+                    "has-cert", path, check=False)[0] == 0):
+            # It looks like a certificate, but none could be read: the
+            # snapshot must not look complete
+            self.problem(source, "no certificate could be read from it "
+                                 "(malformed?)", path)
         parsed = []
         for der in certs:
             from mast.crypto.certificates import parse
