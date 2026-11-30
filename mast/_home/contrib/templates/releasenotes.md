@@ -45,6 +45,11 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **An image of MAST** (step 12): `files/container/Containerfile`, with
+the roles `init`, `web` and `worker`, and `files/container/compose.yaml`
+for several containers with PostgreSQL. See "Installing in containers"
+in the installation guide.
+
 * **`mast setup develop` and `mast setup build`** (step 12) make the
 development home and the installer of a checkout, as `./mast-setup`
 does (it is still the way to start in a fresh checkout). The build tool

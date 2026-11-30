@@ -82,6 +82,24 @@ over `etc/local`, which holds the keys and the settings of this
 installation (put your changes to the configuration there, not in
 `etc/default`).
 
+## Installing in containers
+
+The image of MAST has the core and the DataPower plugin. Build it from a
+checkout, and run its `init` role before its `web` and `worker` roles:
+
+    :::bash
+    podman build -f files/container/Containerfile -t mast .
+    podman volume create mast-home
+    podman run --rm -v mast-home:/mast/home mast init
+    podman run --rm -it -v mast-home:/mast/home mast users add-first-admin -u NAME
+    podman run -d -v mast-home:/mast/home -p 5000:5000 mast web
+    podman run -d -v mast-home:/mast/home mast worker
+
+`files/container/compose.yaml` runs them with PostgreSQL, and
+`files/container/README.md` says what each role does and where the keys
+are. The image runs as a user with no privilege and works with
+`--read-only --tmpfs /tmp`.
+
 # The job queue
 
 Each command of the DataPower plugins, and each form of the web GUI, is a job in the
