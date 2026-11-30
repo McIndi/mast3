@@ -16,9 +16,9 @@
 """
 _module_: `mast.crypto.posture`
 
-The posture of the appliances: the findings of the rules
-(`mast.datapower.crypto.rules`) and the exceptions that accept some of
-them.
+The posture of the targets: the findings of the rules
+(`mast.crypto.rules`, and the rule packs of the plugins) and the
+exceptions that accept some of them.
 
 * `evaluate(snapshot_id)` runs the snapshot rules on a snapshot and
 stores the findings. `mast crypto inventory` does it for each snapshot

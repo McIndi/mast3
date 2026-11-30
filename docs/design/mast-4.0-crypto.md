@@ -127,7 +127,9 @@ applies, D-step 6) and, if its parameters are not the default
 `{"targets": [name], "credential"/"credentials"}`, a function that makes
 them from the options of the inventory. Its version is that of its
 plugin. `ports` (optional, `module:function`) lists the TLS ports of a
-target from its snapshot, for `mast crypto probe`. It is declared in the manifest, not imported, so that MAST
+target from its snapshot, for `mast crypto probe`. `support` (optional, `module:function`) says
+what the software of a target can do for PQC, for the readiness of the
+Crypto page. It is declared in the manifest, not imported, so that MAST
 checks it without the code of the plugin.
 
 The command reads one target into a `Collected` object (pydantic:
@@ -290,7 +292,7 @@ snapshots with normalized records (collected with 4.0) are exported.
 
 ## Status of 8b (the pages)
 
-Built: the Crypto page (`mast.datapower.crypto.page`, `crypto.js`) and
+Built: the Crypto page (`mast.crypto.page`, `crypto.js`) and
 the nearest expiry of `posture.summary` (the Appliances page) read the
 normalized records. One asset is `GET /api/v1/crypto/assets/<id>` (was
 `/objects/<id>`). An asset shows its role, its state and its reason
@@ -370,8 +372,19 @@ server-side profile, the management services, the WebGUI, and the
 ports of the registry behind NAT. With no targets, the probe reads
 every registered target that has a collector.
 
-Still to do in 8c (part 5): the Crypto page in core, with DataPower's
-PQC readiness (its firmware and KEM settings) staying in the plugin.
+## Status of 8c, part 5 (the Crypto page in core)
+
+Built: the Crypto page is core's (`mast.crypto.page`, with its script,
+style and template), listed in `CORE_PAGES`, for every registered
+target that has a collector; its text says "target". The PQC readiness
+counts the hybrid groups of core (`mast.crypto.rules.pqc.HYBRID`); what
+the software of a target can do comes from `Collector.support`, a
+level of `SUPPORT_LEVELS` and its text: DataPower's
+(`mast.datapower.crypto.pqc.support`) reads its firmware. A kind without
+it is "not known". `mast.datapower.crypto.rules` re-exports nothing of
+core any more.
+
+8c is done: core imports nothing of `mast.datapower.crypto`.
 
 ## Decisions
 

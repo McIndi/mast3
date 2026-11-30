@@ -1,4 +1,4 @@
-/* The Crypto page (mast.datapower.crypto.page) */
+/* The Crypto page (mast.crypto.page) */
 .mast-crypto-table > tbody > tr > td { white-space: nowrap; }
 .mast-crypto-table > tbody > tr > td:nth-child(3) { white-space: normal; }
 .mast-timeline { width: 100%; height: auto; max-height: 12rem; display: block; }

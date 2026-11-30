@@ -179,7 +179,7 @@ async function showRunForm(answer) {
     const enabled = answer.schedules.filter((s) => s.enabled);
     const parts = [];
     if (!answer.appliances.length) {
-        parts.push("There are no appliances yet. An admin adds them in Admin → Targets.");
+        parts.push("There are no targets with a crypto collector yet. An admin adds them in Admin → Targets.");
     } else if (enabled.length) {
         parts.push("The schedule " + enabled.map((s) => s.name + " (" + s.cron + ")").join(", ") +
                    " runs the inventory.");
@@ -259,7 +259,7 @@ async function loadOverview() {
     const sorted = [...answer.appliances].sort((a, b) =>
         ((a.posture ? a.posture.score : 101) - (b.posture ? b.posture.score : 101)) || a.name.localeCompare(b.name));
     if (!sorted.length) {
-        body.append(el("tr", {}, el("td", {colSpan: 5, className: "text-body-secondary"}, "No appliances.")));
+        body.append(el("tr", {}, el("td", {colSpan: 5, className: "text-body-secondary"}, "No targets.")));
     }
     for (const appliance of sorted) {
         const name = el("button", {type: "button", className: "btn btn-link btn-sm p-0"}, appliance.name);
@@ -301,7 +301,7 @@ async function loadOverview() {
             show("findings", true);
             if (findingsAnswer) drawFindings();
         });
-        line.replaceChildren(link, " about how MAST is set up: the TLS of the appliances and the stored credentials.");
+        line.replaceChildren(link, " about how MAST is set up: the TLS of the targets and the stored credentials.");
     }
     drawReadiness(answer.pqc || []);
     showRunForm(answer);
@@ -463,7 +463,7 @@ async function openObject(id) {
     }
     q("[data-o-title]").textContent = item.class + " " + item.name;
     const missing = Object.entries(item.facts_missing || {}).map(([fact, why]) => fact + " (" + why + ")").join(", ");
-    const parts = [facts([["Appliance", item.appliance], ["Domain", item.domain], ["Role", item.role],
+    const parts = [facts([["Target", item.appliance], ["Domain", item.domain], ["Role", item.role],
                           ["State", item.state + (item.state_reason ? ": " + item.state_reason : "")],
                           ["Listens on", item.listen],
                           ["Snapshot", item.snapshot.id + " of " + when(item.snapshot.collected_at)],
@@ -577,7 +577,7 @@ function drawFindings() {
             el("p", {className: "small text-body-secondary mb-1 mt-1"}, info.doc),
             el("p", {className: "small mb-1"}, el("span", {className: "fw-semibold"}, "Fix: "), remediation.remediation),
             el("div", {className: "table-responsive"}, el("table", {className: "table table-sm small align-top mb-0"},
-                el("thead", {}, el("tr", {}, el("th", {}, "Severity"), el("th", {}, "Appliance"), el("th", {}, "Object"),
+                el("thead", {}, el("tr", {}, el("th", {}, "Severity"), el("th", {}, "Target"), el("th", {}, "Object"),
                                    el("th", {}, "Finding"), el("th", {}, ""))), body))));
     }
 }

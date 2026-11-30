@@ -228,7 +228,7 @@ CORE_KINDS = (Kind(
 class Collector(object):
     """
     _class_: `mast.plugins.Collector(name, kinds, command, params=None,
-    ports=None)`
+    ports=None, support=None)`
 
     A collector of the crypto inventory: what reads the cryptography of
     a target for `mast crypto inventory` (see `mast.crypto.inventory`).
@@ -250,12 +250,19 @@ class Collector(object):
     called with `(target, snapshot_id)` and returns `[(host, port,
     what)]` (see `mast.crypto.probe.targets_of`). The default is each
     endpoint of a listener with a TLS server.
+    * `support`: `module:function` that says what the software of a
+    target can do for post-quantum key exchange, for the PQC readiness
+    of the Crypto page, or None (not known). It is called with the
+    `firmware` of the newest snapshot (None if not known) and returns
+    `(level, text)`: a level of `mast.crypto.page.SUPPORT_LEVELS` and
+    what it means for people.
     """
     name: str
     kinds: tuple
     command: str
     params: str = None
     ports: str = None
+    support: str = None
 
 
 @dataclass(frozen=True)
@@ -676,7 +683,7 @@ def _collectors_problem(manifest):
                 not collector.command.startswith(manifest.provider + "."):
             return "the command {!r} of its collector {!r} is not one of " \
                 "its commands".format(collector.command, collector.name)
-        for field_ in ("params", "ports"):
+        for field_ in ("params", "ports", "support"):
             value = getattr(collector, field_)
             if value is not None and (
                     not isinstance(value, str) or ":" not in value):

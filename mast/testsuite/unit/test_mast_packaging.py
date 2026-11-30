@@ -40,8 +40,8 @@ EXPECTED_WEB_PAGES = (
     "mast.web.pages.jobs:page",
     "mast.web.pages.commands:page",
     "mast.web.pages.admin:page",
+    "mast.crypto.page:page",
     "mast.datapower.status.page:page",
-    "mast.datapower.crypto.page:page",
     "mast.datapower.ssh.page:page",
 )
 
@@ -53,7 +53,8 @@ EXPECTED_DAEMON_PLUGINS = {
 
 # Packages that must have docroot/* files (the web GUI pages).
 # The plugins whose pages of the web UI have templates and static files
-PAGE_PACKAGES = ("crypto", "ssh", "status")
+PAGE_PACKAGES = ("mast.crypto", "mast.datapower.ssh",
+                 "mast.datapower.status")
 
 
 def _installed_distribution():
@@ -260,7 +261,7 @@ class TestMASTPackaging(unittest.TestCase):
 
     def test_the_files_of_the_pages_are_installed(self):
         for name in PAGE_PACKAGES:
-            module = importlib.import_module("mast.datapower." + name)
+            module = importlib.import_module(name)
             for folder in ("templates", "static"):
                 with self.subTest(package=name, folder=folder):
                     path = Path(module.__file__).parent / folder

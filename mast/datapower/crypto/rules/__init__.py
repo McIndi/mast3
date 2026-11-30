@@ -17,12 +17,7 @@
 _module_: `mast.datapower.crypto.rules`
 
 The posture rules of DataPower (`mast.datapower.crypto.rules.datapower`,
-named in its manifest). The framework and the rules of core are in
-`mast.crypto.rules`; this package gives its names to the code of the
-DataPower plugin that still imports them from here, until step 8c moves
-that code to core.
+named in its manifest), and the native objects that they read
+(`mast.datapower.crypto.rules.native`). The framework and the rules of
+core are in `mast.crypto.rules`.
 """
-from mast.crypto.rules import (  # noqa: F401
-    ADVICE, ALIASES, PACKS, RULES, SEVERITIES, Finding, Rule, Settings,
-    Setup, View, _load, advice, check, load, qualified, rule, self_checks,
-    settings, snapshot_rules)

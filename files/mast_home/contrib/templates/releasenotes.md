@@ -45,6 +45,10 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **The Crypto page shows every target that has a crypto collector**,
+not only DataPower appliances, and says "target" where it said
+"appliance". The JSON of its routes is unchanged.
+
 * **A new database, upgraded on purpose.** MAST 4.0 does not open the
 database of MAST 3.x: keep it for 3.x, and give 4.0 a new one (it is
 made when MAST first opens it); the import of 3.x comes with a later
