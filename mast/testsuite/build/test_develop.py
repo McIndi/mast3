@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from mast_setup import assemble, develop
+from mast.setup.build import assemble, develop
 
 from .helpers import FakeRepoTestCase, git
 

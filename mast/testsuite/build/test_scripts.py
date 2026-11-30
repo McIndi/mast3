@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mast_setup import assemble, scripts
+from mast.setup.build import assemble, scripts
 
 posix_only = unittest.skipIf(sys.platform == "win32", "Linux and macOS scripts")
 

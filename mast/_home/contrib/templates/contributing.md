@@ -43,7 +43,7 @@ Python that MAST needs.
     git clone https://github.com/McIndi/mast3
     cd mast3
     uv sync
-    uv run pytest mast/testsuite/unit mast/testsuite/regression tools
+    uv run pytest mast/testsuite/unit mast/testsuite/regression mast/testsuite/build
 
 To run MAST as users do, make a development home. It has the layout,
 the launchers and the Python of the installer, with the code of your
@@ -78,7 +78,7 @@ checkout, so a change to the code is live:
 | Users and identities | `mast/auth` | The local users and service accounts (`users`, in the job database), their password hashes (`passwords`, scrypt), their tokens (`tokens`), and who the command line acts for (`identity`, `session`: `mast login`, `mast --as`). There are no roles: `mast.jobs.auth.authorize` asks the permission sets (`mast/permissions`) for every action, and `mast.jobs.auth.SYSTEM` is MAST itself. `mast users` is `mast/auth/cli.py`. |
 | `mastd` | `mast/_daemon`, `mast/cron` | Hosts the web UI, a worker and the scheduler of `etc/crontab` (the cron plugin). Each worker, in `mastd` or in `mast worker`, runs `mast.jobs.schedules.QueueScheduler` for the schedules of the job queue and the daily retention. |
 | Schedules and retention | `mast/jobs/schedules.py`, `mast/jobs/retention.py` | Scheduled jobs of the queue (coalescing, pausing, one firing per due minute across processes), and the daily deletion of old jobs, uses, uploads and logs. `mast schedules ...` and `mast jobs prune`; the routes are `mast/web/schedules.py`. Passive jobs (`submit(..., passive=True)`) are in `mast/jobs/queue.py`. |
-| The installer | `tools/mast_setup`, `files/invocation_scripts` | `./mast-setup`: builds the installer and the development home from `uv.lock`, with Python from python-build-standalone. The launchers of each platform. |
+| The installer | `mast/setup/build` (`mast setup build` and `develop`, and `./mast-setup`, the bootstrap of a checkout), `files/invocation_scripts` | `./mast-setup`: builds the installer and the development home from `uv.lock`, with Python from python-build-standalone. The launchers of each platform. |
 
 A command goes through these steps: `mast datapower list-domains ...`
 runs `mast.main`, which finds the `Cli` of the provider `datapower`.
@@ -393,7 +393,7 @@ Reference:
             Return the path of the MAST home ...
             """
 
-* **Code in `tools`** (the build tool) uses f-strings and `pathlib`.
+* **Code in `mast/setup/build`** (the build tool) uses f-strings and `pathlib`.
 * **Secrets.** Never log a credential or a key. Mark secret options
 with `secret=True`.
 * **Compatibility.** Commands, options and their short forms, exit
@@ -410,7 +410,7 @@ dependency is checked for known vulnerabilities on each pull request.
 | Tests | Where | Needs | Run |
 |---|---|---|---|
 | Unit and regression | `mast/testsuite/unit`, `mast/testsuite/regression` | Nothing | `uv run pytest mast/testsuite/unit mast/testsuite/regression` |
-| The build tool | `tools` | Nothing (the slow build tests need `MAST_SETUP_TEST_BUILD=true`) | `uv run pytest tools` |
+| The build tool | `mast/testsuite/build` | Nothing (the slow build tests need `MAST_SETUP_TEST_BUILD=true`) | `uv run pytest mast/testsuite/build` |
 | Against DataPower | `mast/testsuite/integration` | podman or docker, and `MAST_TEST_DATAPOWER_ACCEPT_LICENSE=true` | `uv run pytest mast/testsuite/integration` |
 | Against a Linux host | `mast/testsuite/integration/test_linux_container.py` | podman or docker (it builds an open-source image of Alpine, OpenSSH and NGINX) | `uv run pytest mast/testsuite/integration/test_linux_container.py` |
 | The installed product | `mast/testsuite/integration/test_installed.py` | A home in `MAST_TEST_HOME` (Linux and macOS) | `MAST_TEST_HOME=.dev/mast_home uv run pytest mast/testsuite/integration/test_installed.py` |

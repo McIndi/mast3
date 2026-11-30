@@ -7,13 +7,15 @@ Build the MAST installer, or make a development home.
     ./mast-setup --help               all options
 
 It needs Python 3.11 or newer and uv on the PATH. On Windows, run it as
-`python mast-setup ...`. The code is in tools/mast_setup.
+`python mast-setup ...`. It is the bootstrap of a checkout: it runs the
+code of `mast setup build` and `mast setup develop` (mast/setup/build)
+from the checkout, before MAST is installed anywhere.
 """
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from mast_setup.cli import main  # noqa: E402
+from mast.setup.build.cli import main  # noqa: E402
 
 sys.exit(main())

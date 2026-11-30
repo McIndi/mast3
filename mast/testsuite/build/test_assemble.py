@@ -6,8 +6,8 @@ import sys
 import unittest
 from pathlib import Path
 
-from mast_setup import assemble
-from mast_setup.assemble import BundleError
+from mast.setup.build import assemble
+from mast.setup.build.assemble import BundleError
 
 from .helpers import FakeRepoTestCase, git
 

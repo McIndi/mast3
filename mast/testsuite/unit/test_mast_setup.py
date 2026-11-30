@@ -196,3 +196,24 @@ class TestCommand(SetupCase):
                 status = main.main(["setup", "install", self.path])
         self.assertEqual(status, 0, out.getvalue())
         self.assertTrue(home.is_home(self.path))
+
+    def test_develop_and_build_are_the_tool_of_the_checkout(self):
+        from mast.setup.build import cli as build
+        with mock.patch.object(build, "main", return_value=0) as run:
+            self.assertEqual(self.run_cli("develop", "--recreate")[0], 0)
+            self.assertEqual(self.run_cli("build", "--log-level", "30")[0], 0)
+        self.assertEqual([c.args[0] for c in run.call_args_list],
+                         [["--development-mode", "--recreate"],
+                          ["--log-level", "30"]])
+        # Another command takes no option of the tool
+        with self.assertRaises(SystemExit):
+            self.run_cli("upgrade", "--recreate")
+
+    def test_build_needs_a_checkout(self):
+        from mast.setup.build import cli as build
+        err = io.StringIO()
+        with mock.patch.object(build, "find_repo", return_value=None), \
+                redirect_stderr(err):
+            self.assertEqual(build.main([]), 2)
+        self.assertIn("in a checkout of MAST only", err.getvalue())
+
