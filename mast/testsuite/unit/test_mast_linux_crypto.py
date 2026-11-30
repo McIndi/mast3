@@ -374,6 +374,33 @@ class TestEndpoints(CollectCase):
         self.assertEqual(len([r for r in result.rows
                               if r[2] == str(self.known.port)]), 2)
 
+    def test_the_export_tells_each_part_apart(self):
+        # The listener and the server of one endpoint, and two SNI names
+        # of one port, are each a component of their own
+        from mast.crypto import export, probe
+        from mast.testsuite.unit.test_mast_datapower_crypto_inventory import (
+            cyclonedx_errors)
+        registry.update("web1", attributes={"tls_endpoints": "\n".join([
+            "{} shop.example".format(self.known.port),
+            "{} blog.example".format(self.known.port)])})
+        snapshot, _ = self.collect()
+        probe.probe(appliances=["web1"], timeout=3)
+        document = export.cbom(export.load(snapshot))
+        refs = [c["bom-ref"] for c in document["components"]]
+        self.assertEqual(len(refs), len(set(refs)), sorted(refs))
+        probes = [r for r in refs if "/probe/" in r]
+        self.assertEqual(len(probes), 2, probes)
+        depends = {d["ref"]: d.get("dependsOn", [])
+                   for d in document.get("dependencies", [])}
+        listener = [r for r in refs if "tls-listener" in r
+                    and "shop.example" in r]
+        server = [r for r in refs if "tls-server" in r
+                  and "shop.example" in r]
+        self.assertEqual(len(listener), 1, refs)
+        self.assertIn(server[0], depends[listener[0]])
+        self.assertNotIn(listener[0], depends[listener[0]])
+        self.assertEqual(cyclonedx_errors(document), [])
+
     def test_an_endpoint_that_is_not_one(self):
         target = mock.Mock(address="10.0.0.7", attr=lambda name: {
             "tls_endpoints": "443\n[::1]:8443 a.example\nweb:443\n443"}[name])

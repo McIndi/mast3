@@ -154,7 +154,7 @@ def ports(target, snapshot_id):
     except ValueError:
         return []
     return [(host, port, {"kind": "listener", "domain": "",
-                          "class": "tls-endpoint",
+                          "class": "tls-listener",
                           "name": _endpoint_label(host, port, name),
                           "server_name": name})
             for host, port, name in endpoints]
@@ -366,19 +366,19 @@ def _endpoints(found, target, timeout):
             reason = "{}: {}".format(type(exc).__name__, exc).splitlines()[0]
             found.asset(listener, "listener", "", label, state="down",
                         state_reason=reason[:300],
-                        native_class="tls-endpoint", native=native)
+                        native_class="tls-listener", native=native)
             found.endpoints.append({"asset": listener, "address": host,
                                     "port": port})
             found.problem("", "not reached: {}".format(reason), label)
             continue
         server = "tls:" + where
         found.asset(listener, "listener", "", label, state="up",
-                    native_class="tls-endpoint", native=native)
+                    native_class="tls-listener", native=native)
         found.asset(server, "tls-server", "", label, state="up",
                     facts_missing={"protocols": "not collected",
                                    "ciphers": "not collected",
                                    "groups": "not collected"},
-                    native_class="tls-endpoint", native=dict(
+                    native_class="tls-server", native=dict(
                         native, negotiated={
                             "protocol": answer.get("protocol"),
                             "cipher": answer.get("cipher"),
