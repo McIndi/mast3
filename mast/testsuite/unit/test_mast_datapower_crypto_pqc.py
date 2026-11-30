@@ -257,7 +257,7 @@ from mast import registry  # noqa: E402
 from mast.crypto import posture  # noqa: E402
 from mast.datapower.crypto import inventory  # noqa: E402
 from mast.crypto import probe as probe_module  # noqa: E402
-from mast.datapower.crypto.rules import Settings  # noqa: E402
+from mast.crypto.rules import Settings  # noqa: E402
 from mast.testsuite.unit.test_mast_datapower_crypto_posture import (  # noqa: E402
     D, T0, PostureCase, certificate, obj, snapshot)
 
@@ -709,7 +709,7 @@ class TestSettings(PostureCase):
     pqc = True
 
     def test_the_shipped_crypto_conf(self):
-        from mast.datapower.crypto import rules
+        from mast.crypto import rules
         current = rules.settings()
         self.assertEqual(current.disabled_packs, frozenset(("cnsa",)))
         self.assertEqual(current.get("pqc", "deprecated_year"), 2030)

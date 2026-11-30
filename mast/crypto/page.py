@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-_module_: `mast.datapower.crypto.page`
+_module_: `mast.crypto.page`
 
 The Crypto page of the web UI: the crypto inventory and its posture.
 It has five views, which its script (`static/crypto.js`) fills from
@@ -90,6 +90,10 @@ MAX_SNAPSHOTS = 200
 # The depth of "what breaks if this expires"
 BREAK_DEPTH = 8
 
+# What the software of a target can do for PQC (Collector.support):
+# choose its groups, a preview, a hybrid group by default only, nothing
+SUPPORT_LEVELS = ("control", "preview", "default-only", "none", "unknown")
+
 # The kind of the inventory of each role; a listener or a service is a
 # "user"
 KINDS = {
@@ -132,8 +136,12 @@ def _may(action):
 
 
 def _names():
+    """Every registered target that has a crypto collector, by id."""
     from mast import registry
-    return {a.id: a for a in registry.list_targets("datapower")}
+
+    from .inventory import collector_of
+    return {t.id: t for t in registry.list_targets()
+            if collector_of(t) is not None}
 
 
 def _latest(session):
@@ -230,7 +238,7 @@ def _cert_json(cert):
 @blueprint.get("/crypto")
 def crypto_page():
     """
-    _function_: `mast.datapower.crypto.page.crypto_page()`
+    _function_: `mast.crypto.page.crypto_page()`
 
     The Crypto page.
 
@@ -259,23 +267,34 @@ def _schedules(command=COMMAND):
                  if _may("submit") else None} for row in rows]
 
 
-_SUPPORT = {
-    "control": "can choose its PQC groups (10.6.4 or newer)",
-    "preview": "has the ML-KEM preview only (10.6.2, 10.6.3)",
-    "default-only": "negotiates X25519MLKEM768 by default, no control",
-    "none": "classical key exchange only",
-    "unknown": "firmware not known",
-}
+def _support(target, firmware):
+    """What the software of `target` can do for PQC, as `(level,
+    text)`: from `Collector.support` of the collector of its kind."""
+    from mast import roots
+
+    from .inventory import collector_of
+    found = collector_of(target)
+    if found is None or not found[1].support:
+        return "unknown", "not known for this kind of target"
+    try:
+        level, text = roots.load(found[1].support)(firmware)
+    except Exception:
+        from mast.logging import make_logger
+        make_logger("gui").exception("The PQC support of {} could not be "
+                                     "read".format(target.name))
+        return "unknown", "could not be read"
+    return (level if level in SUPPORT_LEVELS else "unknown"), text
 
 
 def _readiness(appliances, latest):
-    """The PQC readiness of each appliance, at three levels: the
-    firmware (can it?), the profiles of its newest snapshot (are they
-    configured?) and the probe (do the peers see it?)."""
+    """The PQC readiness of each target, at three levels: its software
+    (can it? `Collector.support`), the TLS profiles of its newest
+    snapshot (are they configured?) and the probe (do the peers see
+    it?)."""
     from mast.jobs import db
 
-    from . import pqc
     from mast.crypto.probe import latest_results
+    from mast.crypto.rules.pqc import HYBRID
     ids = list(latest.values()) or [0]
     profiles = {}
     with db.session(write=False) as session:
@@ -298,7 +317,7 @@ def _readiness(appliances, latest):
             mine["total"] += 1
             if asset.state == "down":
                 mine["down"] += 1
-            elif set(tls.groups or ()) & set(pqc.HYBRID):
+            elif set(tls.groups or ()) & set(HYBRID):
                 mine["hybrid"] += 1
     firmware_of = dict(snapshots.values())
     peers = {}
@@ -310,7 +329,7 @@ def _readiness(appliances, latest):
         mine = peers.setdefault(item["target_id"], {
             "probed": 0, "hybrid": 0, "unknown": 0, "at": None})
         mine["probed"] += 1
-        seen = [offers.get(g) for g in pqc.HYBRID]
+        seen = [offers.get(g) for g in HYBRID]
         if any(v is True for v in seen):
             mine["hybrid"] += 1
         elif all(v is None for v in seen):
@@ -321,11 +340,11 @@ def _readiness(appliances, latest):
     for appliance in appliances.values():
         if appliance.id not in latest and appliance.id not in peers:
             continue
-        support = pqc.firmware_support(firmware_of.get(appliance.id))
+        support, text = _support(appliance, firmware_of.get(appliance.id))
         found.append({
             "appliance": appliance.name,
             "firmware": firmware_of.get(appliance.id),
-            "support": support, "support_text": _SUPPORT[support],
+            "support": support, "support_text": text,
             "profiles": profiles.get(appliance.id,
                                      {"total": 0, "hybrid": 0, "down": 0}),
             "peers": peers.get(appliance.id)})
@@ -335,7 +354,7 @@ def _readiness(appliances, latest):
 @blueprint.get("/api/v1/crypto/overview")
 def overview():
     """
-    _function_: `mast.datapower.crypto.page.overview()`
+    _function_: `mast.crypto.page.overview()`
 
     The posture of each appliance, the certificates that expire in the
     next 12 months, the schedules of the inventory, and what the user
@@ -404,7 +423,7 @@ _DOWNLOAD_TYPES = {
 @blueprint.get("/api/v1/crypto/export")
 def download():
     """
-    _function_: `mast.datapower.crypto.page.download()`
+    _function_: `mast.crypto.page.download()`
 
     The newest snapshot that worked of each appliance, as a file to
     download: `format` is `cbom` (CycloneDX 1.6 JSON, the default),
@@ -438,7 +457,7 @@ def download():
 @blueprint.get("/api/v1/crypto/inventory")
 def inventory_rows():
     """
-    _function_: `mast.datapower.crypto.page.inventory_rows()`
+    _function_: `mast.crypto.page.inventory_rows()`
 
     The certificates, keys, identities, trust stores, TLS profiles,
     passwords and files of the newest snapshot of each appliance, one row
@@ -535,7 +554,7 @@ def _key_json(key, records):
 @blueprint.get("/api/v1/crypto/assets/<int:asset_id>")
 def one_asset(asset_id):
     """
-    _function_: `mast.datapower.crypto.page.one_asset(asset_id)`
+    _function_: `mast.crypto.page.one_asset(asset_id)`
 
     One asset of a snapshot: its native record (the configuration of
     the object, without secrets), its certificate, key, TLS or listener
@@ -593,7 +612,7 @@ def _rules_json():
 @blueprint.get("/api/v1/crypto/findings")
 def findings():
     """
-    _function_: `mast.datapower.crypto.page.findings()`
+    _function_: `mast.crypto.page.findings()`
 
     The findings of the newest snapshot of each appliance and of the
     MAST self-checks, each with the exception that covers it (or null),
@@ -617,7 +636,7 @@ def findings():
 @blueprint.get("/api/v1/crypto/exceptions")
 def exceptions():
     """
-    _function_: `mast.datapower.crypto.page.exceptions()`
+    _function_: `mast.crypto.page.exceptions()`
 
     Every exception, the newest first, with those that have expired.
 
@@ -630,7 +649,7 @@ def exceptions():
 @blueprint.post("/api/v1/crypto/exceptions")
 def add_exception():
     """
-    _function_: `mast.datapower.crypto.page.add_exception()`
+    _function_: `mast.crypto.page.add_exception()`
 
     Add an exception: `{rule_id, object_pattern, reason, expires,
     appliance, domain}`. Admins only.
@@ -654,7 +673,7 @@ def add_exception():
 @blueprint.delete("/api/v1/crypto/exceptions/<int:exception_id>")
 def remove_exception(exception_id):
     """
-    _function_: `mast.datapower.crypto.page.remove_exception(
+    _function_: `mast.crypto.page.remove_exception(
     exception_id)`
 
     Remove an exception. Admins only.
@@ -677,7 +696,7 @@ def remove_exception(exception_id):
 @blueprint.get("/api/v1/crypto/snapshots")
 def snapshots():
     """
-    _function_: `mast.datapower.crypto.page.snapshots()`
+    _function_: `mast.crypto.page.snapshots()`
 
     The snapshots of the appliance `appliance`, the newest first, with
     the number of objects, certificates and findings of each.
@@ -746,7 +765,7 @@ def _state(session, snapshot_id):
 @blueprint.get("/api/v1/crypto/diff")
 def diff():
     """
-    _function_: `mast.datapower.crypto.page.diff()`
+    _function_: `mast.crypto.page.diff()`
 
     What changed from the snapshot `from` to the snapshot `to` of one
     appliance: the objects added, removed and changed (configuration,
@@ -808,7 +827,7 @@ def _credential(body):
 @blueprint.post("/api/v1/crypto/run")
 def run_now():
     """
-    _function_: `mast.datapower.crypto.page.run_now()`
+    _function_: `mast.crypto.page.run_now()`
 
     Run the inventory of every registered appliance now, with the
     stored credential `credential`. Operators and admins.
@@ -845,7 +864,7 @@ def _first_error(exc):
 @blueprint.post("/api/v1/crypto/schedule")
 def schedule():
     """
-    _function_: `mast.datapower.crypto.page.schedule()`
+    _function_: `mast.crypto.page.schedule()`
 
     Make (or change, and enable) the schedule `crypto-inventory`, which
     runs the inventory of every registered appliance each day at
@@ -895,7 +914,7 @@ def schedule():
 @blueprint.get("/api/v1/crypto/probes")
 def probes():
     """
-    _function_: `mast.datapower.crypto.page.probes()`
+    _function_: `mast.crypto.page.probes()`
 
     The newest probe of each port (`mast crypto probe`), the schedules
     of the probe, and what the user may do.
@@ -928,7 +947,7 @@ def probes():
 @blueprint.post("/api/v1/crypto/probe")
 def probe_now():
     """
-    _function_: `mast.datapower.crypto.page.probe_now()`
+    _function_: `mast.crypto.page.probe_now()`
 
     Probe the TLS ports of every registered appliance now. It needs no
     credential. Operators and admins.
@@ -951,7 +970,7 @@ def probe_now():
 @blueprint.post("/api/v1/crypto/probe-schedule")
 def probe_schedule():
     """
-    _function_: `mast.datapower.crypto.page.probe_schedule()`
+    _function_: `mast.crypto.page.probe_schedule()`
 
     Make (or enable) the schedule `crypto-probe`, which probes every
     registered appliance each Sunday at 03:00. Admins only.

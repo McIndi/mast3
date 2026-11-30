@@ -44,7 +44,7 @@
     <div class="table-responsive">
         <table class="table table-sm align-middle mast-crypto-table">
             <thead><tr>
-                <th>Appliance</th><th>Score</th><th>Findings</th><th>Nearest expiry</th><th>Last snapshot</th>
+                <th>Target</th><th>Score</th><th>Findings</th><th>Nearest expiry</th><th>Last snapshot</th>
             </tr></thead>
             <tbody data-posture><tr><td colspan="5" class="text-body-secondary">Loading…</td></tr></tbody>
         </table>
@@ -63,7 +63,7 @@
             <div class="card mb-3">
                 <div class="card-body">
                     <h2 class="h6">PQC readiness</h2>
-                    <p class="small text-body-secondary mb-2">Can each appliance use hybrid post-quantum key exchange (X25519MLKEM768 and the like): its firmware, its TLS profiles, and what the TLS probe saw.</p>
+                    <p class="small text-body-secondary mb-2">Can each target use hybrid post-quantum key exchange (X25519MLKEM768 and the like): its software or firmware, its TLS profiles, and what the TLS probe saw.</p>
                     <div data-pqc><p class="small mb-0">Loading…</p></div>
                 </div>
             </div>
@@ -88,11 +88,11 @@
                 <option value="file">Files</option>
             </select>
         </div>
-        <div class="col-6 col-md-4"><select class="form-select form-select-sm" aria-label="Appliance" data-inv-appliance><option value="">Every appliance</option></select></div>
+        <div class="col-6 col-md-4"><select class="form-select form-select-sm" aria-label="Target" data-inv-appliance><option value="">Every target</option></select></div>
     </div>
     <div class="table-responsive">
         <table class="table table-sm table-striped align-top small">
-            <thead><tr><th>Appliance</th><th>Domain</th><th>Class</th><th>Name</th><th>State</th><th>Detail</th><th>Expires</th><th>Used by</th><th>Findings</th></tr></thead>
+            <thead><tr><th>Target</th><th>Domain</th><th>Class</th><th>Name</th><th>State</th><th>Detail</th><th>Expires</th><th>Used by</th><th>Findings</th></tr></thead>
             <tbody data-inv-rows><tr><td colspan="9" class="text-body-secondary">Loading…</td></tr></tbody>
         </table>
     </div>
@@ -102,7 +102,7 @@
 <section id="v-findings" role="tabpanel" data-view="findings" class="d-none">
     <div class="row g-2 mb-2 align-items-center">
         <div class="col-6 col-md-3"><select class="form-select form-select-sm" aria-label="Severity" data-f-severity><option value="">Every severity</option></select></div>
-        <div class="col-6 col-md-3"><select class="form-select form-select-sm" aria-label="Appliance" data-f-appliance><option value="">Every appliance</option></select></div>
+        <div class="col-6 col-md-3"><select class="form-select form-select-sm" aria-label="Target" data-f-appliance><option value="">Every target</option></select></div>
         <div class="col-6 col-md-3">
             <select class="form-select form-select-sm" aria-label="Pack" data-f-pack>
                 <option value="">Every pack</option><option value="baseline">Baseline</option><option value="mast">MAST self-checks</option><option value="pqc">PQC</option><option value="cnsa">CNSA 2.0</option>
@@ -117,7 +117,7 @@
     <p class="small text-body-secondary">An exception accepts the findings of one rule on some objects until it expires, for a reason. Their findings stay here, marked, and do not lower the score.</p>
     <div class="table-responsive">
         <table class="table table-sm small align-top">
-            <thead><tr><th>Rule</th><th>Appliance</th><th>Domain</th><th>Objects</th><th>Until</th><th>Reason</th><th>By</th><th></th></tr></thead>
+            <thead><tr><th>Rule</th><th>Target</th><th>Domain</th><th>Objects</th><th>Until</th><th>Reason</th><th>By</th><th></th></tr></thead>
             <tbody data-exceptions></tbody>
         </table>
     </div>
@@ -131,10 +131,10 @@
             <button class="btn btn-sm btn-outline-primary d-none" type="button" data-p-weekly>Probe every Sunday at 03:00</button>
         </div>
     </div>
-    <p class="small text-body-secondary">The probe connects to the TLS ports of each appliance as a peer would: the listeners of the newest inventory, and the management ports. It logs in to nothing. Each offer is one handshake: <span class="badge text-bg-success">accepted</span>, <span class="badge text-bg-light text-decoration-line-through">refused</span>, <span class="badge text-bg-danger">old TLS accepted</span>, <span class="badge text-bg-secondary">not tried ?</span> (hover for why).</p>
+    <p class="small text-body-secondary">The probe connects to the TLS ports of each target as a peer would: the listeners of the newest inventory, and the management ports. It logs in to nothing. Each offer is one handshake: <span class="badge text-bg-success">accepted</span>, <span class="badge text-bg-light text-decoration-line-through">refused</span>, <span class="badge text-bg-danger">old TLS accepted</span>, <span class="badge text-bg-secondary">not tried ?</span> (hover for why).</p>
     <div class="table-responsive">
         <table class="table table-sm small align-top mast-probe-table">
-            <thead><tr><th>Appliance</th><th>Port</th><th>What</th><th>Negotiated</th><th>Hybrid PQC</th><th>Classical on TLS 1.3</th><th>Old TLS</th><th>Certificate</th><th>Probed</th></tr></thead>
+            <thead><tr><th>Target</th><th>Port</th><th>What</th><th>Negotiated</th><th>Hybrid PQC</th><th>Classical on TLS 1.3</th><th>Old TLS</th><th>Certificate</th><th>Probed</th></tr></thead>
             <tbody data-p-rows><tr><td colspan="9" class="text-body-secondary">Loading…</td></tr></tbody>
         </table>
     </div>
@@ -143,7 +143,7 @@
 <section id="v-history" role="tabpanel" data-view="history" class="d-none">
     <div class="row g-2 mb-2 align-items-end">
         <div class="col-12 col-sm-5">
-            <label class="form-label small mb-0" for="h-appliance">Appliance</label>
+            <label class="form-label small mb-0" for="h-appliance">Target</label>
             <select class="form-select form-select-sm" id="h-appliance" data-h-appliance></select>
         </div>
         <div class="col-12 col-sm-7"><button class="btn btn-sm btn-outline-primary" type="button" data-h-compare disabled>Compare the two chosen</button></div>
@@ -178,8 +178,8 @@
         </div>
         <div class="row g-2 mb-2">
             <div class="col-6">
-                <label class="form-label small mb-0" for="e-appliance">Appliance</label>
-                <select class="form-select form-select-sm" id="e-appliance" name="appliance"><option value="">Every appliance</option></select>
+                <label class="form-label small mb-0" for="e-appliance">Target</label>
+                <select class="form-select form-select-sm" id="e-appliance" name="appliance"><option value="">Every target</option></select>
             </div>
             <div class="col-6">
                 <label class="form-label small mb-0" for="e-domain">Domain</label>

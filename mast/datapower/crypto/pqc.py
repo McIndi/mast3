@@ -216,3 +216,24 @@ def effective_groups(firmware, kem_algs, protocols):
                   "the default of this firmware is classical only"
                   if support == "preview" else
                   "this firmware has classical key exchange only")
+
+
+_SUPPORT = {
+    "control": "can choose its PQC groups (10.6.4 or newer)",
+    "preview": "has the ML-KEM preview only (10.6.2, 10.6.3)",
+    "default-only": "negotiates X25519MLKEM768 by default, no control",
+    "none": "classical key exchange only",
+    "unknown": "firmware not known",
+}
+
+
+def support(firmware):
+    """
+    _function_: `mast.datapower.crypto.pqc.support(firmware)`
+
+    What a firmware can do for PQC, as `(level, text)`
+    (`mast.plugins.Collector.support` of the collector
+    `datapower.config`).
+    """
+    level = firmware_support(firmware)
+    return level, _SUPPORT[level]

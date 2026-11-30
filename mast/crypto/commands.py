@@ -17,8 +17,8 @@
 """
 _module_: `mast.crypto.commands`
 
-The commands of `mast crypto`. The Crypto page is still in
-`mast.datapower.crypto.page`; it moves to core in step 8c, part 5.
+The commands of `mast crypto`. The Crypto page of the web UI is
+`mast.crypto.page`.
 """
 from mast.crypto.cli import cli
 

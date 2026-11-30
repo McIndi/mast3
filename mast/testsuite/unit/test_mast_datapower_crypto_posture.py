@@ -15,7 +15,7 @@
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
 Unit tests for the posture rules of the crypto inventory
-(`mast.crypto.posture` and `mast.datapower.crypto.rules`).
+(`mast.crypto.posture` and `mast.crypto.rules`).
 Each rule has a test on a small snapshot made for it.
 """
 import os
@@ -28,10 +28,11 @@ from sqlalchemy import select
 from mast import jobs, registry
 from mast.credentials import store as credentials
 from mast.crypto import posture
-from mast.datapower.crypto import inventory, rules
+from mast.crypto import rules
+from mast.datapower.crypto import inventory
 from mast.datapower.crypto.models import DETAILS
 from mast.crypto.models import CryptoException, CryptoFinding, CryptoSnapshot
-from mast.datapower.crypto.rules import Settings
+from mast.crypto.rules import Settings
 from mast.jobs import db
 from mast.jobs.auth import Forbidden, Principal
 from mast.testsuite.unit.test_mast_auth import as_role
@@ -90,7 +91,7 @@ def baseline_only(case):
     test_mast_datapower_crypto_pqc) would add its own."""
     off = Settings(disabled_packs=frozenset(("pqc", "cnsa")))
     for target in ("mast.crypto.posture.settings",
-                   "mast.datapower.crypto.rules.settings"):
+                   "mast.crypto.rules.settings"):
         patcher = mock.patch(target, return_value=off)
         patcher.start()
         case.addCleanup(patcher.stop)
@@ -992,6 +993,30 @@ class TestCryptoPage(WebCase):
         self.assertEqual({k: item["peers"][k] for k in
                           ("probed", "hybrid", "unknown")},
                          {"probed": 2, "hybrid": 1, "unknown": 1})
+
+    def test_the_support_of_a_kind_without_a_hook(self):
+        # A collector that says nothing of the software: not known
+        from mast.crypto import inventory as core_inventory
+        from mast.plugins import Collector
+        quiet = ("acme", Collector("acme.c", ("datapower",), "acme.collect"))
+        with mock.patch.object(core_inventory, "collector_of",
+                               return_value=quiet):
+            found = self.call("GET", "/crypto/overview",
+                              client=self.as_role("viewer")).get_json()["pqc"]
+        self.assertEqual({(i["support"], i["support_text"]) for i in found},
+                         {("unknown", "not known for this kind of target")})
+        # A hook that fails, or says a level that is not one: not known
+        for hook in (mock.Mock(side_effect=ValueError("no")),
+                     mock.Mock(return_value=("all", "everything"))):
+            with mock.patch.object(core_inventory, "collector_of",
+                                   return_value=("acme", Collector(
+                                       "acme.c", ("datapower",),
+                                       "acme.collect", support="x:y"))), \
+                    mock.patch("mast.roots.load", return_value=hook):
+                found = self.call("GET", "/crypto/overview",
+                                  client=self.as_role("viewer")).get_json()
+            self.assertEqual({i["support"] for i in found["pqc"]},
+                             {"unknown"})
 
     def test_a_profile_whose_groups_are_not_known_is_not_counted(self):
         # A proxy profile: its groups are not read (a JSON null)

@@ -111,7 +111,7 @@ include-package-data = false
 
 [tool.setuptools.package-data]
 "mast.web" = ["templates/*", "static/css/*", "static/js/*", "static/vendor/*/*"]
-"mast.datapower.crypto" = ["templates/*", "static/*"]
+"mast.crypto" = ["templates/*", "static/*"]
 "mast.datapower.ssh" = ["templates/*", "static/*"]
 "mast.datapower.status" = ["templates/*", "static/*"]
 # The responses of a DataPower and the CycloneDX schemas, for the tests

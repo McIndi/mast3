@@ -112,7 +112,7 @@ manifest = Manifest(
     collectors=(Collector(
         "datapower.config", ("datapower",), "datapower.collect-crypto",
         params="mast.datapower.crypto.inventory:child_params",
-        ports="mast.datapower.crypto.ports:ports"),),
+        ports="mast.datapower.crypto.ports:ports",
+        support="mast.datapower.crypto.pqc:support"),),
     pages=("mast.datapower.status.page:page",
-           "mast.datapower.crypto.page:page",
            "mast.datapower.ssh.page:page"))
