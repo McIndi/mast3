@@ -62,6 +62,7 @@ __all__ = [
     "ScheduleInfo", "ScheduleError", "UnknownSchedule", "ScheduleTaken",
     "add", "update", "remove", "get", "list_schedules", "run_now",
     "fire_due", "next_runs", "QueueScheduler", "PRINCIPAL_PREFIX",
+    "validate",
     "principal_for", "run_as_of",
 ]
 
@@ -184,9 +185,25 @@ def _as_schedule(name, creator):
     return Principal(PRINCIPAL_PREFIX + name, user=creator.acts_for)
 
 
-def _check(command, params, principal, name):
+def validate(command, params):
+    """
+    _function_: `mast.jobs.schedules.validate(command, params)`
+
+    Whether `command` with `params` can be a schedule, as `add` checks
+    it, but not its targets (they may not be registered yet) nor the
+    rights of who it runs as (a draft's are checked when it is enabled):
+    the command runs as a job, the parameters are valid, hold no
+    password, and name a stored credential where the command talks to
+    targets. Raises `ScheduleError`.
+    """
+    _check(command, params, None, None, rights=False, targets=False)
+
+
+def _check(command, params, principal, name, rights=True, targets=True):
     """Return the parameters of `command` as JSON types, after the
-    checks of a schedule. Raises `ScheduleError` or `Forbidden`."""
+    checks of a schedule; without `rights`, not whether its jobs would
+    be allowed (a draft, checked when it is enabled). Raises
+    `ScheduleError` or `Forbidden`."""
     try:
         cmd = registry.resolve(command)
     except Exception:
@@ -214,10 +231,14 @@ def _check(command, params, principal, name):
         raise ScheduleError(
             "{} talks to appliances: a schedule of it needs a stored "
             "credential (credential).".format(command))
+    if not targets:
+        return model.model_dump(mode="json")
     try:
         targets = queue._targets(cmd, model)
     except queue.TargetRefused as exc:
         raise ScheduleError(str(exc))
+    if not rights:
+        return model.model_dump(mode="json")
     as_schedule = _as_schedule(name, principal)
     # What the jobs of the schedule would be refused is a problem of the
     # schedule, not of who asks for it
@@ -246,16 +267,21 @@ def _info(row):
 
 
 def add(name, command, params, cron_text, principal=SYSTEM, description="",
-        enabled=True, run_as=None):
+        enabled=True, run_as=None, draft=False):
     """
     _function_: `mast.jobs.schedules.add(name, command, params, cron_text,
-    principal=SYSTEM, description="", enabled=True, run_as=None)`
+    principal=SYSTEM, description="", enabled=True, run_as=None,
+    draft=False)`
 
     Add a schedule and return its `ScheduleInfo`. `principal` must be
     allowed `core.add-schedule`. Its jobs run as the user `run_as`
     (default: `principal`); another user needs a delegation (see the
-    module).
+    module). A `draft` is disabled, and whether `run_as` may run its
+    jobs is checked only when it is enabled (the import of 3.x adds its
+    schedules so, for a review of their rights).
     """
+    if draft and enabled:
+        raise ScheduleError("A draft of a schedule is disabled.")
     authorize(principal, "core.add-schedule")
     _check_name(name)
     try:
@@ -264,7 +290,8 @@ def add(name, command, params, cron_text, principal=SYSTEM, description="",
         raise ScheduleError(str(exc))
     run_as = _identity(principal) if not run_as else run_as
     _delegate(principal, run_as)
-    values = _check(command, params, _runner(run_as, name), name)
+    values = _check(command, params, _runner(run_as, name), name,
+                    rights=not draft)
     now = _now()
     with db.session() as session:
         if session.scalars(select(Schedule.id).where(Schedule.name == name)).first():

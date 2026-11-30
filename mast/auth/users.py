@@ -46,7 +46,7 @@ from mast.jobs import db
 
 __all__ = [
     "UserInfo", "UserNotFound", "UserExists", "InvalidName",
-    "LoginFailed", "add", "set_password", "change_password",
+    "LoginFailed", "add", "add_hashed", "set_password", "change_password",
     "disable", "enable", "delete", "get", "get_by_id", "list_users",
     "any_users", "authenticate", "new_epoch", "MAX_FAILURES",
     "LOCK_MINUTES", "add_service", "PERSON", "SERVICE",
@@ -199,6 +199,37 @@ def add(name, password, groups=(), temporary=True):
             disabled=False, must_change=bool(temporary), session_epoch=1,
             failed_logins=0, locked_until=None, created_at=_now(),
             last_login_at=None)
+        session.add(user)
+        session.flush()
+        found = UserInfo.model_validate(user)
+    _join(name, groups)
+    return found
+
+
+def add_hashed(name, password_hash, groups=(), disabled=False,
+               must_change=False):
+    """
+    _function_: `mast.auth.users.add_hashed(name, password_hash,
+    groups=(), disabled=False, must_change=False)`
+
+    Add a user whose password is known only by its hash
+    (`mast.auth.passwords.hash_password`), as the import of a 3.x
+    installation does: the user logs in with the same password. Return
+    its `UserInfo`. Raises `InvalidName`, `UserExists` or
+    `mast.permissions.UnknownName`.
+    """
+    name = normalize(name)
+    groups = _check_groups(groups)
+    if not isinstance(password_hash, str) or not password_hash:
+        raise ValueError("A user needs the hash of a password.")
+    with db.session() as session:
+        if session.scalars(select(User.id).where(User.name == name)).first():
+            raise UserExists(name)
+        user = User(
+            name=name, password_hash=password_hash, kind=PERSON,
+            disabled=bool(disabled), must_change=bool(must_change),
+            session_epoch=1, failed_logins=0, locked_until=None,
+            created_at=_now(), last_login_at=None)
         session.add(user)
         session.flush()
         found = UserInfo.model_validate(user)

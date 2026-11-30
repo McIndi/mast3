@@ -45,6 +45,12 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **`mast setup import-v3`** (step 13) brings a 3.x installation into a
+new 4.0 home: users (with their passwords), appliances, environments,
+stored credentials, and the schedules as disabled drafts to review.
+Without `--apply` it only reports. The 3.x installation is only read,
+and stays the way back.
+
 * **Four bundles** (step 12), as installers and as images: the core
 alone, with the Linux plugin, with the DataPower plugin, or with both
 (the installer whose name has no bundle, as before). Each release
