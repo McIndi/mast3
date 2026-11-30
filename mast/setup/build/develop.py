@@ -228,6 +228,6 @@ def usage(repo, home, platform):
     return [
         f"Development home: {home} (code: {repo}, editable)",
         f"Run:  {command}",
-        "Tests: uv run pytest mast/testsuite/unit mast/testsuite/regression tools"
+        "Tests: uv run pytest mast/testsuite/unit mast/testsuite/regression mast/testsuite/build"
         "   (they make their own home, see conftest.py)",
     ]

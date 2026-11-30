@@ -45,6 +45,12 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **`mast setup develop` and `mast setup build`** (step 12) make the
+development home and the installer of a checkout, as `./mast-setup`
+does (it is still the way to start in a fresh checkout). The build tool
+moved from `tools/mast_setup` to `mast/setup/build`, and its tests to
+`mast/testsuite/build`.
+
 * **`mast setup install` and `mast setup upgrade`** (step 12): make a home
 from the installed packages (`pip install mcindi-mast-datapower`), and
 bring it up to date after an upgrade, keeping the files that you changed

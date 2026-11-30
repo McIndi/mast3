@@ -1,5 +1,7 @@
 """
-The command line of ./mast-setup.
+The command line of `./mast-setup` (the bootstrap of a checkout) and of
+`mast setup build` and `mast setup develop`, which work only in a
+checkout.
 
 With no mode, it builds the installer: a zip with a Python interpreter,
 the locked dependencies, MAST, the files of a home (`mast/_home` and
@@ -22,7 +24,17 @@ from pathlib import Path
 from . import assemble, develop, python_dist, scripts
 from .python_dist import SetupError
 
-REPO = Path(__file__).resolve().parents[2]
+def find_repo():
+    """The checkout that this code is in (`mast/setup/build` of it), or
+    None for an installed MAST, which has no checkout to build."""
+    found = Path(__file__).resolve().parents[3]
+    if (found / "pyproject.toml").is_file() and (found / "mast" / "_home").is_dir() \
+            and (found / "uv.lock").is_file():
+        return found
+    return None
+
+
+REPO = find_repo() or Path.cwd()
 
 log = logging.getLogger("mast_setup")
 
@@ -169,6 +181,12 @@ def development(args, platform, machine):
 
 
 def main(argv=None):
+    if find_repo() is None:
+        sys.stderr.write(
+            "mast setup build and develop work in a checkout of MAST only "
+            "(run ./mast-setup there). An installed MAST makes its home with "
+            "mast setup install.\n")
+        return 2
     settings = read_settings()
     args = parser(settings).parse_args(argv)
     args.build_directory.mkdir(parents=True, exist_ok=True)

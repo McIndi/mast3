@@ -21,6 +21,8 @@ installed packages (see `mast.setup`). It needs no home.
 
     mast setup install PATH
     mast setup upgrade [--home PATH]
+    mast setup develop [OPTIONS]     (in a checkout)
+    mast setup build [OPTIONS]       (in a checkout)
 """
 import argparse
 import sys
@@ -55,6 +57,17 @@ def _parser():
     found.add_argument("--home", help="The home (the default: --home of "
                                       "mast, MAST_HOME, or the home of "
                                       "this virtual environment).")
+    for name, text in (
+            ("develop", "Make or update the development home of this "
+                        "checkout (.dev/mast_home), which runs its code."),
+            ("build", "Build the installer of this checkout (a zip in "
+                      "dist).")):
+        found = commands.add_parser(
+            name, help=text, description=text + " In a checkout only; "
+            "./mast-setup does the same before MAST is installed. The "
+            "options are those of ./mast-setup --help.")
+        found.add_argument("options", nargs=argparse.REMAINDER,
+                           help="The options of ./mast-setup.")
     return parser
 
 
@@ -66,10 +79,20 @@ def main(argv=None):
     """
     from mast import home, setup
     parser = _parser()
-    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    # develop and build give their options to ./mast-setup's parser
+    args, extra = parser.parse_known_args(
+        sys.argv[1:] if argv is None else argv)
+    if extra and args.command not in ("develop", "build"):
+        parser.error("unrecognized arguments: {}".format(" ".join(extra)))
     if args.command is None:
         parser.print_help()
         return 0
+    if args.command in ("develop", "build"):
+        from mast.setup.build import cli as build
+        options = list(extra) + list(args.options)
+        if args.command == "develop":
+            options = ["--development-mode"] + options
+        return build.main(options)
     try:
         if args.command == "install":
             count = setup.install(args.path, record=not args.no_record)

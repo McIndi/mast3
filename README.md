@@ -166,10 +166,10 @@ From a checkout there are two environments. They are separate, and you can use b
 
 ```shell
 uv sync
-uv run pytest mast/testsuite/unit mast/testsuite/regression tools
+uv run pytest mast/testsuite/unit mast/testsuite/regression mast/testsuite/build
 ```
 
-**`./mast-setup --development-mode` to run MAST as users do.** It makes `.dev/mast_home`: the layout, launchers and Python runtime of the installer, with the code of the checkout.
+**`./mast-setup --development-mode` to run MAST as users do.** It makes `.dev/mast_home`: the layout, launchers and Python runtime of the installer, with the code of the checkout. `./mast-setup` is the bootstrap of a checkout: it runs the build tool of core (`mast/setup/build`) before MAST is installed anywhere. Once `uv sync` has run, `uv run mast setup develop` and `uv run mast setup build` do the same.
 
 ```shell
 ./mast-setup --development-mode
@@ -192,7 +192,7 @@ The tests run with [pytest](https://docs.pytest.org) from a source checkout. Ins
 
 ```shell
 uv sync
-uv run pytest mast/testsuite/unit mast/testsuite/regression tools
+uv run pytest mast/testsuite/unit mast/testsuite/regression mast/testsuite/build
 ```
 
 MAST supports Python 3.13 and newer. CI runs the unit tests on 3.13, 3.14 and 3.15, and the other tests on 3.15, the Python of the installer. To test on another version, give it to uv, for example `uv run --python 3.13 pytest mast/testsuite/unit`.

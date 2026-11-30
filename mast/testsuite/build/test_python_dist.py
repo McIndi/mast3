@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from mast_setup import python_dist
-from mast_setup.python_dist import (
+from mast.setup.build import python_dist
+from mast.setup.build.python_dist import (
     AmbiguousRelease,
     HashMismatch,
     NoMatchingPython,
