@@ -499,6 +499,23 @@ class TestApi(WebCase):
         self.assertEqual(self.call("DELETE", "/permission-sets/lab-reader")
                          .status_code, 204)
 
+    def test_a_group_added_with_its_members(self):
+        self.login("admin")
+        answer = self.call("POST", "/groups", {
+            "name": "auditors", "sets": ["viewer"],
+            "members": ["viewer", "operator"]})
+        self.assertEqual(answer.status_code, 201, answer.get_json())
+        self.assertEqual(sorted(answer.get_json()["members"]),
+                         ["operator", "viewer"])
+        self.assertIn("auditors", permissions.groups_of("viewer"))
+        # A user that does not exist: no group is made
+        answer = self.call("POST", "/groups", {
+            "name": "ghosts", "members": ["nobody"]})
+        self.assertEqual(answer.status_code, 404)
+        self.assertIn("no user nobody", answer.get_json()["error"])
+        self.assertNotIn("ghosts",
+                         [g.name for g in permissions.list_groups()])
+
     def test_only_an_admin(self):
         for role in ("operator", "viewer"):
             client = self.app.test_client()
