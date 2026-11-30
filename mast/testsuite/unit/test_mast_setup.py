@@ -76,6 +76,13 @@ class TestInstall(SetupCase):
             os.environ.pop("MAST_HOME", None)
             self.assertEqual(home.find_home(), os.path.abspath(self.path))
 
+    def test_core_gives_what_core_names(self):
+        # The web server tells to run contrib/gen-cert.py: core gives it,
+        # so a home with no plugin has it too
+        found = setup.contributions()
+        self.assertEqual(found["contrib/gen-cert.py"][0], "core")
+        self.assertEqual(found["contrib/gendocs.py"][0], "core")
+
     def test_not_over_a_home_or_a_folder_with_files(self):
         setup.install(self.path, record=False)
         with self.assertRaises(setup.SetupError) as found:
