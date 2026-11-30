@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Permissions · Admin · MAST{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/admin-permissions.js') }}"></script>{% endblock %}
+{% block content %}
+<h1 class="h4">Permissions</h1>
+<p class="small text-body-secondary">A user may do what the rules of the permission sets of their groups allow: <code>r</code> reads, <code>w</code> changes, <code>x</code> runs a command or uses a credential. A denial wins; with no rule that allows it, the answer is no. A rule for targets has a scope (all, some targets, or fleets). <code>mast permissions check</code> answers the same question on the command line.</p>
+<div class="alert alert-danger d-none" role="alert" data-error></div>
+<div class="alert alert-success d-none" role="status" data-notice></div>
+
+<h2 class="h5 mt-3">Why may a user, or may they not?</h2>
+<form class="row g-2 align-items-end" data-check-form autocomplete="off" novalidate>
+    <div class="col-12 col-sm-6 col-lg-2">
+        <label class="form-label small" for="c-user">User</label>
+        <input class="form-control form-control-sm" id="c-user" name="user" required>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-3">
+        <label class="form-label small" for="c-command">Command (id)</label>
+        <input class="form-control form-control-sm font-monospace" id="c-command" name="command" placeholder="datapower.normal-backup">
+    </div>
+    <div class="col-12 col-sm-6 col-lg-3">
+        <label class="form-label small" for="c-path">or path and capability</label>
+        <div class="input-group input-group-sm">
+            <input class="form-control font-monospace" id="c-path" name="path" placeholder="mast/credentials/collector">
+            <select class="form-select flex-grow-0 w-auto" name="capability" aria-label="Capability"><option>x</option><option>r</option><option>w</option></select>
+        </div>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-2">
+        <label class="form-label small" for="c-targets">Targets</label>
+        <input class="form-control form-control-sm" id="c-targets" name="targets" placeholder="dp1, lab">
+    </div>
+    <div class="col-12 col-lg-2"><button class="btn btn-sm btn-primary w-100" type="submit">Check</button></div>
+</form>
+<div class="mt-2" data-check-answer aria-live="polite"></div>
+
+<h2 class="h5 mt-4">Groups</h2>
+<div class="table-responsive">
+    <table class="table table-sm align-middle">
+        <thead><tr><th>Group</th><th>Description</th><th>Permission sets</th><th>Members</th><th></th></tr></thead>
+        <tbody data-group-rows><tr><td colspan="5" class="text-body-secondary">Loading…</td></tr></tbody>
+    </table>
+</div>
+<form class="row g-2 align-items-end" data-group-form autocomplete="off" novalidate>
+    <input type="hidden" name="original">
+    <div class="col-12 col-sm-6 col-lg-2">
+        <label class="form-label small" for="g-name">Group</label>
+        <input class="form-control form-control-sm" id="g-name" name="name" required>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-3">
+        <label class="form-label small" for="g-description">Description</label>
+        <input class="form-control form-control-sm" id="g-description" name="description">
+    </div>
+    <div class="col-12 col-sm-6 col-lg-3">
+        <label class="form-label small" for="g-sets">Permission sets</label>
+        <input class="form-control form-control-sm" id="g-sets" name="sets" placeholder="viewer, backups">
+    </div>
+    <div class="col-12 col-sm-6 col-lg-2">
+        <label class="form-label small" for="g-members">Members</label>
+        <input class="form-control form-control-sm" id="g-members" name="members" placeholder="alice, bob">
+    </div>
+    <div class="col-12 col-lg-2 d-flex gap-1">
+        <button class="btn btn-sm btn-primary flex-fill" type="submit" data-group-save>Add</button>
+        <button class="btn btn-sm btn-outline-secondary" type="reset">Clear</button>
+    </div>
+</form>
+
+<h2 class="h5 mt-4">Permission sets</h2>
+<div class="table-responsive">
+    <table class="table table-sm align-middle">
+        <thead><tr><th>Set</th><th>Description</th><th>Rules</th><th>Groups</th><th></th></tr></thead>
+        <tbody data-set-rows><tr><td colspan="5" class="text-body-secondary">Loading…</td></tr></tbody>
+    </table>
+</div>
+<form class="row g-2" data-set-form autocomplete="off" novalidate>
+    <input type="hidden" name="original">
+    <div class="col-12 col-sm-6 col-lg-3">
+        <label class="form-label small" for="p-name">Set</label>
+        <input class="form-control form-control-sm" id="p-name" name="name" required>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-9">
+        <label class="form-label small" for="p-description">Description</label>
+        <input class="form-control form-control-sm" id="p-description" name="description">
+    </div>
+    <div class="col-12">
+        <label class="form-label small" for="p-rules">Rules (JSON)</label>
+        <textarea class="form-control form-control-sm font-monospace" id="p-rules" name="rules" rows="6" placeholder='[{"path": "mast/datapower/list-*", "allow": ["x"], "scope": {"all": true}}]'></textarea>
+    </div>
+    <div class="col-12 d-flex gap-1">
+        <button class="btn btn-sm btn-primary" type="submit" data-set-save>Add</button>
+        <button class="btn btn-sm btn-outline-secondary" type="reset">Clear</button>
+    </div>
+</form>
+{% endblock %}

@@ -201,6 +201,25 @@ class TestPages(ApiCase):
         self.assertEqual(client.get("/admin/plugins").status_code, 403)
         self.assertEqual(client.get("/api/v1/plugins").status_code, 403)
 
+    def test_the_permissions_page(self):
+        # Admin -> Permissions: the groups, the sets, and the check of
+        # why, on the JSON routes of mast.web.permissions
+        self.login("admin")
+        page = self.client.get("/admin/permissions").get_data(as_text=True)
+        for marker in ("data-check-form", "data-group-rows", "data-set-rows",
+                       "js/admin-permissions.js"):
+            self.assertIn(marker, page)
+        self.assertIn('href="/admin/permissions"', page)
+        self.assertEqual(self.client.get(
+            "/static/js/admin-permissions.js").status_code, 200)
+        answer = self.api_post("/permissions/check", {
+            "user": "viewer", "command": "core.add-user"}).get_json()
+        self.assertFalse(answer["allowed"])
+        self.assertIn("no rule allows it", answer["decisions"][0]["reason"])
+        client = self.app.test_client()
+        self.login("operator", client=client)
+        self.assertEqual(client.get("/admin/permissions").status_code, 403)
+
     def test_a_page_refuses_a_lower_role(self):
         cases = (("viewer", "/jobs", 200), ("viewer", "/commands", 403),
                  ("viewer", "/admin/users", 403),
