@@ -20,10 +20,19 @@ _module_: `mast_datapower.plugin`
 The manifest of the DataPower plugin: the entry point `mast_plugin`
 names it. It imports nothing else of the plugin.
 
-Until the plugin is its own distribution (mcindi-mast-datapower), it
-has the version of MAST and works only with that version.
+The plugin is the distribution `mcindi-mast-datapower`: it has its own
+version, and works with the versions of core in `CORE`.
 """
-from mast import __version__
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("mcindi-mast-datapower")
+except PackageNotFoundError:
+    __version__ = "0.0.0"
+
+# The versions of core that it works with (mcindi-mast): the range of
+# its distribution's dependency
+CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
     COLLECT_CRYPTO, TEST_CREDENTIALS, Attribute, Collector, Endpoint, Group,
     Kind, Manifest, Migrations)
@@ -99,7 +108,7 @@ manifest = Manifest(
     title="IBM DataPower",
     version=__version__,
     api=1,
-    core="=={}".format(__version__),
+    core=CORE,
     commands="mast_datapower.commands:cli",
     kinds=(DATAPOWER,),
     groups=GROUPS,

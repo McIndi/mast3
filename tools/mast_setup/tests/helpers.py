@@ -43,7 +43,14 @@ class FakeRepoTestCase(unittest.TestCase):
         (scripts / "set-env").write_text("export PYTHON_VERSION={PYTHON_VERSION}\n")
         (scripts / "mast").write_text(LAUNCHER)
         (self.repo / "uv.lock").write_text("version = 1\n")
-        (self.repo / "pyproject.toml").write_text("[project]\nname = 'mast'\n")
+        (self.repo / "pyproject.toml").write_text(
+            "[project]\nname = 'mcindi-mast'\n")
+        # The plugins, distributions of the workspace
+        for name in ("datapower", "linux"):
+            plugin = self.repo / "plugins" / "mast-{}".format(name)
+            plugin.mkdir(parents=True)
+            (plugin / "pyproject.toml").write_text(
+                "[project]\nname = 'mcindi-mast-{}'\n".format(name))
         git(self.repo, "add", "-A")
 
     def write_home_file(self, relative, contents=""):

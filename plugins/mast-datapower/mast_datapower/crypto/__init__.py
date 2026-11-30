@@ -30,7 +30,7 @@ import mast_datapower.datapower as datapower
 from mast_datapower.plugin_utils.params import ApplianceParams, OUT_DIR, OUT_FILE
 from mast_datapower.plugin_utils.results import Report, SeeDownload, history
 from dateutil import parser, tz, relativedelta
-from mast import __version__
+from mast_datapower.plugin import __version__
 
 from mast_datapower.provider import cli as _provider  # noqa: E402
 

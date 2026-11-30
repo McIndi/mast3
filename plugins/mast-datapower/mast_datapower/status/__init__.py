@@ -14,12 +14,10 @@
 #
 # Copyright 2015-2024, McIndi Solutions, All rights reserved.
 """
-mast developer
-
-A set of tools for automating routine development
-tasks associated with IBM DataPower appliances.
+mast status: the status of the appliances. `mast datapower collect-status` keeps
+it in the job database for the Appliances page of the web UI
+(`mast_datapower.status.page`).
 """
-import os
-from .developer import *
-from .developer import _import
-from mast import __version__
+from .collector import cli  # noqa: F401
+from mast_datapower.plugin import __version__  # noqa: F401
+

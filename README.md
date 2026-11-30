@@ -162,7 +162,7 @@ The credentials of a waiting job, and the other secret parameters such as a new 
 
 From a checkout there are two environments. They are separate, and you can use both.
 
-**`uv sync` for tests and editors.** It makes `.venv` with the versions in `uv.lock`. The tests make their own MAST home (see `conftest.py`).
+**`uv sync` for tests and editors.** It makes `.venv` with the versions in `uv.lock`. The tests make their own MAST home (see `conftest.py`). The repository is a uv workspace of three distributions: the core (`mcindi-mast`, at its root) and the plugins in `plugins/` (`mcindi-mast-datapower`, `mcindi-mast-linux`); `uv sync` installs all three, editable. A checkout made before the split has an old `mast` in `.venv` and a `mast.egg-info` folder: run `uv sync` and delete the folder, or the plugins load twice. `./mast-setup --development-mode` removes the old `mast` from a development home itself.
 
 ```shell
 uv sync

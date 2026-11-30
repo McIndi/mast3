@@ -76,7 +76,9 @@ Remove compatibility aliases, legacy console scripts, and the preservation of 3.
 
 **Done when:** each distribution builds alone, each plugin declares its core dependency, and core imports neither plugin.
 
-**Status (1a, the packages).** The plugins are top-level packages: `mast_datapower` (was `mast.datapower`) and `mast_linux` (was `mast.linux`), each with its manifest as its `mast_plugin` entry point; their permission paths and command ids (`mast/datapower/...`, `datapower.normal-backup`) do not change. They are still in the one distribution `mast`, whose wheel has the three packages. A test walks the imports of `mast` and finds neither. Still to do (1b): the three distributions, each building alone, each plugin with its range of core.
+**Status (1a, the packages).** The plugins are top-level packages: `mast_datapower` (was `mast.datapower`) and `mast_linux` (was `mast.linux`), each with its manifest as its `mast_plugin` entry point; their permission paths and command ids (`mast/datapower/...`, `datapower.normal-backup`) do not change. They are still in the one distribution `mast`, whose wheel has the three packages. A test walks the imports of `mast` and finds neither. 
+
+**Status (1b, the distributions).** The repository is a uv workspace of three distributions: `mcindi-mast` (the core, at the root; the package `mast`), `plugins/mast-datapower` (`mcindi-mast-datapower`, the package `mast_datapower`) and `plugins/mast-linux` (`mcindi-mast-linux`, `mast_linux`). Each builds alone (`uv build --package NAME`), each plugin needs `mcindi-mast>=4.0.0.dev0,<5`, the range of `core` in its manifest, and has its own version (`collector_version` is the plugin's). Core needs neither plugin; its development dependencies have both, so the tests of the checkout run with them. `mast-setup` builds the three wheels and installs them in the installer and, editable, in a development home (removing the `mast` of before). The tests of an installation without a plugin come with step 14.
 
 ### 2. One CLI and one command registry
 

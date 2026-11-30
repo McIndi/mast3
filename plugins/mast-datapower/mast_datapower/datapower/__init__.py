@@ -13,11 +13,8 @@
 # along with MAST.  If not, see <https://www.gnu.org/licenses/>.
 #
 # Copyright 2015-2024, McIndi Solutions, All rights reserved.
-"""
-mast status: the status of the appliances. `mast datapower collect-status` keeps
-it in the job database for the Appliances page of the web UI
-(`mast_datapower.status.page`).
-"""
-from .collector import cli  # noqa: F401
-from mast import __version__  # noqa: F401
+from .environment import * 
+from .DataPower import *
+import os
+from mast_datapower.plugin import __version__
 

@@ -1,0 +1,50 @@
+# This file is part of McIndi's Automated Solutions Tool (MAST).
+#
+# MAST is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License version 3
+# as published by the Free Software Foundation.
+#
+# MAST is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with MAST.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Copyright 2015-2024, McIndi Solutions, All rights reserved.
+
+
+# The Linux plugin of MAST (step 10 of docs/design/mast-4.0.md): the
+# status and the crypto inventory of Linux hosts over SSH. It needs the
+# core of MAST (mcindi-mast), and is found through its entry point.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcindi-mast-linux"
+version = "4.0.0.dev0"
+description = "The Linux plugin of MAST"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Clifford Bressette", email = "cliffordbressette@mcindi.com" },
+]
+keywords = ["Linux", "SSH", "certificates"]
+requires-python = ">=3.13"
+dependencies = [
+    # The core of MAST: the range that the manifest declares too
+    "mcindi-mast>=4.0.0.dev0,<5",
+    "paramiko",
+]
+
+[project.entry-points.mast_plugin]
+linux = "mast_linux.plugin:manifest"
+
+[tool.setuptools.packages.find]
+include = ["mast_linux", "mast_linux.*"]
+
+[tool.setuptools]
+include-package-data = false

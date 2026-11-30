@@ -20,12 +20,12 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mast"
+name = "mcindi-mast"
 # The MAST version is only set here. mast.__version__ reads it from the
 # installed package metadata. From 4.0, it does not follow the bundled
 # Python.
 version = "4.0.0.dev0"
-description = "A utility to help manage multiple IBM DataPower appliances"
+description = "MAST: the core of McIndi's Automated Solutions Tool"
 readme = "README.md"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
@@ -51,22 +51,36 @@ dependencies = [
     "packaging",
     # The web GUI: a Flask app served by CherryPy.
     "flask", "cherrypy",
-    # The appliances: SOMA (XML), SSH, and the crypto and backup reports.
-    "lxml", "paramiko", "pyOpenSSL", "python-dateutil", "openpyxl",
+    # SSH host keys (mast.trust), the crypto export (openpyxl) and the
+    # test runner of mast.test (lxml).
+    "lxml", "paramiko", "openpyxl",
     # The job queue. psycopg is the PostgreSQL driver.
     "sqlalchemy>=2", "alembic", "cryptography", "psycopg[binary]",
     # Only for the scripts in contrib.
     "requests", "dulwich",
-    # readline for mast-ssh, and the Windows service of mastd.
-    "pyreadline3; sys_platform == 'win32'",
+    # The Windows service of mastd.
     "pywin32; sys_platform == 'win32'",
 ]
 
 [dependency-groups]
+# The plugins are members of the workspace (plugins/): the tests of the
+# checkout run with them installed.
 dev = [
     "jsonschema>=4.26.0",
     "pytest",
+    "mcindi-mast-datapower",
+    "mcindi-mast-linux",
 ]
+
+# The three distributions of MAST 4.0 (step 1 of docs/design/mast-4.0.md)
+# in one repository: this one (the core) and the plugins.
+[tool.uv.workspace]
+members = ["plugins/mast-datapower", "plugins/mast-linux"]
+
+[tool.uv.sources]
+mcindi-mast = { workspace = true }
+mcindi-mast-datapower = { workspace = true }
+mcindi-mast-linux = { workspace = true }
 
 [project.urls]
 Homepage = "http://github.com/mcindi/mast"
@@ -76,11 +90,8 @@ Homepage = "http://github.com/mcindi/mast"
 [project.scripts]
 mast = "mast.main:entry"
 
-# The plugins: each one is a provider of commands, see mast/plugins.py
-[project.entry-points.mast_plugin]
-datapower = "mast_datapower.plugin:manifest"
-linux = "mast_linux.plugin:manifest"
-
+# The services of mastd. The plugins of MAST (mast/plugins.py) are the
+# distributions in plugins/, each with its mast_plugin entry point.
 [project.entry-points.mastd_plugin]
 mastd_web_plugin = "mast.web:Plugin"
 mastd_cron_plugin = "mast.cron:Plugin"
@@ -103,8 +114,7 @@ python-build-standalone = "20261110"
 linux-glibc = "2.28"
 
 [tool.setuptools.packages.find]
-include = ["mast", "mast.*", "mast_datapower", "mast_datapower.*",
-           "mast_linux", "mast_linux.*"]
+include = ["mast", "mast.*"]
 
 [tool.setuptools]
 # Only the files named in package-data go into the wheel, as before.
@@ -113,7 +123,5 @@ include-package-data = false
 [tool.setuptools.package-data]
 "mast.web" = ["templates/*", "static/css/*", "static/js/*", "static/vendor/*/*"]
 "mast.crypto" = ["templates/*", "static/*"]
-"mast_datapower.ssh" = ["templates/*", "static/*"]
-"mast_datapower.status" = ["templates/*", "static/*"]
 # The responses of a DataPower and the CycloneDX schemas, for the tests
 "mast.testsuite" = ["data/*/*"]

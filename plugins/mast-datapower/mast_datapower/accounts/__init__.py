@@ -14,11 +14,12 @@
 #
 # Copyright 2015-2024, McIndi Solutions, All rights reserved.
 """
-mast network:
+mast accounts:
 
-A set of tools for automating routine network administration
-tasks associated with IBM DataPower appliances.
+A set of tools for automating routine user/group
+administration tasks associated with IBM DataPower
+appliances.
 """
+from .accounts import *
 import os
-from .network import *
-from mast import __version__
+from mast_datapower.plugin import __version__

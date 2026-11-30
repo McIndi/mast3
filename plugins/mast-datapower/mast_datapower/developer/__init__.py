@@ -14,11 +14,12 @@
 #
 # Copyright 2015-2024, McIndi Solutions, All rights reserved.
 """
-mast system:
+mast developer
 
-A set of tools for automating routine system-administration
+A set of tools for automating routine development
 tasks associated with IBM DataPower appliances.
 """
-from .system import *
 import os
-from mast import __version__
+from .developer import *
+from .developer import _import
+from mast_datapower.plugin import __version__

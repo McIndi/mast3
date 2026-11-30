@@ -2,6 +2,13 @@ version = 1
 revision = 5
 requires-python = ">=3.13"
 
+[manifest]
+members = [
+    "mcindi-mast",
+    "mcindi-mast-datapower",
+    "mcindi-mast-linux",
+]
+
 [[package]]
 name = "alembic"
 version = "1.20.1"
@@ -851,7 +858,7 @@ wheels = [
 ]
 
 [[package]]
-name = "mast"
+name = "mcindi-mast"
 version = "4.0.0.dev0"
 source = { editable = "." }
 dependencies = [
@@ -869,9 +876,6 @@ dependencies = [
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
     { name = "pygments" },
-    { name = "pyopenssl" },
-    { name = "pyreadline3", marker = "sys_platform == 'win32'" },
-    { name = "python-dateutil" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "requests" },
     { name = "sqlalchemy" },
@@ -880,6 +884,8 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "jsonschema" },
+    { name = "mcindi-mast-datapower" },
+    { name = "mcindi-mast-linux" },
     { name = "pytest" },
 ]
 
@@ -899,9 +905,6 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"] },
     { name = "pydantic", specifier = ">=2" },
     { name = "pygments" },
-    { name = "pyopenssl" },
-    { name = "pyreadline3", marker = "sys_platform == 'win32'" },
-    { name = "python-dateutil" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "requests" },
     { name = "sqlalchemy", specifier = ">=2" },
@@ -910,7 +913,51 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "mcindi-mast-datapower", editable = "plugins/mast-datapower" },
+    { name = "mcindi-mast-linux", editable = "plugins/mast-linux" },
     { name = "pytest" },
+]
+
+[[package]]
+name = "mcindi-mast-datapower"
+version = "4.0.0.dev0"
+source = { editable = "plugins/mast-datapower" }
+dependencies = [
+    { name = "flask" },
+    { name = "lxml" },
+    { name = "mcindi-mast" },
+    { name = "openpyxl" },
+    { name = "paramiko" },
+    { name = "pyopenssl" },
+    { name = "pyreadline3", marker = "sys_platform == 'win32'" },
+    { name = "python-dateutil" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "flask" },
+    { name = "lxml" },
+    { name = "mcindi-mast", editable = "." },
+    { name = "openpyxl" },
+    { name = "paramiko" },
+    { name = "pyopenssl" },
+    { name = "pyreadline3", marker = "sys_platform == 'win32'" },
+    { name = "python-dateutil" },
+]
+
+[[package]]
+name = "mcindi-mast-linux"
+version = "4.0.0.dev0"
+source = { editable = "plugins/mast-linux" }
+dependencies = [
+    { name = "mcindi-mast" },
+    { name = "paramiko" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "mcindi-mast", editable = "." },
+    { name = "paramiko" },
 ]
 
 [[package]]
