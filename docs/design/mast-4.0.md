@@ -361,6 +361,8 @@ Snapshot storage, object relationships, certificates, findings, exceptions, post
 
 **Done when:** an operator of a Linux-only installation has a usable UI, and users see only the records and actions that they are authorized for.
 
+**Status (11a, the Targets page).** `mast.web.pages.targets` is a page of core, first in the navigation, for every user who may list the targets: each target with its kind and extensions, address, fleets, last collection (the newest of its crypto inventory and of what its plugin says), freshness (`fresh`, `stale` after `STALE_HOURS`, `never`) and errors; JSON at `/api/v1/targets-overview`. A plugin adds a status in a few words with `Manifest.status` (`module:function` of a list of targets); DataPower's (`mast_datapower.status.summary`) reads `status_latest`. A user sees every target if a rule lets them list the targets with no scope (or all), except one that a denial covers; with narrower rules, the targets that those cover. Still to do in step 11: the Test button of the target bar by the kind's `credential_test` (it runs `datapower.test-connectivity` now), the CLI invocation and permission path of each command on the Commands page, and in Administration why a user can or cannot do an operation.
+
 ### 12. Home setup and the three channels
 
 Setup moves into core:

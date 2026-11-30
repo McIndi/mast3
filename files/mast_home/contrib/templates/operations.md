@@ -1007,7 +1007,10 @@ admin on the MAST server.
 each one, turn on "Collect status", and store a credential for
 collecting (Admin → Credentials). Test it there. Then start the polling
 on the **Appliances** page, which shows the status of each appliance
-from then on.
+from then on. The **Targets** page, the first, shows every target that
+you may see, of any kind: its fleets, when it was last collected (the
+crypto inventory, and the status of its plugin), whether that is fresh
+(within 25 hours) and its errors.
 3. As an operator, open **Commands**. Choose the appliances or an
 environment in the target bar at the top, and a stored credential (or
 type a user name and a password). Find a command by name or by its

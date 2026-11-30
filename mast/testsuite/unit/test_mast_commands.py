@@ -59,7 +59,7 @@ class OnTargets(Params):
 def fake_plugin(provider, commands=("look",), manifest_provider=None,
                 cli_provider=None, broken=False, api=1, core=">=4.0.0.dev0",
                 kinds=(), effect="change", targets=(), pages=(), needs=(),
-                collectors=()):
+                collectors=(), status=None, choices=None):
     """An entry point of `mast_plugin` whose manifest and commands are in
     a module made here. Its commands take the parameter `targets` if
     they accept `targets`. Return (entry point, module name)."""
@@ -68,7 +68,8 @@ def fake_plugin(provider, commands=("look",), manifest_provider=None,
     module.manifest = plugins.Manifest(
         provider=manifest_provider or provider, title=provider.title(),
         version="1.0", api=api, core=core, commands="{}:cli".format(name),
-        kinds=kinds, pages=pages, collectors=collectors)
+        kinds=kinds, pages=pages, collectors=collectors, status=status,
+        choices=choices)
     if broken:
         module.manifest = plugins.Manifest(
             provider=provider, title="Broken", version="1.0", api=1,
@@ -546,6 +547,15 @@ class TestKinds(PluginsCase):
             self.use(bad)
             self.assertEqual(self.failure("acme").problem, plugins.INVALID,
                              says)
+            self.assertIn(says, plugins.failure("acme").reason)
+
+    def test_a_status_or_choices_that_cannot_be_used(self):
+        for kwargs, says in (({"status": "acme.status"}, "its status"),
+                             ({"choices": "acme:choices"}, "its choices")):
+            plugins.reset()
+            bad, _ = fake_plugin("acme", **kwargs)
+            self.use(bad)
+            self.assertEqual(self.failure("acme").problem, plugins.INVALID)
             self.assertIn(says, plugins.failure("acme").reason)
 
     def test_the_collector_of_a_kind(self):
