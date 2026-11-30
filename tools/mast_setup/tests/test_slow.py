@@ -122,7 +122,7 @@ class TestDevelopmentMode(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Version {}".format(mast_version()), result.stdout)
 
-            system = clone / "mast" / "datapower" / "system" / "system.py"
+            system = clone / "mast_datapower" / "system" / "system.py"
             text = system.read_text()
             old = '    """This will xor encode and base64 encode the given string'
             self.assertIn(old, text)
