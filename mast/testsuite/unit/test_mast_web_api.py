@@ -305,7 +305,7 @@ class TestCommandsApi(ApiCase):
         inventory = found["core.crypto-inventory"]
         self.assertEqual((inventory["targets"], inventory["needs"],
                           inventory["kinds"]),
-                         ([], ["collect-crypto"], ["datapower"]))
+                         ([], ["collect-crypto"], ["datapower", "linux"]))
 
     def test_one_command(self):
         self.login("viewer")

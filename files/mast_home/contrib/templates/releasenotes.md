@@ -45,6 +45,15 @@ the inventory does, and probes the TLS endpoints of its kind. The XML
 management port of DataPower is now named `XML management interface`
 (the title of the endpoint of the kind) in the results.
 
+* **The crypto inventory of Linux hosts** (step 10b): `mast linux
+collect-crypto`, which `mast crypto inventory` runs for each Linux host,
+reads the certificates, CA bundles and key files of the host's
+certificate sources (`cert_sources`, under `cert_roots`). Only
+certificates leave the host; a key file is known by its metadata. A new
+rule, `linux.key-file-exposed`, finds a key file that others, or the user
+of MAST, can read. See "The crypto inventory of a Linux host" in the
+operations guide.
+
 * **The Crypto page shows every target that has a crypto collector**,
 not only DataPower appliances, and says "target" where it said
 "appliance". The JSON of its routes is unchanged.

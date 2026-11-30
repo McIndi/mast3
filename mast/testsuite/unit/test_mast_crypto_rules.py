@@ -83,14 +83,17 @@ class TestIds(RulesCase):
             with self.subTest(rule=rule_id):
                 provider, _, name = rule_id.partition(".")
                 self.assertTrue(name)
-                self.assertIn(provider, ("core", "datapower"))
+                self.assertIn(provider, ("core", "datapower", "linux"))
                 module = item.function.__module__
                 if provider == "core":
                     self.assertTrue(module.startswith("mast.crypto.rules."))
                     self.assertIsNone(item.kinds)
                 else:
-                    self.assertTrue(module.startswith("mast.datapower."))
-                    self.assertEqual(item.kinds, ("datapower",))
+                    # A rule of a plugin is in its package, and applies
+                    # to its kinds
+                    self.assertTrue(module.startswith(
+                        "mast.{}.".format(provider)))
+                    self.assertEqual(item.kinds, (provider,))
 
     def test_the_ids_from_before(self):
         self.assertEqual(qualified("cert-expired"), "core.cert-expired")

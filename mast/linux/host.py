@@ -22,16 +22,21 @@ A connection to a Linux host over SSH, and its fixed operations.
 `connect` logs in with a password or a key (an `SSHIdentity`), and
 checks the host key as core says (`mast.trust.host_key_policy`: a
 pinned key must match, and with a stored credential an unpinned key is
-refused). `Host.run` runs one of `OPERATIONS`, and nothing else: there
-is no way to give it a command line. Before each connection and each
+refused). `Host.run` runs one of `OPERATIONS`, and `Host.run_on` one of
+`PATH_OPERATIONS` on one path that `checked_path` accepts (absolute,
+under a permitted root, quoted), and nothing else: there is no way to
+give it a command line. Before each connection and each
 operation the request guard of the job is asked (`mast.cli.checkpoint`),
 so that a job that was cancelled or revoked sends nothing more.
 """
 import io
+import posixpath
+import shlex
 
 from mast.cli import checkpoint
 
-__all__ = ["OPERATIONS", "Host", "connect", "load_key", "HostError"]
+__all__ = ["OPERATIONS", "PATH_OPERATIONS", "Host", "connect", "load_key",
+           "HostError", "checked_path", "MISSING_TOOL"]
 
 # The only things that the plugin runs on a host
 OPERATIONS = {
@@ -42,6 +47,52 @@ OPERATIONS = {
     "meminfo": "cat /proc/meminfo",
     "true": "true",
 }
+
+# The operations on one path (`Host.run_on`). None of them sends the
+# content of a file that can hold a key: `certs` and `der` print the
+# certificates only (openssl reads no passphrase: it has no terminal
+# and its input is empty), `has-key` and `readable` say only yes or no.
+PATH_OPERATIONS = {
+    # The files of a directory (or the file itself): path, owner, group,
+    # mode and size, one per line
+    "list": "find -L {path} -maxdepth 1 -type f "
+            "-printf '%p\\t%u\\t%g\\t%m\\t%s\\n'",
+    # The PEM certificates of a file
+    "certs": "openssl crl2pkcs7 -nocrl -certfile {path} </dev/null "
+             "2>/dev/null | openssl pkcs7 -print_certs",
+    # A DER certificate, as PEM
+    "der": "openssl x509 -inform DER -in {path} </dev/null",
+    # 0 if the file holds a private key (PEM)
+    "has-key": "grep -qs -e '-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----' {path}",
+    # 0 if the user of MAST can read the file
+    "readable": "test -r {path}",
+}
+
+# The exit status of a shell whose command is not installed
+MISSING_TOOL = 127
+
+
+def checked_path(path, roots):
+    """
+    _function_: `mast.linux.host.checked_path(path, roots)`
+
+    `path` if it is an absolute, normal path under one of the permitted
+    `roots` (absolute paths), with no control character. Raises
+    `ValueError` with the reason.
+    """
+    if not isinstance(path, str) or not path.startswith("/"):
+        raise ValueError("{!r} is not an absolute path".format(path))
+    if any(ord(c) < 32 or ord(c) == 127 for c in path):
+        raise ValueError("{!r} has a control character".format(path))
+    if posixpath.normpath(path) != path.rstrip("/") or "//" in path:
+        raise ValueError("{!r} is not a normal path".format(path))
+    path = path.rstrip("/") or "/"
+    for root in roots:
+        root = root.rstrip("/") or "/"
+        if path == root or path.startswith(root + "/") or root == "/":
+            return path
+    raise ValueError("{} is not under a permitted root ({})".format(
+        path, ", ".join(roots) or "none"))
 
 
 class HostError(RuntimeError):
@@ -119,6 +170,33 @@ class Host(object):
                 self.name, operation, status,
                 ": " + err.splitlines()[0][:200] if err else ""))
         return out
+
+    def run_on(self, operation, path, check=True):
+        """
+        _method_: `mast.linux.host.Host.run_on(self, operation, path,
+        check=True)`
+
+        Run the operation `operation` (a key of `PATH_OPERATIONS`) on
+        `path`, which the caller has checked (`checked_path`). Returns
+        `(status, output)`; with `check`, raises `HostError` if the
+        status is not 0.
+        """
+        command = PATH_OPERATIONS[operation].format(path=shlex.quote(path))
+        checkpoint()
+        _, stdout, stderr = self.client.exec_command(
+            command, timeout=self.timeout)
+        try:
+            out = stdout.read().decode("utf-8", "replace")
+            status = stdout.channel.recv_exit_status()
+        except OSError as exc:
+            raise HostError("{}: {} did not end: {}".format(
+                self.name, operation, exc)) from None
+        if check and status != 0:
+            err = stderr.read().decode("utf-8", "replace").strip()
+            raise HostError("{}: {} {} failed with status {}{}".format(
+                self.name, operation, path, status,
+                ": " + err.splitlines()[0][:200] if err else ""))
+        return status, out
 
     def close(self):
         self.client.close()
