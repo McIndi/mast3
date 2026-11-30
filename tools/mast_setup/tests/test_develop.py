@@ -40,7 +40,7 @@ class DevelopTestCase(FakeRepoTestCase):
             warn=self.warnings.append, **kwargs)
 
     def source(self, relative):
-        return self.repo / "files" / "mast_home" / relative
+        return self.repo / "mast" / "_home" / relative
 
 
 @needs_symlinks
@@ -80,7 +80,7 @@ class TestDevelop(DevelopTestCase):
         self.develop()
         self.write_home_file("var/www/templates/new.html", "<new/>")
         git(self.repo, "add", "-A")
-        git(self.repo, "rm", "-q", "-f", "files/mast_home/var/www/templates/index.html")
+        git(self.repo, "rm", "-q", "-f", "mast/_home/var/www/templates/index.html")
         self.develop()
         self.assertTrue((self.home / "var/www/templates/new.html").is_symlink())
         self.assertFalse(os.path.lexists(self.home / "var/www/templates/index.html"))

@@ -166,7 +166,11 @@ def _run(home_path, root, rest):
     found = roots.ROOTS.get(root)
     if found is not None:
         if found.program:
-            if root != "version":
+            if root == "setup" and home_path:
+                # mast --home PATH setup upgrade: the home to upgrade,
+                # which setup reads from MAST_HOME (find_home)
+                os.environ["MAST_HOME"] = os.path.abspath(home_path)
+            elif root not in ("version", "setup"):
                 _enter(home_path)
             program = roots.load(found.target)
             return program(rest) or 0

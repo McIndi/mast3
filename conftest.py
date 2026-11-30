@@ -18,9 +18,10 @@ Prepare a MAST_HOME for pytest runs from a source checkout.
 
 MAST reads MAST_HOME when `mast.config` is imported, and it runs with
 its home as the current directory. An installed MAST sets both in its
-launchers. For pytest, this file makes a private copy of
-`files/mast_home` and enters it before any test module is imported. The copy keeps test runs from writing into
-the repository.
+launchers. For pytest, this file makes a private home with `mast setup
+install` (`mast.setup.install`: the files of core and of each installed
+plugin) and enters it before any test module is imported. It keeps test
+runs from writing into the repository.
 
 A MAST_HOME that is already set (after `source set-env`, for example)
 is replaced as well: the tests submit jobs, register appliances and
@@ -43,7 +44,9 @@ if os.environ.get("MAST_TEST_HOME"):
 
 _tmp = tempfile.mkdtemp(prefix="mast-test-home-")
 _home = os.path.join(_tmp, "mast_home")
-shutil.copytree(os.path.join(_HERE, "files", "mast_home"), _home)
+# mast.setup reads no home: it can make one before mast.config is imported
+from mast import setup  # noqa: E402
+setup.install(_home, record=False)
 for _name in ("etc/local", "tmp", "var/log"):
     os.makedirs(os.path.join(_home, *_name.split("/")), exist_ok=True)
 # MAST runs with its home as the current directory, as the

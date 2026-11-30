@@ -2,7 +2,8 @@
 The command line of ./mast-setup.
 
 With no mode, it builds the installer: a zip with a Python interpreter,
-the locked dependencies, MAST, the files of `files/mast_home` and the
+the locked dependencies, MAST, the files of a home (`mast/_home` and
+the `_home` of each plugin) and the
 launchers. The zip needs nothing on the target machine.
 
 With `--development-mode`, it makes a development home that runs the

@@ -164,5 +164,5 @@ build-cache/
 
 # What a run of MAST writes into etc/local of a home (keys, local settings)
 # belongs to that installation, never to the checkout or an installer
-files/mast_home/etc/local/*
-!files/mast_home/etc/local/.empty
+mast/_home/etc/local/*
+!mast/_home/etc/local/.empty

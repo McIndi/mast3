@@ -35,7 +35,8 @@ is in every home.
 There are three functions in this module:
 
 1. `find_home()`: Return the home from the `MAST_HOME` environment
-variable, from the current directory and its parents, or from the
+variable, from the record of `mast setup install` in the virtual
+environment, from the current directory and its parents, or from the
 interpreter (the Python of an installer is in its home).
 2. `find_from(path)`: Return the home that contains `path`.
 3. `enter(home=None)`: Set `MAST_HOME` and change to the home.
@@ -47,7 +48,8 @@ MARKER = os.path.join("etc", "default", "server.conf")
 
 HELP = (
     "Set MAST_HOME, run MAST from its folder with its launchers, or make "
-    "a development home with ./mast-setup --development-mode."
+    "a development home with ./mast-setup --development-mode, or make "
+    "one with mast setup install PATH."
 )
 
 
@@ -91,15 +93,28 @@ def find_from(path):
         current = parent
 
 
+def _recorded():
+    """The home that `mast setup install` recorded in this virtual
+    environment (`mast.setup.VENV_RECORD` in `sys.prefix`), or None."""
+    try:
+        with open(os.path.join(sys.prefix, "mast-home"),
+                  encoding="utf-8") as handle:
+            return handle.read().strip() or None
+    except OSError:
+        return None
+
+
 def find_home():
     """
     _function_: `mast.home.find_home()`
 
     Return the absolute path of `MAST_HOME`. The order is:
 
-    1. The `MAST_HOME` environment variable.
-    2. The current directory, or its nearest parent that is a home.
-    3. The home that contains the interpreter (`sys.executable`). The
+    1. The `MAST_HOME` environment variable (`mast --home PATH` sets it).
+    2. The home that `mast setup install` recorded in this virtual
+    environment (`mast-home` in `sys.prefix`).
+    3. The current directory, or its nearest parent that is a home.
+    4. The home that contains the interpreter (`sys.executable`). The
     Python of an installer or of a development home is in
     `MAST_HOME/python`, so its console scripts (for example
     `MAST_HOME/python/3.15.2/bin/mast datapower`) work from any directory.
@@ -109,6 +124,9 @@ def find_home():
     home = os.environ.get("MAST_HOME")
     if home:
         return os.path.abspath(home)
+    recorded = _recorded()
+    if recorded and is_home(recorded):
+        return recorded
     for start in (os.getcwd(), sys.executable):
         if not start:
             continue

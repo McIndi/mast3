@@ -148,7 +148,9 @@ class TestCoreWithoutPlugins(unittest.TestCase):
         found = []
         for path in sorted(root.rglob("*.py")):
             parts = path.relative_to(root).parts
-            if parts[0] == "testsuite":
+            # The tests, and the files of a home (the scripts of contrib
+            # are data that a home gets, not code of core)
+            if parts[0] in ("testsuite", "_home"):
                 continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):

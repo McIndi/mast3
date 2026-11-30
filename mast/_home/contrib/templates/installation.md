@@ -48,6 +48,40 @@ Python of the installation, for the scripts in `contrib`. The console script `ma
 `$MAST_HOME/python/<version>/bin` (`Scripts` on Windows) also works from any directory,
 for example through a link in `/usr/local/bin`. On macOS it needs macOS 13 or newer.
 
+## Installing from the packages (pip)
+
+MAST is also three Python packages: the core, `mcindi-mast`, and its
+plugins, `mcindi-mast-datapower` and `mcindi-mast-linux`. In a virtual
+environment of Python 3.13 or newer, install the plugins that you need
+(each brings the core), then make a home with `mast setup install`:
+
+    :::bash
+    python3 -m venv /opt/mast/venv
+    /opt/mast/venv/bin/pip install mcindi-mast-datapower mcindi-mast-linux
+    /opt/mast/venv/bin/mast setup install /opt/mast/home
+    /opt/mast/venv/bin/mast jobs upgrade-db
+
+`mast setup install` makes the home in an empty folder (or one that does
+not exist yet), with the files that core and each installed plugin give
+a home: the default configuration in `etc/default`, the SOMA specs of
+DataPower, the documents and the scripts of `contrib`. It records the
+home in the virtual environment, so that `mast` finds it from any folder;
+`--home PATH` or `MAST_HOME` name another one.
+
+After you upgrade the packages (or install another plugin), bring the
+home up to date, then its database:
+
+    :::bash
+    /opt/mast/venv/bin/mast setup upgrade
+    /opt/mast/venv/bin/mast jobs upgrade-db
+
+`mast setup upgrade` adds the files that the home lacks and replaces
+those that nobody changed. A file that you changed is kept, and the new
+one is put next to it as `NAME.new`, for you to compare. It never writes
+over `etc/local`, which holds the keys and the settings of this
+installation (put your changes to the configuration there, not in
+`etc/default`).
+
 # The job queue
 
 Each command of the DataPower plugins, and each form of the web GUI, is a job in the

@@ -125,6 +125,8 @@ manifest = Manifest(
     rule_packs=("mast_datapower.crypto.rules.datapower",),
     choices="mast_datapower.plugin_utils.choices",
     status="mast_datapower.status.summary:summary",
+    # The SOMA specs, its configuration and the scripts of contrib
+    home="mast_datapower",
     collectors=(Collector(
         "datapower.config", ("datapower",), "datapower.collect-crypto",
         params="mast_datapower.crypto.inventory:child_params",
