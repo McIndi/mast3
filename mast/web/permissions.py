@@ -23,7 +23,8 @@ The JSON routes of the permission sets and the groups
 * `GET /api/v1/permission-sets`, `POST` `{name, description, rules}`.
 * `GET`, `PATCH` `{description, rules}`, `DELETE`
 `/api/v1/permission-sets/<name>`.
-* `GET /api/v1/groups`, `POST` `{name, description, sets}`.
+* `GET /api/v1/groups`, `POST` `{name, description, sets, members}`
+(members also need `core.update-group`).
 * `GET`, `PATCH` `{description, sets, members}` (the lists replace the
 sets and the members), `DELETE` `/api/v1/groups/<name>`.
 * `GET /api/v1/users/<name>/permissions`: the groups of a user and
@@ -188,13 +189,32 @@ def add_group():
     _admin("add-group")
     body = _body()
     try:
+        members = _list(body.get("members"), "members") or []
+        if members:
+            # Its members as PATCH would set them: that needs the same
+            _admin("update-group")
+            _known_users(members)
         found = permissions.add_group(
             str(body.get("name") or ""), str(body.get("description") or ""),
             _list(body.get("sets"), "sets") or [])
+        for member in members:
+            found = permissions.add_member(found.name, member)
     except Exception as exc:
         return _failed(exc)
-    _changed("Added the group {}".format(found.name))
+    _changed("Added the group {}{}".format(
+        found.name, " with " + ", ".join(members) if members else ""))
     return flask.jsonify(found.json()), 201
+
+
+def _known_users(names):
+    """Raise `UnknownName` for a name that is no user, before anything
+    is made."""
+    from mast.auth import users
+    known = {u.name for u in users.list_users()}
+    missing = [n for n in names if n not in known]
+    if missing:
+        raise permissions.UnknownName("There is no user {}.".format(
+            ", ".join(missing)))
 
 
 @blueprint.get("/groups/<name>")
