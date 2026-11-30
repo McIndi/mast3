@@ -244,11 +244,12 @@ def targets_of(target, snapshot_id=None):
     The listeners come from the snapshot `snapshot_id` (the newest that
     worked if None; there may be none): those that the collector of the
     target's kind names (`mast.plugins.Collector.ports`), or else each
-    endpoint of a listener with a TLS server. Then the TLS endpoints of the target's
-    kinds (`mast.plugins.Endpoint`), at the ports of the registry.
+    endpoint of a listener with a TLS server. Then every TLS endpoint of
+    the target and of each entry of its extensions, at its own port
+    (`mast.trust.port_of`).
     """
-    from mast import plugins, registry
     from mast.jobs import db
+    from mast.trust import port_of
 
     from .inventory import collector_of
     from .posture import latest_snapshots
@@ -266,14 +267,17 @@ def targets_of(target, snapshot_id=None):
             if snapshot_id is not None else []
     for host, port, what in listed:
         found.setdefault((host, port), what)
-    for kind in registry.kinds_of(target):
-        for endpoint in plugins.endpoints_of(kind).values():
-            port = target.attr(endpoint.port)
-            if endpoint.protocol != "tls" or not port:
-                continue
-            found.setdefault((target.address, int(port)), {
-                "kind": "management", "name": endpoint.title or
-                endpoint.name})
+    # Every TLS endpoint of the target and of each entry of its
+    # extensions, at its own port
+    for trust in target.trust:
+        port = port_of(target, trust) if trust.protocol == "tls" else None
+        if not port:
+            continue
+        name = trust.title or trust.endpoint
+        found.setdefault((target.address, port), {
+            "kind": "management",
+            "name": "{} ({})".format(name, trust.scope) if trust.scope
+            else name})
     return [(host, port, what) for (host, port), what in found.items()], \
         snapshot_id
 

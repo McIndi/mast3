@@ -364,6 +364,19 @@ class TestExtensions(SqliteCase):
             with self.assertRaises(registry.RegistryError):
                 change()
 
+    def test_the_probe_reads_each_entry_at_its_port(self):
+        # The TLS endpoints of each entry of an extension, at the port of
+        # the entry, or the default of its kind; not the SSH of the base
+        from mast.crypto import probe
+        registry.extend("web1", "django", "shop", {"settings": "s"})
+        found = registry.extend("web1", "django", "blog",
+                                {"settings": "b", "admin_port": "9443"})
+        ports, snapshot = probe.targets_of(found)
+        self.assertIsNone(snapshot)
+        self.assertEqual(sorted((h, p, w["name"]) for h, p, w in ports), [
+            ("10.0.0.7", 8443, "admin (django:shop)"),
+            ("10.0.0.7", 9443, "admin (django:blog)")])
+
     def test_is_a_and_capabilities(self):
         target = registry.extend("web1", "django", "",
                                  {"settings": "s"})

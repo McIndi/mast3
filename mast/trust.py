@@ -65,7 +65,7 @@ __all__ = [
     "stored_credential", "using_stored_credential", "fingerprint",
     "normalize_fingerprint", "fetch_certificate", "describe_certificate",
     "ssh_fingerprint", "normalize_ssh_pin", "fetch_host_key",
-    "host_key_policy", "preview", "NeedsReview", "MODES",
+    "host_key_policy", "preview", "NeedsReview", "MODES", "port_of",
 ]
 
 MODES = ("ca", "pin", "none")
@@ -516,7 +516,7 @@ def preview(target, endpoints=None, timeout=15):
         if endpoints is not None and trust.endpoint not in endpoints \
                 and label not in endpoints:
             continue
-        port = _port(target, trust)
+        port = port_of(target, trust)
         if port is None:
             found[label] = {"error": "The port of {} is not set ({}).".format(
                 label, trust.port_attribute)}
@@ -541,8 +541,15 @@ def preview(target, endpoints=None, timeout=15):
     return found
 
 
-def _port(target, trust):
-    """The port of an endpoint of a target."""
+def port_of(target, trust):
+    """
+    _function_: `mast.trust.port_of(target, trust)`
+
+    The port of an endpoint of a `mast.registry.Target` (`trust`, one of
+    `target.trust`): for an endpoint of an extension, the value of its
+    entry, else the default of the extension's kind. None if it has
+    none.
+    """
     if not trust.port_attribute:
         return None
     if not trust.scope:
