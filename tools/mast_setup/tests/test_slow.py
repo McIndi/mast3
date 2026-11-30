@@ -122,7 +122,7 @@ class TestDevelopmentMode(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Version {}".format(mast_version()), result.stdout)
 
-            system = clone / "mast" / "datapower" / "system" / "system.py"
+            system = clone / "mast_datapower" / "system" / "system.py"
             text = system.read_text()
             old = '    """This will xor encode and base64 encode the given string'
             self.assertIn(old, text)
@@ -137,7 +137,7 @@ class TestDevelopmentMode(unittest.TestCase):
             # Nothing that the run wrote is in the clone.
             status = subprocess.run(["git", "status", "--porcelain"], cwd=clone,
                                     capture_output=True, text=True, check=True).stdout
-            self.assertEqual(status.split("\n")[0].strip(), "M mast/datapower/system/system.py")
+            self.assertEqual(status.split("\n")[0].strip(), "M mast_datapower/system/system.py")
             self.assertEqual(len(status.strip().splitlines()), 1, status)
 
 

@@ -7,7 +7,7 @@ written into the sections above them.
 
 ## Where it is now
 
-All of the crypto inventory is in `mast.datapower.crypto` (about 6,300
+All of the crypto inventory is in `mast_datapower.crypto` (about 6,300
 lines), and its tables are DataPower-shaped:
 
 * `crypto_objects` has the DataPower `domain`, `class` and `name` of each
@@ -24,7 +24,7 @@ CycloneDX asset types.
 snapshot, and the XML management and WebGUI ports.
 
 `mast crypto` is already a root of core, but it imports
-`mast.datapower.crypto`.
+`mast_datapower.crypto`.
 
 ## The model
 
@@ -89,7 +89,7 @@ the cipher suites (IANA names), the key-exchange groups, the signature
 algorithms, whether the peer is authenticated, and the source of each.
 Product interpretation stays in the collector: the DataPower plugin
 turns firmware, `Protocols` and `KEMAlgs` into the groups that the
-profile can negotiate (`mast.datapower.crypto.pqc`), and writes those.
+profile can negotiate (`mast_datapower.crypto.pqc`), and writes those.
 * `crypto_endpoints`: for a `listener`: the address and port, and the
 `tls-server` that it uses.
 
@@ -117,7 +117,7 @@ A plugin declares its collectors in its manifest, as it declares kinds:
 ```python
 manifest = Manifest(..., collectors=(Collector(
     "datapower.config", ("datapower",), "datapower.collect-crypto",
-    params="mast.datapower.crypto.inventory:child_params"),))
+    params="mast_datapower.crypto.inventory:child_params"),))
 ```
 
 A `Collector` names itself (`datapower.config`, which each snapshot
@@ -198,7 +198,7 @@ rules move).
 2. 8b: the rules on normalized records, the qualified ids, product
 rules in the plugin; the exporter on normalized records.
 3. 8c: drop the older DataPower tables; move the generic code from
-`mast.datapower.crypto` to `mast.crypto`.
+`mast_datapower.crypto` to `mast.crypto`.
 4. Step 10 then adds the Linux collector, and its fixtures prove the
 "Done when".
 
@@ -220,7 +220,7 @@ that reads it. A snapshot's `problems` are `{scope, object, reason}`.
 with an error, `partial` with problems, else `complete`. Its `also`
 hook lets the DataPower collector keep its older records in the same
 transaction until 8c.
-* `mast.datapower.crypto.normalize`: the records of DataPower.
+* `mast_datapower.crypto.normalize`: the records of DataPower.
 `CryptoProfile` is a `tls-server`, and an `SSLProxyProfile` a
 `tls-client` if its direction is `forward`. `SecureBackupMode` is a
 setting, not an asset; only the older tables keep it. The TLS facts are
@@ -241,7 +241,7 @@ The rules, pages and exporter still read the older tables (8b).
 
 Built (core migration `0003`):
 
-* `mast.crypto.rules`: the framework, from `mast.datapower.crypto.rules`.
+* `mast.crypto.rules`: the framework, from `mast_datapower.crypto.rules`.
 A rule id is `provider.name`; `rule(..., kinds=, needs=)`; a plugin's
 `Manifest.rule_packs` names its modules, and `load()` refuses a rule
 whose id does not start with its provider. `advice(rule_id, kinds)`
@@ -254,7 +254,7 @@ only the normalized records; a test checks that their modules name no
 native record. `core.facts-missing` gives one `info` finding for each
 asset whose missing facts (`unsupported` or `unavailable`) a rule that
 is on `needs`.
-* The DataPower rules (`mast.datapower.crypto.rules.datapower`):
+* The DataPower rules (`mast_datapower.crypto.rules.datapower`):
 plaintext passwords, unused files, not saved, the old protocols of a
 `CryptoProfile`, `KEMAlgs` preview names, firmware, profiles down, the
 probe mismatch and the legacy proxy profile; and its advice on the core
@@ -271,7 +271,7 @@ Migration `0003` qualifies the rule ids of the findings and exceptions
 
 ## Status of 8b (the exporter)
 
-Built: `mast.crypto.export` (it was `mast.datapower.crypto.export`)
+Built: `mast.crypto.export` (it was `mast_datapower.crypto.export`)
 reads only the normalized records, and of a native record only its
 class (`mast:class`). The scope of an asset is named by its kind
 (`mast.plugins.Kind.scope`: `domain` for DataPower, `mast:domain`), so
@@ -313,7 +313,7 @@ finding.
 Built (core migration `0004`):
 
 * The DataPower rules read the native records of the assets
-(`mast.datapower.crypto.rules.native.Native`): an object is an asset
+(`mast_datapower.crypto.rules.native.Native`): an object is an asset
 whose native record has `running` (the ones the collector read, not
 those it made for what the configuration names but does not have, nor
 for an object that only names a file); its links are the relations, by
@@ -340,7 +340,7 @@ index (`ix_..._target_at`) and foreign key; the code, the probe results
 (`target_id`) and `posture.latest_snapshots(session, target_ids)`
 follow. `CryptoSnapshot`, `CryptoFinding`, `CryptoException` and
 `CryptoProbeResult` are in `mast.crypto.models`;
-`mast.datapower.crypto.models` keeps only DataPower's certificate cache
+`mast_datapower.crypto.models` keeps only DataPower's certificate cache
 (`crypto_cert_cache`) and how the certificates were read.
 
 ## Status of 8c, part 3 (the collector interface)
@@ -354,7 +354,7 @@ nearest kind wins). `mast crypto inventory` is core's
 and each row is what the child kept: its job, its snapshot, the
 completeness and the numbers of assets and findings.
 `datapower.collect-crypto` is DataPower's collector command, and
-`mast.datapower.crypto.inventory.child_params` makes its parameters.
+`mast_datapower.crypto.inventory.child_params` makes its parameters.
 
 ## Status of 8c, part 4 (the posture and the probe in core)
 
@@ -367,7 +367,7 @@ endpoints of the kind at the ports of the registry (the XML management
 interface of DataPower), and the listeners of the snapshot from
 `Collector.ports` of the kind's collector, or else every endpoint of a
 listener with a TLS server. DataPower's `ports`
-(`mast.datapower.crypto.ports`) keeps its knowledge: the listeners of a
+(`mast_datapower.crypto.ports`) keeps its knowledge: the listeners of a
 server-side profile, the management services, the WebGUI, and the
 ports of the registry behind NAT. With no targets, the probe reads
 every registered target that has a collector.
@@ -380,11 +380,11 @@ target that has a collector; its text says "target". The PQC readiness
 counts the hybrid groups of core (`mast.crypto.rules.pqc.HYBRID`); what
 the software of a target can do comes from `Collector.support`, a
 level of `SUPPORT_LEVELS` and its text: DataPower's
-(`mast.datapower.crypto.pqc.support`) reads its firmware. A kind without
-it is "not known". `mast.datapower.crypto.rules` re-exports nothing of
+(`mast_datapower.crypto.pqc.support`) reads its firmware. A kind without
+it is "not known". `mast_datapower.crypto.rules` re-exports nothing of
 core any more.
 
-8c is done: core imports nothing of `mast.datapower.crypto`.
+8c is done: core imports nothing of `mast_datapower.crypto`.
 
 ## Decisions
 

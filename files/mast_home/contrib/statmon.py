@@ -6,10 +6,10 @@ from time import sleep
 from mast.cli import Cli
 from mast.cli import Params, Option
 from functools import partial
-from mast.datapower import datapower
+from mast_datapower import datapower
 from mast.logging import make_logger
 from mast.timestamp import Timestamp
-from mast.datapower.datapower import Environment
+from mast_datapower.datapower import Environment
 
 logger = make_logger("mast.statmon")
 

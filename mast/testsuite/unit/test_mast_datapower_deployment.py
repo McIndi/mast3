@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the commands of mast.datapower.deployment that declare
+Unit tests for the commands of mast_datapower.deployment that declare
 their parameters with a model, with the appliances replaced by fakes.
 """
 import contextlib
@@ -29,10 +29,10 @@ from xml.etree import ElementTree as etree
 
 from unittest import mock
 
-import mast.datapower.deployment as deployment
+import mast_datapower.deployment as deployment
 from mast.cli import Text, captured
-from mast.datapower.deployment.deployment import cli
-from mast.datapower.plugin_utils.results import Report, SeeDownload
+from mast_datapower.deployment.deployment import cli
+from mast_datapower.plugin_utils.results import Report, SeeDownload
 
 
 
@@ -80,7 +80,7 @@ class FakeEnvironment(object):
         self.actions = []
 
     # The real one: it keeps the outcome of each appliance
-    from mast.datapower.datapower.environment import Environment as _Env
+    from mast_datapower.datapower.environment import Environment as _Env
     each = _Env.each
     del _Env
 
@@ -97,7 +97,7 @@ class TestDeploymentCommands(unittest.TestCase):
 
     def setUp(self):
         patch = mock.patch(
-            "mast.datapower.plugin_utils.params.Environment", FakeEnvironment)
+            "mast_datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
         self.addCleanup(patch.stop)
         self.out_dir = tempfile.mkdtemp(dir=os.path.join(
@@ -139,16 +139,16 @@ class TestDeploymentCommands(unittest.TestCase):
             name: Text(name + " text", history=name + " history;")
             for name in ("secure", "normal", "checkpoint")}
         with mock.patch(
-                "mast.datapower.backups.get_secure_backup",
+                "mast_datapower.backups.get_secure_backup",
                 return_value=results["secure"]) as secure, \
              mock.patch(
-                "mast.datapower.backups.get_normal_backup",
+                "mast_datapower.backups.get_normal_backup",
                 return_value=results["normal"]) as normal, \
              mock.patch(
-                "mast.datapower.backups.set_checkpoint",
+                "mast_datapower.backups.set_checkpoint",
                 return_value=results["checkpoint"]) as checkpoint, \
              mock.patch(
-                "mast.datapower.deployment.deployment.system_call",
+                "mast_datapower.deployment.deployment.system_call",
                 return_value=(b"out", None)) as system_call:
             result, messages = self.call(
                 deployment.predeploy, credentials=["user:pass"], Domain="d",
@@ -214,14 +214,14 @@ class TestDeploymentCommands(unittest.TestCase):
             patch = mock.patch(target, fake(target.rsplit(".", 1)[1]))
             patch.start()
             self.addCleanup(patch.stop)
-        patch = mock.patch("mast.datapower.deployment.deployment.sleep")
+        patch = mock.patch("mast_datapower.deployment.deployment.sleep")
         self.sleep = patch.start()
         self.addCleanup(patch.stop)
         FakeAppliance.log_info = lambda self, message: None
         self.addCleanup(delattr, FakeAppliance, "log_info")
         return calls
 
-    SYSTEM = "mast.datapower.system."
+    SYSTEM = "mast_datapower.system."
     ONE = {"appliances": ["dp1"], "credentials": ["user:pass"],
            "no_check_hostname": False}
 
@@ -230,7 +230,7 @@ class TestDeploymentCommands(unittest.TestCase):
             self.SYSTEM + "quiesce_domain", self.SYSTEM + "quiesce_appliance",
             self.SYSTEM + "unquiesce_domain",
             self.SYSTEM + "unquiesce_appliance",
-            self.SYSTEM + "objects_audit", "mast.datapower.developer._import")
+            self.SYSTEM + "objects_audit", "mast_datapower.developer._import")
         result, messages = self.call(
             deployment.deploy, Domain=["app"], file_in="export.zip",
             deployment_policy="policy", quiesce_appliance=True,
@@ -263,7 +263,7 @@ class TestDeploymentCommands(unittest.TestCase):
             self.SYSTEM + "quiesce_domain", self.SYSTEM + "quiesce_appliance",
             self.SYSTEM + "unquiesce_domain",
             self.SYSTEM + "unquiesce_appliance",
-            self.SYSTEM + "objects_audit", "mast.datapower.developer._import")
+            self.SYSTEM + "objects_audit", "mast_datapower.developer._import")
         self.call(
             deployment.deploy, Domain="app", file_in="export.xml",
             format="XML", dry_run=True, quiesce_domain=False,
@@ -284,7 +284,7 @@ class TestDeploymentCommands(unittest.TestCase):
             self.SYSTEM + "unquiesce_appliance",
             self.SYSTEM + "unquiesce_domain", self.SYSTEM + "save_config")
         with mock.patch(
-                "mast.datapower.deployment.deployment.system_call",
+                "mast_datapower.deployment.deployment.system_call",
                 return_value=(b"done", None)) as system_call:
             result, messages = self.call(
                 deployment.postdeploy, Domain="app",
@@ -302,7 +302,7 @@ class TestDeploymentCommands(unittest.TestCase):
 
         del calls[:]
         with mock.patch(
-                "mast.datapower.deployment.deployment.system_call") as system_call:
+                "mast_datapower.deployment.deployment.system_call") as system_call:
             self.call(deployment.postdeploy, Domain="app",
                       unquiesce_domain=False, save_config=False)
         self.assertEqual([], calls)

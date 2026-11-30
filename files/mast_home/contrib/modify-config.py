@@ -59,12 +59,12 @@ directive to the actual element being modified like this:
 """
 from collections import defaultdict
 from itertools import groupby
-from mast.datapower import datapower
+from mast_datapower import datapower
 from mast.logging import make_logger
 from mast.cli import Cli
 from mast.cli import Params, Option
 from mast.pprint import pprint_xml_str, pprint_xml
-from mast.datapower.datapower import MGMT_NAMESPACE
+from mast_datapower.datapower import MGMT_NAMESPACE
 from lxml import etree
 import os
 import re

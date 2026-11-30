@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the commands of mast.datapower.backups, with the
+Unit tests for the commands of mast_datapower.backups, with the
 appliances replaced by fakes. The integration tests run the same
 commands against a real DataPower.
 """
@@ -31,10 +31,10 @@ from xml.etree import ElementTree as etree
 
 from unittest import mock
 
-import mast.datapower.backups as backups
+import mast_datapower.backups as backups
 from mast.cli import captured
-from mast.datapower.backups.backups import cli
-from mast.datapower.plugin_utils.results import (
+from mast_datapower.backups.backups import cli
+from mast_datapower.plugin_utils.results import (
     ActionResults, ListResults, Report, SeeDownload, StatusResults)
 
 
@@ -97,7 +97,7 @@ class FakeEnvironment(object):
     backup = zip_bytes()
 
     # The real one: it keeps the outcome of each appliance
-    from mast.datapower.datapower.environment import Environment as _Env
+    from mast_datapower.datapower.environment import Environment as _Env
     each = _Env.each
     del _Env
 
@@ -122,8 +122,8 @@ class TestBackupsCommands(unittest.TestCase):
     def setUp(self):
         for patch in (
                 mock.patch(
-                    "mast.datapower.plugin_utils.params.Environment", FakeEnvironment),
-                mock.patch("mast.datapower.backups.backups.sleep")):
+                    "mast_datapower.plugin_utils.params.Environment", FakeEnvironment),
+                mock.patch("mast_datapower.backups.backups.sleep")):
             patch.start()
             self.addCleanup(patch.stop)
         self.out_dir = tempfile.mkdtemp(dir=os.path.join(

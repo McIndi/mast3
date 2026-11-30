@@ -42,7 +42,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from mast import registry
 from mast.cli.results import stored_credential
 from mast import trust as tls
-from mast.datapower.datapower import DataPower
+from mast_datapower.datapower import DataPower
 from mast.registry import cli as registry_cli
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
 from mast.testsuite.unit.web_helpers import WebCase
@@ -341,7 +341,7 @@ class TestPolicy(SqliteCase):
             tls.policy_for("dp1", None, "maybe")
 
     def test_dataPower_and_environment_take_tls(self):
-        from mast.datapower.datapower import Environment
+        from mast_datapower.datapower import Environment
         registry.add("dp1", "datapower")
         self.assertEqual(DataPower("dp1", "u:p").tls_policy.mode, "ca")
         self.assertEqual(DataPower("dp1", "u:p", check_hostname=False)

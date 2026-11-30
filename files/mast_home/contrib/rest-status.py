@@ -4,7 +4,7 @@ import requests
 from mast.cli import Cli
 from mast.cli import Params, Option
 from mast.logging import make_logger
-from mast.datapower import datapower
+from mast_datapower import datapower
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 

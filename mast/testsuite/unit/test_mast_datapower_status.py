@@ -31,8 +31,8 @@ from sqlalchemy import select
 from mast import jobs, registry
 from mast.cli.results import stored_credential, using_stored_credential
 from mast.credentials import store as credentials
-from mast.datapower.status import collector, page as status_page, store
-from mast.datapower.status.models import (
+from mast_datapower.status import collector, page as status_page, store
+from mast_datapower.status.models import (
     DAY, HOUR, StatusLatest, StatusRollup, StatusSample)
 from mast.jobs import db, retention, schedules
 from mast.jobs.models import PARTIAL, Schedule
@@ -128,7 +128,7 @@ class FakeEnvironment(object):
     appliances_by_name = {}
 
     # The real one: it keeps the outcome of each appliance
-    from mast.datapower.datapower.environment import Environment as _Env
+    from mast_datapower.datapower.environment import Environment as _Env
     each = _Env.each
     del _Env
 
@@ -215,7 +215,7 @@ class CollectCase(SqliteCase):
         registry.add("dp2", "datapower", "10.0.0.2", attributes={"poll": True})
         registry.add("dp3", "datapower", "10.0.0.3")
         FakeEnvironment.appliances_by_name = {}
-        patcher = mock.patch("mast.datapower.plugin_utils.params.Environment",
+        patcher = mock.patch("mast_datapower.plugin_utils.params.Environment",
                              FakeEnvironment)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -409,11 +409,11 @@ class TestRollups(CollectCase):
 
     def test_the_retention_is_the_plugin_s(self):
         from mast import plugins
-        from mast.datapower.plugin import manifest
+        from mast_datapower.plugin import manifest
         self.assertEqual(manifest.retention,
-                         "mast.datapower.status.retention:prune")
+                         "mast_datapower.status.retention:prune")
         # A plugin whose retention fails does not stop the others
-        with mock.patch("mast.datapower.status.retention.prune",
+        with mock.patch("mast_datapower.status.retention.prune",
                         side_effect=RuntimeError("broken")), \
                 mock.patch.object(retention, "_prune_logs"), \
                 mock.patch.object(retention, "_prune_uploads"), \
@@ -463,7 +463,7 @@ class TestAppliancesPage(WebCase):
         credentials.record_test("collector", True, can_write=True,
                                 principal=ADMIN)
         FakeEnvironment.appliances_by_name = {}
-        patcher = mock.patch("mast.datapower.plugin_utils.params.Environment",
+        patcher = mock.patch("mast_datapower.plugin_utils.params.Environment",
                              FakeEnvironment)
         patcher.start()
         self.addCleanup(patcher.stop)

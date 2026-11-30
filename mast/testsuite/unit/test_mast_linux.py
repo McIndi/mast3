@@ -15,7 +15,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the Linux plugin (mast.linux): the parsing of its fixed
+Unit tests for the Linux plugin (mast_linux): the parsing of its fixed
 operations, get-status and check-credentials against an SSH server in
 this process (paramiko), a password and a stored SSH key, the pinned
 host key, and the key that reaches the command only in memory.
@@ -34,7 +34,7 @@ from mast.credentials import store, testing
 from mast.jobs import db
 from mast.jobs.auth import Principal
 from mast.jobs.models import Job, JobEvent, JobResult
-from mast.linux import commands, host as hosts, status
+from mast_linux import commands, host as hosts, status
 from mast.testsuite.unit.test_mast_credentials import (
     ADMIN, CredentialsCase, ssh_key)
 

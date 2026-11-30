@@ -9,7 +9,7 @@ from mast.cli import Cli
 from mast.cli import Params, Option
 from collections import defaultdict
 from mast.logging import make_logger
-from mast.datapower import datapower
+from mast_datapower import datapower
 from mast.xor import xordecode
 from xcfgdiff import main as xcfgdiff
 from xsldiff import main as xsldiff

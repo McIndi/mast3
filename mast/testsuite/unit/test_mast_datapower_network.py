@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the commands of mast.datapower.network, with the
+Unit tests for the commands of mast_datapower.network, with the
 appliances replaced by fakes.
 """
 import contextlib
@@ -27,11 +27,11 @@ from xml.etree import ElementTree as etree
 
 from unittest import mock
 
-import mast.datapower.network as network
+import mast_datapower.network as network
 from mast.cli import Table, captured
-from mast.datapower.network.network import (
+from mast_datapower.network.network import (
     EthernetInterfaceResults, cli)
-from mast.datapower.plugin_utils.results import ActionResults, Report
+from mast_datapower.plugin_utils.results import ActionResults, Report
 
 ENVELOPE = (
     '<env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/envelope/">'
@@ -101,7 +101,7 @@ class FakeEnvironment(object):
     routing_status_3 = True
 
     # The real one: it keeps the outcome of each appliance
-    from mast.datapower.datapower.environment import Environment as _Env
+    from mast_datapower.datapower.environment import Environment as _Env
     each = _Env.each
     del _Env
 
@@ -135,7 +135,7 @@ class TestNetworkCommands(unittest.TestCase):
 
     def setUp(self):
         patch = mock.patch(
-            "mast.datapower.plugin_utils.params.Environment", FakeEnvironment)
+            "mast_datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
         self.addCleanup(patch.stop)
 

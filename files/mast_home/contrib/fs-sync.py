@@ -4,7 +4,7 @@ import os
 import sys
 from mast.cli import Cli, Params, Option
 from mast.timestamp import Timestamp
-from mast.datapower import datapower
+from mast_datapower import datapower
 from mast.logging import make_logger
 
 def _exit(ret_code=-1):

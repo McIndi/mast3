@@ -14,12 +14,12 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unittests for the log methods of mast.datapower.datapower.DataPower
+Unittests for the log methods of mast_datapower.datapower.DataPower
 """
 import unittest
 from unittest import mock
 
-from mast.datapower.datapower import DataPower
+from mast_datapower.datapower import DataPower
 
 
 class TestDataPowerLogMethods(unittest.TestCase):

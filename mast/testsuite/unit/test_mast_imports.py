@@ -47,43 +47,43 @@ class TestMASTImports(unittest.TestCase):
         self.assertTrue(hasattr(daemon, "__version__"))
 
     def test_import_mast_datapower_accounts(self):
-        import mast.datapower.accounts as accounts
+        import mast_datapower.accounts as accounts
         self.assertTrue(hasattr(accounts, "__version__"))
 
     def test_import_mast_datapower_backups(self):
-        import mast.datapower.backups as backups
+        import mast_datapower.backups as backups
         self.assertTrue(hasattr(backups, "__version__"))
 
     def test_import_mast_datapower_crypto(self):
-        import mast.datapower.crypto as crypto
+        import mast_datapower.crypto as crypto
         self.assertTrue(hasattr(crypto, "__version__"))
 
     def test_import_mast_datapower_datapower(self):
-        import mast.datapower.datapower as datapower
+        import mast_datapower.datapower as datapower
         self.assertTrue(hasattr(datapower, "__version__"))
 
     def test_import_mast_datapower_deployment(self):
-        import mast.datapower.deployment as deployment
+        import mast_datapower.deployment as deployment
         self.assertTrue(hasattr(deployment, "__version__"))
 
     def test_import_mast_datapower_developer(self):
-        import mast.datapower.developer as developer
+        import mast_datapower.developer as developer
         self.assertTrue(hasattr(developer, "__version__"))
 
     def test_import_mast_datapower_network(self):
-        import mast.datapower.network as network
+        import mast_datapower.network as network
         self.assertTrue(hasattr(network, "__version__"))
 
     def test_import_mast_datapower_ssh(self):
-        import mast.datapower.ssh as ssh
+        import mast_datapower.ssh as ssh
         self.assertTrue(hasattr(ssh, "__version__"))
 
     def test_import_mast_datapower_status(self):
-        import mast.datapower.status as status
+        import mast_datapower.status as status
         self.assertTrue(hasattr(status, "__version__"))
 
     def test_import_mast_datapower_system(self):
-        import mast.datapower.system as system
+        import mast_datapower.system as system
         self.assertTrue(hasattr(system, "__version__"))
 
     def test_import_mast_hashes(self):
@@ -95,7 +95,7 @@ class TestMASTImports(unittest.TestCase):
         self.assertTrue(hasattr(logging, "__version__"))
 
     def test_import_mast_plugin_utils(self):
-        import mast.datapower.plugin_utils as plugin_utils
+        import mast_datapower.plugin_utils as plugin_utils
         self.assertTrue(hasattr(plugin_utils, "__version__"))
 
     def test_import_mast_pprint(self):
@@ -133,11 +133,12 @@ if __name__ == "__main__":
 
 class TestCoreWithoutPlugins(unittest.TestCase):
     """Core imports no plugin (step 9 of docs/design/mast-4.0.md): a
-    module of `mast` that is not a plugin's (`mast.datapower`,
-    `mast.linux`) nor a test names neither, in any import, at any
+    module of `mast` that is not a plugin's (`mast_datapower`,
+    `mast_linux`) nor a test names neither, in any import, at any
     level. The plugins are found through their manifests."""
 
-    PLUGINS = ("mast.datapower", "mast.linux")
+    PLUGINS = ("mast_datapower", "mast_linux", "mast.datapower",
+               "mast.linux")
 
     def test_core_imports_no_plugin(self):
         import ast
@@ -147,7 +148,7 @@ class TestCoreWithoutPlugins(unittest.TestCase):
         found = []
         for path in sorted(root.rglob("*.py")):
             parts = path.relative_to(root).parts
-            if parts[0] in ("datapower", "linux", "testsuite"):
+            if parts[0] == "testsuite":
                 continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):

@@ -14,7 +14,7 @@ from mast.cli import Cli
 from mast.cli import Params, Option
 from mast.logging import make_logger
 import xml.etree.cElementTree as etree
-import mast.datapower.datapower as datapower
+import mast_datapower.datapower as datapower
 from getconfig import main as getconfig
 
 

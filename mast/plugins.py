@@ -25,7 +25,7 @@ in a module that imports nothing else of the plugin:
 
     :::toml
     [project.entry-points.mast_plugin]
-    datapower = "mast.datapower.plugin:manifest"
+    datapower = "mast_datapower.plugin:manifest"
 
 The manifest says which plugin API and which versions of MAST the
 plugin is made for, and which kinds of target it gives (`Kind`). Core
@@ -297,7 +297,7 @@ class Migrations(object):
     migrations (see `mast.jobs.schemas`).
 
     * `location`: `package:directory` of its Alembic scripts
-    (`mast.datapower:migrations`). Its `env.py` calls
+    (`mast_datapower:migrations`). Its `env.py` calls
     `mast.jobs.schemas.run_env(PROVIDER)`.
     * `tables`: The names of the tables that it owns. Only these: a
     migration of a plugin never changes a table of core, and may refer

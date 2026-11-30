@@ -126,9 +126,9 @@ class TestANewDatabase(SchemaCase):
         self.assertEqual(head(WIDGETS.location), WIDGETS.head)
 
     def test_the_plugin_declares_its_tables(self):
-        from mast.datapower.plugin import manifest
-        import mast.datapower.crypto.models  # noqa: F401
-        import mast.datapower.status.models  # noqa: F401
+        from mast_datapower.plugin import manifest
+        import mast_datapower.crypto.models  # noqa: F401
+        import mast_datapower.status.models  # noqa: F401
         from mast.jobs.models import Base
         self.assertEqual(
             set(manifest.migrations.tables),
@@ -384,7 +384,7 @@ class TestManifest(SchemaCase):
 
     def test_a_retention_that_is_not_module_function(self):
         from dataclasses import replace
-        from mast.datapower.plugin import manifest
+        from mast_datapower.plugin import manifest
         entry = mock.Mock(name="datapower")
         entry.name = "datapower"
         problem = plugins._check(entry, replace(manifest, retention="nope"),

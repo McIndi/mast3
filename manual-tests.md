@@ -212,7 +212,7 @@ address and ports), with SSH on. Pin both (`mast targets pin -n NAME`).
 # Phase C: the crypto inventory
 
 The home of the Phase A test, with the credential collector. A domain
-with crypto objects helps: `uv run python -c "from mast.datapower.datapower
+with crypto objects helps: `uv run python -c "from mast_datapower.datapower
 import DataPower; from mast.testsuite.integration import crypto_lab;
 crypto_lab.make_lab(DataPower('127.0.0.1', 'admin:PASSWORD', port=PORT,
 check_hostname=False), 'cryptolab')"` makes one on a test appliance.

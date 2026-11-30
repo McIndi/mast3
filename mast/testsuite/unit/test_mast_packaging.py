@@ -41,8 +41,8 @@ EXPECTED_WEB_PAGES = (
     "mast.web.pages.commands:page",
     "mast.web.pages.admin:page",
     "mast.crypto.page:page",
-    "mast.datapower.status.page:page",
-    "mast.datapower.ssh.page:page",
+    "mast_datapower.status.page:page",
+    "mast_datapower.ssh.page:page",
 )
 
 EXPECTED_DAEMON_PLUGINS = {
@@ -53,8 +53,8 @@ EXPECTED_DAEMON_PLUGINS = {
 
 # Packages that must have docroot/* files (the web GUI pages).
 # The plugins whose pages of the web UI have templates and static files
-PAGE_PACKAGES = ("mast.crypto", "mast.datapower.ssh",
-                 "mast.datapower.status")
+PAGE_PACKAGES = ("mast.crypto", "mast_datapower.ssh",
+                 "mast_datapower.status")
 
 
 def _installed_distribution():
@@ -126,7 +126,7 @@ class TestMASTPackaging(unittest.TestCase):
     def test_the_pages_of_the_web_ui(self):
         # The entry points of pages were replaced by the list of core
         # and the manifests of the plugins (plugin API 1)
-        from mast.datapower.plugin import manifest
+        from mast_datapower.plugin import manifest
         from mast.web.page import CORE_PAGES, Page
         from mast import roots
         self.assertEqual(_entry_points("mast_web_page"), {})
@@ -147,8 +147,8 @@ class TestMASTPackaging(unittest.TestCase):
         scripts = _entry_points("console_scripts")
         self.assertEqual(scripts["mast"].value, "mast.main:entry")
         plugins = {name: ep.value for name, ep in _entry_points("mast_plugin").items()}
-        self.assertEqual(plugins, {"datapower": "mast.datapower.plugin:manifest",
-                                   "linux": "mast.linux.plugin:manifest"})
+        self.assertEqual(plugins, {"datapower": "mast_datapower.plugin:manifest",
+                                   "linux": "mast_linux.plugin:manifest"})
 
     def test_the_launchers_are_mast_and_mast_python(self):
         # The installer has two launchers: `mast` runs `python -m mast`,
@@ -245,16 +245,24 @@ class TestMASTPackaging(unittest.TestCase):
         self.assertIn("psycopg-binary", names)
 
     def test_expected_subpackages_are_present(self):
-        names = {m.name for m in pkgutil.walk_packages(mast.__path__, "mast.")
-                 if m.ispkg}
+        import mast_datapower
+        import mast_linux
+        names = set()
+        for package in (mast, mast_datapower, mast_linux):
+            names |= {m.name for m in pkgutil.walk_packages(
+                package.__path__, package.__name__ + ".") if m.ispkg}
+            names.add(package.__name__)
         expected = {
             "mast.cli", "mast.config", "mast.cron", "mast._daemon",
-            "mast.datapower", "mast.hashes", "mast.jobs", "mast.jobs.migrations",
-            "mast.jobs.migrations.versions", "mast.logging",
-            "mast.datapower.plugin_utils", "mast.pprint", "mast.test", "mast.testsuite",
+            "mast.hashes", "mast.jobs", "mast.jobs.migrations",
+            "mast.jobs.migrations.versions", "mast.logging", "mast.crypto",
+            "mast.pprint", "mast.test", "mast.testsuite",
             "mast.testsuite.unit", "mast.testsuite.integration",
             "mast.testsuite.regression", "mast.timestamp", "mast.xor",
-        } | {"mast.datapower." + n for n in (
+            # The plugins, packages of their own
+            "mast_datapower", "mast_datapower.plugin_utils",
+            "mast_datapower.migrations", "mast_linux",
+        } | {"mast_datapower." + n for n in (
             "accounts", "backups", "crypto", "datapower", "deployment",
             "developer", "network", "ssh", "status", "system")}
         self.assertEqual(expected - names, set(), "packages missing from the install")
@@ -271,7 +279,7 @@ class TestMASTPackaging(unittest.TestCase):
     def test_no_classic_files_are_installed(self):
         for name in ("accounts", "backups", "crypto", "deployment",
                      "developer", "network", "ssh", "status", "system"):
-            module = importlib.import_module("mast.datapower." + name)
+            module = importlib.import_module("mast_datapower." + name)
             with self.subTest(package=name):
                 self.assertFalse(
                     (Path(module.__file__).parent / "docroot").exists())

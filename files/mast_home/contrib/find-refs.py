@@ -3,7 +3,7 @@ import json
 from lxml import etree
 from collections import defaultdict
 from mast.logging import make_logger
-import mast.datapower.datapower as datapower
+import mast_datapower.datapower as datapower
 from mast import __version__
 from mast.cli import Cli
 from mast.cli import Params, Option

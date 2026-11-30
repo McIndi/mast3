@@ -1,7 +1,7 @@
 """Remove files from DataPower using glob patterns
 """
 
-from mast.datapower import datapower
+from mast_datapower import datapower
 from mast.logging import make_logger
 from mast.pprint import pprint_xml_str, pprint_xml
 from mast.util import _b

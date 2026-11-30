@@ -13,12 +13,12 @@
 # along with MAST.  If not, see <https://www.gnu.org/licenses/>.
 #
 # Copyright 2015-2024, McIndi Solutions, All rights reserved.
-import mast.datapower.datapower
+import mast_datapower.datapower
 import unittest
 from unittest import mock
 
 
-mock_response = mast.datapower.datapower.DPResponse("""
+mock_response = mast_datapower.datapower.DPResponse("""
 <?xml version="1.0" encoding="UTF-8"?>
 <env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/envelope/">
     <env:Body>
@@ -32,14 +32,14 @@ mock_response = mast.datapower.datapower.DPResponse("""
 
 class TestForRegressionInGetFile(unittest.TestCase):
     
-    # patch.object, because the name mast.datapower.datapower.DataPower
+    # patch.object, because the name mast_datapower.datapower.DataPower
     # is both the class and its module, and unittest.mock.patch imports
     # the module.
-    @mock.patch.object(mast.datapower.datapower.DataPower, "send_request",
+    @mock.patch.object(mast_datapower.datapower.DataPower, "send_request",
                        return_value=mock_response)
     def test_getfile_will_create_empty_file_when_file_node_is_empty(
             self,
             send_request_mock):
-        dp = mast.datapower.datapower.DataPower("test", "user:pass")
+        dp = mast_datapower.datapower.DataPower("test", "user:pass")
         result = dp.getfile("default", "logtemp:///default-log.xml.0")
         self.assertEqual("", result.decode())

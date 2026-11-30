@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the crypto inventory (`mast.datapower.crypto.inventory`),
+Unit tests for the crypto inventory (`mast_datapower.crypto.inventory`),
 on what a DataPower 11.0.0.3 container answered for the domain of
 `mast.testsuite.integration.crypto_lab` (`mast/testsuite/data/crypto`).
 """
@@ -31,8 +31,8 @@ from sqlalchemy import select, text
 
 from mast import jobs, registry
 from mast.crypto import inventory as core_inventory
-from mast.datapower.crypto import inventory
-from mast.datapower.crypto.models import DETAILS, EXPORT, CryptoCertCache
+from mast_datapower.crypto import inventory
+from mast_datapower.crypto.models import DETAILS, EXPORT, CryptoCertCache
 from mast.crypto.models import CryptoSnapshot
 from mast.crypto.models import (
     CryptoAsset, CryptoCertificate, CryptoRelation)
@@ -390,7 +390,7 @@ class FakeEnvironment(object):
         self.appliances = [FakeAppliance(name) for name in hostnames]
 
     # The real one: it keeps the outcome of each appliance
-    from mast.datapower.datapower.environment import Environment as _Env
+    from mast_datapower.datapower.environment import Environment as _Env
     each = _Env.each
     del _Env
 
@@ -426,7 +426,7 @@ class TestCommands(InventoryCase):
 
     def setUp(self):
         super().setUp()
-        patcher = mock.patch("mast.datapower.plugin_utils.params.Environment",
+        patcher = mock.patch("mast_datapower.plugin_utils.params.Environment",
                              FakeEnvironment)
         patcher.start()
         self.addCleanup(patcher.stop)

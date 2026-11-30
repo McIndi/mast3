@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the commands of mast.datapower.system, with the
+Unit tests for the commands of mast_datapower.system, with the
 appliances replaced by fakes.
 """
 import base64
@@ -31,10 +31,10 @@ from xml.etree import ElementTree as etree
 
 from unittest import mock
 
-import mast.datapower.system as system
+import mast_datapower.system as system
 from mast.cli import Table, Text, captured
-from mast.datapower.system.system import XMLResults, cli
-from mast.datapower.plugin_utils.results import (
+from mast_datapower.system.system import XMLResults, cli
+from mast_datapower.plugin_utils.results import (
     ActionResults, CommonItems, Report, SeeDownload, StatusResults)
 from mast.xor import xorencode
 
@@ -128,7 +128,7 @@ class FakeEnvironment(object):
     made = []
 
     # The real one: it keeps the outcome of each appliance
-    from mast.datapower.datapower.environment import Environment as _Env
+    from mast_datapower.datapower.environment import Environment as _Env
     each = _Env.each
     del _Env
 
@@ -168,8 +168,8 @@ class SystemTestCase(unittest.TestCase):
         FakeAppliance.log = []
         FakeEnvironment.made = []
         for target, new in (
-                ("mast.datapower.plugin_utils.params.Environment", FakeEnvironment),
-                ("mast.datapower.system.system.sleep", mock.Mock())):
+                ("mast_datapower.plugin_utils.params.Environment", FakeEnvironment),
+                ("mast_datapower.system.system.sleep", mock.Mock())):
             patch = mock.patch(target, new)
             self.sleep = patch.start()
             self.addCleanup(patch.stop)
@@ -305,7 +305,7 @@ class TestSystemCommands(SystemTestCase):
         self.assertEqual({kwargs["domain"] for _, _, kwargs in self.calls("get_status")},
                          {"default"})
         # What the web UI offers: the objects that every appliance has
-        from mast.datapower.plugin_utils import choices
+        from mast_datapower.plugin_utils import choices
         self.assertEqual(choices.from_result(result.data()), ["default"])
         self.assertEqual(choices.from_result(None), [])
 
@@ -405,7 +405,7 @@ class TestRestarts(SystemTestCase):
     def test_reboot_stops_when_an_appliance_does_not_come_back(self):
         clock = iter(range(0, 100000, 100))
         with mock.patch.object(FakeAppliance, "reachable", False), \
-                mock.patch("mast.datapower.system.system.time",
+                mock.patch("mast_datapower.system.system.time",
                            lambda: next(clock)):
             with self.assertRaises(RuntimeError):
                 self.call(system.reboot_appliance, wait=250)
@@ -424,7 +424,7 @@ class TestRestarts(SystemTestCase):
     def test_reload_reports_an_appliance_that_does_not_come_back(self):
         clock = iter(range(0, 100000, 100))
         with mock.patch.object(FakeAppliance, "reachable", False), \
-                mock.patch("mast.datapower.system.system.time",
+                mock.patch("mast_datapower.system.system.time",
                            lambda: next(clock)):
             result, _ = self.call(system.reload_appliance, wait=250)
         # Both appliances were reloaded
@@ -438,7 +438,7 @@ class TestFirmwareUpgrade(SystemTestCase):
     def setUp(self):
         super(TestFirmwareUpgrade, self).setUp()
         patch = mock.patch(
-            "mast.datapower.system.system.get_normal_backup",
+            "mast_datapower.system.system.get_normal_backup",
             return_value=Text("backup taken"))
         self.backup = patch.start()
         self.addCleanup(patch.stop)
@@ -460,7 +460,7 @@ class TestFirmwareUpgrade(SystemTestCase):
             accept_license=True, out_dir=self.out_dir, **kwargs)
 
     def test_steps_happen_in_order(self):
-        with mock.patch("mast.datapower.system.system._clean_error_reports"):
+        with mock.patch("mast_datapower.system.system._clean_error_reports"):
             result, messages = self.upgrade()
         self.assertEqual(
             ["ssh_connect",       # boot delete (the clean up deletes files)
@@ -527,7 +527,7 @@ class TestFirmwareUpgrade(SystemTestCase):
     def test_stops_when_an_appliance_does_not_come_back(self):
         clock = iter(range(0, 1000000, 500))
         with mock.patch.object(FakeAppliance, "reachable", False), \
-                mock.patch("mast.datapower.system.system.time",
+                mock.patch("mast_datapower.system.system.time",
                            lambda: next(clock)):
             with self.assertRaises(RuntimeError) as caught:
                 self.call(
@@ -651,9 +651,9 @@ class TestFilesAndAudits(SystemTestCase):
                     fout.write(b"the report")
 
         with mock.patch(
-                "mast.datapower.system.system._pmr_get_error_report_settings"), \
+                "mast_datapower.system.system._pmr_get_error_report_settings"), \
                 mock.patch(
-                    "mast.datapower.system.system._pmr_download_error_reports",
+                    "mast_datapower.system.system._pmr_download_error_reports",
                     download):
             result, _ = self.call(
                 system.get_error_reports, out_dir=self.out_dir)
@@ -700,7 +700,7 @@ class TestFilesAndAudits(SystemTestCase):
         with contextlib.ExitStack() as stack:
             for name in names:
                 stack.enter_context(mock.patch(
-                    "mast.datapower.system.system." + name,
+                    "mast_datapower.system.system." + name,
                     side_effect=lambda *args, name=name: order.append(name)))
             result, _ = self.call(system.get_pmr_info, out_dir=self.out_dir)
         self.assertEqual(names, order)
@@ -775,7 +775,7 @@ class TestFilesAndAudits(SystemTestCase):
 
     def test_clean_up(self):
         with mock.patch(
-                "mast.datapower.system.system._clean_error_reports") as clean:
+                "mast_datapower.system.system._clean_error_reports") as clean:
             result, _ = self.call(
                 system.clean_up, appliances=["dp1"], checkpoints=True,
                 export=True, logtemp=True, logstore=True, error_reports=True,
@@ -853,7 +853,7 @@ class TestSystemCommandLine(SystemTestCase):
         self.assertIn("-f/--file-in", err.getvalue())
 
     def test_credentials_are_not_in_repr(self):
-        from mast.datapower.system.system import FirmwareUpgrade
+        from mast_datapower.system.system import FirmwareUpgrade
         params = FirmwareUpgrade(file_in="f", credentials=["admin:hunter2"])
         self.assertNotIn("hunter2", repr(params))
 
@@ -909,7 +909,7 @@ class TestConnectivity(SystemTestCase):
         self.assertEqual(result.outcomes(), [True, False])
 
     def test_a_wrong_password_says_so(self):
-        from mast.datapower.datapower import AuthenticationFailure
+        from mast_datapower.datapower import AuthenticationFailure
 
         def refused(appliance, *args, **kwargs):
             raise AuthenticationFailure(b"<env:Envelope>...</env:Envelope>")

@@ -8,7 +8,7 @@ of active logins. This script will look at ActiveUsers, and if one
 account has more than 20 active sessions it will disconnect all
 of their sessions.
 """
-import mast.datapower.datapower as datapower
+import mast_datapower.datapower as datapower
 from mast.logging import make_logger
 from itertools import groupby
 from mast.cli import Cli

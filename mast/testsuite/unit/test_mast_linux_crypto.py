@@ -14,7 +14,7 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the crypto collector of the Linux plugin (mast.linux.crypto,
+Unit tests for the crypto collector of the Linux plugin (mast_linux.crypto,
 `mast linux collect-crypto`): against the SSH server of
 test_mast_linux, which runs the fixed operations for real (find, openssl,
 grep, test) on files in a temporary folder. Only certificates leave the
@@ -35,7 +35,7 @@ from mast.crypto.models import (
     CryptoAsset, CryptoCertificate, CryptoFinding, CryptoKeyDetails,
     CryptoRelation, CryptoSnapshot)
 from mast.jobs import db
-from mast.linux import commands, crypto, host as hosts
+from mast_linux import commands, crypto, host as hosts
 from mast.testsuite.unit.test_mast_linux import LinuxCase, SSHServer
 
 NOW = datetime.now(timezone.utc)

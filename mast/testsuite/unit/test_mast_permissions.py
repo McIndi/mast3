@@ -302,7 +302,7 @@ class TestPluginGroups(PermissionsCase):
             "alice", "datapower.save", ["dp3"])))
 
     def test_the_reader_has_exactly_the_commands_that_read(self):
-        from mast.datapower.plugin import READ_COMMANDS
+        from mast_datapower.plugin import READ_COMMANDS
         from mast.jobs import registry as commands
         self.assertEqual(
             sorted(READ_COMMANDS),
