@@ -36,15 +36,25 @@ license; this page only says what it means in practice.
 
 ## What needs a commercial license
 
-* Production use by any other organization.
-* **Offering MAST as a hosted or managed service**, by an organization
-  of any size: a service that gives third parties access to the features
-  of MAST (its web UI, its API or its commands), whether or not for a
-  fee.
+Production use by any other organization needs a commercial license
+from [McIndi Solutions](https://www.mcindi.com/software/mast/), which
+also sells commercial support.
 
-A commercial license is available from
-[McIndi Solutions](https://www.mcindi.com/software/mast/), which also
-sells commercial support.
+## No managed services
+
+No one may offer MAST to others as a hosted or managed service, or use
+MAST to provide managed services to others, whatever the size of the
+organization, and a commercial license does not allow it either. This
+includes:
+
+* a service that gives others access to MAST: its web UI, its API or its
+  commands;
+* a service in which you run MAST to manage DataPower appliances, Linux
+  hosts or other systems that belong to others or that you run for
+  them;
+
+whether or not for a fee. "Others" are anyone but you and, for an
+organization, its affiliates.
 
 ## Plugins
 

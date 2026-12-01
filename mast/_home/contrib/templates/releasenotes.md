@@ -17,9 +17,10 @@ are the changes of 3.x that 4.0 also has.
 plugins, are licensed under the Business Source License 1.1, not the
 GPLv3. Evaluation and personal use are free, and so is production use
 by an organization with less than US$10 million a year in revenue and
-less than US$10 million a year in funding; a larger organization, and
-anyone who offers MAST to others as a hosted or managed service, needs a
-commercial license from McIndi Solutions. Each version becomes
+less than US$10 million a year in funding; a larger organization needs
+a commercial license from McIndi Solutions. No license, free or
+commercial, allows offering MAST to others as a hosted or managed
+service, or using it to provide managed services to others. Each version becomes
 GPL-3.0-only four years after its release. You may write plugins under
 the license of your choice. MAST 3.x stays under the GPLv3, with
 best-effort security fixes for issues reported before January 1, 2029.
