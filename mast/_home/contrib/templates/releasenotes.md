@@ -13,6 +13,17 @@ are the changes of 3.x that 4.0 also has.
 
 ## Changes that need your attention
 
+* **A new license.** MAST 4.0.0 and later, and its DataPower and Linux
+plugins, are licensed under the Business Source License 1.1, not the
+GPLv3. Evaluation and personal use are free, and so is production use
+by an organization with less than US$10 million a year in revenue and
+less than US$10 million a year in funding; a larger organization needs a
+commercial license from McIndi Solutions. Each version becomes
+GPL-3.0-only four years after its release. You may write plugins under
+the license of your choice. MAST 3.x stays under the GPLv3, with
+best-effort security fixes for issues reported before January 1, 2029.
+See [Licensing](./licensing.html).
+
 * **One set of packages per deployment** (step 14). Every `mast web`,
 `mast worker` and `mastd` that uses one database must have the same
 version of MAST and of each plugin, and the same plugins. `./mast jobs
@@ -239,8 +250,8 @@ differences:
     up unless it was given `--backup-files`.
 * **The log of the web server** is `mast.web.log`, not
 `mast.datapower.web.log`.
-* **The version** of MAST no longer follows the bundled Python. The
-development version is `4.0.0.dev0`.
+* **The version** of MAST no longer follows the bundled Python. It is
+`4.0.0`.
 * **A stored credential for collecting follows the effect of the
 command.** Every command now declares whether it only reads or changes
 (`effect`). A credential with the purpose `collect` can be used by every

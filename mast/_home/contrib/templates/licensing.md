@@ -7,9 +7,9 @@
 
 # MAST
 
-MAST is free software, licensed under the GNU General Public License
-version 3 only (SPDX: `GPL-3.0-only`). Each of its three packages has
-that license, and the text of it in its `LICENSE` file:
+From version 4.0.0, MAST is licensed under the Business Source License
+1.1 (SPDX: `BUSL-1.1`), with an Additional Use Grant. Each of its three
+packages has that license, and its text, in its `LICENSE` file:
 
 | Package | What |
 |---|---|
@@ -18,12 +18,45 @@ that license, and the text of it in its `LICENSE` file:
 | `mcindi-mast-linux` | The Linux plugin |
 
 The installers and the images have the same packages, so the same
-license. Copyright McIndi Solutions.
+license. Copyright McIndi Solutions, LLC. The `LICENSE` file is the
+license; this page only says what it means in practice.
 
-A commercial license, and commercial support, are available from
-[McIndi Solutions](https://www.mcindi.com/software/mast/). For the
-terms that apply to a plugin that you write and distribute, contact
-McIndi Solutions too.
+## What is free
+
+* **Evaluation, testing and development.** Anyone may copy, change and
+  run MAST for any purpose other than production use, and give copies
+  to others, with the license.
+* **Personal use.** An individual may use MAST in production for their
+  own purposes.
+* **Smaller organizations.** A company, non-profit, government body or
+  other organization (with its affiliates) may use MAST in production if,
+  in its most recent fiscal year, it had less than US$10,000,000 in
+  revenue and raised less than US$10,000,000 in funding (such as
+  investment, grants, donations and appropriations).
+
+Any other production use needs a commercial license from
+[McIndi Solutions](https://www.mcindi.com/software/mast/), which also
+sells commercial support.
+
+## Plugins
+
+You may write, use and distribute a plugin for MAST (software that MAST
+loads through its `mast_plugin` entry point group) under the license of
+your choice. A plugin does not take the license of MAST only because it
+uses the interfaces that MAST gives to plugins. The DataPower and Linux
+plugins of McIndi are licensed like the core.
+
+## The Change Date
+
+Four years after a version of MAST is published, that version is also
+licensed under the GNU General Public License version 3 only
+(`GPL-3.0-only`). Each version has its own date.
+
+## MAST 3.x
+
+MAST 3.x (the branch `version_3`) stays licensed under the GNU General
+Public License version 3 only. McIndi Solutions gives best-effort
+security fixes for 3.x for issues reported before January 1, 2029.
 
 # The packages that MAST uses
 
@@ -45,5 +78,6 @@ license for that image.
 
 # Links
 
+* [Business Source License 1.1](https://mariadb.com/bsl11/)
 * [GNU General Public License version 3](https://www.gnu.org/licenses/gpl-3.0.html)
 * [McIndi Solutions](https://www.mcindi.com/software/mast/)
