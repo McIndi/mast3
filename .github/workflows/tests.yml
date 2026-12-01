@@ -53,6 +53,53 @@ jobs:
         # (the testpaths of pyproject.toml)
         run: uv run --locked pytest
 
+  # The oldest and the newest versions of the dependencies that MAST
+  # supports (step 14 of docs/design/mast-4.0.md): the lower bounds of
+  # the pyproject.toml files on the oldest Python, and the newest
+  # releases on the newest Python. The installer always takes uv.lock;
+  # the lock made here is thrown away.
+  dependencies:
+    name: dependencies (${{ matrix.resolution }}, Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - resolution: lowest-direct
+            python: "3.13"
+          - resolution: highest
+            python: "3.15"
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: mast
+          POSTGRES_PASSWORD: mast
+          POSTGRES_DB: mast_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mast -d mast_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MAST_TEST_JOBS_DB_URL: postgresql+psycopg://mast:mast@localhost:5432/mast_test
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Lock the ${{ matrix.resolution }} versions
+        run: uv lock --upgrade --resolution ${{ matrix.resolution }}
+      - name: Install them
+        run: uv sync --frozen
+      - name: Show the versions of the direct dependencies
+        run: uv tree --frozen --depth 1
+      - name: Run the unit and regression tests
+        run: uv run --frozen pytest
+
   # Builds the installer and a development home with ./mast-setup, as
   # the release does, so that a broken build fails on the pull request.
   # The installed product is also tested on macOS, whose launchers and

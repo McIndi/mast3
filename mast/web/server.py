@@ -130,6 +130,20 @@ def check_certificate(server):
             "; ".join(problems), MAST_HOME, command))
 
 
+def check_packages():
+    """
+    _function_: `mast.web.server.check_packages()`
+
+    Raise `StartupError` if this MAST has other packages than its
+    deployment (`mast.jobs.deployment`).
+    """
+    from mast.jobs import deployment
+    try:
+        deployment.check()
+    except deployment.PackageSetMismatch as exc:
+        raise StartupError(str(exc))
+
+
 def main():
     """
     _function_: `mast.web.server.main()`
@@ -148,6 +162,7 @@ def main():
     server = values["server"]
     check_transport(values["secure"], values["host"])
     check_certificate(dict(server, secure=values["secure"]))
+    check_packages()
     app = create_app()
 
     cherrypy.tree.graft(app, "/")

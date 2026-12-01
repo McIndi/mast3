@@ -37,6 +37,7 @@ commands were cut off.
 import os
 import signal
 import socket
+import sys
 import threading
 import time
 
@@ -44,7 +45,7 @@ from pydantic import field_validator
 from sqlalchemy.engine import make_url
 
 from mast.cli import Cli, Option, Params
-from mast.jobs import config, queue, runner
+from mast.jobs import config, deployment, queue, runner
 from mast.jobs.models import QUEUED
 from mast.logging import make_logger
 
@@ -219,6 +220,24 @@ class Worker(object):
                 "{}: could not record that the worker is alive".format(
                     self.id))
 
+    def _check_packages(self):
+        """Stop taking jobs if the deployment has other packages now
+        (`mast jobs upgrade-db` of an upgrade): its running jobs end."""
+        if self._stop.is_set():
+            return
+        try:
+            deployment.check()
+        except deployment.PackageSetMismatch as exc:
+            self._logger.error("{}: {}".format(self.id, exc))
+            self._say("stopping: the deployment has other packages now, "
+                      "see the log")
+            self.stop()
+        except Exception:
+            # The database can be away. Keep trying.
+            self._logger.exception(
+                "{}: could not check the packages of the deployment".format(
+                    self.id))
+
     def _abandon(self):
         with self._lock:
             running = dict(self._running)
@@ -240,8 +259,13 @@ class Worker(object):
         _method_: `mast.jobs.worker.Worker.run(self)`
 
         Run jobs until `stop` or `abort` is called (or, with `drain`,
-        until no job waits). Call this once.
+        until no job waits). Call this once. Raises
+        `mast.jobs.deployment.PackageSetMismatch`, and runs nothing, if
+        this MAST has other packages than its deployment; and stops,
+        as `stop` does, when another package set is recorded while it
+        runs.
         """
+        deployment.check()
         self._seen()
         if self.schedules and not self._stop.is_set():
             self._start_scheduler()
@@ -273,6 +297,7 @@ class Worker(object):
                                   "end".format(waiting))
                 if time.monotonic() >= next_seen:
                     self._seen()
+                    self._check_packages()
                     next_seen = time.monotonic() + self.lease_seconds / 3.0
                 time.sleep(0.1)
         finally:
@@ -330,8 +355,14 @@ class Plugin(threading.Thread):
         """
         if self.worker is None:
             self._stopped.wait()
-        else:
+            return
+        try:
             self.worker.run()
+        except deployment.PackageSetMismatch as exc:
+            # Logged once; mastd must be restarted with the packages of
+            # the deployment
+            make_logger("mast.jobs.worker").error(str(exc))
+            self._stopped.wait()
 
 
 class Main(Params):
@@ -398,7 +429,11 @@ def main(params: Main):
         worker.id, worker.concurrency,
         make_url(config.database_url()).render_as_string(hide_password=True)),
         flush=True)
-    worker.run()
+    try:
+        worker.run()
+    except deployment.PackageSetMismatch as exc:
+        print("mast worker: {}".format(exc), file=sys.stderr)
+        raise SystemExit(1)
     if worker.aborted:
         raise SystemExit(1)
 
