@@ -3,25 +3,15 @@ from mast.cli import Params, Option
 import mast.config
 import mast.cron
 import mast._daemon
-import mast_datapower.accounts
-import mast_datapower.backups
-import mast_datapower.crypto
-import mast_datapower.datapower
-import mast_datapower.deployment
-import mast_datapower.developer
-import mast_datapower.network
-import mast_datapower.ssh
-import mast_datapower.status
-import mast_datapower.system
 import mast.hashes
 import mast.home
 import mast.jobs
 import mast.logging
-import mast_datapower.plugin_utils
 import mast.pprint
 import mast.timestamp
 import mast.xor
 
+import importlib
 import re
 import os
 import inspect
@@ -162,30 +152,31 @@ tpl = r"""
 </html>
 """
 
-api_modules = LastUpdatedOrderedDict([
-    (mast.cli, LastUpdatedOrderedDict()),
-    (mast.config, LastUpdatedOrderedDict()),
-    (mast.cron, LastUpdatedOrderedDict()),
-    (mast._daemon, LastUpdatedOrderedDict()),
-    (mast_datapower.datapower, LastUpdatedOrderedDict()),
-    (mast.hashes, LastUpdatedOrderedDict()),
-    (mast.home, LastUpdatedOrderedDict()),
-    (mast.jobs, LastUpdatedOrderedDict()),
-    (mast.logging, LastUpdatedOrderedDict()),
-    (mast_datapower.plugin_utils, LastUpdatedOrderedDict()),
-    (mast.pprint, LastUpdatedOrderedDict()),
-    (mast.timestamp, LastUpdatedOrderedDict()),
-    (mast.xor, LastUpdatedOrderedDict()),
-    (mast_datapower.accounts, LastUpdatedOrderedDict()),
-    (mast_datapower.backups, LastUpdatedOrderedDict()),
-    (mast_datapower.crypto, LastUpdatedOrderedDict()),
-    (mast_datapower.deployment, LastUpdatedOrderedDict()),
-    (mast_datapower.developer, LastUpdatedOrderedDict()),
-    (mast_datapower.network, LastUpdatedOrderedDict()),
-    (mast_datapower.ssh, LastUpdatedOrderedDict()),
-    (mast_datapower.status, LastUpdatedOrderedDict()),
-    (mast_datapower.system, LastUpdatedOrderedDict())
-])
+# The modules of the API Reference, in its order. Those of a plugin
+# that is not installed (a home with core alone) are left out.
+API_MODULES = (
+    "mast.cli", "mast.config", "mast.cron", "mast._daemon",
+    "mast_datapower.datapower", "mast.hashes", "mast.home", "mast.jobs",
+    "mast.logging", "mast_datapower.plugin_utils", "mast.pprint",
+    "mast.timestamp", "mast.xor", "mast_datapower.accounts",
+    "mast_datapower.backups", "mast_datapower.crypto",
+    "mast_datapower.deployment", "mast_datapower.developer",
+    "mast_datapower.network", "mast_datapower.ssh", "mast_datapower.status",
+    "mast_datapower.system")
+
+
+def _installed(names):
+    for name in names:
+        try:
+            yield importlib.import_module(name)
+        except ModuleNotFoundError as exc:
+            # Only the package of a plugin that is not installed
+            if name.startswith("mast.") or exc.name != name.split(".")[0]:
+                raise
+
+
+api_modules = LastUpdatedOrderedDict(
+    (module, LastUpdatedOrderedDict()) for module in _installed(API_MODULES))
 
 
 def get_objects(modules):
