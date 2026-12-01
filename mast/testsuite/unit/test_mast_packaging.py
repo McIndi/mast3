@@ -34,16 +34,13 @@ from unittest import mock
 
 import mast
 
-# The pages of the web UI: those of core, then those of the DataPower
-# plugin, which its manifest names
+# The pages of the web UI of core (a plugin's manifest names its own)
 EXPECTED_WEB_PAGES = (
     "mast.web.pages.jobs:page",
     "mast.web.pages.commands:page",
     "mast.web.pages.targets:page",
     "mast.web.pages.admin:page",
     "mast.crypto.page:page",
-    "mast_datapower.status.page:page",
-    "mast_datapower.ssh.page:page",
 )
 
 EXPECTED_DAEMON_PLUGINS = {
@@ -52,15 +49,21 @@ EXPECTED_DAEMON_PLUGINS = {
     "mastd_worker_plugin": "mast.jobs.worker:Plugin",
 }
 
-# Packages that must have docroot/* files (the web GUI pages).
-# The plugins whose pages of the web UI have templates and static files
-PAGE_PACKAGES = ("mast.crypto", "mast_datapower.ssh",
-                 "mast_datapower.status")
+# The packages of core whose pages of the web UI have templates and
+# static files
+PAGE_PACKAGES = ("mast.crypto",)
 
 
-# The distributions of MAST (step 1): the core and its two plugins
+# The distribution of core (step 1); each plugin is a distribution of
+# its own, which its tests check
 CORE = "mcindi-mast"
-DISTRIBUTIONS = (CORE, "mcindi-mast-datapower", "mcindi-mast-linux")
+
+
+def _plugin_distributions():
+    """The distributions of the plugins that are installed."""
+    from mast import plugins
+    return sorted({plugins.distribution(p) for p in plugins.manifests()
+                   if plugins.distribution(p)} - {CORE})
 
 
 def _installed_distribution():
@@ -70,7 +73,10 @@ def _installed_distribution():
         return None
 
 
-def _entry_points(group, names=DISTRIBUTIONS):
+def _entry_points(group, names=None):
+    """The entry points of `group` of core and of the plugins that are
+    installed (or of the distributions `names`)."""
+    names = names or [CORE] + _plugin_distributions()
     return {
         ep.name: ep
         for ep in metadata.entry_points().select(group=group)
@@ -116,7 +122,7 @@ class TestMASTPackaging(unittest.TestCase):
         # before, Python finds `mast.egg-info` there first, and its
         # file list has `LICENSE` where an installed MAST has
         # `licenses/LICENSE`. The field is the same in both.
-        for name in DISTRIBUTIONS:
+        for name in [CORE] + _plugin_distributions():
             with self.subTest(distribution=name):
                 self.assertEqual(
                     metadata.metadata(name).get_all("License-File"),
@@ -126,23 +132,26 @@ class TestMASTPackaging(unittest.TestCase):
                     "GPL-3.0-only")
 
     def test_each_plugin_is_its_own_distribution(self):
-        # Each plugin is installed by its distribution, which needs a
-        # range of core, the range that its manifest declares
+        # Each installed plugin is installed by its distribution, which
+        # needs a range of core, the range that its manifest declares
         from packaging.requirements import Requirement
         from mast import plugins
-        for provider, name in (("datapower", "mcindi-mast-datapower"),
-                               ("linux", "mcindi-mast-linux")):
+        for provider in plugins.manifests():
+            name = plugins.distribution(provider)
+            if not name:
+                # The conformance plugin of the tests is in core
+                continue
             with self.subTest(plugin=provider):
-                self.assertEqual(plugins.distribution(provider), name)
+                self.assertNotEqual(name, CORE)
                 core = [Requirement(r) for r in metadata.requires(name)
                         if Requirement(r).name == CORE]
                 self.assertEqual(len(core), 1)
                 self.assertEqual(str(core[0].specifier),
                                  str(Requirement("x" + plugins.manifests()[
                                      provider].core).specifier))
-        # Core needs neither plugin
+        # Core needs no plugin
         self.assertFalse([r for r in metadata.requires(CORE) or []
-                          if Requirement(r).name in DISTRIBUTIONS[1:]
+                          if Requirement(r).name.startswith("mcindi-mast-")
                           and not Requirement(r).marker])
 
     def test_the_classic_plugin_group_is_gone(self):
@@ -156,12 +165,15 @@ class TestMASTPackaging(unittest.TestCase):
     def test_the_pages_of_the_web_ui(self):
         # The entry points of pages were replaced by the list of core
         # and the manifests of the plugins (plugin API 1)
-        from mast_datapower.plugin import manifest
+        from mast import plugins
         from mast.web.page import CORE_PAGES, Page
         from mast import roots
         self.assertEqual(_entry_points("mast_web_page"), {})
-        self.assertEqual(CORE_PAGES + manifest.pages, EXPECTED_WEB_PAGES)
-        for target in EXPECTED_WEB_PAGES:
+        self.assertEqual(CORE_PAGES, EXPECTED_WEB_PAGES)
+        pages = CORE_PAGES + tuple(
+            page for manifest in plugins.manifests().values()
+            for page in manifest.pages)
+        for target in pages:
             with self.subTest(page=target):
                 self.assertIsInstance(roots.load(target), Page)
 
@@ -172,13 +184,17 @@ class TestMASTPackaging(unittest.TestCase):
                 self.assertTrue(callable(ep.load()))
 
     def test_the_console_script_is_mast(self):
-        # The one command, also in a development home and a pip install,
-        # and the plugins of DataPower and Linux
+        # The one command, also in a development home and a pip install
         scripts = _entry_points("console_scripts")
         self.assertEqual(scripts["mast"].value, "mast.main:entry")
-        plugins = {name: ep.value for name, ep in _entry_points("mast_plugin").items()}
-        self.assertEqual(plugins, {"datapower": "mast_datapower.plugin:manifest",
-                                   "linux": "mast_linux.plugin:manifest"})
+        # Core gives no plugin; each plugin that is installed names the
+        # manifest of its provider
+        dist = _installed_distribution()
+        self.assertFalse([ep for ep in dist.entry_points
+                          if ep.group == "mast_plugin"])
+        for name, ep in _entry_points("mast_plugin").items():
+            with self.subTest(plugin=name):
+                self.assertEqual(ep.load().provider, name)
 
     def test_the_launchers_are_mast_and_mast_python(self):
         # The installer has two launchers: `mast` runs `python -m mast`,
@@ -251,7 +267,7 @@ class TestMASTPackaging(unittest.TestCase):
         except ImportError:
             self.skipTest("packaging is not installed")
         pending = [(Requirement(r), {"extra": ""})
-                   for name in DISTRIBUTIONS
+                   for name in [CORE] + _plugin_distributions()
                    for r in metadata.requires(name) or []]
         checked = set()
         while pending:
@@ -276,26 +292,18 @@ class TestMASTPackaging(unittest.TestCase):
         self.assertIn("psycopg-binary", names)
 
     def test_expected_subpackages_are_present(self):
-        import mast_datapower
-        import mast_linux
-        names = set()
-        for package in (mast, mast_datapower, mast_linux):
-            names |= {m.name for m in pkgutil.walk_packages(
-                package.__path__, package.__name__ + ".") if m.ispkg}
-            names.add(package.__name__)
+        names = {m.name for m in pkgutil.walk_packages(
+            mast.__path__, "mast.") if m.ispkg} | {"mast"}
         expected = {
             "mast.cli", "mast.config", "mast.cron", "mast._daemon",
             "mast.hashes", "mast.jobs", "mast.jobs.migrations",
             "mast.jobs.migrations.versions", "mast.logging", "mast.crypto",
             "mast.pprint", "mast.test", "mast.testsuite",
             "mast.testsuite.unit", "mast.testsuite.integration",
-            "mast.testsuite.regression", "mast.timestamp", "mast.xor",
-            # The plugins, packages of their own
-            "mast_datapower", "mast_datapower.plugin_utils",
-            "mast_datapower.migrations", "mast_linux",
-        } | {"mast_datapower." + n for n in (
-            "accounts", "backups", "crypto", "datapower", "deployment",
-            "developer", "network", "ssh", "status", "system")}
+            "mast.testsuite.regression", "mast.testsuite.conformance",
+            "mast.testsuite.conformance.migrations", "mast.timestamp",
+            "mast.xor",
+        }
         self.assertEqual(expected - names, set(), "packages missing from the install")
 
     def test_the_files_of_the_pages_are_installed(self):
@@ -306,15 +314,6 @@ class TestMASTPackaging(unittest.TestCase):
                     path = Path(module.__file__).parent / folder
                     files = [p for p in path.glob("*") if p.is_file()]
                     self.assertTrue(files, "no files in {}".format(path))
-
-    def test_no_classic_files_are_installed(self):
-        for name in ("accounts", "backups", "crypto", "deployment",
-                     "developer", "network", "ssh", "status", "system"):
-            module = importlib.import_module("mast_datapower." + name)
-            with self.subTest(package=name):
-                self.assertFalse(
-                    (Path(module.__file__).parent / "docroot").exists())
-
 
 if __name__ == "__main__":
     unittest.main()

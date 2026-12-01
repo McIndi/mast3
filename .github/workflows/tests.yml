@@ -49,7 +49,9 @@ jobs:
       - name: Show the Python version of the tests
         run: uv run --locked python -VV
       - name: Run the unit and regression tests
-        run: uv run --locked pytest mast/testsuite/unit mast/testsuite/regression mast/testsuite/build plugins/mast-datapower/mast_datapower/tests/unit plugins/mast-linux/mast_linux/tests/unit
+        # The unit, regression and build tests of core and of the plugins
+        # (the testpaths of pyproject.toml)
+        run: uv run --locked pytest
 
   # Builds the installer and a development home with ./mast-setup, as
   # the release does, so that a broken build fails on the pull request.

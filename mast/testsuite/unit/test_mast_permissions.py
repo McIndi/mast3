@@ -33,7 +33,7 @@ from mast.testsuite.unit.web_helpers import PASSWORD, WebCase
 
 # The example of step 5 of the design
 LAB_READER = [
-    {"path": "mast/datapower/list-*", "allow": ["r", "x"],
+    {"path": "mast/conformance/list-*", "allow": ["r", "x"],
      "scope": {"fleets": ["lab"]}},
     {"path": "mast/credentials/dp-reader", "allow": ["x"],
      "scope": {"fleets": ["lab"]}},
@@ -43,31 +43,31 @@ LAB_READER = [
 class TestPaths(unittest.TestCase):
 
     def test_good_and_bad_paths(self):
-        for path in ("mast/datapower/get-status", "mast/datapower/list-*",
-                     "mast/datapower/*", "mast/core/add-target",
+        for path in ("mast/conformance/get-status", "mast/conformance/list-*",
+                     "mast/conformance/*", "mast/core/add-target",
                      "mast/credentials/dp-reader", "mast/targets/dp1",
                      "mast/fleets/*", "mast/linux/collect-crypto"):
             with self.subTest(path=path):
                 self.assertEqual(check_path(path), path)
-        for path in ("mast/*", "mast/datapower", "mast/datapower/*/x",
+        for path in ("mast/*", "mast/datapower", "mast/conformance/*/x",
                      "mast/data*/get", "mast/data*power/get",
-                     "mast/datapower/get*status", "other/datapower/get",
-                     "mast/DataPower/get", "mast/datapower/", "mast//x",
-                     "mast/datapower/**", "mast/datapower/a b", None):
+                     "mast/conformance/get*status", "other/datapower/get",
+                     "mast/DataPower/get", "mast/conformance/", "mast//x",
+                     "mast/conformance/**", "mast/conformance/a b", None):
             with self.subTest(path=path):
                 with self.assertRaises(InvalidRule):
                     check_path(path)
 
     def test_a_wildcard_matches_within_the_last_segment(self):
         for pattern, path, matches in (
-                ("mast/datapower/list-*", "mast/datapower/list-domains",
+                ("mast/conformance/list-*", "mast/conformance/list-items",
                  True),
-                ("mast/datapower/list-*", "mast/datapower/get-status", False),
-                ("mast/datapower/*", "mast/datapower/save", True),
-                ("mast/datapower/*", "mast/linux/save", False),
-                ("mast/datapower/get-*", "mast/datapower/get-file", True),
-                ("mast/datapower/save", "mast/datapower/save", True),
-                ("mast/datapower/save", "mast/datapower/save-all", False)):
+                ("mast/conformance/list-*", "mast/conformance/get-status", False),
+                ("mast/conformance/*", "mast/conformance/add-item", True),
+                ("mast/conformance/*", "mast/linux/save", False),
+                ("mast/conformance/get-*", "mast/conformance/get-file", True),
+                ("mast/conformance/add-item", "mast/conformance/add-item", True),
+                ("mast/conformance/add-item", "mast/conformance/add-item-all", False)):
             with self.subTest(pattern=pattern, path=path):
                 self.assertEqual(path_matches(pattern, path), matches)
 
@@ -77,10 +77,10 @@ class PermissionsCase(SqliteCase):
     def setUp(self):
         super().setUp()
         fast_hashes(self)
-        registry.add("dp1", "datapower")
-        registry.add("dp2", "datapower")
-        registry.add("dp3", "datapower")
-        registry.fleet_add("lab", "datapower", members=["dp1", "dp2"])
+        registry.add("dp1", "device")
+        registry.add("dp2", "device")
+        registry.add("dp3", "device")
+        registry.fleet_add("lab", "device", members=["dp1", "dp2"])
         users.add("alice", PASSWORD, as_role("viewer"))
 
     def user_in(self, set_name, rules, user="alice"):
@@ -101,17 +101,17 @@ class TestRules(PermissionsCase):
         # Shown with names
         self.assertEqual(found.json()["rules"][0]["scope"],
                          {"fleets": ["lab"]})
-        for bad in ({"path": "mast/datapower/*"},
-                    {"path": "mast/datapower/*", "allow": ["z"]},
-                    {"path": "mast/datapower/*", "allow": ["r"],
+        for bad in ({"path": "mast/conformance/*"},
+                    {"path": "mast/conformance/*", "allow": ["z"]},
+                    {"path": "mast/conformance/*", "allow": ["r"],
                      "scope": {"fleets": ["nowhere"]}},
-                    {"path": "mast/datapower/*", "allow": ["r"],
+                    {"path": "mast/conformance/*", "allow": ["r"],
                      "scope": {"all": "yes"}},
-                    {"path": "mast/datapower/*", "allow": ["r"],
+                    {"path": "mast/conformance/*", "allow": ["r"],
                      "scope": {"targets": [], "fleets": ["lab"]}},
-                    {"path": "mast/datapower/*", "allow": ["r"],
+                    {"path": "mast/conformance/*", "allow": ["r"],
                      "colour": "red"},
-                    "mast/datapower/*"):
+                    "mast/conformance/*"):
             with self.subTest(rule=bad):
                 with self.assertRaises(InvalidRule):
                     permissions.check_rule(bad)
@@ -147,10 +147,16 @@ class TestRules(PermissionsCase):
 
     def test_the_seeded_groups(self):
         # The groups test-* are those of the tests (as_role)
+        # Those of core, of the conformance plugin, and of any plugin that
+        # is installed
+        from mast import plugins
+        others = [g.name for provider, manifest in plugins.manifests().items()
+                  if provider != "conformance" for g in manifest.groups]
         self.assertEqual([g.name for g in permissions.list_groups()
                           if not g.name.startswith("test-")],
-                         ["admin", "datapower-operator", "datapower-reader",
-                          "linux-reader", "operator", "viewer"])
+                         sorted(["admin", "conformance-operator",
+                                 "conformance-reader", "operator", "viewer"]
+                                + others))
         self.assertEqual([g for g in permissions.groups_of("alice")
                           if not g.startswith("test-")], ["viewer"])
         permissions.set_groups("alice", ["admin", "viewer"])
@@ -162,9 +168,8 @@ class TestRules(PermissionsCase):
         # and the groups of the plugin have no members
         for name in ("viewer", "operator", "admin"):
             for rule in permissions.get_set(name).rules:
-                self.assertNotIn("datapower", rule.path)
-        for name in ("datapower-reader", "datapower-operator",
-                     "linux-reader"):
+                self.assertNotIn("device", rule.path)
+        for name in ["conformance-reader", "conformance-operator"] + others:
             self.assertEqual(permissions.get_group(name).members, ())
 
 
@@ -173,13 +178,13 @@ class TestDecisions(PermissionsCase):
     def test_the_example_of_the_design(self):
         self.user_in("lab-reader", LAB_READER)
         cases = (
-            ("datapower.list-domains", ["dp1"], True),
-            ("datapower.list-domains", ["lab"], True),
+            ("conformance.list-items", ["dp1"], True),
+            ("conformance.list-items", ["lab"], True),
             # Not in the fleet of the scope
-            ("datapower.list-domains", ["dp3"], False),
+            ("conformance.list-items", ["dp3"], False),
             # A command that changes needs w too, and not list-*
-            ("datapower.save", ["dp1"], False),
-            ("datapower.get-status", ["dp1"], False))
+            ("conformance.add-item", ["dp1"], False),
+            ("conformance.get-status", ["dp1"], False))
         for command, targets, allowed in cases:
             with self.subTest(command=command, targets=targets):
                 decisions = permissions.check_command("alice", command,
@@ -194,76 +199,76 @@ class TestDecisions(PermissionsCase):
                          [("lab-reader", ("lab-reader-group",), 1)])
 
     def test_a_change_needs_w_and_x(self):
-        self.user_in("savers", [{"path": "mast/datapower/save",
+        self.user_in("savers", [{"path": "mast/conformance/add-item",
                                  "allow": ["x"], "scope": {"all": True}}])
-        decisions = permissions.check_command("alice", "datapower.save",
+        decisions = permissions.check_command("alice", "conformance.add-item",
                                               ["dp1"])
         self.assertEqual([(d.capability, d.allowed) for d in decisions],
                          [("x", True), ("w", False)])
-        permissions.add_rule("savers", {"path": "mast/datapower/save",
+        permissions.add_rule("savers", {"path": "mast/conformance/add-item",
                                         "allow": ["w"],
                                         "scope": {"targets": ["dp1"]}})
         self.assertTrue(all(d.allowed for d in permissions.check_command(
-            "alice", "datapower.save", ["dp1"])))
+            "alice", "conformance.add-item", ["dp1"])))
         self.assertFalse(all(d.allowed for d in permissions.check_command(
-            "alice", "datapower.save", ["dp2"])))
+            "alice", "conformance.add-item", ["dp2"])))
 
     def test_a_denial_wins_and_the_union_of_the_sets(self):
-        self.user_in("all-datapower", [{"path": "mast/datapower/*",
+        self.user_in("all-datapower", [{"path": "mast/conformance/*",
                                         "allow": ["r", "w", "x"],
                                         "scope": {"all": True}}])
-        self.user_in("no-reboot", [{"path": "mast/datapower/reboot-*",
+        self.user_in("no-reboot", [{"path": "mast/conformance/reboot-*",
                                     "deny": ["x"],
                                     "scope": {"fleets": ["lab"]}}])
         self.assertTrue(permissions.decide(
-            "alice", "x", "mast/datapower/reboot-appliance", "dp3").allowed)
+            "alice", "x", "mast/conformance/reboot-appliance", "dp3").allowed)
         decision = permissions.decide(
-            "alice", "x", "mast/datapower/reboot-appliance", "dp1")
+            "alice", "x", "mast/conformance/reboot-appliance", "dp1")
         self.assertFalse(decision.allowed)
         self.assertEqual([m.set for m in decision.denied_by], ["no-reboot"])
         self.assertIn("denied", decision.reason)
         # It denies only what it names
         self.assertTrue(permissions.decide(
-            "alice", "r", "mast/datapower/reboot-appliance", "dp1").allowed)
+            "alice", "r", "mast/conformance/reboot-appliance", "dp1").allowed)
 
     def test_scopes(self):
-        self.user_in("unscoped", [{"path": "mast/datapower/get-status",
+        self.user_in("unscoped", [{"path": "mast/conformance/get-status",
                                    "allow": ["r", "x"]}])
         # Without a scope: the command, but no target
         self.assertTrue(permissions.decide(
-            "alice", "x", "mast/datapower/get-status").allowed)
+            "alice", "x", "mast/conformance/get-status").allowed)
         self.assertFalse(permissions.decide(
-            "alice", "x", "mast/datapower/get-status", "dp1").allowed)
-        self.user_in("dp2-only", [{"path": "mast/datapower/get-status",
+            "alice", "x", "mast/conformance/get-status", "dp1").allowed)
+        self.user_in("dp2-only", [{"path": "mast/conformance/get-status",
                                    "allow": ["x"],
                                    "scope": {"targets": ["dp2"]}}])
         self.assertTrue(permissions.decide(
-            "alice", "x", "mast/datapower/get-status", "dp2").allowed)
+            "alice", "x", "mast/conformance/get-status", "dp2").allowed)
         self.assertFalse(permissions.decide(
-            "alice", "x", "mast/datapower/get-status", "dp1").allowed)
+            "alice", "x", "mast/conformance/get-status", "dp1").allowed)
         # A renamed target stays in scope: the scope has its id
         registry.rename("dp2", "dp-two")
         self.assertTrue(permissions.decide(
-            "alice", "x", "mast/datapower/get-status", "dp-two").allowed)
+            "alice", "x", "mast/conformance/get-status", "dp-two").allowed)
         self.assertEqual(permissions.get_set("dp2-only").json()["rules"][0]
                          ["scope"], {"targets": ["dp-two"]})
         # A denial without a scope applies to every target
-        self.user_in("never", [{"path": "mast/datapower/get-status",
+        self.user_in("never", [{"path": "mast/conformance/get-status",
                                 "deny": ["x"]}])
         self.assertFalse(permissions.decide(
-            "alice", "x", "mast/datapower/get-status", "dp-two").allowed)
+            "alice", "x", "mast/conformance/get-status", "dp-two").allowed)
 
     def test_bad_questions(self):
-        for args in (("q", "mast/datapower/save"),
-                     ("x", "mast/datapower/*"),
+        for args in (("q", "mast/conformance/add-item"),
+                     ("x", "mast/conformance/*"),
                      ("x", "nothing")):
             with self.subTest(args=args):
                 with self.assertRaises(InvalidRule):
                     permissions.decide("alice", *args)
         with self.assertRaises(permissions.UnknownName):
-            permissions.decide("nobody", "x", "mast/datapower/save")
+            permissions.decide("nobody", "x", "mast/conformance/add-item")
         with self.assertRaises(permissions.UnknownName):
-            permissions.decide("alice", "x", "mast/datapower/save", "dp9")
+            permissions.decide("alice", "x", "mast/conformance/add-item", "dp9")
 
     def test_the_admin_set(self):
         users.add("root", PASSWORD, ["admin"])
@@ -276,54 +281,53 @@ class TestDecisions(PermissionsCase):
                     "root", "w", path, target).allowed)
         # A plugin command is not core
         self.assertFalse(permissions.decide(
-            "root", "x", "mast/datapower/save", "dp1").allowed)
+            "root", "x", "mast/conformance/add-item", "dp1").allowed)
 
 
 class TestPluginGroups(PermissionsCase):
     """A plugin defines groups with the rules of their sets; MAST makes
     them without members, and an admin puts users in them."""
 
-    def test_the_groups_of_datapower(self):
-        reader = permissions.get_group("datapower-reader")
+    def test_the_groups_of_a_plugin(self):
+        reader = permissions.get_group("conformance-reader")
         self.assertEqual((reader.sets, reader.members),
-                         (("datapower-reader",), ()))
-        permissions.add_member("datapower-reader", "alice")
-        for command, allowed in (("datapower.list-domains", True),
-                                 ("datapower.get-file", True),
-                                 ("datapower.save", False),
-                                 ("datapower.get-pmr-info", False)):
+                         (("conformance-reader",), ()))
+        permissions.add_member("conformance-reader", "alice")
+        for command, allowed in (("conformance.list-items", True),
+                                 ("conformance.get-status", True),
+                                 ("conformance.add-item", False)):
             with self.subTest(command=command):
                 self.assertEqual(all(d.allowed for d in
                                      permissions.check_command(
                                          "alice", command, ["lab"])),
                                  allowed)
-        permissions.add_member("datapower-operator", "alice")
+        permissions.add_member("conformance-operator", "alice")
         self.assertTrue(all(d.allowed for d in permissions.check_command(
-            "alice", "datapower.save", ["dp3"])))
+            "alice", "conformance.add-item", ["dp3"])))
 
     def test_the_reader_has_exactly_the_commands_that_read(self):
-        from mast_datapower.plugin import READ_COMMANDS
+        from mast.testsuite.conformance.plugin import READ_COMMANDS
         from mast.jobs import registry as commands
         self.assertEqual(
             sorted(READ_COMMANDS),
-            sorted(c.name for c in commands.commands("datapower")
+            sorted(c.name for c in commands.commands("conformance")
                    if c.effect == "read"))
 
     def test_what_an_admin_does_stays(self):
         # Removed: not made again
-        permissions.remove_group("datapower-reader")
-        permissions.remove_set("datapower-reader")
+        permissions.remove_group("conformance-reader")
+        permissions.remove_set("conformance-reader")
         permissions._synced.clear()
         self.assertEqual(permissions.sync_plugin_groups(), [])
         with self.assertRaises(permissions.UnknownName):
-            permissions.get_group("datapower-reader")
+            permissions.get_group("conformance-reader")
         # Changed: a newer version of the plugin does not undo it
-        permissions.update_set("datapower-operator", [
-            {"path": "mast/datapower/*", "allow": ["r", "x"],
+        permissions.update_set("conformance-operator", [
+            {"path": "mast/conformance/*", "allow": ["r", "x"],
              "scope": {"all": True}}], principal="alice")
         permissions._synced.clear()
         permissions.sync_plugin_groups()
-        self.assertEqual(permissions.get_set("datapower-operator")
+        self.assertEqual(permissions.get_set("conformance-operator")
                          .rules[0].allow, ("r", "x"))
 
     def test_a_newer_version_of_the_plugin(self):
@@ -350,7 +354,7 @@ class TestPluginGroups(PermissionsCase):
         self.assertEqual((found.description, found.rules[0].path),
                          ("Look and reboot", "mast/acme/*"))
 
-    keep_datapower = True
+    keep_conformance = True
 
     def test_bad_groups_leave_the_plugin_out(self):
         from mast import plugins
@@ -362,7 +366,7 @@ class TestPluginGroups(PermissionsCase):
             "acme": Group("other-users", "x",
                           ({"path": "mast/acme/look", "allow": ["x"]},)),
             "bolt": Group("bolt-users", "x",
-                          ({"path": "mast/datapower/save", "allow": ["x"]},)),
+                          ({"path": "mast/conformance/add-item", "allow": ["x"]},)),
             "coil": Group("coil-users", "x",
                           ({"path": "mast/coil/look", "allow": ["x"],
                             "scope": {"fleets": ["lab"]}},)),
@@ -415,35 +419,35 @@ class TestCommandLine(PermissionsCase):
                       fout)
         code, out, err = self.run_cli("add", "-n", "lab-reader", "-f", path)
         self.assertEqual(code, 0, err)
-        self.assertIn("1. mast/datapower/list-*, allow rx, fleets: lab", out)
+        self.assertIn("1. mast/conformance/list-*, allow rx, fleets: lab", out)
         code, out, err = self.run_cli(
-            "add-rule", "-n", "lab-reader", "-p", "mast/datapower/save",
+            "add-rule", "-n", "lab-reader", "-p", "mast/conformance/add-item",
             "--deny", "x", "--all-targets")
-        self.assertIn("3. mast/datapower/save, deny x, all targets", out)
+        self.assertIn("3. mast/conformance/add-item, deny x, all targets", out)
         self.run_cli("groups", "add", "-n", "lab-ops", "-s", "lab-reader")
         code, out, _ = self.run_cli("groups", "add-member", "-n", "lab-ops",
                                     "-u", "alice")
         self.assertIn("members: alice", out)
         code, out, _ = self.run_cli("check", "-u", "alice", "--command",
-                                    "datapower.list-domains", "-a", "lab")
-        self.assertIn("allowed: alice is allowed x mast/datapower/"
-                      "list-domains on dp1 by mast/datapower/list-* (rule 1, "
+                                    "conformance.list-items", "-a", "lab")
+        self.assertIn("allowed: alice is allowed x mast/conformance/"
+                      "list-items on dp1 by mast/conformance/list-* (rule 1, "
                       "lab-reader of lab-ops)", out)
         self.assertIn("alice may.", out)
         code, out, _ = self.run_cli("check", "-u", "alice", "--command",
-                                    "datapower.save", "-a", "dp1")
-        self.assertIn("denied: alice is denied x mast/datapower/save on dp1",
+                                    "conformance.add-item", "-a", "dp1")
+        self.assertIn("denied: alice is denied x mast/conformance/add-item on dp1",
                       out)
         self.assertIn("alice may not.", out)
         code, out, _ = self.run_cli("check", "-u", "alice", "-p",
                                     "mast/core/list-jobs", "-c", "x")
         self.assertIn("alice may.", out)
         code, out, _ = self.run_cli("effective", "-u", "alice")
-        self.assertRegex(out, r"lab-reader +lab-ops +1 +mast/datapower/list-")
+        self.assertRegex(out, r"lab-reader +lab-ops +1 +mast/conformance/list-")
         self.assertRegex(out, r"viewer +viewer +1 +mast/core/list-jobs")
         for args, message in (
                 (("add-rule", "-n", "lab-reader", "-p",
-                  "mast/datapower/x*y", "--allow", "r"),
+                  "mast/conformance/x*y", "--allow", "r"),
                  "may only end the path"),
                 (("check", "-u", "alice"), "Give --path or --command"),
                 (("show", "-n", "nothing"), "no permission set nothing")):
@@ -464,8 +468,8 @@ class TestApi(WebCase):
             headers={security.CSRF_HEADER: self.token(client)})
 
     def test_an_admin_manages_and_checks(self):
-        registry.add("dp1", "datapower")
-        registry.fleet_add("lab", "datapower", members=["dp1"])
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
         self.login("admin")
         answer = self.call("POST", "/permission-sets", {
             "name": "lab-reader", "rules": LAB_READER})
@@ -483,7 +487,7 @@ class TestApi(WebCase):
                            {"members": ["operator"]})
         self.assertEqual(answer.get_json()["members"], ["operator"])
         answer = self.call("POST", "/permissions/check", {
-            "user": "operator", "command": "datapower.list-domains",
+            "user": "operator", "command": "conformance.list-items",
             "targets": ["lab"]})
         self.assertTrue(answer.get_json()["allowed"])
         self.assertIn("lab-reader", [

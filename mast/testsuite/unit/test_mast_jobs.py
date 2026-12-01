@@ -55,14 +55,14 @@ import mast.auth.models  # noqa: F401
 import mast.registry.models  # noqa: F401
 import mast.permissions.models  # noqa: F401
 import mast.credentials.models  # noqa: F401
-import mast_datapower.status.models  # noqa: F401
-import mast_datapower.crypto.models  # noqa: F401
+import mast.crypto.models  # noqa: F401
+import mast.testsuite.conformance.models  # noqa: F401
 from mast.jobs.worker import Plugin, Worker
 
 POSTGRES_URL = os.environ.get("MAST_TEST_JOBS_DB_URL")
 
-# What datapower.list-users prints when it is given no appliance
-NO_USERS = "\nCommon\n======"
+# What conformance.greet prints
+NO_USERS = "hello"
 
 
 class Work(Params):
@@ -97,7 +97,7 @@ seen = []
 
 
 def make_cli():
-    cli = Cli(provider="test", targets=("endpoint", "datapower"))
+    cli = Cli(provider="test", targets=("endpoint", "device"))
 
     @cli.command("work", effect="change")
     def work(params: Work):
@@ -332,7 +332,7 @@ class PostgresMixin(object):
 class TestSchema(JobsCase):
     def test_the_migrations_make_the_tables_of_the_models(self):
         from mast.jobs import schemas
-        import mast_datapower.status.models  # noqa: F401
+        import mast.testsuite.conformance.models  # noqa: F401
 
         def tables_of_models(obj, name, type_, reflected, compare_to):
             # The version tables and the record of the tables of the
@@ -343,11 +343,12 @@ class TestSchema(JobsCase):
             context = MigrationContext.configure(
                 connection, opts={"include_object": tables_of_models})
             self.assertEqual(compare_metadata(context, Base.metadata), [])
-        # The models of the DataPower plugin are loaded too: the tables
-        # that its manifest names are its own
-        from mast_datapower.plugin import manifest
+        # The models of the plugins may be loaded too: the tables that
+        # their manifests name are their own
+        plugin_tables = {t for m in schemas.plugin_migrations().values()
+                         for t in m.tables}
         self.assertEqual(
-            set(Base.metadata.tables) - set(manifest.migrations.tables)
+            set(Base.metadata.tables) - plugin_tables
             - {"mast_schema_tables"},
             schemas.CORE_TABLES - {"mast_schema_tables"})
 
@@ -445,8 +446,8 @@ class TestSubmit(JobsCase):
                 jobs.submit(command, {})
 
     def test_a_command_of_a_mast_plugin_is_found(self):
-        command = jobs.resolve("datapower.xor")
-        self.assertEqual(command.name, "xor")
+        command = jobs.resolve("conformance.echo")
+        self.assertEqual(command.name, "echo")
 
     def test_secret_parameters_are_stored_encrypted(self):
         job_id = submit("dp1", credentials=["admin:hunter2"])
@@ -489,10 +490,10 @@ class TestSubmit(JobsCase):
 
     def test_a_target_of_another_kind_is_refused(self):
         with self.assertRaises(jobs.TargetRefused) as caught:
-            jobs.submit("datapower.list-domains", {
+            jobs.submit("conformance.list-items", {
                 "appliances": ["dp1"], "credentials": ["u:p"]})
         self.assertIn("dp1 is of the kind endpoint, and "
-                      "datapower.list-domains accepts datapower",
+                      "conformance.list-items accepts device",
                       str(caught.exception))
         self.assertEqual(jobs.list_jobs(), [])
 
@@ -1121,28 +1122,6 @@ class TestRunner(JobsCase):
         self.assertEqual(sent, ["dp1", "dp2"])
         self.assertEqual(outcome, [jobs.SUCCEEDED])
 
-    def test_a_request_to_an_appliance_is_a_checkpoint(self):
-        # A real command: the request is stopped before it is sent
-        from mast.cli import guarded
-        from mast_datapower.datapower import WSClientLib
-
-        class Stop(BaseException):
-            pass
-
-        def stop():
-            raise Stop()
-
-        command = jobs.resolve("datapower.add-user")
-        params = command.model(
-            appliances=["dp.example.test"], credentials=["user:pass"],
-            username="new", password="hunter2", privileged=True)
-        with mock.patch.object(
-                WSClientLib.Request, "send",
-                side_effect=AssertionError("a request was sent")) as send:
-            with guarded(stop), self.assertRaises(Stop):
-                command.fn(params)
-        send.assert_not_called()
-
     def test_a_secret_does_not_break_the_html_of_the_result(self):
         tags = lambda text: re.findall(r"<[^>]*>", text)
         markup = tags(Table(
@@ -1507,8 +1486,8 @@ class TestWorkerProcess(JobsCase):
         self.assertEqual(jobs.workers(alive=False), [])
 
     def test_a_worker_runs_a_command_of_a_plugin(self):
-        # With no appliance, the command talks to nothing
-        job_id = jobs.submit("datapower.list-users", {})
+        # It talks to nothing
+        job_id = jobs.submit("conformance.greet", {})
         process = self.spawn("--drain")
         self.assertEqual(process.wait(60), 0, process.stdout.read())
         self.assertEqual(jobs.get(job_id).status, jobs.SUCCEEDED)
@@ -1883,27 +1862,25 @@ class TestCommandLine(CliCase):
         self.assertEqual(status, 2)
         self.assertIn("--detach", err)
 
-    def test_xor_is_not_queued(self):
-        from mast_datapower.system import cli as system
-        self.assertFalse(system.commands["xor"].queued)
-        status, out, _ = self.run_cli("xor", "-s", "admin:hunter2", cli=system)
-        self.assertEqual(status, 0)
-        self.assertTrue(out.strip())
+    def test_a_command_that_is_not_queued(self):
+        from mast.testsuite.conformance.commands import cli as conformance
+        self.assertFalse(conformance.commands["echo"].queued)
+        status, out, _ = self.run_cli("echo", "-s", "hi", cli=conformance)
+        self.assertEqual((status, out), (0, "hi\n"))
         self.assertEqual(jobs.list_jobs(), [])
 
     def test_commands_that_only_read_are_not_exclusive(self):
         self.run_cli("look", "-a", "dp1", "--detach")
         self.assertFalse(self.only_job().exclusive)
-        self.assertFalse(jobs.resolve("datapower.get-status").exclusive)
-        self.assertFalse(jobs.resolve("datapower.list-users").exclusive)
-        self.assertTrue(jobs.resolve("datapower.save").exclusive)
-        self.assertTrue(jobs.resolve("datapower.normal-backup").exclusive)
+        self.assertFalse(jobs.resolve("conformance.get-status").exclusive)
+        self.assertFalse(jobs.resolve("conformance.list-items").exclusive)
+        self.assertTrue(jobs.resolve("conformance.add-item").exclusive)
 
     def test_every_plugin_command_can_be_a_job(self):
-        from mast_datapower.commands import cli
-        self.assertEqual(cli.provider, "datapower")
+        from mast.testsuite.conformance.commands import cli
+        self.assertEqual(cli.provider, "conformance")
         for name in cli.commands:
-            self.assertIs(jobs.resolve("datapower." + name),
+            self.assertIs(jobs.resolve("conformance." + name),
                           cli.commands[name])
 
 
@@ -2013,28 +1990,27 @@ class TestCommandLineProcess(JobsCase):
                      MAST_TOKEN=self.token))
 
     def test_a_plugin_command_is_a_job(self):
-        done = self.mast("datapower", "list-users")
+        done = self.mast("conformance", "greet")
         self.assertEqual(
             (done.returncode, done.stdout, done.stderr),
             (0, NO_USERS + "\n", ""))
         job = jobs.list_jobs()[0]
         self.assertEqual((job.command, job.status),
-                         ("datapower.list-users", jobs.SUCCEEDED))
+                         ("conformance.greet", jobs.SUCCEEDED))
         listed = self.mast("jobs", "list")
         self.assertEqual(listed.returncode, 0, listed.stderr)
         self.assertIn(job.id, listed.stdout)
-        self.assertIn("datapower.list-users", listed.stdout)
+        self.assertIn("conformance.greet", listed.stdout)
 
     def test_a_command_that_is_not_queued_makes_no_job(self):
-        from mast.xor import xorencode
-        done = self.mast("datapower", "xor", "-s", "user:pass")
+        done = self.mast("conformance", "echo", "-s", "user:pass")
         self.assertEqual(
             (done.returncode, done.stdout, done.stderr),
-            (0, xorencode("user:pass") + "\n", ""))
+            (0, "user:pass\n", ""))
         self.assertEqual(jobs.list_jobs(), [])
 
     def test_a_detached_job_is_done_by_a_worker(self):
-        done = self.mast("datapower", "list-users", "--detach")
+        done = self.mast("conformance", "greet", "--detach")
         job_id = done.stdout.strip()
         self.assertEqual(jobs.get(job_id).status, jobs.QUEUED)
         worker = self.mast("worker", "--drain", "-p", "0.05")
@@ -2342,22 +2318,3 @@ class TestTheOutcomeOfEachTarget(JobsCase):
         self.assertEqual((info.status, info.error),
                          (jobs.FAILED,
                           "RuntimeError: the appliance said no"))
-
-    def test_the_appliances_of_an_environment(self):
-        # DataPower goes through Environment.each: the name of an
-        # appliance in the registry, else its hostname
-        from types import SimpleNamespace
-        from mast.cli.results import tracking_targets
-        from mast_datapower.datapower.environment import Environment
-        env = SimpleNamespace(appliances=[
-            SimpleNamespace(hostname="10.0.0.1",
-                            _record=SimpleNamespace(name="dp1")),
-            SimpleNamespace(hostname="10.0.0.2")])
-        with tracking_targets() as tracker:
-            with self.assertRaises(RuntimeError):
-                for appliance in Environment.each(env):
-                    if appliance.hostname == "10.0.0.2":
-                        raise RuntimeError("no")
-        self.assertEqual((tracker.progress.done, tracker.progress.current),
-                         (["dp1"], "10.0.0.2"))
-

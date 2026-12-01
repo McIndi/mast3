@@ -108,7 +108,7 @@ class TestNoSecretLeaks(WebCase):
                              return_value=self.key_file)
         patcher.start()
         self.addCleanup(patcher.stop)
-        commands.register("credtest", make_cli())
+        commands.register("credtest", make_cli(targets=("datapower",)))
         self.addCleanup(commands.unregister, "credtest")
         self.debug_logs()
         self.soma = FakeSoma().__enter__()

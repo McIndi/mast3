@@ -253,7 +253,9 @@ class TestLogin(IdentityCase):
                              timedelta(hours=12))
         self.assertEqual(auth.cli_principal().name, "alice")
         _, out, _ = _quiet(session.whoami, [])
-        self.assertIn("alice (groups: datapower-operator, operator, test-operators, viewer), with the token of", out)
+        groups = ", ".join(sorted(as_role("operator")))
+        self.assertIn("alice (groups: {}), with the token of".format(groups),
+                      out)
         status, out, _ = _quiet(session.logout, [])
         self.assertIn("Logged out", out)
         self.assertFalse(os.path.exists(identity.login_file()))
@@ -292,7 +294,7 @@ class TestMastUsersService(IdentityCase):
     def test_add_service_rotate_and_revoke(self):
         status, out, err = self.run_cli(
             "add-service", "-u", "nightly",
-            "-g", "datapower-reader")
+            "-g", "conformance-reader")
         self.assertEqual(status, 0, err)
         path = identity.service_token_file("nightly")
         self.assertIn(path, out)
@@ -302,7 +304,7 @@ class TestMastUsersService(IdentityCase):
         self.assertNotIn(first, out)
         self.assertEqual(tokens.authenticate(first).name, "nightly")
         self.assertIn("nightly", permissions.get_group(
-            "datapower-reader").members)
+            "conformance-reader").members)
         status, out, _ = self.run_cli("list")
         self.assertIn("service", out)
         status, out, _ = self.run_cli("rotate-token", "-u", "nightly")
@@ -389,7 +391,7 @@ class TestEnforcement(IdentityCase):
         # What reads only the installation needs none
         status, out, err = self.mast("plugins", "list")
         self.assertEqual(status, 0, err)
-        self.assertIn("datapower", out)
+        self.assertIn("device", out)
 
     def test_each_command_of_core_needs_its_path(self):
         users.add("vera", PASSWORD, ["viewer"], temporary=False)
@@ -397,7 +399,7 @@ class TestEnforcement(IdentityCase):
         status, _, err = self.mast("jobs", "list")
         self.assertEqual(status, 0, err)
         status, _, err = self.mast("targets", "add", "-n", "dp9", "-k",
-                                  "datapower", "-A", "10.0.0.9")
+                                  "device", "-A", "10.0.0.9")
         self.assertEqual(status, 1)
         self.assertIn("vera may not run core.add-target", err)
         status, _, err = self.mast("users", "delete", "-u", "alice")
@@ -409,7 +411,7 @@ class TestEnforcement(IdentityCase):
         permissions.add_group("target-keepers", sets=["target-keepers"])
         permissions.add_member("target-keepers", "vera")
         status, _, err = self.mast("targets", "add", "-n", "dp9", "-k",
-                                  "datapower", "-A", "10.0.0.9")
+                                  "device", "-A", "10.0.0.9")
         self.assertEqual(status, 0, err)
 
 
@@ -432,7 +434,7 @@ class TestFirstAdmin(IdentityCase):
                                     typed=[PASSWORD, PASSWORD])
         self.assertEqual(status, 0, err)
         self.assertIn("mast login -u ada", out)
-        self.assertIn("datapower-operator", out)
+        self.assertIn("conformance-operator", out)
         found = users.get("ada")
         # The admin chose the password: no change at the first login
         self.assertFalse(found.must_change)

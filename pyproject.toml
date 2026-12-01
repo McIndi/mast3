@@ -83,6 +83,7 @@ testpaths = [
     "mast/testsuite/unit", "mast/testsuite/regression",
     "mast/testsuite/build",
     "plugins/mast-datapower/mast_datapower/tests/unit",
+    "plugins/mast-datapower/mast_datapower/tests/regression",
     "plugins/mast-linux/mast_linux/tests/unit",
 ]
 
@@ -137,5 +138,7 @@ include-package-data = false
 # The files that core gives a home (mast setup install)
 "mast" = ["_home/**/*", "_home/**/.*"]
 "mast.crypto" = ["templates/*", "static/*"]
-# The responses of a DataPower and the CycloneDX schemas, for the tests
+# The CycloneDX schemas, for the tests
 "mast.testsuite" = ["data/*/*"]
+# The file that the conformance plugin of the tests gives a home
+"mast.testsuite.conformance" = ["_home/**/*"]

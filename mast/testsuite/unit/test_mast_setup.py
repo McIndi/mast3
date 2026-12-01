@@ -62,10 +62,12 @@ class TestInstall(SetupCase):
         self.assertTrue(home.is_home(self.path))
         found = setup.contributions()
         self.assertEqual(count, len(found))
-        # Core's files and DataPower's
+        # Core's files and those of the plugins (the conformance plugin's)
         self.assertEqual(found["etc/default/server.conf"][0], "core")
-        self.assertEqual(found["etc/default/appliances.conf"][0], "datapower")
-        self.assertTrue(os.path.exists(self.file("etc/v7000-xi52.xml")))
+        self.assertEqual(found["etc/default/conformance.conf"][0],
+                         "conformance")
+        self.assertTrue(os.path.exists(self.file(
+            "etc/default/conformance.conf")))
         self.assertTrue(os.path.exists(self.file("etc/local/.empty")))
         record = json.loads(Path(self.file(setup.RECORD)).read_text())
         self.assertEqual(record["files"]["etc/default/jobs.conf"]["sha256"],

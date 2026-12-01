@@ -44,10 +44,11 @@ ALL = Settings(disabled_packs=frozenset())
 
 
 def linux(**kwargs):
-    """A Linux host with an expired certificate that its identity
-    presents, a TLS server with TLS 1.0 on and no hybrid group, and a key
-    file that is not read."""
+    """A host (of the conformance plugin) with an expired certificate
+    that its identity presents, a TLS server with TLS 1.0 on and no
+    hybrid group, and a key file that is not read."""
     found = collected(collected_at=T0.isoformat(), **kwargs)
+    found["kind"], found["collector"] = "host", "conformance.config"
     found["certificates"] = [{
         "asset": "c", "sha256": SHA, "key_alg": "RSA", "key_bits": 1024,
         "not_after": "2026-01-01T00:00:00+00:00",
@@ -66,7 +67,7 @@ class RulesCase(SqliteCase):
         super().setUp()
         role_users(self)
         rules.load()
-        self.host = registry.add("h1", "linux", "10.0.0.9").id
+        self.host = registry.add("h1", "host", "10.0.0.9").id
 
     def evaluate(self, found, settings=ALL):
         snapshot = writer.write(self.host, found)
@@ -79,28 +80,37 @@ class RulesCase(SqliteCase):
 class TestIds(RulesCase):
 
     def test_every_id_is_qualified_by_its_provider(self):
+        from mast import plugins
+        manifests = plugins.manifests()
+        self.assertIn("conformance.weak-key", RULES)
         for rule_id, item in RULES.items():
             with self.subTest(rule=rule_id):
                 provider, _, name = rule_id.partition(".")
                 self.assertTrue(name)
-                self.assertIn(provider, ("core", "datapower", "linux"))
+                self.assertIn(provider, ("core",) + tuple(manifests))
                 module = item.function.__module__
                 if provider == "core":
                     self.assertTrue(module.startswith("mast.crypto.rules."))
                     self.assertIsNone(item.kinds)
                 else:
-                    # A rule of a plugin is in its package, and applies
-                    # to its kinds
-                    self.assertTrue(module.startswith(
-                        "mast_{}.".format(provider)))
-                    self.assertEqual(item.kinds, (provider,))
+                    # A rule of a plugin is in one of its rule packs, and
+                    # applies to its kinds
+                    manifest = manifests[provider]
+                    self.assertIn(module, manifest.rule_packs)
+                    self.assertTrue(item.kinds)
+                    self.assertLessEqual(
+                        set(item.kinds), {k.name for k in manifest.kinds})
 
     def test_the_ids_from_before(self):
         self.assertEqual(qualified("cert-expired"), "core.cert-expired")
         self.assertEqual(qualified(" not-saved "), "datapower.not-saved")
         self.assertEqual(qualified("core.tls13-off"), "core.tls13-off")
+        # The new ids of core are rules; those of a plugin when it is
+        # installed (DataPower's are checked in its tests)
+        from mast import plugins
         for old, new in ALIASES.items():
-            self.assertIn(new, RULES, old)
+            if new.partition(".")[0] in ("core",) + tuple(plugins.manifests()):
+                self.assertIn(new, RULES, old)
 
     def test_the_core_rules_read_no_native_record(self):
         # The records of DataPower until step 8c, and the native columns
@@ -144,12 +154,12 @@ class TestKinds(RulesCase):
                 ("core.cnsa-signature", "/certificate/server.pem")]:
             self.assertIn(expected, found)
 
-    def test_no_rule_of_datapower_runs_on_it(self):
+    def test_no_rule_of_another_kind_runs_on_it(self):
         for finding in self.evaluate(linux()):
             self.assertTrue(finding["rule_id"].startswith("core."),
                             finding["rule_id"])
 
-    def test_the_advice_of_datapower_is_not_given_to_it(self):
+    def test_the_advice_of_another_kind_is_not_given_to_it(self):
         found = {f["rule_id"]: f for f in self.evaluate(linux())}
         self.assertNotIn("Protocols", found["core.tls-old-protocol"]["message"])
         self.assertNotIn("KEMAlgs",
@@ -246,7 +256,7 @@ class TestPacks(RulesCase):
                 mock.patch("importlib.import_module", side_effect=imported):
             rules.load()
         self.assertEqual(RULES["widgets.too-old"].kinds, ("widget",))
-        self.assertFalse(RULES["widgets.too-old"].applies("linux"))
+        self.assertFalse(RULES["widgets.too-old"].applies("host"))
 
     def test_a_rule_pack_that_names_another_provider(self):
         manifest = mock.Mock(rule_packs=("mast_test_rogue_pack",))
@@ -273,9 +283,9 @@ class TestPacks(RulesCase):
         from mast import plugins
         self.assertIn("rule_packs", plugins._check.__code__.co_names +
                       tuple(inspect.getsource(plugins._check).split()))
-        from mast_datapower.plugin import manifest
+        from mast.testsuite.conformance.plugin import manifest
         self.assertEqual(manifest.rule_packs,
-                         ("mast_datapower.crypto.rules.datapower",))
+                         ("mast.testsuite.conformance.rules",))
 
 
 class TestMigration(SqliteCase):

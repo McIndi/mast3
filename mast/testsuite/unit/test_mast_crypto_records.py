@@ -15,9 +15,9 @@
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
 Unit tests for the normalized records of the crypto inventory (step 8a):
-`mast.crypto.records`, core's writer (`mast.crypto.writer`) and the
-records of DataPower (`mast_datapower.crypto.normalize`), on what the
-DataPower 11.0.0.3 container of `mast/testsuite/data/crypto` answered.
+`mast.crypto.records`, core's writer (`mast.crypto.writer`) and
+the tables of older versions (DataPower's records are in its own tests,
+test_mast_datapower_crypto_records).
 """
 import os
 from datetime import datetime, timezone
@@ -33,7 +33,7 @@ from mast.crypto.models import (
     CryptoRelation, CryptoTLS)
 from mast.crypto.records import Collected
 from mast.crypto.models import CryptoSnapshot
-from mast.jobs import db, schemas
+from mast.jobs import db
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
 
 SHA = "a" * 64
@@ -129,7 +129,7 @@ class TestWriter(SqliteCase):
 
     def setUp(self):
         super().setUp()
-        self.target = registry.add("h1", "datapower", "10.0.0.1").id
+        self.target = registry.add("h1", "device", "10.0.0.1").id
 
     def rows(self, model, snapshot):
         with db.session(write=False) as session:
@@ -241,7 +241,7 @@ class TestOlderTables(SqliteCase):
     exceptions stay. The downgrade makes the tables again, empty."""
 
     def test_the_upgrade_and_the_downgrade(self):
-        target = registry.add("dp1", "datapower", "10.0.0.1").id
+        target = registry.add("dp1", "device", "10.0.0.1").id
         new = writer.write(target, collected(), at=T0)
         plain = db._create_engine(
             db.engine().url.render_as_string(hide_password=False))
@@ -295,35 +295,6 @@ class TestOlderTables(SqliteCase):
             plain).get_columns("crypto_findings")})
         db.upgrade(plain)
 
-
-    def test_the_cert_cache_is_datapower_s(self):
-        # Core 0006 drops crypto_cert_cache, DataPower 0002 makes it;
-        # each looks whether it is there, in either order, both ways
-        plain = db._create_engine(
-            db.engine().url.render_as_string(hide_password=False))
-        self.addCleanup(plain.dispose)
-
-        def there():
-            return "crypto_cert_cache" in sa_inspect(plain).get_table_names()
-        self.assertTrue(there())
-        self.assertEqual(schemas.owners(plain)["datapower"][0],
-                         "crypto_cert_cache")
-        # Core back to 0005: the plugin keeps it (no second table); and
-        # core up again does not drop the plugin's table
-        db.downgrade("0005", plain)
-        self.assertTrue(there())
-        db.upgrade(plain)
-        self.assertTrue(there())
-        db.downgrade("0005", plain)
-        # The plugin back to 0001: core at 0005 had it, but the
-        # plugin's downgrade drops it
-        db.downgrade("0001", plain, owner="datapower")
-        self.assertFalse(there())
-        # Core 0006 with no table, then the plugin makes it again
-        db.upgrade(plain)
-        self.assertTrue(there())
-        self.assertEqual(schemas.revisions(plain),
-                         {"core": "0006", "datapower": "0002"})
 
     def test_target_id_both_ways(self):
         # Core migration 0005: appliance_id is target_id, with its

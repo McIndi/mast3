@@ -45,12 +45,12 @@ from mast.jobs import db, queue
 from mast.jobs import registry as commands
 from mast.jobs.auth import Forbidden, Principal
 from mast.jobs.models import Job, JobEvent, JobResult
-from mast_datapower.plugin_utils.params import ApplianceOptions
+from mast.testsuite.conformance.commands import DeviceParams
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
 from mast.testsuite.unit.web_helpers import WebCase
 
 # The test of a credential on a DataPower appliance (Kind.credential_test)
-TEST_COMMAND = "datapower.check-credentials"
+TEST_COMMAND = "conformance.check-credentials"
 
 PASSWORD = "S3cret-Passw0rd"
 ADMIN = Principal("alice")
@@ -78,12 +78,13 @@ strict = []
 names = []
 
 
-class Look(ApplianceOptions):
+class Look(DeviceParams):
     pass
 
 
-def make_cli():
-    cli = Cli(provider="credtest", targets=("datapower",))
+def make_cli(targets=("device",)):
+    """The commands credtest.*, on the targets of the kinds `targets`."""
+    cli = Cli(provider="credtest", targets=targets)
 
     @cli.command("look", exclusive=False, effect="read")
     def look(params: Look):
@@ -138,10 +139,10 @@ class CredentialsCase(SqliteCase):
         self.addCleanup(patcher.stop)
         commands.register("credtest", make_cli())
         self.addCleanup(commands.unregister, "credtest")
-        registry.add("dp1", "datapower", "10.0.0.1")
-        registry.add("dp2", "datapower", "10.0.0.2")
-        registry.add("dp3", "datapower", "10.0.0.3")
-        registry.fleet_add("lab", "datapower", members=["dp1", "dp2"])
+        registry.add("dp1", "device", "10.0.0.1")
+        registry.add("dp2", "device", "10.0.0.2")
+        registry.add("dp3", "device", "10.0.0.3")
+        registry.fleet_add("lab", "device", members=["dp1", "dp2"])
         seen[:] = []
 
     def add(self, name="ro", purpose="collect", bindings=("lab",), **kwargs):
@@ -432,10 +433,10 @@ class TestUse(CredentialsCase):
     def test_each_refusal(self):
         self.add()
         self.add("rw", purpose="change")
-        registry.add("dp-open", "datapower", "10.0.0.8")
-        registry.set_trust("dp-open", "soma", "none")
-        registry.add("dp-moved", "datapower", "10.0.0.9")
-        registry.pin("dp-moved", "soma", "ab" * 32, "os:me")
+        registry.add("dp-open", "device", "10.0.0.8")
+        registry.set_trust("dp-open", "api", "none")
+        registry.add("dp-moved", "device", "10.0.0.9")
+        registry.pin("dp-moved", "api", "ab" * 32, "os:me")
         registry.update("dp-moved", address="10.0.0.10")
         store.rebind("ro", ["lab", "dp-open", "dp-moved"], principal=ADMIN)
         # The operator may run the commands, and use only the credential
@@ -459,8 +460,8 @@ class TestUse(CredentialsCase):
         cases = (
             ("There is no stored credential", dict(credential="nothing")),
             ("not bound to the appliance dp3", dict(appliances=["dp3"])),
-            ("(soma: trust none)", dict(appliances=["dp-open"])),
-            ("The pin of dp-moved (soma) must be reviewed first",
+            ("(api: trust none)", dict(appliances=["dp-open"])),
+            ("The pin of dp-moved (api) must be reviewed first",
              dict(appliances=["dp-moved"])),
             ("only by commands that only read",
              dict(command="credtest.change")),
@@ -476,7 +477,7 @@ class TestUse(CredentialsCase):
     def test_a_changed_target_gets_no_credential(self):
         self.add()
         job_id = self.submit(appliances=["dp1"])
-        registry.update("dp1", attributes={"soma_port": 5551})
+        registry.update("dp1", attributes={"api_port": 5551})
         jobs.run_next("w1")
         found = jobs.get(job_id)
         self.assertEqual(found.status, jobs.FAILED)
@@ -644,39 +645,6 @@ class TestTesting(CredentialsCase):
                               command.model)])
 
 
-class TestCheckCredentialsCommand(unittest.TestCase):
-    """The rows of datapower.check-credentials, with a fake appliance."""
-
-    def appliance(self, version="IDG.11.0.0.3", ping="OK", fail=None):
-        from lxml import etree
-        appliance = mock.Mock(hostname="dp1")
-        xml = etree.fromstring(
-            "<r><Version>{}</Version></r>".format(version) if version
-            else "<r/>")
-        if fail:
-            appliance.get_status.side_effect = fail
-        appliance.get_status.return_value = mock.Mock(xml=xml)
-        appliance.do_action.return_value = mock.Mock(text=ping)
-        return appliance
-
-    def test_rows(self):
-        from mast_datapower.system.system import _check_credentials
-        self.assertEqual(_check_credentials(self.appliance()),
-                         ["dp1", "yes", "IDG.11.0.0.3", "yes", ""])
-        denied = "<dp:log-event level='error'>Permission Denied.</dp:log-event>"
-        self.assertEqual(_check_credentials(self.appliance(ping=denied)),
-                         ["dp1", "yes", "IDG.11.0.0.3", "no", ""])
-        row = _check_credentials(self.appliance(version=None))
-        self.assertEqual(row[1], "no")
-        self.assertIn("change its password", row[4])
-        row = _check_credentials(self.appliance(fail=OSError("refused")))
-        self.assertEqual(row[1:4], ["no", "", ""])
-        self.assertIn("refused", row[4])
-        ping = self.appliance()
-        _check_credentials(ping)
-        ping.do_action.assert_called_once_with("Ping", RemoteHost="127.0.0.1")
-
-
 class TestMastCredentials(CredentialsCase):
 
     def run_cli(self, *argv, stdin=""):
@@ -757,7 +725,7 @@ class TestMastCredentials(CredentialsCase):
         rows = [["dp1", "yes", "IDG.11.0.0.3", "yes", ""]]
 
         def check(params):
-            from mast_datapower.system.system import CredentialChecks
+            from mast.testsuite.conformance.commands import CredentialChecks
             seen[:] = params.credentials
             return CredentialChecks(rows)
 
@@ -793,7 +761,11 @@ class TestCommandLineRefusal(CredentialsCase):
         self.assertEqual(jobs.list_jobs(), [])
 
 
-class TestCredentialsApi(WebCase):
+class CredentialsApiCase(WebCase):
+    """The API of stored credentials, with the targets dp1 and dp3 and the
+    fleet lab (dp1) of the kind `kind`."""
+
+    kind = "device"
 
     def setUp(self):
         super().setUp()
@@ -804,9 +776,9 @@ class TestCredentialsApi(WebCase):
         self.addCleanup(patcher.stop)
         commands.register("credtest", make_cli())
         self.addCleanup(commands.unregister, "credtest")
-        registry.add("dp1", "datapower", "10.0.0.1")
-        registry.add("dp3", "datapower", "10.0.0.3")
-        registry.fleet_add("lab", "datapower", members=["dp1"])
+        registry.add("dp1", self.kind, "10.0.0.1")
+        registry.add("dp3", self.kind, "10.0.0.3")
+        registry.fleet_add("lab", self.kind, members=["dp1"])
 
     def call(self, method, path, body=None, client=None):
         client = client or self.client
@@ -818,6 +790,9 @@ class TestCredentialsApi(WebCase):
             "name": "ro", "username": "reader", "password": PASSWORD,
             "purpose": "collect", "bindings": ["lab"],
             "description": "for reading"})
+
+
+class TestCredentialsApi(CredentialsApiCase):
 
     def test_an_admin_manages_credentials_and_never_sees_a_password(self):
         self.login("admin")
@@ -916,7 +891,7 @@ class TestCredentialsApi(WebCase):
         command = commands.resolve(TEST_COMMAND)
 
         def check(params):
-            from mast_datapower.system.system import CredentialChecks
+            from mast.testsuite.conformance.commands import CredentialChecks
             return CredentialChecks([["dp1", "yes", "IDG.11", "no", ""]])
 
         with mock.patch.object(command, "fn", check):
@@ -937,59 +912,6 @@ class TestCredentialsApi(WebCase):
         other = jobs.submit("credtest.look", {"appliances": ["dp1"]})
         self.assertEqual(self.call("POST", "/credentials/ro/tests/" + other)
                          .status_code, 409)
-
-    def test_choices_from_the_appliances_with_a_stored_credential(self):
-        from mast_datapower.system.system import OBJECTS_HEADER
-        from mast_datapower.plugin_utils import choices
-        self.login("admin")
-        self.add()
-        operator = self.app.test_client()
-        self.login("operator", client=operator)
-        command = commands.resolve(choices.LOOKUP_COMMAND)
-        got = []
-
-        def list_objects(params):
-            got.append((params.ObjectClass, list(params.appliances),
-                        list(params.credentials)))
-            return Table(OBJECTS_HEADER, [["app", "no", "dp1"],
-                                          ["default", "yes", "dp1"]])
-
-        def ask(appliances, credential="ro"):
-            return self.call("POST", "/choices/configured:Domain", {
-                "appliances": appliances, "credential": credential},
-                client=operator)
-
-        with mock.patch.object(command, "fn", list_objects):
-            answer = ask(["dp1"])
-            self.assertEqual(answer.status_code, 200, answer.get_data())
-            self.assertEqual(answer.get_json()["choices"], ["default"])
-            # The queue checked the credential, the command got it, and
-            # the use is recorded as a passive job of the operator
-            self.assertEqual(got, [("Domain", ["dp1"],
-                                    ["reader:" + PASSWORD])])
-            job = jobs.get(answer.get_json()["job_id"])
-            self.assertEqual((job.command, job.submitted_by, job.passive),
-                             (choices.LOOKUP_COMMAND, "operator", True))
-            self.assertEqual([use.job_id for use in store.uses("ro")],
-                             [job.id])
-            self.assertNotIn(PASSWORD, answer.get_data(as_text=True))
-            # The refusals of the queue: an appliance that it is not
-            # bound to, a credential that does not exist
-            refused = ask(["dp3"])
-            self.assertEqual(refused.status_code, 403)
-            self.assertEqual(ask(["dp1"], credential="nothing").status_code, 403)
-            self.assertEqual(len(got), 1)
-        # A lookup that fails says why
-        with mock.patch.object(command, "fn", side_effect=RuntimeError("down")):
-            failed = ask(["dp1"])
-        self.assertEqual(failed.status_code, 502)
-        self.assertIn("down", failed.get_json()["error"])
-        # A viewer may not ask
-        viewer = self.app.test_client()
-        self.login("viewer", client=viewer)
-        self.assertEqual(self.call("POST", "/choices/configured:Domain", {
-            "appliances": ["dp1"], "credential": "ro"}, client=viewer)
-            .status_code, 403)
 
     def test_the_admin_page(self):
         self.login("admin")
@@ -1024,7 +946,7 @@ class TestCredentialTypes(CredentialsCase):
     """A credential is a password or an SSH key, and a target takes only
     the types of its kinds (step 4b of docs/design/mast-4.0.md)."""
 
-    keep_datapower = True
+    keep_conformance = True
 
     def setUp(self):
         super().setUp()
@@ -1158,7 +1080,7 @@ class TestCredentialTypes(CredentialsCase):
 
     def test_the_test_comes_from_the_kind(self):
         self.assertEqual(testing.command("dp1"),
-                         "datapower.check-credentials")
+                         "conformance.check-credentials")
         for name, message in (("web1", "No kind of web1 (linux) can test"),
                               ("nothing", "not a registered target")):
             with self.subTest(name=name):
@@ -1200,7 +1122,7 @@ class TestCredentialKinds(unittest.TestCase):
         typo, _ = fake_plugin("coil", kinds=(Kind(
             "coil", "Coil", credential_types=("token",)),))
         case = PluginsCase("run")
-        case.keep_datapower = True
+        case.keep_conformance = True
         PluginsCase.use(case, good, untested, typo)
         self.addCleanup(case.doCleanups)
         from mast import plugins

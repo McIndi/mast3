@@ -166,26 +166,6 @@ class TestEnter(HomeTestCase):
         self.assertEqual(os.path.realpath(os.getcwd()), self.home)
 
 
-class TestSomaSpecFile(HomeTestCase):
-
-    @mock.patch("mast_datapower.datapower.DataPower.Request")
-    def test_relative_spec_file_is_in_mast_home(self, request):
-        from mast_datapower.datapower import DataPower
-        os.chdir(self.outside)
-        DataPower("test", "user:pass", test_case="etc/v11.0.0.3-C.xml")
-        spec_file = request.call_args.args[-1]
-        self.assertEqual(spec_file, os.path.join(
-            mast.config.MAST_HOME, "etc", "v11.0.0.3-C.xml"))
-        self.assertTrue(os.path.isfile(spec_file))
-
-    @mock.patch("mast_datapower.datapower.DataPower.Request")
-    def test_absolute_spec_file_is_unchanged(self, request):
-        from mast_datapower.datapower import DataPower
-        spec_file = os.path.join(self.outside, "spec.xml")
-        DataPower("test", "user:pass", test_case=spec_file)
-        self.assertEqual(request.call_args.args[-1], spec_file)
-
-
 class TestConsoleScript(HomeTestCase):
 
     def test_mast_runs_outside_the_home(self):
@@ -199,7 +179,7 @@ class TestConsoleScript(HomeTestCase):
             [script, "plugins", "list"], cwd=self.outside, env=env,
             capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertRegex(result.stdout, r"(?m)^datapower .* loaded")
+        self.assertRegex(result.stdout, r"(?m)^conformance .* loaded")
 
     def test_console_script_of_an_installer_needs_no_mast_home(self):
         # In an installer or a development home, the console scripts find
@@ -215,7 +195,7 @@ class TestConsoleScript(HomeTestCase):
             [script, "plugins", "list"], cwd=self.outside,
             env=clean_environment(), capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertRegex(result.stdout, r"(?m)^datapower .* loaded")
+        self.assertRegex(result.stdout, r"(?m)^conformance .* loaded")
 
     def test_console_script_without_a_home_exits_with_the_message(self):
         result = subprocess.run(

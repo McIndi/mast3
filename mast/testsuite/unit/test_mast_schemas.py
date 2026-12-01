@@ -90,18 +90,48 @@ class SchemaCase(SqliteCase):
         return status, out.getvalue(), err.getvalue()
 
 
+    def legacy(self, revision):
+        """Make the database one of the old scripts at `revision`: the
+        tables of the baselines (which are those of 4007), under the
+        version table of the old scripts."""
+        db.engine()
+        db.downgrade("0001")
+        db.configure(None)
+        with self.plain().begin() as connection:
+            # The tables of the plugins that it did not have (all but
+            # DataPower's, which it takes over)
+            for provider, found in schemas.plugin_migrations().items():
+                if provider not in schemas._TAKE_OVER:
+                    for name in found.tables:
+                        connection.execute(text(
+                            "DROP TABLE IF EXISTS {}".format(name)))
+            for name in inspect(connection).get_table_names():
+                if name.startswith("mast_schema_"):
+                    connection.execute(text("DROP TABLE {}".format(name)))
+            Table("alembic_version", MetaData(),
+                  Column("version_num", String(32), primary_key=True)
+                  ).create(connection)
+            connection.execute(text(
+                "INSERT INTO alembic_version VALUES (:r)"), {"r": revision})
+        # Opened again only when it is used
+        db.configure(self.url)
+
+
 class TestANewDatabase(SchemaCase):
 
     def test_core_and_each_plugin_have_their_version_table(self):
+        # Core, the conformance plugin, and any plugin that is installed
+        installed = schemas.plugin_migrations()
         found = schemas.revisions(db.engine())
-        self.assertEqual(found, {"core": schemas.CORE_HEAD,
-                                 "datapower": "0002"})
+        self.assertEqual(found, dict(
+            {name: m.head for name, m in installed.items()},
+            core=schemas.CORE_HEAD))
+        self.assertEqual(found["conformance"], "0001")
         self.assertIn("mast_schema_core", self.tables())
-        self.assertIn("mast_schema_datapower", self.tables())
+        self.assertIn("mast_schema_conformance", self.tables())
         self.assertNotIn("alembic_version", self.tables())
-        self.assertEqual(schemas.owners(db.engine()), {"datapower": [
-            "crypto_cert_cache", "status_latest", "status_rollups",
-            "status_samples"]})
+        self.assertEqual(schemas.owners(db.engine()), {
+            name: sorted(m.tables) for name, m in installed.items()})
         self.assertEqual(db.revision(), db.HEAD)
 
     def test_the_seeded_sets(self):
@@ -126,14 +156,13 @@ class TestANewDatabase(SchemaCase):
         self.assertEqual(head(WIDGETS.location), WIDGETS.head)
 
     def test_the_plugin_declares_its_tables(self):
-        from mast_datapower.plugin import manifest
-        import mast_datapower.crypto.models  # noqa: F401
-        import mast_datapower.status.models  # noqa: F401
+        from mast.testsuite.conformance.plugin import manifest
+        import mast.testsuite.conformance.models  # noqa: F401
         from mast.jobs.models import Base
         self.assertEqual(
             set(manifest.migrations.tables),
-            {t for t in Base.metadata.tables if t.startswith("status_")}
-            | {"crypto_cert_cache"})
+            {t for t in Base.metadata.tables
+             if t.startswith("conformance_")})
         self.assertFalse(set(manifest.migrations.tables) &
                          schemas.CORE_TABLES)
 
@@ -143,41 +172,6 @@ class TestANewDatabasePostgres(PostgresMixin, TestANewDatabase):
 
 
 class TestOlderDatabases(SchemaCase):
-
-    def legacy(self, revision):
-        """Make the database one of the old scripts at `revision`: the
-        tables of the baselines (which are those of 4007), under the
-        version table of the old scripts."""
-        db.engine()
-        db.downgrade("0001")
-        db.configure(None)
-        with self.plain().begin() as connection:
-            for name in ("mast_schema_core", "mast_schema_datapower",
-                         "mast_schema_tables"):
-                connection.execute(text("DROP TABLE {}".format(name)))
-            Table("alembic_version", MetaData(),
-                  Column("version_num", String(32), primary_key=True)
-                  ).create(connection)
-            connection.execute(text(
-                "INSERT INTO alembic_version VALUES (:r)"), {"r": revision})
-        # Opened again only when it is used
-        db.configure(self.url)
-
-    def test_a_development_build_at_4007_is_taken_over(self):
-        known("dp1")
-        self.legacy("4007")
-        # Taken over at the baselines; core is newer than them
-        with self.assertRaises(schemas.SchemaOutdated):
-            self.reopen()
-        plain = self.plain()
-        self.assertEqual(schemas.revisions(plain),
-                         {"core": "0001", "datapower": "0001"})
-        self.assertNotIn("alembic_version", self.tables())
-        self.assertEqual(schemas.owners(plain)["datapower"], [
-            "status_latest", "status_rollups", "status_samples"])
-        db.upgrade(plain)
-        self.reopen()
-        self.assertEqual(registry.by_name("dp1").name, "dp1")
 
     def test_upgrade_db_takes_it_over(self):
         self.legacy("4007")
@@ -384,9 +378,9 @@ class TestManifest(SchemaCase):
 
     def test_a_retention_that_is_not_module_function(self):
         from dataclasses import replace
-        from mast_datapower.plugin import manifest
-        entry = mock.Mock(name="datapower")
-        entry.name = "datapower"
+        from mast.testsuite.conformance.plugin import manifest
+        entry = mock.Mock(name="conformance")
+        entry.name = "conformance"
         problem = plugins._check(entry, replace(manifest, retention="nope"),
                                  "mcindi-mast")
         self.assertEqual(problem[0], plugins.INVALID)

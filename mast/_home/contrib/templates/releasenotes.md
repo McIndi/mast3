@@ -421,6 +421,10 @@ it only reads or changes. The catalog of the API has `effect` and
 * The Commands page groups the commands by provider and category
 (`datapower · system`), and shows the command line and the permission
 path of each command.
+* **The tests of each plugin come with it** (step 14). `mast selftest`
+runs the tests of core and of each installed plugin, and core's tests
+use a small plugin of their own in place of DataPower, so that a home
+with only core, or with core and Linux, tests itself too.
 
 ## Fixed
 

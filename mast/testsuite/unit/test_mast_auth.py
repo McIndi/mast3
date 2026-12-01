@@ -44,13 +44,14 @@ OTHER = "another long password"
 
 
 # The groups that give what each role of MAST 3.x and of the first 4.0
-# homes gave: an operator also runs the commands of DataPower and uses
-# the stored credentials
+# homes gave: an operator also runs the commands of the plugins (the
+# group PROVIDER-operator of each plugin that has one) and uses the
+# stored credentials
 _ROLE_GROUPS = {
     "viewer": ["viewer", "test-readers"],
-    "operator": ["viewer", "operator", "datapower-operator",
+    "operator": ["viewer", "operator", "conformance-operator",
                  "test-operators"],
-    "admin": ["viewer", "operator", "admin", "datapower-operator",
+    "admin": ["viewer", "operator", "admin", "conformance-operator",
               "test-operators"],
 }
 
@@ -84,7 +85,18 @@ def as_role(role):
                  "allow": ["r", "w", "x"], "scope": {"all": True}}
                 for provider in TEST_PROVIDERS])
             permissions.add_group("test-operators", sets=["test-operators"])
+    if "conformance-operator" in groups:
+        groups = groups + _plugin_operators()
     return list(groups)
+
+
+def _plugin_operators():
+    """The operator groups of the installed plugins but the conformance
+    plugin's (datapower-operator...), as the tests of a plugin need."""
+    from mast import plugins
+    return sorted(g.name for provider, manifest in plugins.manifests().items()
+                  if provider != "conformance" for g in manifest.groups
+                  if g.name == provider + "-operator")
 
 
 # The providers of the commands that the tests register
@@ -174,17 +186,17 @@ class TestAuthorize(SqliteCase):
         self.assertFalse(auth.may(self.viewer, "submit"))
         self.assertTrue(auth.may(self.operator, "submit"))
         self.assertTrue(auth.may(self.operator, "submit",
-                                 command="datapower.save", targets=["dp1"]))
+                                 command="conformance.add-item", targets=["dp1"]))
         self.assertFalse(auth.may(self.viewer, "submit",
-                                  command="datapower.list-domains",
+                                  command="conformance.list-items",
                                   targets=["dp1"]))
         self.assertTrue(auth.may(self.admin, "use-credential",
                                  resource="dp-admin", targets=["dp1"]))
         self.assertFalse(auth.may(self.viewer, "use-credential",
                                   resource="dp-admin", targets=["dp1"]))
         with self.assertRaisesRegex(auth.Forbidden,
-                                    "vera may not run datapower.save"):
-            auth.authorize(self.viewer, "submit", command="datapower.save",
+                                    "vera may not run conformance.add-item"):
+            auth.authorize(self.viewer, "submit", command="conformance.add-item",
                            targets=["dp1"])
 
     def test_cancel(self):
