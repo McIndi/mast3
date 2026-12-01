@@ -891,23 +891,23 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "alembic" },
-    { name = "cherrypy" },
-    { name = "colorama" },
-    { name = "cryptography" },
-    { name = "dulwich" },
-    { name = "flask" },
-    { name = "lxml" },
-    { name = "markdown" },
-    { name = "openpyxl" },
-    { name = "packaging" },
-    { name = "paramiko" },
-    { name = "psycopg", extras = ["binary"] },
-    { name = "pydantic", specifier = ">=2" },
-    { name = "pygments" },
+    { name = "alembic", specifier = ">=1.9.0" },
+    { name = "cherrypy", specifier = ">=18.10.0" },
+    { name = "colorama", specifier = ">=0.3.9" },
+    { name = "cryptography", specifier = ">=43.0.0" },
+    { name = "dulwich", specifier = ">=0.21.0" },
+    { name = "flask", specifier = ">=3.0.0" },
+    { name = "lxml", specifier = ">=5.3.0" },
+    { name = "markdown", specifier = ">=3.3.5" },
+    { name = "openpyxl", specifier = ">=2.6.0" },
+    { name = "packaging", specifier = ">=21.0" },
+    { name = "paramiko", specifier = ">=3.4.1" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2.2" },
+    { name = "pydantic", specifier = ">=2.9.0" },
+    { name = "pygments", specifier = ">=2.5.0" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
-    { name = "requests" },
-    { name = "sqlalchemy", specifier = ">=2" },
+    { name = "requests", specifier = ">=2.25.0" },
+    { name = "sqlalchemy", specifier = ">=2.0.31" },
 ]
 
 [package.metadata.requires-dev]
@@ -915,7 +915,7 @@ dev = [
     { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "mcindi-mast-datapower", editable = "plugins/mast-datapower" },
     { name = "mcindi-mast-linux", editable = "plugins/mast-linux" },
-    { name = "pytest" },
+    { name = "pytest", specifier = ">=9.0.0" },
 ]
 
 [[package]]
@@ -935,14 +935,14 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "flask" },
-    { name = "lxml" },
+    { name = "flask", specifier = ">=3.0.0" },
+    { name = "lxml", specifier = ">=5.3.0" },
     { name = "mcindi-mast", editable = "." },
-    { name = "openpyxl" },
-    { name = "paramiko" },
-    { name = "pyopenssl" },
+    { name = "openpyxl", specifier = ">=2.6.0" },
+    { name = "paramiko", specifier = ">=3.4.1" },
+    { name = "pyopenssl", specifier = ">=24.2.1" },
     { name = "pyreadline3", marker = "sys_platform == 'win32'" },
-    { name = "python-dateutil" },
+    { name = "python-dateutil", specifier = ">=2.7.0" },
 ]
 
 [[package]]
@@ -957,7 +957,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "mcindi-mast", editable = "." },
-    { name = "paramiko" },
+    { name = "paramiko", specifier = ">=3.4.1" },
 ]
 
 [[package]]

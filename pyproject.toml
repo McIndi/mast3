@@ -44,20 +44,24 @@ classifiers = [
 requires-python = ">=3.13"
 # uv.lock pins these for every platform. After a change here, run `uv lock`
 # and commit uv.lock. The installer bundles exactly what the lock lists.
+# The lower bounds are the oldest versions that the tests pass with on
+# the oldest Python (the CI job `dependencies`, lowest-direct; found on
+# 2026-12-01): change one only with that job.
 dependencies = [
     # The command line and the help.
-    "pydantic>=2", "markdown", "pygments", "colorama",
+    "pydantic>=2.9.0", "markdown>=3.3.5", "pygments>=2.5.0", "colorama>=0.3.9",
     # The versions of MAST that a plugin supports (mast.plugins).
-    "packaging",
+    "packaging>=21.0",
     # The web GUI: a Flask app served by CherryPy.
-    "flask", "cherrypy",
+    "flask>=3.0.0", "cherrypy>=18.10.0",
     # SSH host keys (mast.trust), the crypto export (openpyxl) and the
     # test runner of mast.test (lxml).
-    "lxml", "paramiko", "openpyxl",
+    "lxml>=5.3.0", "paramiko>=3.4.1", "openpyxl>=2.6.0",
     # The job queue. psycopg is the PostgreSQL driver.
-    "sqlalchemy>=2", "alembic", "cryptography", "psycopg[binary]",
+    "sqlalchemy>=2.0.31", "alembic>=1.9.0", "cryptography>=43.0.0",
+    "psycopg[binary]>=3.2.2",
     # Only for the scripts in contrib.
-    "requests", "dulwich",
+    "requests>=2.25.0", "dulwich>=0.21.0",
     # The Windows service of mastd.
     "pywin32; sys_platform == 'win32'",
 ]
@@ -67,7 +71,7 @@ dependencies = [
 # checkout run with them installed.
 dev = [
     "jsonschema>=4.26.0",
-    "pytest",
+    "pytest>=9.0.0",
     "mcindi-mast-datapower",
     "mcindi-mast-linux",
 ]

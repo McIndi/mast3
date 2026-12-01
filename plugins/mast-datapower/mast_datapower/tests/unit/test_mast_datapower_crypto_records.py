@@ -255,7 +255,7 @@ class TestOlderTables(SqliteCase):
         db.upgrade(plain)
         self.assertTrue(there())
         found = schemas.revisions(plain)
-        self.assertEqual((found["core"], found["datapower"]), ("0006", "0002"))
+        self.assertEqual((found["core"], found["datapower"]), (schemas.CORE_HEAD, "0002"))
 
 
 class TestOlderTablesPostgres(PostgresMixin, TestOlderTables):

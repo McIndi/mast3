@@ -216,6 +216,19 @@ class Worker(Base):
     last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 
+class Deployment(Base):
+    """The package set of the deployment, one row (see
+    `mast.jobs.deployment`)."""
+    __tablename__ = "deployment"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # {distribution: version}
+    packages: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # When mast jobs upgrade-db recorded it (ISO 8601, UTC)
+    recorded_at: Mapped[str | None] = mapped_column(String(32),
+                                                    nullable=True)
+
+
 class Schedule(Base):
     """A command that the scheduler of mastd puts in the queue when its
     cron expression is due (see mast.jobs.schedules)."""

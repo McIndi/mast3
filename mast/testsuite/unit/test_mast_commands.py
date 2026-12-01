@@ -453,6 +453,68 @@ class TestPluginApi(PluginsCase):
         self.assertIn("plugin API 1", err)
 
 
+class TestCoreAndPluginVersions(PluginsCase):
+    """The versions of core that a plugin takes (`Manifest.core`), in
+    both directions (step 14 of docs/design/mast-4.0.md): a newer core
+    with an older plugin, an older core with a newer plugin."""
+
+    def loads(self, core_version, supported):
+        entry_point, _ = fake_plugin("acme", core=supported)
+        self.use(entry_point)
+        with mock.patch.object(plugins, "_core_version",
+                               lambda: core_version):
+            registry.commands()
+            return plugins.failure("acme")
+
+    def test_the_combinations(self):
+        cases = (
+            # A newer core with an older plugin of the same major version
+            ("4.0.0", ">=4.0.0.dev0,<5", True),
+            ("4.7.2", ">=4.0.0.dev0,<5", True),
+            ("4.1.0.dev3", ">=4.1.0.dev0,<5", True),
+            # An older core with a newer plugin
+            ("4.0.0", ">=4.2,<5", False),
+            ("4.1.9", ">=4.2,<5", False),
+            # Another major version of core
+            ("5.0.0", ">=4.0.0.dev0,<5", False),
+            ("3.4.1", ">=4.0.0.dev0,<5", False))
+        for core_version, supported, loaded in cases:
+            with self.subTest(core=core_version, supported=supported):
+                found = self.loads(core_version, supported)
+                if loaded:
+                    self.assertIsNone(found)
+                else:
+                    self.assertEqual(found.problem, plugins.INCOMPATIBLE)
+                    self.assertIn("it needs MAST {}, and this is MAST "
+                                  "{}".format(supported, core_version),
+                                  found.reason)
+
+    def test_the_installed_plugins_take_the_whole_4x_line(self):
+        """And their distributions need the same versions of mcindi-mast
+        as their manifests say."""
+        from packaging.requirements import Requirement
+        from packaging.specifiers import SpecifierSet
+        found = 0
+        for entry_point in importlib.metadata.entry_points(
+                group=plugins.GROUP):
+            manifest = entry_point.load()
+            supported = SpecifierSet(manifest.core)
+            with self.subTest(plugin=entry_point.name):
+                for version in ("4.0.0", "4.0.1", "4.99.0"):
+                    self.assertIn(version, supported)
+                for version in ("3.4.1", "5.0.0"):
+                    self.assertNotIn(version, supported)
+                requirements = [
+                    Requirement(text) for text in
+                    entry_point.dist.requires or ()]
+                core = [r for r in requirements if r.name == "mcindi-mast"]
+                self.assertEqual(len(core), 1, requirements)
+                self.assertEqual(core[0].specifier, supported)
+            found += 1
+        if not found:
+            self.skipTest("no plugin is installed")
+
+
 class TestKinds(PluginsCase):
     """A target has a base kind and extensions; an extension extends a
     kind of any plugin, and inherits its capabilities and its

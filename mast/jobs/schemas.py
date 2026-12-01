@@ -59,13 +59,13 @@ __all__ = [
 
 CORE = "core"
 # The newest revision of the tables of core, in mast/jobs/migrations
-CORE_HEAD = "0006"
+CORE_HEAD = "0007"
 CORE_LOCATION = "mast.jobs:migrations"
 
 # The tables of core
 CORE_TABLES = frozenset((
     "jobs", "job_targets", "job_events", "job_results", "workers",
-    "schedules",
+    "schedules", "deployment",
     "users", "api_tokens",
     "targets", "target_extensions", "target_trust", "fleets",
     "fleet_members",
@@ -341,7 +341,8 @@ def upgrade(target):
     then each installed plugin that works with this core. Return
     `{owner: (before, after)}` for what changed (`"legacy"` for a
     database that was taken over). Several processes can
-    call this at the same time.
+    call this at the same time. It records the package set of this MAST
+    as the deployment's (`mast.jobs.deployment`).
     """
     from mast.jobs import db
     with target.connect() as connection:
@@ -362,6 +363,10 @@ def upgrade(target):
         if before.get(owner) != found.head and _compatible(owner, found):
             _migrate(target, owner, "upgrade", "head")
     after = revisions(target)
+    # The packages of this MAST are those of the deployment now
+    # (mast.jobs.deployment)
+    from mast.jobs import deployment
+    deployment.record(target)
     return dict(taken, **{owner: (before.get(owner), revision)
                           for owner, revision in after.items()
                           if before.get(owner) != revision})

@@ -239,7 +239,12 @@ def upgrade_db(params: UpgradeDb):
     or plugin, before the services start again; a program of MAST does
     not use a database whose tables are older. Several workers may run
     it at the same time. It needs no login: it is for the owner of the
-    home."""
+    home.
+
+    It also records the packages of this MAST (core and its plugins, and
+    their versions) as those of the deployment: a web server or a
+    worker with other packages does not start, and a worker that runs
+    stops taking jobs."""
     if params.dry_run:
         return _revisions_table()
     try:
@@ -248,11 +253,16 @@ def upgrade_db(params: UpgradeDb):
         print("mast jobs: the upgrade failed: "
               "{}".format(exc), file=sys.stderr)
         sys.exit(1)
+    from mast.jobs import deployment
+    packages = "The packages of the deployment: {}.".format(", ".join(
+        "{} {}".format(name, version) for name, version in
+        sorted(deployment.package_set().items())))
     if not changed:
-        return Text("The tables are up to date.")
+        return Text("The tables are up to date.\n" + packages)
     return Text("\n".join(
         "{}: {} -> {}".format(owner, before or "(none)", after)
-        for owner, (before, after) in sorted(changed.items())))
+        for owner, (before, after) in sorted(changed.items()))
+        + "\n" + packages)
 
 
 # Without an identity: see the module
