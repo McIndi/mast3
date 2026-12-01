@@ -14,6 +14,7 @@ host; a key file is known by its metadata.
 """
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -78,6 +79,15 @@ class CollectCase(LinuxCase):
     missing = ()
 
     def setUp(self):
+        # The fake host runs the operations for real, in a POSIX shell:
+        # an installation on Windows, or a minimal image with no find or
+        # openssl (a build container), cannot run them
+        if os.name != "posix":
+            self.skipTest("the operations of a host need a POSIX shell")
+        absent = [tool for tool in ("sh", "find", "grep", "openssl")
+                  if tool not in self.missing and not shutil.which(tool)]
+        if absent:
+            self.skipTest("not installed here: " + ", ".join(absent))
         super().setUp()
         self.server.stop()
         self.server = SSHServer(run=shell(self.missing))

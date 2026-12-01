@@ -210,7 +210,8 @@ jobs:
             python mast-setup --log-level 20 --plugins "$plugins"
           done
           ls dist
-          test "$(ls dist/*.zip | wc -l)" = 4
+          # wc -l pads its count with spaces on macOS
+          test "$(ls dist/*.zip | wc -l | tr -d " ")" = 4
 
       - name: Check the other bundles (Linux and macOS)
         if: runner.os != 'Windows'
