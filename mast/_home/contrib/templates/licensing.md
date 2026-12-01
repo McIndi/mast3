@@ -28,11 +28,13 @@ license; this page only says what it means in practice.
   to others, with the license.
 * **Personal use.** An individual may use MAST in production for their
   own purposes.
-* **Smaller organizations.** A company, non-profit, government body or
-  other organization (with its affiliates) may use MAST in production if,
-  in its most recent fiscal year, it had less than US$10,000,000 in
-  revenue and raised less than US$10,000,000 in funding (such as
-  investment, grants, donations and appropriations).
+* **Smaller organizations.** A company, non-profit, educational
+  institution, government body or other organization may use MAST in
+  production if, together with its affiliates, it had less than
+  US$10,000,000 in total finances in its most recent fiscal year. Total
+  finances are annual revenue plus capital raised or, for a public body
+  or a non-profit, its annual budget. The same rule applies to every
+  kind of organization.
 
 ## What needs a commercial license
 
