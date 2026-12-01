@@ -626,17 +626,26 @@ class Cli(object):
                 sys.exit(1)
 
     def _authorize(self, command):
-        """A command of core that runs here, not as a job, needs what its
-        path allows (`mast.jobs.auth.authorize`): `mast users add` needs
-        `x` and `w` on `mast/core/add-user`. A command with `anonymous`
-        (`mast users add-first-admin`) checks for itself."""
+        """A command that runs here, not as a job, needs what its path
+        allows (`mast.jobs.auth.authorize`): `mast users add` needs `x`
+        and `w` on `mast/core/add-user`. A command of a plugin that is
+        never queued (`queued=False`) is checked as the API checks it
+        (`mast.web.api.submit`). A command with `anonymous`
+        (`mast users add-first-admin`), or with `checks_itself`
+        (`mast jobs cancel`: the function that it calls decides, as for
+        the API), checks for itself. A `Cli` with no provider (a script)
+        checks nothing."""
         from mast.roots import CORE
-        if self.provider != CORE or getattr(command, "anonymous", False):
+        if (self.provider is None or getattr(command, "anonymous", False)
+                or getattr(command, "checks_itself", False)):
             return
         # Imported here, because mast.jobs imports this module
         from mast.jobs.auth import Forbidden, authorize, cli_principal
         try:
-            authorize(cli_principal(), command.id)
+            if self.provider == CORE:
+                authorize(cli_principal(), command.id)
+            else:
+                authorize(cli_principal(), "submit", command=command.id)
         except Forbidden as exc:
             command.parser.exit(1, "{}: error: {}\n".format(
                 command.parser.prog, exc))

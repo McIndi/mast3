@@ -498,7 +498,6 @@ def submit():
     found = catalog.find(str(body.get("command") or ""))
     command_id = found.id
     who = principal()
-    jobs_auth.authorize(who, "submit", command=command_id)
     job_id = jobs.new_job_id()
     values, problems = catalog.job_values(
         found, body.get("params"), job_id, _upload_path)
@@ -510,8 +509,23 @@ def submit():
         return error(422, "; ".join(cli_params.error_messages(
             found.model, exc, flags=False)),
             _validation_fields(found.model, exc))
+    # A command that is not queued has no target. A job is checked on
+    # its targets, as on the command line (`mast.jobs.queue.submit`
+    # checks it again): a check of the command alone would count the
+    # denials of every target.
     if not getattr(found, "queued", True):
+        jobs_auth.authorize(who, "submit", command=command_id)
         return _run_now(found, params, values)
+    from mast import registry
+    try:
+        targets = [target.name for target in registry.resolve(
+            queue.appliance_names(found.model, params))]
+    except registry.UnknownName:
+        # mast.jobs.queue.submit refuses it (TargetRefused)
+        targets = None
+    if targets is not None:
+        jobs_auth.authorize(who, "submit", command=command_id,
+                            targets=targets)
     jobs_client.start(command_id, params, principal=who, job_id=job_id)
     make_logger("mast.web.access").info(
         "{} submitted the job {} ({})".format(who.name, job_id, command_id))

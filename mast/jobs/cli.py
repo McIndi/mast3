@@ -164,11 +164,28 @@ def cancel(params: JobParams):
 
     A job that waits is cancelled now. A job that runs stops at its
     next step, and what it did before that is not undone."""
-    info = queue.cancel(_job(params.job), principal=cli_principal())
+    job_id = params.job.strip().lower()
+    try:
+        # A whole id: one may cancel one's own job without reading the
+        # jobs, as with the API. Finding a job by the start of its id
+        # reads them.
+        queue.get(job_id)
+    except queue.JobNotFound:
+        job_id = _job(params.job)
+    try:
+        info = queue.cancel(job_id, principal=cli_principal())
+    except Forbidden as exc:
+        print("mast jobs: {}".format(exc), file=sys.stderr)
+        sys.exit(1)
     if info.finished:
         return Text("The job {} is {}.".format(info.id, info.status))
     return Text("Asked to cancel the job {}. It stops at its next "
                 "step.".format(info.id))
+
+
+# mast.jobs.queue.cancel decides, as for the API: core.cancel-job (x)
+# for any job, or mast/core/cancel-own-job for one's own
+jobs_cli.commands["cancel"].checks_itself = True
 
 
 @jobs_cli.command("workers", effect="read", id="list-workers")
