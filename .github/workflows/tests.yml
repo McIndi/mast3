@@ -183,3 +183,57 @@ jobs:
           docker logs web
           test "$code" = "503"
           docker exec web id -u | grep -qx 10001
+
+  # Each bundle of the installer (step 14 of docs/design/mast-4.0.md),
+  # tested as it is installed: the packages of the plugins that are not
+  # in the bundle are absent, not only disabled. `mast selftest` runs the
+  # unit and regression tests of core, with its conformance plugin, and
+  # those of each plugin of the bundle.
+  bundle:
+    name: bundle (${{ matrix.plugins }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        plugins: [none, linux, datapower, all]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: "3.15"
+      - uses: actions/cache@v4
+        with:
+          path: build-cache
+          key: python-build-standalone-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pyproject.toml') }}
+          restore-keys: python-build-standalone-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install the build dependencies from uv.lock
+        run: uv sync --locked
+      - name: Build the installer of the bundle
+        run: uv run --locked python mast-setup --log-level 30 --plugins ${{ matrix.plugins }}
+      - name: Unzip the installer
+        run: |
+          mkdir "$RUNNER_TEMP/mast"
+          unzip -q dist/*.zip -d "$RUNNER_TEMP/mast"
+      # Each plugin of the bundle is loaded, and the package of each
+      # other plugin cannot even be imported. (set -e ignores a command
+      # negated with !, so the absent plugins fail explicitly.)
+      - name: Check the plugins of the bundle
+        working-directory: ${{ runner.temp }}/mast
+        run: |
+          ./mast plugins list | tee plugins.txt
+          for plugin in datapower linux; do
+            case "${{ matrix.plugins }}" in
+              all|"$plugin")
+                grep -qE "^$plugin .* loaded" plugins.txt
+                ./mast-python -c "import mast_$plugin" ;;
+              *)
+                if grep -q "^$plugin " plugins.txt ||
+                    ./mast-python -c "import mast_$plugin" 2>/dev/null; then
+                  echo "::error::$plugin is not in this bundle, but is installed"
+                  exit 1
+                fi ;;
+            esac
+          done
+      - name: Run the unit and regression tests of the bundle
+        working-directory: ${{ runner.temp }}/mast
+        run: ./mast selftest -u -r
