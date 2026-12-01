@@ -19,9 +19,9 @@ GPLv3. Evaluation and personal use are free, and so is production use
 by an organization whose total finances were less than US$10 million in
 its last fiscal year (revenue plus capital raised, or the budget of a
 public body or non-profit, with its affiliates); a larger organization needs
-a commercial license from McIndi Solutions. No license, free or
-commercial, allows offering MAST to others as a hosted or managed
-service, or using it to provide managed services to others. Each version becomes
+a commercial license from McIndi Solutions. No one, whatever
+their size, may host MAST for others as a managed service or resell
+access to it. Each version becomes
 GPL-3.0-only four years after its release. You may write plugins under
 the license of your choice. MAST 3.x stays under the GPLv3, with
 best-effort security fixes for issues reported before January 1, 2029.

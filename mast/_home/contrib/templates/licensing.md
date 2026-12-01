@@ -44,19 +44,10 @@ also sells commercial support.
 
 ## No managed services
 
-No one may offer MAST to others as a hosted or managed service, or use
-MAST to provide managed services to others, whatever the size of the
-organization, and a commercial license does not allow it either. This
-includes:
-
-* a service that gives others access to MAST: its web UI, its API or its
-  commands;
-* a service in which you run MAST to manage DataPower appliances, Linux
-  hosts or other systems that belong to others or that you run for
-  them;
-
-whether or not for a fee. "Others" are anyone but you and, for an
-organization, its affiliates.
+No one, whatever the size of their organization, may host MAST for
+others as a managed service or resell access to it (its web UI, its API
+or its commands). "Others" are anyone but you and, for an organization,
+its affiliates.
 
 ## Plugins
 
