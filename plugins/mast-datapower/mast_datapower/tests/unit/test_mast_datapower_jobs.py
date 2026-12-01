@@ -51,6 +51,18 @@ class TestCommandLine(CliCase):
         self.assertTrue(out.strip())
         self.assertEqual(jobs.list_jobs(), [])
 
+    def test_xor_needs_no_identity(self):
+        # A script runs it before it logs in (the release workflow does,
+        # in a new installation)
+        from mast.jobs.auth import Forbidden
+        from mast_datapower.system import cli as system
+        nobody = Forbidden("MAST does not know who you are")
+        with mock.patch("mast.jobs.auth.cli_principal", side_effect=nobody):
+            status, out, err = self.run_cli(
+                "xor", "-s", "admin:hunter2", cli=system)
+            self.assertEqual(status, 0, err)
+            self.assertTrue(out.strip())
+
     def test_commands_that_only_read_are_not_exclusive(self):
         self.assertFalse(jobs.resolve("datapower.get-status").exclusive)
         self.assertFalse(jobs.resolve("datapower.list-users").exclusive)

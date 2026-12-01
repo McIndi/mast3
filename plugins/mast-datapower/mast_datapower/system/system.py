@@ -263,6 +263,11 @@ TOO HEAVILY ON THIS SECURITY**"""
     return Text(xorencode(params.string))
 
 
+# It only encodes the string that it is given, and reads nothing of MAST:
+# a script runs it before it logs in, as it did in 3.x
+cli.commands["xor"].anonymous = True
+
+
 class CredentialChecks(Table):
     """The result of check-credentials: one row for each appliance. The
     columns are named in mast.credentials, which reads them."""
