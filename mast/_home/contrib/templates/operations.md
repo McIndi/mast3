@@ -1257,6 +1257,57 @@ back only for those with `r` on its command on all of its targets (see
 "Who a job runs as, and who may read it"). The API has the same under `/api/v1/permission-sets`,
 `/api/v1/groups` and `/api/v1/permissions/check` (admins).
 
+### Examples
+
+Each example is a file for `mast permissions add -n NAME -f FILE`. Put
+the set in a group, and the users in the group. Check the result with
+`mast permissions check` before you rely on it.
+
+**An auditor who reads every appliance, but not its files.**
+`get-file` can read keys and configuration with secrets, so it is denied
+by name; the denial wins over the wildcard:
+
+    :::json
+    {"description": "Read every DataPower appliance, not its files",
+     "rules": [
+      {"path": "mast/datapower/list-*", "allow": ["r", "x"], "scope": {"all": true}},
+      {"path": "mast/datapower/get-*", "allow": ["r", "x"], "scope": {"all": true}},
+      {"path": "mast/datapower/get-file", "deny": ["x"]}]}
+
+**A change freeze in production.** Operators keep every DataPower
+command on the lab fleet, and only what reads on the fleet `prod`. A
+command that changes needs `w`, and the denial of `w` on `prod` stops
+every such command there, including those of a newer plugin version:
+
+    :::json
+    {"description": "Operate the lab; only read production",
+     "rules": [
+      {"path": "mast/datapower/*", "allow": ["r", "w", "x"], "scope": {"fleets": ["lab", "prod"]}},
+      {"path": "mast/datapower/*", "deny": ["w"], "scope": {"fleets": ["prod"]}}]}
+
+**A service account for the nightly backups.** It runs one command on
+one fleet, with one stored credential:
+
+    :::bash
+    ./mast users add-service -u nightly
+    ./mast permissions add -n nightly-backups -f nightly-backups.json
+    ./mast groups add -n nightly-backups -s nightly-backups
+    ./mast groups add-member -n nightly-backups -u nightly
+
+    :::json
+    {"description": "Back up the lab each night",
+     "rules": [
+      {"path": "mast/datapower/normal-backup", "allow": ["r", "x"], "scope": {"fleets": ["lab"]}},
+      {"path": "mast/credentials/dp-backup", "allow": ["x"], "scope": {"fleets": ["lab"]}}]}
+
+**The Linux hosts of one team.** Everything of the Linux plugin, on
+their fleet only:
+
+    :::json
+    {"description": "The web team's Linux hosts",
+     "rules": [
+      {"path": "mast/linux/*", "allow": ["r", "w", "x"], "scope": {"fleets": ["web"]}}]}
+
 ## Sessions
 
 A session ends:
@@ -1372,7 +1423,7 @@ it reaches `max_bytes`. MAST does not delete old log folders. Delete
 them on a schedule, for example the folders older than 30 days:
 
     :::bash
-    find /opt/mast/var/log -mindepth 2 -maxdepth 2 -type d -mtime +30 -exec rm -rf {{}} +
+    find /opt/mast/var/log -mindepth 2 -maxdepth 2 -type d -mtime +30 -exec rm -rf {} +
 
 The web server also writes `var/log/flask.log`.
 
@@ -1410,7 +1461,104 @@ Read the release notes first: "Changes that need your attention" lists
 what can change for your scripts. Keep the old folder until you know
 that the new version works.
 
+Every program of one deployment (each `mast web`, `mast worker` and
+`mastd` that uses the same database, on every machine and in every
+container) must have the same packages: the same version of MAST and of
+each plugin, and the same plugins. `mast jobs upgrade-db` records the
+packages of the installation that runs it, and prints them. A web
+server or a worker with other packages does not start, and says what
+differs; a worker that runs when another set is recorded takes no more
+jobs, and stops when its running jobs end. So upgrade every
+installation of the deployment before you start any of them again. The
+same holds for installing or removing a plugin.
+
+## Going back
+
+Take a backup of the database (and of `etc/local`) before an upgrade:
+going back to it is the simplest way. Keep the output of `./mast jobs
+upgrade-db --dry-run` from before the upgrade too: it has the revision
+of the tables of core and of each plugin. Without a backup:
+
+1. Stop the programs of MAST.
+2. With the **new** version (it has the migrations to undo), take the
+tables back: `./mast jobs downgrade-db -o PLUGIN -r REVISION -y` for each
+plugin whose tables changed, then `./mast jobs downgrade-db -r REVISION
+-y` for core, to the revisions from before the upgrade. What the newer
+tables held is dropped.
+3. Put the old folder back, run `./mast jobs upgrade-db` in it (it
+changes no table; it records the old packages), and start the programs
+again.
+
+An upgrade from MAST 3.x cannot be taken back this way: keep the 3.x
+installation and its database until 4.0 works.
+
+# Recovery
+
+**Restore a backup.** Stop every program of MAST. Put back `etc/local`
+and the database (`var/jobs`, or the PostgreSQL database) from the same
+backup: the keys in `etc/local` must be those that encrypted that
+database. Put back `etc/crypto`, `etc/crontab` and `var/backups` too.
+If the installation is newer than the backup, run `./mast jobs
+upgrade-db`. Start the programs.
+
+**A lost key.** MAST makes a missing key file again, so a lost key
+shows up as data that cannot be read, not as a missing file:
+
+* `credentials.key`: the stored credentials cannot be decrypted. Restore
+the key from its backup. Without one, delete each stored credential and
+add it again (`mast credentials delete`, `mast credentials add`); the
+bindings and permissions refer to the name, so add them with the same
+names.
+* `jobs.key`: the jobs that wait and were queued with a secret cannot
+run; cancel them and submit them again. Finished jobs keep their
+results.
+* `server.key`: every session of the web GUI ends; users log in again.
+* A token file of a service account (`etc/local/tokens/NAME.token`):
+`mast users rotate-token -u NAME` as an admin writes a new one.
+
+**No admin can log in.** Only an admin can give an admin a new
+password, and MAST has no other way to do it, on purpose: whoever
+could reset the password of an admin without being one could take over
+MAST. So an admin who forgot their password, and has no other admin to
+help them, stays locked out. Prevent it the way IBM DataPower advises
+for its own admin accounts: keep **two admins**.
+
+* One admin for daily use.
+* One **break-glass** admin, used only to recover the other. Give it a
+long password, keep that password sealed (in a password vault or a
+safe, with the procedure to use it), and never use it for anything
+else. Each login to the web GUI, and each failed one, is in the log
+`mast.web.auth.log`, with the address of the client: look there for
+any use of it.
+
+To recover: log in as the break-glass admin, give the daily admin a new
+password (`mast users set-password -u alice -t`, so that they change it
+at their next login), log out, and change the password of the
+break-glass admin and seal it again.
+
+`mast users add-first-admin` makes an admin with no login only while no
+enabled user may manage the users: after every admin was disabled or
+deleted, not after a forgotten password.
+
+**A failed upgrade of the tables.** `mast jobs upgrade-db` upgrades core
+and then each plugin, one after the other. If one fails, it says why
+and stops; what it upgraded before stays upgraded. Fix the cause and run
+it again. A plugin whose tables are not up to date is left out
+(`mast plugins list` says why) and core goes on. See "Going back" to
+take the tables back instead.
+
+**A plugin that does not load.** `mast plugins list` says why, and what
+to do. Its targets, jobs, results and tables stay; its commands come
+back when it loads again. `mast jobs purge-tables -o PLUGIN -y` drops
+the tables of a plugin that you uninstalled for good.
+
 # Troubleshooting
+
+**`This program of MAST has other packages than the programs of its
+deployment`**: this installation has another version of MAST or of a
+plugin, or another set of plugins, than the one that `mast jobs
+upgrade-db` recorded. The message lists each difference. Install the
+same packages here, or finish the upgrade (see "Upgrades").
 
 **`MAST_HOME is not set and neither ... is in a MAST home`**: a program
 of MAST was started outside its home without a launcher. Use the

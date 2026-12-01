@@ -3,25 +3,15 @@ from mast.cli import Params, Option
 import mast.config
 import mast.cron
 import mast._daemon
-import mast_datapower.accounts
-import mast_datapower.backups
-import mast_datapower.crypto
-import mast_datapower.datapower
-import mast_datapower.deployment
-import mast_datapower.developer
-import mast_datapower.network
-import mast_datapower.ssh
-import mast_datapower.status
-import mast_datapower.system
 import mast.hashes
 import mast.home
 import mast.jobs
 import mast.logging
-import mast_datapower.plugin_utils
 import mast.pprint
 import mast.timestamp
 import mast.xor
 
+import importlib
 import re
 import os
 import inspect
@@ -162,30 +152,31 @@ tpl = r"""
 </html>
 """
 
-api_modules = LastUpdatedOrderedDict([
-    (mast.cli, LastUpdatedOrderedDict()),
-    (mast.config, LastUpdatedOrderedDict()),
-    (mast.cron, LastUpdatedOrderedDict()),
-    (mast._daemon, LastUpdatedOrderedDict()),
-    (mast_datapower.datapower, LastUpdatedOrderedDict()),
-    (mast.hashes, LastUpdatedOrderedDict()),
-    (mast.home, LastUpdatedOrderedDict()),
-    (mast.jobs, LastUpdatedOrderedDict()),
-    (mast.logging, LastUpdatedOrderedDict()),
-    (mast_datapower.plugin_utils, LastUpdatedOrderedDict()),
-    (mast.pprint, LastUpdatedOrderedDict()),
-    (mast.timestamp, LastUpdatedOrderedDict()),
-    (mast.xor, LastUpdatedOrderedDict()),
-    (mast_datapower.accounts, LastUpdatedOrderedDict()),
-    (mast_datapower.backups, LastUpdatedOrderedDict()),
-    (mast_datapower.crypto, LastUpdatedOrderedDict()),
-    (mast_datapower.deployment, LastUpdatedOrderedDict()),
-    (mast_datapower.developer, LastUpdatedOrderedDict()),
-    (mast_datapower.network, LastUpdatedOrderedDict()),
-    (mast_datapower.ssh, LastUpdatedOrderedDict()),
-    (mast_datapower.status, LastUpdatedOrderedDict()),
-    (mast_datapower.system, LastUpdatedOrderedDict())
-])
+# The modules of the API Reference, in its order. Those of a plugin
+# that is not installed (a home with core alone) are left out.
+API_MODULES = (
+    "mast.cli", "mast.config", "mast.cron", "mast._daemon",
+    "mast_datapower.datapower", "mast.hashes", "mast.home", "mast.jobs",
+    "mast.logging", "mast_datapower.plugin_utils", "mast.pprint",
+    "mast.timestamp", "mast.xor", "mast_datapower.accounts",
+    "mast_datapower.backups", "mast_datapower.crypto",
+    "mast_datapower.deployment", "mast_datapower.developer",
+    "mast_datapower.network", "mast_datapower.ssh", "mast_datapower.status",
+    "mast_datapower.system")
+
+
+def _installed(names):
+    for name in names:
+        try:
+            yield importlib.import_module(name)
+        except ModuleNotFoundError as exc:
+            # Only the package of a plugin that is not installed
+            if name.startswith("mast.") or exc.name != name.split(".")[0]:
+                raise
+
+
+api_modules = LastUpdatedOrderedDict(
+    (module, LastUpdatedOrderedDict()) for module in _installed(API_MODULES))
 
 
 def get_objects(modules):
@@ -265,6 +256,56 @@ def generate_markdown(objects):
     return md
 
 
+def generate_cli_migration():
+    """The command lines of MAST 3.x and those of MAST 4.0 that replace
+    them (`mast.v3`), for the CLI Migration Map."""
+    from mast import v3
+    from mast.jobs import registry
+
+    def now(command_id):
+        try:
+            return "`{}`".format(registry.resolve(command_id).parser.prog)
+        except Exception:
+            provider = command_id.partition(".")[0]
+            return "`{}` (needs the {} plugin)".format(command_id, provider)
+
+    lines = [
+        "# Commands",
+        "",
+        "Each command of MAST 3.x, and the command of MAST 4.0 that "
+        "replaces it. The id is what schedules, the job queue and the "
+        "permission sets use: the 4.0 id `PROVIDER.NAME` has the "
+        "permission path `mast/PROVIDER/NAME`. `mast setup import-v3` "
+        "maps the schedules of 3.x with this table.",
+        "",
+        "| MAST 3.x | MAST 4.0 | 4.0 id |",
+        "|---|---|---|"]
+    for old, new in sorted(v3.COMMANDS.items()):
+        namespace, _, name = old.partition(".")
+        lines.append("| `mast-{} {}` | {} | `{}` |".format(
+            namespace, name, now(new), new))
+    lines += ["", "# Removed commands", "",
+              "| MAST 3.x | Why |", "|---|---|"]
+    for old, why in sorted(v3.REMOVED.items()):
+        namespace, _, name = old.partition(".")
+        lines.append("| `mast-{} {}` | {} |".format(namespace, name, why))
+    lines += ["", "# Renamed parameters", "",
+              "| MAST 3.x command | 3.x parameter | 4.0 parameter |",
+              "|---|---|---|"]
+    for old, renamed in sorted(v3.PARAMETERS.items()):
+        namespace, _, name = old.partition(".")
+        for before, after in sorted(renamed.items()):
+            lines.append("| `mast-{} {}` | `{}` | `{}` |".format(
+                namespace, name, before, after))
+    lines += ["", "# Launchers", "",
+              "Each program of MAST 3.x, and the root of `mast` that has "
+              "its commands now.", "",
+              "| MAST 3.x | MAST 4.0 |", "|---|---|"]
+    for old, new in sorted(v3.LAUNCHERS.items()):
+        lines.append("| `{}` | {} |".format(old, new))
+    return "\n".join(lines) + "\n"
+
+
 def generate_cli_reference():
     """The help of every root of the `mast` command and of each of its
     commands, from the command registry (the same parsers as the command
@@ -316,7 +357,9 @@ def main(params: Main):
             with open(in_file, "rb") as fin:
                 md = fin.read().decode()
 
-            md = md.format(os.environ["MAST_VERSION"])
+            # Only the placeholder of the version: a template has JSON
+            # and Python, with their braces, as they are
+            md = md.replace("{0}", os.environ["MAST_VERSION"])
             html = markdown.markdown(
                 md,
                 extensions=[
@@ -374,6 +417,22 @@ def main(params: Main):
     print(("Output: {}".format(filename)))
     with open(filename, "w") as fout:
         fout.write(cli_html)
+
+    migration_md = generate_cli_migration()
+    migration_md = "[Back to index](./index.html)\n\n<h1>MAST for IBM DataPower Version {}</h1><h2>CLI Migration Map: MAST 3.x to {}</h2>\n\n[TOC]\n\n{}".format(os.environ["MAST_VERSION"], os.environ["MAST_VERSION"], migration_md)
+    migration_html = markdown.markdown(
+        migration_md,
+        extensions=[
+            TocExtension(title="Table of Contents"),
+            CodeHiliteExtension(guess_lang=False),
+            "tables"])
+    migration_html = tpl.replace("<%content%>", migration_html)
+    for name, text in (("CLIMigration.md", migration_md),
+                       ("CLIMigration.html", migration_html)):
+        filename = os.path.join(out_dir, name)
+        print(("Output: {}".format(filename)))
+        with open(filename, "w") as fout:
+            fout.write(text)
 
 
 if __name__ == "__main__":

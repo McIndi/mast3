@@ -4,7 +4,8 @@ name: release
 # to a published GitHub release. The installers are only built if the unit and
 # integration tests pass for the tagged commit, and if no package of uv.lock
 # has a known vulnerability. The release also gets the report of that check
-# and a software bill of materials (SBOM) of the packages.
+# and a software bill of materials (SBOM) of the packages, and each
+# installer and image an attestation of its build and of its SBOM.
 
 on:
   push:
@@ -263,48 +264,66 @@ jobs:
   # The images of MAST (files/container) on GHCR, one for each bundle:
   # VERSION is core with both plugins; VERSION-core, VERSION-linux and
   # VERSION-datapower the others. latest follows the full bundle of the
-  # newest release of the line.
+  # newest release of the line. Each image gets an attestation of where
+  # it was built (SLSA provenance), kept in GHCR next to it.
   images:
     needs: [line, build]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        plugins: [all, none, linux, datapower]
+    name: image (${{ matrix.plugins }})
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v4
       - name: Log in to GHCR
         run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: Build, check and push the images
+      - name: Build, check and push the image
+        id: push
         env:
           LATEST: ${{ needs.line.outputs.latest }}
+          PLUGINS: ${{ matrix.plugins }}
         run: |
           # The tag names the images (4.0.0-rc1); mast version says the
           # version of the package (4.0.0), as the installer checks do
           version="${GITHUB_REF_NAME#v}"
           package=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mast"
-          for plugins in all none linux datapower; do
-            case "$plugins" in
-              all) tag="$version" ;;
-              none) tag="$version-core" ;;
-              *) tag="$version-$plugins" ;;
-            esac
-            docker build -f files/container/Containerfile \
-              --build-arg PLUGINS="$plugins" -t "$image:$tag" .
-            docker volume create "home-$plugins"
-            docker run --rm --read-only --tmpfs /tmp \
-              -v "home-$plugins:/mast/home" "$image:$tag" init
-            docker run --rm --read-only --tmpfs /tmp \
-              -v "home-$plugins:/mast/home" "$image:$tag" version \
-              | grep -F "Version $package"
-            docker push "$image:$tag"
-          done
+          case "$PLUGINS" in
+            all) tag="$version" ;;
+            none) tag="$version-core" ;;
+            *) tag="$version-$PLUGINS" ;;
+          esac
+          docker build -f files/container/Containerfile \
+            --build-arg PLUGINS="$PLUGINS" -t "$image:$tag" .
+          docker volume create home
+          docker run --rm --read-only --tmpfs /tmp \
+            -v home:/mast/home "$image:$tag" init
+          docker run --rm --read-only --tmpfs /tmp \
+            -v home:/mast/home "$image:$tag" version \
+            | grep -F "Version $package"
+          docker push "$image:$tag"
           case "$GITHUB_REF_NAME" in *-*) LATEST=false ;; esac
-          if [ "$LATEST" = "true" ]; then
-            docker tag "$image:$version" "$image:latest"
+          if [ "$PLUGINS" = "all" ] && [ "$LATEST" = "true" ]; then
+            docker tag "$image:$tag" "$image:latest"
             docker push "$image:latest"
           fi
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$tag")
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=${digest#*@}" >> "$GITHUB_OUTPUT"
+      - name: Attest the image
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ steps.push.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
 
   release:
     needs: [line, build]
@@ -312,6 +331,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -322,6 +344,18 @@ jobs:
         with:
           name: audit
           path: audit
+      # Each installer gets an attestation of where it was built (SLSA
+      # provenance), and one that the SBOM lists its packages. Check one
+      # with: gh attestation verify FILE -R OWNER/mast3
+      - name: Attest where the installers were built
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/*.zip
+      - name: Attest the SBOM of the installers
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/*.zip
+          sbom-path: audit/sbom.cdx.json
       - name: Publish a release with the installers
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,210 @@
+[Back to index](./index.html)
+
+<h1>MAST for IBM DataPower Version {0}</h1>
+<h2>Plugin Author's Guide</h2>
+
+[TOC]
+
+# Introduction
+
+A plugin gives MAST a new kind of target and the commands for it. The
+DataPower and Linux plugins are plugins like any other: core knows
+nothing of them. This guide is for the author of a new plugin. It says
+how to package one, what core does with it, and how to test it. The
+[Contributor's Guide](./contributing.html) ("How MAST is put together"
+and "Plugin API 1") has every field of the manifest in detail.
+
+A plugin can:
+
+* give kinds of target (`linux`, `datapower`), with their attributes,
+  their endpoints and the types of credential that they take, or extend
+  a kind of another plugin;
+* give commands, which run as jobs in the queue, with the permissions,
+  the schedules, the stored credentials and the web form that every
+  command has;
+* define groups of users with permission sets over its commands;
+* keep tables of its own in the database, with their migrations and
+  their retention;
+* collect the crypto inventory of its targets for `mast crypto
+  inventory`, and give posture rules;
+* show the status of its targets on the Targets page, add pages to the
+  web UI, and give files to the MAST home.
+
+A plugin cannot change the tables of core, give a kind or a command
+that core or another plugin has, or run a command without a job: core
+checks each of these and leaves out a plugin that breaks one.
+
+# A plugin is a Python distribution
+
+A plugin is a distribution (a wheel) with one entry point in the group
+`mast_plugin`. Its name is the *provider*: the root of its commands
+(`mast acme ...`) and of their permission paths (`mast/acme/...`). It
+needs `mcindi-mast` in the versions of core that it works with:
+
+    :::toml
+    [project]
+    name = "acme-mast-widgets"
+    version = "1.0.0"
+    requires-python = ">=3.13"
+    dependencies = [
+        # The same range as `core` in the manifest
+        "mcindi-mast>=4.0,<5",
+    ]
+
+    [project.entry-points.mast_plugin]
+    acme = "acme_mast.plugin:manifest"
+
+The entry point names the manifest. The module of the manifest imports
+nothing else of the plugin: MAST reads every manifest when it starts,
+and imports the commands, pages and the rest only when it needs them.
+
+# The manifest
+
+    :::python
+    from mast.plugins import Attribute, Endpoint, Group, Kind, Manifest
+
+    WIDGET = Kind(
+        "widget", "Acme widget",
+        credential_types=("password",),
+        attributes=(
+            Attribute("api_port", "port", default=8443,
+                      help="The port of the management API."),),
+        endpoints=(Endpoint("api", "tls", "api_port", "Management API"),))
+
+    manifest = Manifest(
+        provider="acme", title="Acme widgets", version="1.0.0",
+        api=1, core=">=4.0,<5",
+        commands="acme_mast.commands:cli",
+        kinds=(WIDGET,),
+        groups=(
+            Group("acme-reader", "Read every widget.", (
+                {"path": "mast/acme/list-*", "allow": ["r", "x"],
+                 "scope": {"all": True}},)),
+            Group("acme-operator", "Run every Acme command.", (
+                {"path": "mast/acme/*", "allow": ["r", "w", "x"],
+                 "scope": {"all": True}},)),
+        ),
+        tests="acme_mast.tests")
+
+* `api` is the plugin API that the plugin is made for. This MAST has
+  plugin API 1.
+* `core` is a version specifier of the versions of MAST that the plugin
+  works with. Give the whole major version (`>=4.0,<5`) unless you need
+  something newer, and keep it the same as the requirement of
+  `mcindi-mast` in `pyproject.toml`.
+* `version` is the version of the plugin. A job records the version of
+  the plugin that ran it.
+* `kinds`, `groups`, `migrations`, `retention`, `rule_packs`,
+  `collectors`, `choices`, `status`, `pages`, `home` and `tests` are
+  described in the Contributor's Guide.
+
+`mast plugins list` shows each installed plugin, whether it loaded, and
+if not, why and what to do. A plugin with one fault is left out whole:
+none of its commands or pages can be used, and the rest of MAST works.
+
+# Commands
+
+The commands are the commands of a `mast.cli.Cli` whose provider is the
+plugin. Each one takes one parameter, a `mast.cli.Params` model, and
+says what it does:
+
+    :::python
+    from mast import registry
+    from mast.cli import Cli, Option, Params, Table
+
+    cli = Cli(description="Acme widgets.", provider="acme",
+              targets=("widget",), prog="mast acme")
+
+
+    class WidgetParams(Params):
+        appliances: list[str] = Option(
+            default_factory=list, short="a", widget="appliances",
+            target=True, help="The widgets and fleets.")
+        credential: str | None = Option(
+            None, widget="stored_credential",
+            help="The name of a stored credential.")
+
+
+    @cli.command("list-ports", effect="read", exclusive=False)
+    def list_ports(params: WidgetParams):
+        """The ports of each widget."""
+        rows = []
+        for target in registry.resolve(list(params.appliances)):
+            rows.append([target.name, target.attr("api_port")])
+        return Table(("widget", "api port"), rows)
+
+* `effect` is `read` or `change`. A command that writes to a target,
+  even for a moment, changes. A user needs `x` on the path of a command
+  (`mast/acme/list-ports`) for each target, and also `w` if it changes.
+  Choose `read` only when it is true: permission sets and their
+  wildcards rely on it.
+* `targets` names the kinds that a command accepts (a kind of another
+  plugin too), or `needs` the capabilities of the targets. A parameter
+  with `target=True` holds targets and fleets; core resolves fleets and
+  refuses targets of another kind or that are not registered.
+* An option with `secret=True` (a password on the command line) is never
+  stored in clear and never shown in a result. A stored credential is
+  better: the user names it, and the worker gives the command the
+  secret only after it checked that the user may use it on those
+  targets.
+* A command returns a `mast.cli.Result` (`Text`, `Table`, ...). A result
+  that says which targets failed (`outcomes`) gives a job that fails on
+  some targets the status `partial`.
+* Every command runs as a job: on the command line, from the web UI,
+  from the API and from a schedule. Its function is called by a worker,
+  as the user that submitted it.
+
+# Testing
+
+Put the tests in the package, in `tests/unit` (and `tests/integration`
+for those that need a real target), and name the package in
+`Manifest.tests`. `mast selftest -u` then runs them with the tests of
+core, in a copy of the home, in every installation that has the plugin.
+
+The conformance plugin of core's tests,
+`mast/testsuite/conformance` in the
+[repository](https://github.com/McIndi/mast3), uses every part of the
+plugin API with devices that are not real. Read it as a complete
+example. Its fixtures follow the rule of every plugin's: no real
+password, key or token; `mast.testsuite.fixtures.scan` finds them, and
+your tests can call it on your own fixtures.
+
+Test your plugin with the oldest and the newest version of MAST that
+`core` admits, and with the oldest versions of your own dependencies.
+
+# Versions and deployments
+
+* A newer MAST of the same major version loads a plugin made for an
+  older one, as long as `core` admits it. A plugin that needs a newer
+  MAST is left out, and `mast plugins list` says which MAST it needs.
+* A plugin whose tables are not at the revision that it needs is left
+  out until `mast jobs upgrade-db` upgrades them. Never change a
+  migration that was released: add a new one. Every migration has a
+  downgrade.
+* Every program of one deployment must have the same packages.
+  Installing, upgrading or removing a plugin is an upgrade of the
+  deployment: stop its programs, change the packages of each
+  installation, run `mast jobs upgrade-db` once, and start them.
+* When a plugin is uninstalled, its targets, jobs, results and tables
+  stay, and are its own again when it is installed again.
+  `mast jobs purge-tables -o PROVIDER` drops its tables for good.
+
+# Before a release
+
+* `mast plugins list` shows the plugin as loaded, in a new home.
+* The commands that change have `effect="change"`.
+* `mast permissions check` gives the expected answer for a user of each
+  of your groups.
+* `core` in the manifest and `mcindi-mast` in `pyproject.toml` say the
+  same versions.
+* `mast selftest -u` passes in an installation with your plugin and in
+  one without it.
+* Your fixtures hold no secret.
+
+# Licensing
+
+MAST and its plugins are licensed under the GNU General Public License
+version 3 (`GPL-3.0-only`). For the terms that apply to a plugin that
+you write and distribute, and for a commercial license of MAST, contact
+[McIndi Solutions](https://www.mcindi.com/software/mast/). See also
+[Licensing](./licensing.html).

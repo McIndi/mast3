@@ -208,9 +208,9 @@ model. This is `list-domains`, a little shortened:
         """Lists the domains on the specified appliances as well as all
         common domains."""
         env = params.environment()
-        domains = {{}}
+        domains = {}
         for appliance in env.each():
-            say("Asking {{}} for its domains".format(appliance.hostname))
+            say("Asking {} for its domains".format(appliance.hostname))
             domains[appliance.hostname] = sorted(appliance.domains)
         return CommonItems("Domains", domains, env)
 
@@ -446,8 +446,8 @@ code:
         :::bash
         .dev/mast_home/mast-python contrib/gendocs.py -o /tmp/mast-doc
 
-    The templates are passed through `str.format()` to put in the version
-    (`{{0}}`), so a literal brace in a template is written twice.
+    The version replaces each zero in braces in a template, and nothing
+    else does: other braces (JSON, Python) are written as they are.
 * **The release notes** (`releasenotes.md`) get an entry under "Next
 Release" for every change that users notice. Changes that can break a
 script go under "Changes that need your attention".
