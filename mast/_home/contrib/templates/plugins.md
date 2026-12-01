@@ -203,8 +203,10 @@ Test your plugin with the oldest and the newest version of MAST that
 
 # Licensing
 
-MAST and its plugins are licensed under the GNU General Public License
-version 3 (`GPL-3.0-only`). For the terms that apply to a plugin that
-you write and distribute, and for a commercial license of MAST, contact
-[McIndi Solutions](https://www.mcindi.com/software/mast/). See also
+You choose the license of your plugin. MAST is licensed under the
+Business Source License 1.1, and its Additional Use Grant lets you
+write, use and distribute a plugin under the license of your choice: a
+plugin does not take the license of MAST only because it uses the
+interfaces that MAST gives to plugins. The users of your plugin still
+need to be allowed to use MAST itself. See
 [Licensing](./licensing.html).

@@ -1,16 +1,8 @@
 # This file is part of McIndi's Automated Solutions Tool (MAST).
 #
-# MAST is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License version 3
-# as published by the Free Software Foundation.
-#
-# MAST is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with MAST.  If not, see <https://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: BUSL-1.1
+# MAST is licensed under the Business Source License 1.1. The LICENSE
+# file of its distribution has the terms and the Additional Use Grant.
 #
 # Copyright 2015-2024, McIndi Solutions, All rights reserved.
 """
@@ -26,11 +18,14 @@ error. These tests load each entry point and fail with the error.
 """
 import importlib
 import importlib.metadata as metadata
+import importlib.util
 import pkgutil
 import re
 import unittest
 from pathlib import Path
 from unittest import mock
+
+from packaging.utils import canonicalize_name
 
 import mast
 
@@ -57,6 +52,11 @@ PAGE_PACKAGES = ("mast.crypto",)
 # The distribution of core (step 1); each plugin is a distribution of
 # its own, which its tests check
 CORE = "mcindi-mast"
+
+# The distributions of McIndi, licensed under the BSL 1.1. A plugin of
+# anyone else has the license of its choice, so the tests of the
+# license check only these.
+MCINDI = (CORE, "mcindi-mast-datapower", "mcindi-mast-linux")
 
 
 def _plugin_distributions():
@@ -127,9 +127,29 @@ class TestMASTPackaging(unittest.TestCase):
                 self.assertEqual(
                     metadata.metadata(name).get_all("License-File"),
                     ["LICENSE"], "LICENSE is not in the metadata")
-                self.assertEqual(
-                    metadata.metadata(name)["License-Expression"],
-                    "GPL-3.0-only")
+                if name in MCINDI:
+                    self.assertEqual(
+                        metadata.metadata(name)["License-Expression"],
+                        "BUSL-1.1")
+
+    def test_no_module_says_it_is_under_the_gpl(self):
+        # From 4.0.0, MAST and its plugins are licensed under the BSL
+        # 1.1; the 3.x releases stay under the GPL. The notice at the
+        # top of each module of McIndi must not say otherwise. A plugin
+        # of anyone else may be under the GPL.
+        roots = {Path(mast.__file__).parent}
+        for entry in metadata.entry_points(group="mast_plugin"):
+            if entry.dist is None or canonicalize_name(
+                    entry.dist.name) not in MCINDI:
+                continue
+            spec = importlib.util.find_spec(entry.module.split(".")[0])
+            if spec is not None and spec.origin:
+                roots.add(Path(spec.origin).parent)
+        for root in roots:
+            for path in root.rglob("*.py"):
+                with self.subTest(path=str(path)):
+                    head = path.read_text(encoding="utf-8")[:2000]
+                    self.assertNotIn("GNU General Public License", head)
 
     def test_each_plugin_is_its_own_distribution(self):
         # Each installed plugin is installed by its distribution, which

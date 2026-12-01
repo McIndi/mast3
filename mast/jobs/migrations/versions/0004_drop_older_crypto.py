@@ -1,17 +1,9 @@
 # -*- coding: utf-8 -*-
 # This file is part of McIndi's Automated Solutions Tool (MAST).
 #
-# MAST is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License version 3
-# as published by the Free Software Foundation.
-#
-# MAST is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with MAST.  If not, see <https://www.gnu.org/licenses/>.
+# SPDX-License-Identifier: BUSL-1.1
+# MAST is licensed under the Business Source License 1.1. The LICENSE
+# file of its distribution has the terms and the Additional Use Grant.
 #
 """The older tables of the DataPower crypto inventory go (step 8c of
 docs/design/mast-4.0.md and mast-4.0-crypto.md): its snapshots are kept

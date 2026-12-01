@@ -2,7 +2,7 @@
 
 McIndi's Automated Solutions Tool (MAST) manages fleets of IBM DataPower appliances from one place: backups, deployments, configuration promotion, user and network changes, and certificate audits, across as many appliances and environments as you have.
 
-MAST has run in large financial services and healthcare DataPower estates for over a decade, including a commercial license held by a Big Four firm from 2015 to 2026. It is open source under the GPLv3, with commercial support and licensing available from [McIndi Solutions](https://www.mcindi.com/software/mast/).
+MAST has run in large financial services and healthcare DataPower estates for over a decade, including a commercial license held by a Big Four firm from 2015 to 2026. From 4.0.0 it is source-available under the Business Source License 1.1: evaluation, personal use, and production use by an organization whose total finances (revenue plus capital raised, or the budget of a public body or non-profit, with its affiliates) were less than US$10 million in its last fiscal year are free; larger organizations need a commercial license from [McIndi Solutions](https://www.mcindi.com/software/mast/), which also sells support. No one, whatever their size, may host MAST for others as a managed service or resell access to it. Each version becomes GPL-3.0-only four years after its release. MAST 3.x stays under the GPLv3.
 
 > **Coming next: crypto inventory.** A `mast crypto inventory` command that maps the cryptography across your DataPower domains, not only the certificates. It lists every certificate and key (expiry, issuer, key type, key size), the identification and validation credentials that group them, and the TLS profiles that use them, with their protocol versions and cipher suites. Legacy crypto profiles and unreferenced files are flagged. The result shows what expires, where it is used and what each endpoint negotiates, ready for public TLS certificates dropping to 100 days on March 15, 2027 and for post-quantum readiness work. Follow this repo for the release.
 
@@ -249,4 +249,6 @@ McIndi offers commercial support, commercial licensing, and DataPower engineerin
 
 ## License
 
-GPLv3. See [LICENSE](LICENSE).
+MAST 4.0.0 and later: the Business Source License 1.1 (`BUSL-1.1`), with an Additional Use Grant. See [LICENSE](LICENSE), and [Licensing](mast/_home/contrib/templates/licensing.md) for what it means in practice. The DataPower and Linux plugins have the same license, in their own `LICENSE` files. You may write and distribute plugins of your own under the license of your choice.
+
+MAST 3.x (the branch `version_3`): GPLv3. McIndi gives best-effort security fixes for 3.x for issues reported before January 1, 2029.

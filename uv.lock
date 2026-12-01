@@ -859,7 +859,7 @@ wheels = [
 
 [[package]]
 name = "mcindi-mast"
-version = "4.0.0.dev0"
+version = "4.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
@@ -920,7 +920,7 @@ dev = [
 
 [[package]]
 name = "mcindi-mast-datapower"
-version = "4.0.0.dev0"
+version = "4.0.0"
 source = { editable = "plugins/mast-datapower" }
 dependencies = [
     { name = "flask" },
@@ -947,7 +947,7 @@ requires-dist = [
 
 [[package]]
 name = "mcindi-mast-linux"
-version = "4.0.0.dev0"
+version = "4.0.0"
 source = { editable = "plugins/mast-linux" }
 dependencies = [
     { name = "mcindi-mast" },
