@@ -1516,16 +1516,29 @@ results.
 * A token file of a service account (`etc/local/tokens/NAME.token`):
 `mast users rotate-token -u NAME` as an admin writes a new one.
 
-**No admin can log in.** When no enabled user may manage the users
-(every admin was disabled or deleted), `mast users add-first-admin`
-works again, with no login. But while an admin exists, only an admin
-can help: a single admin who forgot their password locks everybody
-out. Keep a second way in, a service account in the group `admin`,
-made with `mast users add-service -u NAME -g admin` (or `mast users
-add-first-admin -u NAME --service` in a new home). Its token file is in
-`etc/local/tokens`, which only the owner of the home can read, and
-`mast --as NAME users set-password -u alice` gives `alice` a new
-password. Keep that file in the backups of `etc/local`.
+**No admin can log in.** Only an admin can give an admin a new
+password, and MAST has no other way to do it, on purpose: whoever
+could reset the password of an admin without being one could take over
+MAST. So an admin who forgot their password, and has no other admin to
+help them, stays locked out. Prevent it the way IBM DataPower advises
+for its own admin accounts: keep **two admins**.
+
+* One admin for daily use.
+* One **break-glass** admin, used only to recover the other. Give it a
+long password, keep that password sealed (in a password vault or a
+safe, with the procedure to use it), and never use it for anything
+else. Each login to the web GUI, and each failed one, is in the log
+`mast.web.auth.log`, with the address of the client: look there for
+any use of it.
+
+To recover: log in as the break-glass admin, give the daily admin a new
+password (`mast users set-password -u alice -t`, so that they change it
+at their next login), log out, and change the password of the
+break-glass admin and seal it again.
+
+`mast users add-first-admin` makes an admin with no login only while no
+enabled user may manage the users: after every admin was disabled or
+deleted, not after a forgotten password.
 
 **A failed upgrade of the tables.** `mast jobs upgrade-db` upgrades core
 and then each plugin, one after the other. If one fails, it says why
