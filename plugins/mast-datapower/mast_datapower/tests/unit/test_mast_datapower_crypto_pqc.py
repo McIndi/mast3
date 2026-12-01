@@ -592,7 +592,9 @@ class TestProbe(SqliteCase):
         free = socket.create_server(("127.0.0.1", 0))
         port = free.getsockname()[1]
         free.close()
-        result = probe_module.probe_port("127.0.0.1", port, timeout=2)
+        # Windows retries a refused connection for about two seconds
+        # before it reports it, so the timeout must be longer than that
+        result = probe_module.probe_port("127.0.0.1", port, timeout=10)
         self.assertFalse(result["ok"])
         self.assertIn("ConnectionRefused", result["error"])
         self.assertEqual(result["offers"], {})

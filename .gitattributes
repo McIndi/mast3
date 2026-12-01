@@ -1,0 +1,4 @@
+# Vendored files are kept byte for byte: the web UI loads them with
+# Subresource Integrity, and a checkout on Windows must not change their
+# line endings (it would change their digests).
+mast/web/static/vendor/** -text

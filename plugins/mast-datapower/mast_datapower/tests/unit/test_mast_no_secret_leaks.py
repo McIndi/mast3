@@ -32,11 +32,14 @@ import logging
 import os
 import re
 import secrets
+import socket
 import ssl
+import threading
 import time
 import urllib.parse
 from unittest import mock
 
+import paramiko
 from sqlalchemy import inspect, select, table, column
 
 from mast import jobs, registry
@@ -86,6 +89,38 @@ def wait_finished(job_id, seconds=30):
         time.sleep(0.05)
     raise AssertionError("the job {} did not finish".format(job_id))
 
+
+
+class HostKeyOnlySSH(object):
+    """An SSH server on 127.0.0.1 that shows its host key and accepts no
+    login: enough for MAST to refuse it as not pinned. The test needs no
+    sshd of the machine (a build container has none)."""
+
+    def __init__(self):
+        self.host_key = paramiko.ECDSAKey.generate()
+        self.sock = socket.create_server(("127.0.0.1", 0))
+        self.port = self.sock.getsockname()[1]
+        self.transports = []
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self):
+        while True:
+            try:
+                client, _ = self.sock.accept()
+            except OSError:
+                return
+            transport = paramiko.Transport(client)
+            transport.add_server_key(self.host_key)
+            self.transports.append(transport)
+            try:
+                transport.start_server(server=paramiko.ServerInterface())
+            except Exception:
+                transport.close()
+
+    def stop(self):
+        self.sock.close()
+        for transport in self.transports:
+            transport.close()
 
 class TestNoSecretLeaks(WebCase):
 
@@ -142,7 +177,10 @@ class TestNoSecretLeaks(WebCase):
         """Use the credential in every way, as an admin and an
         operator. Return the ids of the jobs."""
         self.answers = []
-        registry.add("dp-fake", "datapower", "127.0.0.1", attributes={"soma_port": self.soma.port})
+        ssh = HostKeyOnlySSH()
+        self.addCleanup(ssh.stop)
+        registry.add("dp-fake", "datapower", "127.0.0.1", attributes={
+            "soma_port": self.soma.port, "ssh_port": ssh.port})
         registry.pin("dp-fake", "soma", self.fake_certificate_sha256(), "admin")
         # The same appliance with a wrong pin: its job fails
         registry.add("dp-changed", "datapower", "127.0.0.1", attributes={"soma_port": self.soma.port})
