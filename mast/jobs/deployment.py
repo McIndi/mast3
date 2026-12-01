@@ -87,7 +87,12 @@ def record(target, packages=None):
     """
     packages = package_set() if packages is None else dict(packages)
     at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    # Imported here: mast.jobs.db imports the schemas, which import this
+    from mast.jobs import db
     with target.begin() as connection:
+        # Several programs can make or upgrade the database at the same
+        # time: one of them inserts the row, the others then update it
+        db.lock_queue(connection)
         found = connection.execute(
             select(_table.c.id).where(_table.c.id == _ROW)).first()
         values = {"packages": packages, "recorded_at": at}
