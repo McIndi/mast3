@@ -25,6 +25,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from packaging.utils import canonicalize_name
+
 import mast
 
 # The pages of the web UI of core (a plugin's manifest names its own)
@@ -50,6 +52,11 @@ PAGE_PACKAGES = ("mast.crypto",)
 # The distribution of core (step 1); each plugin is a distribution of
 # its own, which its tests check
 CORE = "mcindi-mast"
+
+# The distributions of McIndi, licensed under the BSL 1.1. A plugin of
+# anyone else has the license of its choice, so the tests of the
+# license check only these.
+MCINDI = (CORE, "mcindi-mast-datapower", "mcindi-mast-linux")
 
 
 def _plugin_distributions():
@@ -120,16 +127,21 @@ class TestMASTPackaging(unittest.TestCase):
                 self.assertEqual(
                     metadata.metadata(name).get_all("License-File"),
                     ["LICENSE"], "LICENSE is not in the metadata")
-                self.assertEqual(
-                    metadata.metadata(name)["License-Expression"],
-                    "BUSL-1.1")
+                if name in MCINDI:
+                    self.assertEqual(
+                        metadata.metadata(name)["License-Expression"],
+                        "BUSL-1.1")
 
     def test_no_module_says_it_is_under_the_gpl(self):
         # From 4.0.0, MAST and its plugins are licensed under the BSL
         # 1.1; the 3.x releases stay under the GPL. The notice at the
-        # top of each module must not say otherwise.
+        # top of each module of McIndi must not say otherwise. A plugin
+        # of anyone else may be under the GPL.
         roots = {Path(mast.__file__).parent}
         for entry in metadata.entry_points(group="mast_plugin"):
+            if entry.dist is None or canonicalize_name(
+                    entry.dist.name) not in MCINDI:
+                continue
             spec = importlib.util.find_spec(entry.module.split(".")[0])
             if spec is not None and spec.origin:
                 roots.add(Path(spec.origin).parent)
