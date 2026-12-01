@@ -24,6 +24,11 @@ which also contains the list of known issues.
 For an overview of the current features and capabilities of MAST for DataPower,
 see the [Product Sheet](./product-sheet.html)
 
+Coming from MAST 3.x, the [CLI Migration Map](./CLIMigration.html) has
+the 4.0 command of each 3.x command. To write a plugin for a new kind of
+target, see the [Plugin Author's Guide](./plugins.html). The terms of
+MAST and of the packages that it uses are in [Licensing](./licensing.html).
+
 # References
 
 For the convenience of users familiar with our product, we have a few references
@@ -31,6 +36,7 @@ which can help when you just need to perform a quick search.
 
 * [The CLI Reference](./CLIReference.html)
 * [The API Reference](./APIReference.html)
+* [The CLI Migration Map](./CLIMigration.html)
 
 Additional reference information for the IBM DataPower can be found at the
 [IBM DataPower Gateway documentation](https://www.ibm.com/docs/en/datapower-gateway).
@@ -70,3 +76,6 @@ For your convenience, all links in the document above are all listed here:
 * [Contributor's Guide](./contributing.html)
 * [support@mcindi.com](mailto://support@mcindi.com)
 * [Road Map](./roadmap.html)
+* [CLI Migration Map](./CLIMigration.html)
+* [Plugin Author's Guide](./plugins.html)
+* [Licensing](./licensing.html)

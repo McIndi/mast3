@@ -13,6 +13,20 @@ are the changes of 3.x that 4.0 also has.
 
 ## Changes that need your attention
 
+* **One set of packages per deployment** (step 14). Every `mast web`,
+`mast worker` and `mastd` that uses one database must have the same
+version of MAST and of each plugin, and the same plugins. `./mast jobs
+upgrade-db` records them (core revision `0007`) and prints them; a web
+server or a worker with other packages does not start, and says what
+differs. Upgrade every installation of a deployment before you start
+any of them again (see "Upgrades" in the Operator's Guide).
+
+* **Lower bounds for the dependencies** (step 14). Installed with pip,
+MAST needs at least the versions that it is tested with, for example
+SQLAlchemy 2.0.31, cryptography 43, paramiko 3.4.1, Flask 3.0 and
+CherryPy 18.10. The installers and images are unchanged: they have the
+versions of `uv.lock`.
+
 * **`git-deploy` is gone**, with `service-config.conf`, its lock and its
 guide. Deploy from your own pipeline with the commands of `mast
 datapower` (`deploy`, `set-file`, `import`, `predeploy`, `postdeploy`).
@@ -425,9 +439,25 @@ path of each command.
 runs the tests of core and of each installed plugin, and core's tests
 use a small plugin of their own in place of DataPower, so that a home
 with only core, or with core and Linux, tests itself too.
+* **Attestations of the installers and images** (step 14). Each
+installer and image of a release has an attestation, signed by GitHub,
+of the workflow and the commit that built it, and of its software bill
+of materials: `gh attestation verify FILE -R McIndi/mast3` checks it
+(see "Checking what you downloaded" in the Installation Guide).
+* **New guides** (step 14): the CLI Migration Map (the 4.0 command of
+each 3.x command, made from `mast.v3`), the Plugin Author's Guide,
+Licensing, examples of permission sets, and "Recovery" and "Going back"
+in the Operator's Guide.
 
 ## Fixed
 
+* `contrib/gendocs.py` failed on a guide with a brace in it (the JSON of
+a permission set). Only the placeholder of the version is replaced now.
+* The CLI and the API now make the same decisions (step 14): a user who
+may cancel only their own jobs can do so with `mast jobs cancel` too; a
+user who is denied one target is no longer refused a job on the others
+in the web UI; and the command line checks the permissions of a command
+of a plugin that does not run as a job.
 * The first start of the Windows service right after it is installed
 could fail with "Incorrect function": Windows refused its first message
 to the event log ("Access is denied"), before the service was made. The

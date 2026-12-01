@@ -82,10 +82,35 @@ over `etc/local`, which holds the keys and the settings of this
 installation (put your changes to the configuration there, not in
 `etc/default`).
 
+## The bundles
+
+Each release has four bundles, as installers and as images: the core
+alone, the core with the Linux plugin, the core with the DataPower
+plugin, and the core with both. The name of an installer says its
+bundle (`MAST-VERSION_core_...`, `_linux_`, `_datapower_`; the full
+bundle has no word), and so does the tag of an image
+(`ghcr.io/mcindi/mast:VERSION-core`, `-linux`, `-datapower`;
+`VERSION` and `latest` are the full bundle). A bundle has only the
+packages of its plugins.
+
+## Checking what you downloaded
+
+Each installer and each image of a release has an attestation of where
+it was built (the workflow and the commit of the release) and of its
+software bill of materials, signed by GitHub. Check one with the GitHub
+CLI before you install it:
+
+    :::bash
+    gh attestation verify MAST-VERSION_py3.15.2_linux.zip -R McIndi/mast3
+    gh attestation verify oci://ghcr.io/mcindi/mast:VERSION -R McIndi/mast3
+
+`SHA256SUMS` in the release has the checksum of each file.
+
 ## Installing in containers
 
-The image of MAST has the core and the DataPower plugin. Build it from a
-checkout, and run its `init` role before its `web` and `worker` roles:
+Use an image of a release (see "The bundles"), or build one from a
+checkout (`--build-arg PLUGINS=none|linux|datapower|all`, `all` by
+default), and run its `init` role before its `web` and `worker` roles:
 
     :::bash
     podman build -f files/container/Containerfile -t mast .
