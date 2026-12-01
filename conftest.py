@@ -36,6 +36,11 @@ import tempfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
+# The tests of core use the conformance plugin of their own
+# (mast.testsuite.conformance), and not a real plugin, so that they run
+# with no plugin installed. The processes that they start see it too.
+os.environ["MAST_TEST_CONFORMANCE"] = "1"
+
 # The integration tests can run the launchers of a home (see
 # test_cli_container.py). A relative path is relative to where pytest
 # was started, not to the test home below.

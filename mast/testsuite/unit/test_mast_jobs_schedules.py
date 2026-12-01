@@ -652,11 +652,18 @@ class TestRetention(RetentionCase):
         # empties; the others write to tmp/
         from mast.cli import params as cli_params
         from mast.jobs import registry as jobs_registry
-        from mast_datapower.plugin_utils.params import BACKUPS_DIR, OUT_DIR
-        backups = {"datapower.normal-backup", "datapower.secure-backup",
-                   "datapower.export", "datapower.del-file",
-                   "datapower.clean-up", "datapower.predeploy",
-                   "datapower.deploy", "datapower.firmware-upgrade"}
+        from mast.cli.widgets import OUT_DIR
+        from mast.testsuite.conformance.commands import BACKUPS_DIR
+        # Those of the plugins: the conformance plugin's, and DataPower's
+        # (its tests) if it is installed
+        backups = {"conformance.backup"}
+        try:
+            from mast_datapower.tests.unit.test_mast_datapower_schedules \
+                import BACKUPS
+        except ImportError:
+            pass
+        else:
+            backups |= BACKUPS
         found = {}
         for command in jobs_registry.commands():
             for spec in cli_params.options(command.model):
@@ -666,7 +673,7 @@ class TestRetention(RetentionCase):
         for command_id, default in sorted(found.items()):
             with self.subTest(command=command_id):
                 if command_id in backups:
-                    self.assertEqual(default, BACKUPS_DIR)
+                    self.assertEqual(os.path.normpath(default), BACKUPS_DIR)
                 else:
                     self.assertEqual(os.path.normpath(default).split(os.sep)[0], "tmp")
 
@@ -780,7 +787,7 @@ class TestScheduleApi(WebCase):
                              return_value=self.key_file)
         patcher.start()
         self.addCleanup(patcher.stop)
-        registry.add("dp1", "datapower", "10.0.0.1")
+        registry.add("dp1", "device", "10.0.0.1")
         store.create("ro", "reader", PASSWORD, "collect", ["dp1"], principal=ADMIN)
 
     def call(self, method, path, body=None):
@@ -788,7 +795,7 @@ class TestScheduleApi(WebCase):
                                 headers={"X-CSRF-Token": self.token()})
 
     def body(self, **changes):
-        body = {"name": "domains", "command": "datapower.list-domains",
+        body = {"name": "domains", "command": "conformance.list-items",
                 "cron": "0 2 * * *", "description": "nightly",
                 "params": {"appliances": ["dp1"], "credential": "ro",
                            "timeout": 30}}
@@ -823,7 +830,7 @@ class TestScheduleApi(WebCase):
         self.assertEqual(self.client.get("/api/v1/jobs?schedule=nothing").status_code, 404)
         # The Jobs page shows by default only what people submitted,
         # and says how many jobs of schedules it leaves out
-        mine = jobs.submit("datapower.list-domains", {"appliances": ["dp1"]},
+        mine = jobs.submit("conformance.list-items", {"appliances": ["dp1"]},
                            principal=Principal("admin"))
 
         def listed(query):
@@ -846,18 +853,17 @@ class TestScheduleApi(WebCase):
         store.create("rw", "admin", PASSWORD, "change", ["dp1"], principal=ADMIN)
         self.login("admin")
         answer = self.call("POST", "/schedules", self.body(
-            name="backup", command="datapower.normal-backup", params={
-                "appliances": ["dp1"], "credential": "rw", "Domain": ["all-domains"],
-                "out_dir": "/etc"}))
+            name="backup", command="conformance.backup", params={
+                "appliances": ["dp1"], "credential": "rw", "out_dir": "/etc"}))
         self.assertEqual(answer.status_code, 201, answer.get_json())
         # The default of the model: a scheduled backup is kept
-        from mast_datapower.plugin_utils.params import BACKUPS_DIR
+        from mast.testsuite.conformance.commands import BACKUPS_DIR
         self.assertEqual(answer.get_json()["params"]["out_dir"], BACKUPS_DIR)
 
     def test_an_upload_cannot_be_scheduled(self):
         self.login("admin")
         answer = self.call("POST", "/schedules", self.body(
-            command="datapower.set-file", params={
+            command="conformance.put-file", params={
                 "appliances": ["dp1"], "credential": "ro", "file_in": "token"}))
         self.assertEqual(answer.status_code, 422)
         self.assertIn("uploaded file", json.dumps(answer.get_json()))

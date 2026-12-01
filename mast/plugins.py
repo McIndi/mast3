@@ -67,6 +67,7 @@ This module imports nothing that needs a MAST home, so that `mast
 --help` works before there is one.
 """
 import importlib.metadata
+import os
 import re
 from dataclasses import dataclass, field
 
@@ -879,6 +880,25 @@ def _missing_ancestor(name, parents):
     return None
 
 
+# Set (to anything) to load the conformance plugin of core's tests,
+# mast.testsuite.conformance, as though it were installed: the tests of
+# core set it for themselves and for the processes that they start. It
+# names nothing to load: only that plugin, which comes with core.
+CONFORMANCE = "MAST_TEST_CONFORMANCE"
+
+
+def _entry_points():
+    """The entry points of the installed plugins, and the conformance
+    plugin's if `CONFORMANCE` is set."""
+    found = list(importlib.metadata.entry_points(group=GROUP))
+    if os.environ.get(CONFORMANCE) and not any(
+            ep.name == "conformance" for ep in found):
+        found.append(importlib.metadata.EntryPoint(
+            "conformance", "mast.testsuite.conformance.plugin:manifest",
+            GROUP))
+    return found
+
+
 def _load():
     found, failed = {}, []
 
@@ -888,7 +908,7 @@ def _load():
             fix or _fix(problem, distribution, entry_point.name)))
 
     entry_points = sorted(
-        importlib.metadata.entry_points(group=GROUP),
+        _entry_points(),
         key=lambda ep: (ep.name, _distribution(ep)))
     for entry_point in entry_points:
         distribution = _distribution(entry_point)

@@ -178,6 +178,8 @@ following options can be specified:"""
         copy = copy_home(home, work)
         env = dict(os.environ, MAST_HOME=copy)
         env[ISOLATED] = home
+        # The tests of core use their own plugin (mast.plugins.CONFORMANCE)
+        env["MAST_TEST_CONFORMANCE"] = "1"
         # The tests act for their own users, never for the token of the
         # person who runs them (mast.auth.identity)
         env["XDG_CONFIG_HOME"] = env["APPDATA"] = os.path.join(work,

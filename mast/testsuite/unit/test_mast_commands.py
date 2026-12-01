@@ -92,22 +92,25 @@ def fake_plugin(provider, commands=("look",), manifest_provider=None,
 
 
 class PluginsCase(unittest.TestCase):
-    """Replace the installed plugins with fakes. The real DataPower
-    plugin is kept unless `keep_datapower` is False."""
+    """Replace the installed plugins with fakes. The conformance plugin
+    of the tests (mast.testsuite.conformance) is kept unless
+    `keep_conformance` is False."""
 
-    keep_datapower = True
+    keep_conformance = True
 
     def use(self, *entry_points):
-        # Of the plugins that are installed, only DataPower: the others
-        # (linux) are what the fake plugins stand in for
-        real = [ep for ep in importlib.metadata.entry_points(group=plugins.GROUP)
-                if self.keep_datapower and ep.name == "datapower"]
-        found = real + list(entry_points)
+        # None of the installed plugins: the fakes stand in for them
+        found = list(entry_points)
         patch = mock.patch.object(
             importlib.metadata, "entry_points",
             lambda group=None: found if group == plugins.GROUP else [])
         patch.start()
         self.addCleanup(patch.stop)
+        if not self.keep_conformance:
+            patch = mock.patch.dict(os.environ)
+            patch.start()
+            self.addCleanup(patch.stop)
+            os.environ.pop(plugins.CONFORMANCE, None)
         registry.reset()
         self.addCleanup(registry.reset)
 
@@ -117,24 +120,29 @@ class TestIdentity(unittest.TestCase):
     line `mast PROVIDER NAME`."""
 
     def test_every_plugin_command(self):
-        commands = registry.commands("datapower")
-        self.assertGreater(len(commands), 90)
+        commands = registry.commands("conformance")
+        self.assertGreater(len(commands), 5)
         for command in commands:
             with self.subTest(command=command.name):
-                self.assertEqual(command.id, "datapower." + command.name)
-                self.assertEqual(command.path, "mast/datapower/" + command.name)
+                self.assertEqual(command.id, "conformance." + command.name)
+                self.assertEqual(command.path,
+                                 "mast/conformance/" + command.name)
                 self.assertEqual(command.invocation,
-                                 "mast datapower " + command.name)
+                                 "mast conformance " + command.name)
                 self.assertIs(registry.resolve(command.id), command)
+
+    def test_categories_are_not_part_of_the_name(self):
+        self.assertEqual(registry.resolve("conformance.get-status").category,
+                         "status")
+        self.assertEqual(registry.resolve("conformance.collect-crypto").group,
+                         "inventory")
 
     def test_examples_of_the_design(self):
         for command_id, invocation, path in (
-                ("datapower.get-status", "mast datapower get-status",
-                 "mast/datapower/get-status"),
-                ("datapower.normal-backup", "mast datapower normal-backup",
-                 "mast/datapower/normal-backup"),
-                ("datapower.cert-audit", "mast datapower cert-audit",
-                 "mast/datapower/cert-audit"),
+                ("conformance.get-status", "mast conformance get-status",
+                 "mast/conformance/get-status"),
+                ("conformance.add-item", "mast conformance add-item",
+                 "mast/conformance/add-item"),
                 ("core.crypto-inventory", "mast crypto inventory",
                  "mast/core/crypto-inventory"),
                 ("core.add-target", "mast targets add", "mast/core/add-target")):
@@ -142,14 +150,6 @@ class TestIdentity(unittest.TestCase):
                 command = registry.resolve(command_id)
                 self.assertEqual((command.invocation, command.path),
                                  (invocation, path))
-
-    def test_categories_are_not_part_of_the_name(self):
-        self.assertEqual(registry.resolve("datapower.normal-backup").category,
-                         "backups")
-        self.assertEqual(registry.resolve("datapower.cert-audit").category,
-                         "crypto")
-        self.assertEqual(registry.resolve("datapower.flush-aaa-cache").group,
-                         "caches")
 
     def test_each_core_command_names_its_id(self):
         names = [c.id_name for c in registry.commands(roots.CORE)]
@@ -174,12 +174,12 @@ class TestRegistration(PluginsCase):
     def test_a_plugin_is_found_by_its_entry_point(self):
         entry_point, _ = fake_plugin("acme", ("get-status", "reboot"))
         self.use(entry_point)
-        self.assertEqual(registry.providers(), ["core", "acme", "datapower"])
+        self.assertEqual(registry.providers(), ["core", "acme", "conformance"])
         self.assertEqual(registry.resolve("acme.reboot").invocation,
                          "mast acme reboot")
         # The same name in another provider is another command
         self.assertIsNot(registry.resolve("acme.get-status"),
-                         registry.resolve("datapower.get-status"))
+                         registry.resolve("conformance.get-status"))
 
     def test_a_reserved_name_is_refused(self):
         entry_point, _ = fake_plugin("targets")
@@ -199,7 +199,7 @@ class TestRegistration(PluginsCase):
         broken, _ = fake_plugin("broken", broken=True)
         self.use(broken)
         commands = registry.commands()
-        self.assertTrue(any(c.provider == "datapower" for c in commands))
+        self.assertTrue(any(c.provider == "conformance" for c in commands))
         self.assertFalse(any(c.provider == "broken" for c in commands))
         (failure,) = [f for f in plugins.failures() if f.name == "broken"]
         self.assertIn("cannot be loaded", failure.reason)
@@ -211,7 +211,7 @@ class TestRegistration(PluginsCase):
         self.use(entry_point)
         registry.commands()
         self.assertIn("acme", [f.name for f in plugins.failures()])
-        self.assertIn("datapower", registry.providers())
+        self.assertIn("conformance", registry.providers())
 
     def test_a_bad_command_registers_none_of_the_plugin(self):
         # A Cli refuses two commands with one name, so a plugin cannot
@@ -267,7 +267,7 @@ class TestPluginApi(PluginsCase):
         self.assertFalse(registry.commands(name))
         # Core and the other plugins stay
         self.assertTrue(registry.commands("core"))
-        self.assertTrue(registry.commands("datapower"))
+        self.assertTrue(registry.commands("conformance"))
         return found
 
     def test_a_good_plugin(self):
@@ -335,11 +335,11 @@ class TestPluginApi(PluginsCase):
 
     def test_a_command_may_accept_the_kind_of_another_plugin(self):
         entry_point, _ = fake_plugin("acme", ("audit-gateway",),
-                                     targets=("datapower",), effect="read")
+                                     targets=("device",), effect="read")
         self.use(entry_point)
         self.assertEqual(
             registry.accepted_kinds(registry.resolve("acme.audit-gateway")),
-            ["datapower"])
+            ["device"])
 
     def test_a_command_of_a_kind_that_is_not_installed(self):
         # The rest of the plugin works; the command says what to install
@@ -381,7 +381,7 @@ class TestPluginApi(PluginsCase):
         def extra(params: OnTargets):
             pass
         cli.command("extra", effect="read", id="extra",
-                    targets=("datapower",))(extra)
+                    targets=("device",))(extra)
         clis = registry._core_clis()
         clis.append(cli)
         self.addCleanup(clis.remove, cli)
@@ -414,7 +414,8 @@ class TestPluginApi(PluginsCase):
             "acme", pages=("mast_no_such_module:page",))
         self.use(entry_point)
         names = [page.name for page in load_pages()]
-        self.assertIn("appliances", names)
+        # The page of the conformance plugin stays
+        self.assertIn("devices", names)
         found = self.failure("acme")
         self.assertEqual(found.problem, plugins.BROKEN)
         self.assertIn("its pages cannot be loaded", found.reason)
@@ -461,9 +462,10 @@ class TestKinds(PluginsCase):
         return TestPluginApi.failure(self, name)
 
     def apic(self, **kwargs):
-        """A plugin with an extension of the DataPower kind."""
+        """A plugin with an extension of the kind device (of the
+        conformance plugin)."""
         kwargs.setdefault("kinds", (Kind(
-            "apic-gateway", "API Connect gateway", extends="datapower",
+            "apic-gateway", "API Connect gateway", extends="device",
             capabilities=("apic-gateway-service",)),))
         return fake_plugin("apic", ("sync-gateway",),
                            targets=("apic-gateway",), effect="change",
@@ -473,26 +475,26 @@ class TestKinds(PluginsCase):
         entry_point, _ = self.apic()
         self.use(entry_point)
         self.assertEqual(plugins.lineage("apic-gateway"),
-                         ["apic-gateway", "datapower"])
+                         ["apic-gateway", "device"])
         self.assertEqual(plugins.provider_of("apic-gateway"), "apic")
-        # It has the capabilities of DataPower as well as its own
+        # It has the capabilities of a device as well as its own
         self.assertEqual(plugins.capabilities("apic-gateway"), {
             "apic-gateway-service", plugins.COLLECT_CRYPTO,
             plugins.TEST_CREDENTIALS})
-        # The DataPower commands take it; its own commands take only it
+        # The commands of devices take it; its own commands take only it
         self.assertEqual(
-            registry.accepted_kinds(registry.resolve("datapower.get-status")),
-            ["apic-gateway", "datapower"])
+            registry.accepted_kinds(registry.resolve("conformance.get-status")),
+            ["apic-gateway", "device", "host"])
         self.assertEqual(
             registry.accepted_kinds(registry.resolve("apic.sync-gateway")),
             ["apic-gateway"])
         # Core finds it by its capabilities
         self.assertEqual(
             registry.accepted_kinds(registry.resolve("core.crypto-inventory")),
-            ["apic-gateway", "datapower"])
-        help_text = " ".join(registry.resolve("datapower.get-status")
+            ["apic-gateway", "device", "host"])
+        help_text = " ".join(registry.resolve("conformance.get-status")
                              .parser.format_help().split())
-        self.assertIn("Targets: apic-gateway, datapower.", help_text)
+        self.assertIn("Targets: apic-gateway, device, host.", help_text)
 
     def test_an_extension_of_a_kind_that_is_not_installed(self):
         entry_point, _ = fake_plugin("django", kinds=(Kind(
@@ -551,10 +553,10 @@ class TestKinds(PluginsCase):
 
     def test_the_connectivity_test_of_a_kind(self):
         # Its own, else its credential test; and the check of the manifest
-        self.assertEqual(plugins.connectivity_test("datapower"),
-                         "datapower.test-connectivity")
-        self.assertEqual(plugins.connectivity_test("linux"),
-                         "linux.check-credentials")
+        self.assertEqual(plugins.connectivity_test("device"),
+                         "conformance.test-connectivity")
+        self.assertEqual(plugins.connectivity_test("host"),
+                         "conformance.check-credentials")
         self.assertIsNone(plugins.connectivity_test("endpoint"))
         plugins.reset()
         bad, _ = fake_plugin("acme", kinds=(Kind(
@@ -592,7 +594,8 @@ class TestKinds(PluginsCase):
                                              "linux.collect")))
         self.assertIsNone(plugins.collector_of("endpoint"))
         self.assertEqual([c.name for _, c in plugins.collectors()],
-                         ["datapower.config", "django.settings", "linux.files"])
+                         ["conformance.config", "django.settings",
+                          "linux.files"])
 
     def test_extensions_in_a_circle(self):
         first, _ = fake_plugin("acme", kinds=(Kind("a", "A", extends="b"),))
@@ -641,7 +644,7 @@ class TestKinds(PluginsCase):
         self.use(entry_point)
         code, out, _ = run_mast("crypto", "inventory", "--help")
         self.assertEqual(code, 0)
-        self.assertIn("Targets: apic-gateway, datapower.",
+        self.assertIn("Targets: apic-gateway, device, host.",
                       " ".join(out.split()))
 
     def test_the_command_line_lists_the_kinds(self):
@@ -650,9 +653,9 @@ class TestKinds(PluginsCase):
         code, out, _ = run_mast("plugins", "kinds")
         self.assertEqual(code, 0)
         self.assertRegex(out, r"(?m)^apic-gateway +API Connect gateway +apic "
-                              r"+datapower +apic-gateway-service +"
+                              r"+device +apic-gateway-service +"
                               r"collect-crypto, test-credentials")
-        self.assertRegex(out, r"(?m)^datapower .*\(base kind\)")
+        self.assertRegex(out, r"(?m)^device .*\(base kind\)")
         self.assertRegex(out, r"(?m)^endpoint .*core")
 
 
@@ -665,44 +668,6 @@ class TestDeclarations(unittest.TestCase):
                 self.assertIn(command.effect, ("read", "change"))
                 self.assertEqual(command.problems(), [])
 
-    def test_the_effect_of_the_commands_that_matter(self):
-        # A wildcard grant such as mast/datapower/get-* rests on these
-        # (D16 in docs/design/mast-4.0.md)
-        for name, effect in (
-                ("get-status", "read"), ("get-config", "read"),
-                ("get-file", "read"), ("get-filestore", "read"),
-                ("get-encrypted-filesystem", "read"),
-                ("get-temporary-filesystem", "read"),
-                ("get-error-reports", "read"),
-                # It makes an error report on the appliance
-                ("get-pmr-info", "change"),
-                ("generate-error-report", "change"),
-                # Each certificate is written to temporary: first
-                ("export-certs", "change"),
-                # The backup is written on the appliance
-                ("secure-backup", "change"),
-                ("normal-backup", "read"),
-                ("export", "read"), ("import", "change"),
-                ("terminal", "change"), ("ssh", "change"),
-                ("list-users", "read"), ("change-password", "change")):
-            with self.subTest(command=name):
-                self.assertEqual(
-                    registry.resolve("datapower." + name).effect, effect)
-
-    def test_the_get_wildcard_of_the_design(self):
-        matched = sorted(c.name for c in registry.commands("datapower")
-                         if c.name.startswith("get-"))
-        self.assertEqual(matched, [
-            "get-config", "get-encrypted-filesystem", "get-error-reports",
-            "get-file", "get-filestore", "get-pmr-info", "get-status",
-            "get-temporary-filesystem"])
-
-    def test_datapower_commands_take_datapower_targets(self):
-        for command in registry.commands("datapower"):
-            with self.subTest(command=command.id):
-                expected = () if command.name == "xor" else ("datapower",)
-                self.assertEqual(command.targets, expected)
-
     def test_core_commands_name_no_kind_of_a_plugin(self):
         for command in registry.commands("core"):
             with self.subTest(command=command.id):
@@ -711,20 +676,15 @@ class TestDeclarations(unittest.TestCase):
                     plugins.COLLECT_CRYPTO, plugins.TEST_CREDENTIALS})
 
     def test_secret_parameters(self):
-        self.assertEqual(
-            registry.resolve("datapower.get-status").secret_params,
-            ("credentials",))
-        self.assertIn("password",
-                      registry.resolve("datapower.add-user").secret_params)
-        self.assertEqual(
-            registry.resolve("datapower.get-status").target_params,
-            ("appliances",))
+        command = registry.resolve("conformance.get-status")
+        self.assertEqual(command.secret_params, ("credentials",))
+        self.assertEqual(command.target_params, ("appliances",))
 
     def test_the_help_says_what_the_command_does(self):
-        help_text = registry.resolve("datapower.get-pmr-info") \
+        help_text = registry.resolve("conformance.add-item") \
             .parser.format_help()
         self.assertIn("Effect: it changes its targets or MAST. "
-                      "Targets: datapower.", " ".join(help_text.split()))
+                      "Targets: device, host.", " ".join(help_text.split()))
         help_text = registry.resolve("core.list-targets").parser.format_help()
         self.assertIn("Effect: it only reads.", help_text)
 
@@ -758,13 +718,12 @@ class TestCatalog(unittest.TestCase):
 
     def test_what_the_web_offers(self):
         offered = {c["id"] for c in catalog.all_commands()}
-        self.assertIn("datapower.get-status", offered)
+        self.assertIn("conformance.get-status", offered)
         self.assertIn("core.crypto-inventory", offered)
         # Not a job, but a plugin command: it runs now
-        self.assertIn("datapower.xor", offered)
-        # Core management, a terminal, and what MAST runs itself
-        for command_id in ("core.add-target", "core.add-user",
-                           "datapower.ssh", "datapower.terminal"):
+        self.assertIn("conformance.echo", offered)
+        # Core management, and what MAST runs itself
+        for command_id in ("core.add-target", "core.add-user"):
             self.assertNotIn(command_id, offered)
             with self.assertRaises(catalog.CommandNotFound):
                 catalog.find(command_id)
@@ -782,7 +741,7 @@ class TestMastCommand(unittest.TestCase):
             self.assertIn("usage: mast [--home PATH] [--as NAME] ROOT", out)
             for name in roots.ROOTS:
                 self.assertRegex(out, r"(?m)^  {} ".format(name))
-            self.assertRegex(out, r"(?m)^  datapower +IBM DataPower")
+            self.assertRegex(out, r"(?m)^  conformance +Conformance tests")
 
     def test_an_unknown_root(self):
         code, _, err = self.run_mast("nothing")
@@ -795,14 +754,13 @@ class TestMastCommand(unittest.TestCase):
         self.assertIn("unknown option --nope", err)
 
     def test_a_plugin_root(self):
-        code, out, _ = self.run_mast("datapower", "xor", "-s", "user:pass")
-        self.assertEqual(code, 0)
-        self.assertTrue(out.strip())
+        code, out, _ = self.run_mast("conformance", "echo", "-s", "user:pass")
+        self.assertEqual((code, out), (0, "user:pass\n"))
 
     def test_a_core_root(self):
         code, out, _ = self.run_mast("plugins", "list")
         self.assertEqual(code, 0)
-        self.assertRegex(out, r"(?m)^datapower +IBM DataPower .* loaded")
+        self.assertRegex(out, r"(?m)^conformance +Conformance tests .* loaded")
 
     def test_no_home_is_needed_for_the_help_and_the_version(self):
         env = {k: v for k, v in os.environ.items() if k != "MAST_HOME"}
@@ -822,14 +780,6 @@ class TestMastCommand(unittest.TestCase):
 
 class TestV3Names(unittest.TestCase):
 
-    def test_every_3x_command_has_a_4_0_command(self):
-        # The 119 commands of 3.x: git-deploy was removed
-        self.assertEqual(len(v3.COMMANDS), 118)
-        self.assertEqual(len(v3.COMMANDS) + len(v3.REMOVED), 119)
-        for old, new in sorted(v3.COMMANDS.items()):
-            with self.subTest(command=old):
-                self.assertIsNotNone(registry.resolve(new))
-
     def test_the_merged_commands(self):
         for name in ("flush-aaa-cache", "flush-arp-cache",
                      "flush-document-cache"):
@@ -848,19 +798,6 @@ class TestV3Names(unittest.TestCase):
         self.assertIsNone(v3.command("deployment.git-deploy"))
         self.assertIn("removed", v3.removed("deployment.git-deploy"))
         self.assertIsNone(v3.removed("system.get-status"))
-
-    def test_every_datapower_command_came_from_3x_but_ssh(self):
-        targets = set(v3.COMMANDS.values())
-        new = [c.id for c in registry.commands("datapower")
-               if c.id not in targets]
-        self.assertEqual(new, ["datapower.ssh"])
-
-    def test_renamed_parameters_exist(self):
-        for old, renames in v3.PARAMETERS.items():
-            command = registry.resolve(v3.command(old))
-            for _, new in renames.items():
-                self.assertIn(new, command.model.model_fields)
-
 
 if __name__ == "__main__":
     unittest.main()

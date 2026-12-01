@@ -17,14 +17,14 @@
 Unit tests for the Targets page of the web UI (mast.web.pages.targets):
 each target that a user may see, with its kind, fleets, last collection,
 freshness and errors, the crypto inventory of core, and the status that
-a plugin gives (Manifest.status, DataPower's from status_latest).
+a plugin gives (Manifest.status, the conformance plugin's from its
+readings).
 """
 from datetime import datetime, timedelta, timezone
 
 from mast import permissions, registry
 from mast.auth import users
 from mast.crypto import writer
-from mast.jobs import db
 from mast.testsuite.unit.web_helpers import PASSWORD, WebCase
 from mast.web.pages import targets
 
@@ -35,25 +35,21 @@ class TestTargets(WebCase):
 
     def setUp(self):
         super().setUp()
-        registry.add("dp1", "datapower", "10.0.0.1")
-        registry.add("dp2", "datapower", "10.0.0.2")
-        registry.add("web1", "linux", "10.0.0.7")
-        registry.fleet_add("lab", "datapower", members=["dp1", "dp2"])
+        registry.add("dp1", "device", "10.0.0.1")
+        registry.add("dp2", "device", "10.0.0.2")
+        registry.add("web1", "host", "10.0.0.7")
+        registry.fleet_add("lab", "device", members=["dp1", "dp2"])
         # dp1: polled now, and a crypto inventory two days old
-        from mast_datapower.status.models import StatusLatest
-        with db.session() as session:
-            session.add(StatusLatest(
-                appliance_id=registry.by_name("dp1").id, collected_at=NOW,
-                ok=True, firmware="IDG.11.0.0.3", domains_total=3,
-                domains_down=1, cpu_1m=12.0))
-            session.add(StatusLatest(
-                appliance_id=registry.by_name("dp2").id, collected_at=NOW,
-                ok=False, error="ConnectionRefusedError: refused"))
+        from mast.testsuite.conformance import store
+        store.keep(registry.get("dp1"), True, "up, 3 partitions, 1 down",
+                   at=NOW)
+        store.keep(registry.get("dp2"), False,
+                   "ConnectionRefusedError: refused", at=NOW)
         writer.write(registry.by_name("dp1").id, None, error="timed out",
-                     kind="datapower", collector="datapower.config",
+                     kind="device", collector="conformance.config",
                      at=NOW - timedelta(days=2))
         writer.write(registry.by_name("web1").id, {
-            "kind": "linux", "collector": "linux.files",
+            "kind": "host", "collector": "conformance.config",
             "collected_at": NOW - timedelta(hours=1)})
 
     def rows(self, client=None):
@@ -66,28 +62,28 @@ class TestTargets(WebCase):
         rows = self.rows()
         self.assertEqual(set(rows), {"dp1", "dp2", "web1"})
         dp1, dp2, web1 = rows["dp1"], rows["dp2"], rows["web1"]
-        self.assertEqual((dp1["kind"], dp1["fleets"]), ("datapower", ["lab"]))
+        self.assertEqual((dp1["kind"], dp1["fleets"]), ("device", ["lab"]))
         # The newest of the status (now) and the inventory (2 days)
         self.assertEqual(dp1["freshness"], "fresh")
         self.assertEqual(dp1["inventory"]["freshness"], "stale")
         self.assertEqual(dp1["status"], [{
-            "provider": "datapower", "ok": True,
-            "summary": "IDG.11.0.0.3, 3 domains, 1 down, CPU 12%",
+            "provider": "conformance", "ok": True,
+            "summary": "up, 3 partitions, 1 down",
             "collected_at": dp1["status"][0]["collected_at"]}])
         self.assertEqual(dp1["errors"], ["crypto inventory: timed out"])
         self.assertEqual(dp2["errors"],
                          ["status: ConnectionRefusedError: refused"])
         self.assertIsNone(dp2["inventory"])
-        # A Linux host: no page of a plugin, the inventory of core
+        # A host: no status of the plugin, the inventory of core
         self.assertEqual((web1["kind"], web1["freshness"], web1["status"]),
-                         ("linux", "fresh", []))
+                         ("host", "fresh", []))
         self.assertEqual(web1["inventory"]["completeness"], "complete")
 
     def test_the_page(self):
         self.login("viewer")
         page = self.client.get("/targets").get_data(as_text=True)
         self.assertIn('data-target="web1"', page)
-        self.assertIn("IDG.11.0.0.3, 3 domains, 1 down", page)
+        self.assertIn("up, 3 partitions, 1 down", page)
         self.assertIn('data-freshness="fresh"', page)
         # It is in the navigation of every user that may list targets
         self.assertIn('href="/targets"', page)
@@ -115,7 +111,7 @@ class TestTargets(WebCase):
         # A plugin whose status fails is left out, the rest is shown
         from unittest import mock
         with mock.patch(
-                "mast_datapower.status.summary.summary",
+                "mast.testsuite.conformance.store.summary",
                 side_effect=RuntimeError("broken")):
             self.login("viewer")
             rows = self.rows()

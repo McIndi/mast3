@@ -223,3 +223,40 @@ class TestDataPower(SqliteCase):
 
 class TestDataPowerPostgres(PostgresMixin, TestDataPower):
     pass
+
+
+class TestOlderTables(SqliteCase):
+    """The table crypto_cert_cache, which DataPower's migrations keep."""
+
+    def test_the_cert_cache_is_datapower_s(self):
+        # Core 0006 drops crypto_cert_cache, DataPower 0002 makes it;
+        # each looks whether it is there, in either order, both ways
+        plain = db._create_engine(
+            db.engine().url.render_as_string(hide_password=False))
+        self.addCleanup(plain.dispose)
+
+        def there():
+            return "crypto_cert_cache" in sa_inspect(plain).get_table_names()
+        self.assertTrue(there())
+        self.assertEqual(schemas.owners(plain)["datapower"][0],
+                         "crypto_cert_cache")
+        # Core back to 0005: the plugin keeps it (no second table); and
+        # core up again does not drop the plugin's table
+        db.downgrade("0005", plain)
+        self.assertTrue(there())
+        db.upgrade(plain)
+        self.assertTrue(there())
+        db.downgrade("0005", plain)
+        # The plugin back to 0001: core at 0005 had it, but the
+        # plugin's downgrade drops it
+        db.downgrade("0001", plain, owner="datapower")
+        self.assertFalse(there())
+        # Core 0006 with no table, then the plugin makes it again
+        db.upgrade(plain)
+        self.assertTrue(there())
+        found = schemas.revisions(plain)
+        self.assertEqual((found["core"], found["datapower"]), ("0006", "0002"))
+
+
+class TestOlderTablesPostgres(PostgresMixin, TestOlderTables):
+    pass

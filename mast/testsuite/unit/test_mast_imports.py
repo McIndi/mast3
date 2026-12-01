@@ -46,46 +46,6 @@ class TestMASTImports(unittest.TestCase):
         import mast._daemon as daemon
         self.assertTrue(hasattr(daemon, "__version__"))
 
-    def test_import_mast_datapower_accounts(self):
-        import mast_datapower.accounts as accounts
-        self.assertTrue(hasattr(accounts, "__version__"))
-
-    def test_import_mast_datapower_backups(self):
-        import mast_datapower.backups as backups
-        self.assertTrue(hasattr(backups, "__version__"))
-
-    def test_import_mast_datapower_crypto(self):
-        import mast_datapower.crypto as crypto
-        self.assertTrue(hasattr(crypto, "__version__"))
-
-    def test_import_mast_datapower_datapower(self):
-        import mast_datapower.datapower as datapower
-        self.assertTrue(hasattr(datapower, "__version__"))
-
-    def test_import_mast_datapower_deployment(self):
-        import mast_datapower.deployment as deployment
-        self.assertTrue(hasattr(deployment, "__version__"))
-
-    def test_import_mast_datapower_developer(self):
-        import mast_datapower.developer as developer
-        self.assertTrue(hasattr(developer, "__version__"))
-
-    def test_import_mast_datapower_network(self):
-        import mast_datapower.network as network
-        self.assertTrue(hasattr(network, "__version__"))
-
-    def test_import_mast_datapower_ssh(self):
-        import mast_datapower.ssh as ssh
-        self.assertTrue(hasattr(ssh, "__version__"))
-
-    def test_import_mast_datapower_status(self):
-        import mast_datapower.status as status
-        self.assertTrue(hasattr(status, "__version__"))
-
-    def test_import_mast_datapower_system(self):
-        import mast_datapower.system as system
-        self.assertTrue(hasattr(system, "__version__"))
-
     def test_import_mast_hashes(self):
         import mast.hashes as hashes
         self.assertTrue(hasattr(hashes, "__version__"))
@@ -93,10 +53,6 @@ class TestMASTImports(unittest.TestCase):
     def test_import_mast_logging(self):
         import mast.logging as logging
         self.assertTrue(hasattr(logging, "__version__"))
-
-    def test_import_mast_plugin_utils(self):
-        import mast_datapower.plugin_utils as plugin_utils
-        self.assertTrue(hasattr(plugin_utils, "__version__"))
 
     def test_import_mast_pprint(self):
         import mast.pprint as pprint
@@ -167,4 +123,51 @@ class TestCoreWithoutPlugins(unittest.TestCase):
                            for p in self.PLUGINS):
                         found.append("{}:{}: {}".format(
                             path.relative_to(root), node.lineno, name))
+        self.assertEqual(found, [])
+
+    def test_core_tests_import_no_plugin(self):
+        # Core's tests run with no plugin installed: they import none,
+        # except in a try whose handler catches ImportError (a test that
+        # checks a plugin as well, when it is installed)
+        import ast
+        from pathlib import Path
+        import mast.testsuite
+        root = Path(mast.testsuite.__file__).parent
+        found = []
+
+        def guarded(tree):
+            ids = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Try) and any(
+                        isinstance(h.type, ast.Name)
+                        and h.type.id in ("ImportError",
+                                          "ModuleNotFoundError")
+                        for h in node.handlers):
+                    for inner in node.body:
+                        ids.update(id(n) for n in ast.walk(inner))
+            return ids
+        for path in sorted(root.rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            allowed = guarded(tree)
+            for node in ast.walk(tree):
+                if id(node) in allowed:
+                    continue
+                names = []
+                if isinstance(node, ast.Import):
+                    names = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module \
+                        and not node.level:
+                    names = [node.module]
+                for name in names:
+                    if any(name == p or name.startswith(p + ".")
+                           for p in self.PLUGINS):
+                        found.append("{}:{}: {}".format(
+                            path.relative_to(root), node.lineno, name))
+                # A module that mock.patch names, as a string
+                if isinstance(node, ast.Constant) and isinstance(
+                        node.value, str) and any(
+                        node.value.startswith(p + ".")
+                        for p in self.PLUGINS):
+                    found.append("{}:{}: {}".format(
+                        path.relative_to(root), node.lineno, node.value))
         self.assertEqual(found, [])

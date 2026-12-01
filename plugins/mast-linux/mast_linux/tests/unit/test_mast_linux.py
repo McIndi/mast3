@@ -321,8 +321,10 @@ class TestStoredKeyJobs(LinuxCase):
         self.assertEqual(outcome.firmware,
                          "Fedora Linux 45 (Server Edition)")
 
-    def test_a_key_is_not_given_to_a_datapower_command(self):
-        registry.add("dp9", "datapower", "127.0.0.1")
+    def test_a_key_is_not_bound_to_a_kind_that_takes_only_passwords(self):
+        # A device of the conformance plugin of core's tests takes only
+        # passwords, as a DataPower appliance
+        registry.add("dp9", "device", "127.0.0.1")
         with self.assertRaises(store.InvalidValue):
             store.rebind("web-key", ["web1", "dp9"], principal=ADMIN)
 

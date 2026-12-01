@@ -34,7 +34,6 @@ from mast import jobs
 from mast.auth import users
 from mast.cli import Cli, Option, Params, Table, Text
 from mast.jobs import queue, registry
-from mast_datapower.plugin_utils import results as dp_results
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, submit
 from mast.testsuite.unit.web_helpers import PASSWORD, WebCase
 from mast.web import api, catalog, uploads, widgets
@@ -74,6 +73,15 @@ def make_cli():
     return cli
 
 
+# The pages of core (the plugins add their own)
+CORE_PAGES = ("targets", "crypto", "jobs", "commands", "admin")
+
+
+def core_pages(me):
+    """The names of the pages of core in the answer of /me, in order."""
+    return [p["name"] for p in me["pages"] if p["name"] in CORE_PAGES]
+
+
 def start_in_queue(command, params, principal, job_id):
     """Stands in for jobs.client.start: queue the job, and do not run
     it in a thread."""
@@ -83,9 +91,9 @@ def start_in_queue(command, params, principal, job_id):
 class ApiCase(WebCase):
 
     # Jobs run only on registered targets; the commands of these tests
-    # (test.*, datapower.*) accept DataPower appliances
+    # (test.*, conformance.*) accept the devices of the conformance plugin
     known_targets = ("dp1", "dp2", "dp3")
-    known_kind = "datapower"
+    known_kind = "device"
 
     def setUp(self):
         super().setUp()
@@ -142,26 +150,24 @@ class TestApiAccess(ApiCase):
         self.login("operator")
         me = self.get("/me").get_json()
         self.assertEqual(me["name"], "operator")
-        self.assertIn("datapower-operator", me["groups"])
+        self.assertIn("conformance-operator", me["groups"])
         self.assertEqual(me["csrf_token"], self.token())
-        self.assertEqual([page["name"] for page in me["pages"]],
-                         ["targets", "appliances", "crypto", "jobs", "commands",
-                          "terminal"])
+        self.assertEqual(core_pages(me),
+                         ["targets", "crypto", "jobs", "commands"])
         self.assertTrue(me["may"]["submit"])
         self.assertFalse(me["may"]["cancel-any"])
 
     def test_the_pages_of_each_role(self):
-        expected = {"viewer": ["targets", "appliances", "crypto", "jobs"],
-                    "operator": ["targets", "appliances", "crypto", "jobs",
-                                 "commands", "terminal"],
-                    "admin": ["targets", "appliances", "crypto", "jobs",
-                              "commands", "terminal", "admin"]}
+        expected = {"viewer": ["targets", "crypto", "jobs"],
+                    "operator": ["targets", "crypto", "jobs", "commands"],
+                    "admin": ["targets", "crypto", "jobs", "commands",
+                              "admin"]}
         for role, pages in expected.items():
             with self.subTest(role=role):
                 client = self.app.test_client()
                 self.login(role, client=client)
                 me = self.get("/me", client=client).get_json()
-                self.assertEqual([p["name"] for p in me["pages"]], pages)
+                self.assertEqual(core_pages(me), pages)
 
 
 class TestPages(ApiCase):
@@ -174,27 +180,35 @@ class TestPages(ApiCase):
         self.assertLess(found["jobs"].order, found["admin"].order)
 
     def test_the_pages_of_the_plugins_come_from_their_manifest(self):
+        from mast import plugins
         names = [page.name for page in load_pages()]
-        for name in ("appliances", "crypto", "terminal"):
-            self.assertIn(name, names)
+        self.assertIn("crypto", names)
+        for provider, manifest in plugins.manifests().items():
+            for page in manifest.pages:
+                with self.subTest(page=page):
+                    module, _, attribute = page.partition(":")
+                    import importlib
+                    self.assertIn(getattr(importlib.import_module(module),
+                                          attribute).name, names)
 
     def test_the_plugins_page(self):
         self.login("admin")
         page = self.client.get("/admin/plugins").get_data(as_text=True)
-        self.assertIn("IBM DataPower", page)
+        self.assertIn("Conformance tests", page)
         self.assertNotIn("data-left-out", page)
         answer = self.get("/plugins").get_json()
-        (datapower,) = [p for p in answer["plugins"]
-                        if p["provider"] == "datapower"]
-        self.assertEqual(datapower["api"], 1)
-        self.assertEqual(datapower["kinds"], ["datapower"])
-        self.assertEqual(datapower["unavailable"], [])
+        (conformance,) = [p for p in answer["plugins"]
+                          if p["provider"] == "conformance"]
+        self.assertEqual(conformance["api"], 1)
+        self.assertEqual(conformance["kinds"], ["device", "host"])
+        self.assertEqual(conformance["unavailable"], [])
         kinds = {k["name"]: k for k in answer["kinds"]}
-        self.assertIsNone(kinds["datapower"]["extends"])
-        self.assertIn("collect-crypto", kinds["datapower"]["capabilities"])
+        self.assertIsNone(kinds["device"]["extends"])
+        self.assertIn("collect-crypto", kinds["device"]["capabilities"])
         self.assertEqual(kinds["endpoint"]["provider"], "core")
         self.assertIn("data-kind-rows", page)
-        self.assertGreater(datapower["commands"], 90)
+        from mast.testsuite.conformance.commands import cli
+        self.assertEqual(conformance["commands"], len(cli.commands))
         self.assertEqual(answer["left_out"], [])
         client = self.app.test_client()
         self.login("operator", client=client)
@@ -294,8 +308,8 @@ class TestCommandsApi(ApiCase):
     def test_every_command_is_listed(self):
         self.login("viewer")
         found = {c["id"]: c for c in self.get("/commands").get_json()["commands"]}
-        for command_id in ("test.work", "webtest.copy", "datapower.get-status",
-                           "datapower.normal-backup", "datapower.list-users"):
+        for command_id in ("test.work", "webtest.copy", "conformance.get-status",
+                           "conformance.backup", "conformance.list-items"):
             self.assertIn(command_id, found)
         work = found["test.work"]
         self.assertEqual(work["provider"], "test")
@@ -305,7 +319,8 @@ class TestCommandsApi(ApiCase):
         # The management commands of core have pages of their own
         self.assertNotIn("core.add-target", found)
         self.assertIn("core.crypto-inventory", found)
-        self.assertEqual(found["datapower.get-status"]["category"], "system")
+        self.assertEqual(found["conformance.get-status"]["category"],
+                         "status")
         options = {o["name"]: o for o in work["options"]}
         self.assertEqual(options["seconds"]["type"], "float")
         self.assertEqual(options["fail"]["kind"], "flag")
@@ -314,17 +329,22 @@ class TestCommandsApi(ApiCase):
         self.assertEqual(found["test.look"]["exclusive"], False)
         self.assertFalse(found["test.encode"]["queued"])
         # What the command declares (plugin API 1)
-        status = found["datapower.get-status"]
+        status = found["conformance.get-status"]
         self.assertEqual((status["effect"], status["targets"]),
-                         ("read", ["datapower"]))
+                         ("read", ["device", "host"]))
         self.assertTrue({o["name"]: o for o in status["options"]}
                         ["appliances"]["target"])
-        self.assertEqual(found["datapower.get-pmr-info"]["effect"], "change")
-        self.assertEqual(status["kinds"], ["datapower"])
+        self.assertEqual(found["conformance.add-item"]["effect"], "change")
+        self.assertEqual(status["kinds"], ["device", "host"])
         inventory = found["core.crypto-inventory"]
-        self.assertEqual((inventory["targets"], inventory["needs"],
-                          inventory["kinds"]),
-                         ([], ["collect-crypto"], ["datapower", "linux"]))
+        self.assertEqual((inventory["targets"], inventory["needs"]),
+                         ([], ["collect-crypto"]))
+        # Every kind that can be collected: the conformance plugin's, and
+        # those of the plugins that are installed
+        from mast import plugins
+        self.assertEqual(inventory["kinds"],
+                         plugins.accepting(needs=("collect-crypto",)))
+        self.assertLessEqual({"device", "host"}, set(inventory["kinds"]))
 
     def test_one_command(self):
         self.login("viewer")
@@ -347,7 +367,9 @@ class TestParityGuard(unittest.TestCase):
 
     def test_every_option_serialises_and_every_widget_has_a_control(self):
         commands = catalog.all_commands()
-        self.assertGreater(len(commands), 90)
+        # Those of core, the conformance plugin's and those of the
+        # plugins that are installed
+        self.assertIn("conformance.put-file", [c["id"] for c in commands])
         for command in commands:
             with self.subTest(command=command["id"]):
                 json.dumps(command)
@@ -619,38 +641,34 @@ class TestUploadsAndFiles(ApiCase):
 
 class TestChoices(ApiCase):
 
-    def test_status_providers_and_object_classes(self):
+    def test_a_fixed_list(self):
         self.login("viewer")
-        for widget in ("status_provider", "object_class"):
-            with self.subTest(widget=widget):
-                found = self.api_post("/choices/" + widget).get_json()["choices"]
-                self.assertGreater(len(found), 50)
-        self.assertIn("CPUUsage", self.api_post(
-            "/choices/status_provider").get_json()["choices"])
+        self.assertEqual(self.api_post("/choices/colour").get_json(),
+                         {"choices": ["red", "green", "blue"]})
 
     def test_configured_needs_appliances_and_a_role_that_runs_commands(self):
         self.login("viewer")
         self.assertEqual(self.api_post(
-            "/choices/configured:Domain").status_code, 403)
+            "/choices/configured:Item").status_code, 403)
         operator = self.app.test_client()
         self.login("operator", client=operator)
-        answer = self.api_post("/choices/configured:Domain", {},
+        answer = self.api_post("/choices/configured:Item", {},
                                client=operator)
         self.assertEqual(answer.get_json(), {"choices": []})
 
     def test_configured_asks_the_appliances(self):
         self.login("operator")
-        from mast_datapower.plugin_utils import choices
-        with mock.patch("mast_datapower.datapower.Environment") as env, \
-                mock.patch.object(choices, "choices",
-                                  return_value=["default", "dev"]) as asked:
-            answer = self.api_post("/choices/configured:Domain", {
-                "appliances": ["dp1"], "credentials": ["admin:" + SECRET],
-                "no_check_hostname": True})
-        self.assertEqual(answer.get_json(), {"choices": ["default", "dev"]})
-        env.assert_called_once_with(
-            ["dp1"], ["admin:" + SECRET], timeout=30, check_hostname=False)
-        self.assertEqual(asked.call_args.args[0], "configured:Domain")
+        answer = self.api_post("/choices/configured:Item", {
+            "appliances": ["dp1", "dp2"], "credentials": ["admin:right"],
+            "no_check_hostname": True})
+        self.assertEqual(answer.get_json(), {"choices": ["one", "two"]})
+        # A device that fails: 502, and the password is not in it
+        from mast import registry as targets
+        targets.add("bad1", "device", "10.0.0.8")
+        answer = self.api_post("/choices/configured:Item", {
+            "appliances": ["dp1", "bad1"], "credentials": ["admin:" + SECRET]})
+        self.assertEqual(answer.status_code, 502)
+        self.assertNotIn(SECRET, answer.get_data(as_text=True))
 
     def test_an_unknown_widget(self):
         self.login("viewer")
@@ -749,66 +767,9 @@ class TestResultData(unittest.TestCase):
         self.assertEqual(Table(("a", "b"), [(1, "x\ny")]).data(), {
             "kind": "table", "columns": ["a", "b"], "rows": [["1", "x\ny"]]})
 
-    def test_the_results_of_the_plugins(self):
-        class Response(object):
-            def __init__(self, ok):
-                self.ok = ok
-                self.xml = None
-
-            def __bool__(self):
-                return self.ok
-        cases = (
-            (dp_results.ActionResults({"dp1": Response(True),
-                                       "dp2": Response(False)}),
-             ["Appliance", "Result"],
-             [["dp1", "Succeeded"], ["dp2", "Failed"]]),
-            (dp_results.ListResults({"dp1": ["a", "b"]}, title="Domains"),
-             ["Appliance", "Domains"], [["dp1", "a\nb"]]),
-            (dp_results.StatusResults({"dp1": "Verified"}, suffix="x"),
-             ["Appliance", "Result"], [["dp1-x", "Verified"]]),
-            (dp_results.CommonItems("Users", {"dp1": ["a", "b"],
-                                              "dp2": ["b"]}),
-             ["Appliance", "Users"],
-             [["dp1", "a\nb"], ["dp2", "b"], ["All", "b"]]),
-            (dp_results.SeeDownload(["dp1"]),
-             ["Appliance", "Result"], [["dp1", "See Download"]]),
-        )
-        for result, columns, rows in cases:
-            with self.subTest(result=type(result).__name__):
-                data = result.data()
-                self.assertEqual(data["kind"], "table")
-                self.assertEqual(data["columns"], columns)
-                self.assertEqual(data["rows"], rows)
-                json.dumps(data)
-
-    def test_a_report_is_its_parts(self):
-        report = dp_results.Report()
-        with mock.patch.object(dp_results, "say"):
-            report.add(dp_results.ListResults({"dp1": ["a"]}))
-            report.add(Text("a step"))
-            report.add(Text(""))
-        data = report.data()
-        self.assertEqual(data["kind"], "items")
-        self.assertEqual([item["kind"] for item in data["items"]],
-                         ["table", "text"])
-        self.assertEqual(data["items"][1]["text"], "a step")
-
-    def test_xml_and_ethernet_results(self):
-        from mast_datapower.network.network import EthernetInterfaceResults
-        from mast_datapower.system.system import XMLResults
-        for result in (XMLResults("status"), EthernetInterfaceResults({})):
-            with self.subTest(result=type(result).__name__):
-                data = result.data()
-                self.assertEqual(data["kind"], "table")
-                self.assertEqual(data["rows"], [])
-
     def test_html_escapes_appliance_values(self):
         evil = "<script>alert(1)</script>"
-        for result in (Table(("a",), [(evil,)]),
-                       dp_results.ListResults({evil: [evil]}),
-                       dp_results.StatusResults({evil: evil}),
-                       dp_results.CommonItems(evil, {evil: [evil]}),
-                       Text(evil)):
+        for result in (Table(("a",), [(evil,)]), Text(evil)):
             with self.subTest(result=type(result).__name__):
                 self.assertNotIn("<script>", result.html())
 
@@ -820,7 +781,8 @@ if __name__ == "__main__":
 class TestConnectivity(ApiCase):
     """The Test button of the target bar: POST /api/v1/connectivity
     runs a passive job of the test of each kind of its targets
-    (datapower.test-connectivity, linux.check-credentials)."""
+    (conformance.test-connectivity for a device, and its credential test,
+    conformance.check-credentials, for a host)."""
 
     def setUp(self):
         super().setUp()
@@ -832,23 +794,10 @@ class TestConnectivity(ApiCase):
             jobs.run_next("w-test")
             return job_id
         self.start.side_effect = start_and_run
-        from mast_datapower.system import system as dp_system
-
-        def tested(appliance, timeout):
-            ok = appliance.hostname != "dp2"
-            return [appliance.hostname, "yes", "IDG.11.0.0.3",
-                    "yes" if ok else "no", "" if ok else "SSH: refused"]
-        patcher = mock.patch.object(dp_system, "_test_connectivity",
-                                    side_effect=tested)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-        class Env(object):
-            def __init__(self, names, credentials=None, **kwargs):
-                self.appliances = [mock.Mock(hostname=n) for n in names]
-        patcher = mock.patch("mast_datapower.plugin_utils.params.Environment", Env)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # A device whose name starts with bad fails (the conformance
+        # plugin's devices are not real)
+        from mast import registry as targets
+        targets.add("bad2", "device", "10.0.0.12")
 
     def test_a_viewer_may_not(self):
         self.login("viewer")
@@ -858,61 +807,50 @@ class TestConnectivity(ApiCase):
     def test_the_rows_and_the_job(self):
         self.login("operator")
         answer = self.api_post("/connectivity", {
-            "appliances": ["dp1", "dp2"],
-            "credentials": ["admin:" + SECRET], "no_check_hostname": True})
+            "appliances": ["dp1", "bad2"],
+            "credentials": ["admin:right"], "no_check_hostname": True})
         self.assertEqual(answer.status_code, 200, answer.get_json())
         found = answer.get_json()
         self.assertEqual(found["rows"], [
-            {"target": "dp1", "ok": True, "firmware": "IDG.11.0.0.3",
-             "problem": "", "details": {"soma": "yes", "ssh": "yes",
-                                        "firmware": "IDG.11.0.0.3"}},
-            {"target": "dp2", "ok": False, "firmware": "IDG.11.0.0.3",
-             "problem": "SSH: refused", "details": {
-                 "soma": "yes", "ssh": "no", "firmware": "IDG.11.0.0.3"}}])
+            {"target": "dp1", "ok": True, "firmware": "1.0",
+             "problem": "", "details": {"api": "yes", "ssh": "yes",
+                                        "firmware": "1.0"}},
+            {"target": "bad2", "ok": False, "firmware": "1.0",
+             "problem": "SSH: the device said no", "details": {
+                 "api": "yes", "ssh": "no", "firmware": "1.0"}}])
         job_id, = found["job_ids"]
         job = jobs.get(job_id)
         self.assertEqual((job.command, job.submitted_by),
-                         ("datapower.test-connectivity", "operator"))
+                         ("conformance.test-connectivity", "operator"))
         self.assertTrue(job.passive)
         self.assertNotIn(SECRET, answer.get_data(as_text=True))
 
     def test_each_kind_by_its_test(self):
-        # An appliance and a Linux host: a job of the test of each kind;
-        # the host's port is closed, so its login fails
-        import socket
-        free = socket.create_server(("127.0.0.1", 0))
-        port = free.getsockname()[1]
-        free.close()
+        # A device and a host: a job of the test of each kind; the
+        # host bad-web1 fails
         from mast import registry as targets
-        targets.add("web1", "linux", "127.0.0.1",
-                     attributes={"ssh_port": port, "connect_timeout": 2})
-        # The commands of the Linux plugin come with its group
-        from mast import permissions
-        permissions.sync_plugin_groups()
-        permissions.add_member("linux-reader", "operator")
+        targets.add("bad-web1", "host", "127.0.0.1",
+                    attributes={"connect_timeout": 2})
         self.login("operator")
         answer = self.api_post("/connectivity", {
-            "appliances": ["dp1", "web1"], "credentials": ["ops:" + SECRET]})
+            "appliances": ["dp1", "bad-web1"], "credentials": ["ops:right"]})
         self.assertEqual(answer.status_code, 200, answer.get_json())
         found = answer.get_json()
         self.assertEqual(sorted(jobs.get(j).command for j in found["job_ids"]),
-                         ["datapower.test-connectivity",
-                          "linux.check-credentials"])
+                         ["conformance.check-credentials",
+                          "conformance.test-connectivity"])
         rows = {r["target"]: r for r in found["rows"]}
         self.assertTrue(rows["dp1"]["ok"])
-        self.assertFalse(rows["web1"]["ok"])
-        self.assertTrue(rows["web1"]["problem"])
+        self.assertFalse(rows["bad-web1"]["ok"])
+        self.assertTrue(rows["bad-web1"]["problem"])
 
     def test_one_credential_for_each_target(self):
         # Each job gets the credentials of its own targets, in order; one
         # credential for all goes to every job
         from mast import registry as targets
         from mast.web import api as web_api
-        targets.add("web1", "linux", "127.0.0.1",
-                    attributes={"ssh_port": 1, "connect_timeout": 1})
-        from mast import permissions
-        permissions.sync_plugin_groups()
-        permissions.add_member("linux-reader", "operator")
+        targets.add("web1", "host", "127.0.0.1",
+                    attributes={"connect_timeout": 1})
         seen = {}
         real = web_api._run_and_wait
 
@@ -924,16 +862,17 @@ class TestConnectivity(ApiCase):
             self.api_post("/connectivity", {
                 "appliances": ["dp1", "web1"],
                 "credentials": ["dp:" + SECRET, "ops:other"]})
-        self.assertEqual(seen["datapower.test-connectivity"][0],
+        self.assertEqual(seen["conformance.test-connectivity"][0],
                          ["dp:" + SECRET])
-        self.assertEqual(seen["linux.check-credentials"][0], ["ops:other"])
+        self.assertEqual(seen["conformance.check-credentials"][0],
+                         ["ops:other"])
         seen.clear()
         with mock.patch.object(web_api, "_run_and_wait", keep):
             self.api_post("/connectivity", {
                 "appliances": ["dp1", "web1"], "credentials": ["all:" + SECRET]})
         self.assertEqual({c: v[0] for c, v in seen.items()}, {
-            "datapower.test-connectivity": ["all:" + SECRET],
-            "linux.check-credentials": ["all:" + SECRET]})
+            "conformance.test-connectivity": ["all:" + SECRET],
+            "conformance.check-credentials": ["all:" + SECRET]})
 
     def test_the_wait_follows_the_targets(self):
         # Two logins for each target, in turn, each at most the longest
@@ -941,7 +880,7 @@ class TestConnectivity(ApiCase):
         from mast import registry as targets
         from mast.web import api as web_api
         for n in range(4):
-            targets.add("web{}".format(n), "linux", "10.0.0.{}".format(n),
+            targets.add("web{}".format(n), "host", "10.0.0.{}".format(n),
                         attributes={"connect_timeout": 30})
         self.assertEqual(web_api._test_budget(
             ["web0", "web1", "web2", "web3"], 20),
@@ -967,7 +906,7 @@ class TestConnectivity(ApiCase):
 
     def test_the_target_bar_has_the_button(self):
         self.login("operator")
-        for path in ("/commands", "/terminal"):
+        for path in ("/commands",):
             with self.subTest(path=path):
                 page = self.client.get(path).get_data(as_text=True)
                 self.assertIn("data-target-test", page)

@@ -43,7 +43,7 @@ Python that MAST needs.
     git clone https://github.com/McIndi/mast3
     cd mast3
     uv sync
-    uv run pytest mast/testsuite/unit mast/testsuite/regression mast/testsuite/build plugins/mast-datapower/mast_datapower/tests/unit plugins/mast-linux/mast_linux/tests/unit
+    uv run pytest
 
 To run MAST as users do, make a development home. It has the layout,
 the launchers and the Python of the installer, with the code of your
@@ -415,6 +415,15 @@ dependency is checked for known vulnerabilities on each pull request.
 | Against DataPower | `plugins/mast-datapower/mast_datapower/tests/integration` | podman or docker, and `MAST_TEST_DATAPOWER_ACCEPT_LICENSE=true` | `uv run pytest plugins/mast-datapower/mast_datapower/tests/integration` |
 | Against a Linux host | `plugins/mast-linux/mast_linux/tests/integration` | podman or docker (it builds an open-source image of Alpine, OpenSSH and NGINX) | `uv run pytest plugins/mast-linux/mast_linux/tests/integration` |
 | The installed product | `mast/testsuite/integration/test_installed.py` | A home in `MAST_TEST_HOME` (Linux and macOS) | `MAST_TEST_HOME=.dev/mast_home uv run pytest mast/testsuite/integration/test_installed.py` |
+
+Core's tests use the conformance plugin of the tests
+(`mast.testsuite.conformance`: the kinds `device` and `host`, and
+commands that talk to nothing), never a real plugin, so they pass with
+no plugin installed. It loads only when `MAST_TEST_CONFORMANCE` is set,
+as `conftest.py` and `mast selftest` do. A test of core that needs
+DataPower or Linux belongs in the tests of that plugin; one that checks
+a plugin as well when it is installed imports it in a `try` that
+catches `ImportError` (a test checks this).
 
 The tests make their own MAST home (`conftest.py`), so they do not
 change your development home. The job queue tests also run against
