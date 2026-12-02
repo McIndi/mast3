@@ -205,7 +205,10 @@ class TestPages(ApiCase):
         client = self.app.test_client()
         self.login("operator", client=client)
         self.assertEqual(client.get("/admin/plugins").status_code, 403)
-        self.assertEqual(client.get("/api/v1/plugins").status_code, 403)
+        # Viewers (and so operators) may list the plugins, as mast
+        # list-plugins does; a review found the API needed core.list-users
+        self.assertEqual(client.get("/api/v1/plugins").status_code, 200)
+        self.assertEqual(client.get("/api/v1/users").status_code, 403)
 
     def test_the_permissions_page(self):
         # Admin -> Permissions: the groups, the sets, and the check of

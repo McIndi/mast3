@@ -65,6 +65,9 @@ class Page(object):
     (`datapower.terminal`, `core.list-users`) or `read` (the jobs).
     * `blueprint`: The `flask.Blueprint` with its routes.
     * `nav`: Its sub-pages, as `(title, path)` pairs.
+    * `own_checks`: The endpoints (`blueprint.function`) of the page
+    that check what the user may do themselves, and so are not behind
+    `requires`.
     """
     name: str
     title: str
@@ -72,6 +75,7 @@ class Page(object):
     requires: str
     blueprint: flask.Blueprint
     nav: tuple = field(default_factory=tuple)
+    own_checks: tuple = field(default_factory=tuple)
 
     def __post_init__(self):
         self.blueprint.before_request(_guard(self))
@@ -92,7 +96,8 @@ def _guard(page):
     app comes first. The static files of the page are for everyone, as
     those of the app are (`mast.web.auth.require_login`)."""
     def check():
-        if (flask.request.endpoint or "").endswith(".static"):
+        endpoint = flask.request.endpoint or ""
+        if endpoint.endswith(".static") or endpoint in page.own_checks:
             return None
         if page.visible_to(flask.g.get("mast_principal")):
             return None

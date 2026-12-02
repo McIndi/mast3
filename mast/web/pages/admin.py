@@ -351,4 +351,6 @@ page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
                                       ("Permissions", "/admin/permissions"),
                                       ("Credentials", "/admin/credentials"),
                                       ("Schedules", "/admin/schedules"),
-                                      ("Plugins", "/admin/plugins")))
+                                      ("Plugins", "/admin/plugins")),
+            # A viewer may list the plugins, also on the API
+            own_checks=("admin.list_plugins",))
