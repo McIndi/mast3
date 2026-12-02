@@ -98,9 +98,17 @@ class FakeEnvironment(object):
         self.appliances = [FakeAppliance()]
         self.actions = []
 
-    def perform_action(self, action, **kwargs):
+    # Hostnames whose get_normal_backup fails
+    failing = ()
+
+    def perform_action(self, action, failures=None, **kwargs):
         self.actions.append((action, kwargs))
         if action == "get_normal_backup":
+            for hostname in self.failing:
+                error = ConnectionResetError("the appliance reloaded")
+                if failures is None:
+                    raise error
+                failures[hostname] = error
             return {"dp1": self.backup}
         if action == "get_existing_checkpoints":
             return {"dp1": self.appliances[0].checkpoints}
@@ -156,6 +164,26 @@ class TestBackupsCommands(unittest.TestCase):
             sorted(result.results))
         self.assertEqual(2, len(glob.glob(os.path.join(
             self.out_dir, "dp1", "NormalBackup", "*", "*.zip"))))
+
+    def test_a_failed_backup_does_not_stop_the_others(self):
+        # One at a time, and one appliance that fails (a reload, a full
+        # disk) leaves the others backed up; the job is partial
+        with mock.patch.object(FakeEnvironment, "failing", ("dp2",)):
+            result, messages = self.call(
+                backups.get_normal_backup, Domain=["a"],
+                out_dir=self.out_dir)
+            self.assertEqual(result.results["dp1-a-normalBackup"],
+                             "Verified")
+            self.assertEqual(result.results["dp2-a-normalBackup"],
+                             "Failed: ConnectionResetError: the appliance "
+                             "reloaded")
+            self.assertEqual(sorted(result.outcomes()), [False, True])
+            self.assertIn("The backup of dp2 failed", " ".join(
+                str(m) for m in messages))
+            # Or it stops at the first, as before
+            with self.assertRaises(ConnectionResetError):
+                self.call(backups.get_normal_backup, Domain=["a"],
+                          out_dir=self.out_dir, stop_on_failure=True)
 
     def test_normal_backup_that_is_not_a_zip_file_is_corrupt(self):
         with mock.patch.object(FakeEnvironment, "backup", b"not a zip"):
@@ -329,3 +357,28 @@ class TestBackupsCommands(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEnvironmentGoesOn(unittest.TestCase):
+    """Environment.perform_action with failures: the others go on."""
+
+    def test_failures(self):
+        from mast_datapower.datapower.environment import Environment
+
+        class One(object):
+            def __init__(self, hostname, fails):
+                self.hostname, self.fails = hostname, fails
+
+            def work(self):
+                if self.fails:
+                    raise OSError("away")
+                return self.hostname
+
+        env = object.__new__(Environment)
+        env.appliances = [One("dp1", True), One("dp2", False)]
+        failures = {}
+        self.assertEqual(env.perform_action("work", failures=failures),
+                         {"dp2": "dp2"})
+        self.assertEqual(list(failures), ["dp1"])
+        with self.assertRaises(OSError):
+            env.perform_action("work")

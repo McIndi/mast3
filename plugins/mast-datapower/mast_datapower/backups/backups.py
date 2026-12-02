@@ -166,6 +166,11 @@ class NormalBackup(ApplianceParams):
         False, short="i",
         help="If specified, backup each domain to its own file instead "
              "of all the domains to one file")
+    stop_on_failure: bool = Option(
+        False, short="s",
+        help="Stop at the first appliance whose backup fails. By default "
+             "the others are backed up all the same, one after the other, "
+             "and the job is partial.")
 
 
 @logged("mast_datapower.backups")
@@ -189,13 +194,28 @@ def get_normal_backup(params: NormalBackup):
     else:
         batches = [(domains, "_".join(domains))]
 
-    results = {}
+    results, failed = {}, set()
     for batch, name in batches:
         logger.info(
             "Attempting to retrieve normal backup from "
             "{} in {} domain".format(str(env.appliances), batch))
         kwargs = {'domains': batch, 'comment': params.comment}
-        _results = env.perform_async_action('get_normal_backup', **kwargs)
+        # One appliance after the other (a backup can make a low-disk
+        # appliance reload); one that fails does not leave the others
+        # without a backup, unless stop_on_failure
+        failures = None if params.stop_on_failure else {}
+        _results = env.perform_async_action(
+            'get_normal_backup', failures=failures, **kwargs)
+        for hostname, exc in (failures or {}).items():
+            key = hostname + "-" + name + "-normalBackup"
+            problem = " ".join(str(exc).split())[:200]
+            results[key] = "Failed: {}: {}".format(type(exc).__name__,
+                                                   problem)
+            failed.add(key)
+            say("The backup of {} failed: {}. The others went on.".format(
+                hostname, problem))
+            logger.error("The backup of {} failed: {!r}".format(
+                hostname, exc))
         logger.debug("backups retrieved, check file for contents")
 
         for hostname, backup in list(_results.items()):
@@ -229,8 +249,9 @@ def get_normal_backup(params: NormalBackup):
                     "backup for {} in {} domain corrupt".format(
                         hostname, str(batch)))
                 results[key] = "Corrupt"
+                failed.add(key)
 
-    return StatusResults(results, env)
+    return StatusResults(results, env, failed=failed)
 
 
 class SecureBackup(ApplianceParams):
