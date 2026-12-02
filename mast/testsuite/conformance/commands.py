@@ -13,6 +13,7 @@ is not real: a credential works if its password is `right`, and a
 device whose name starts with `bad` fails.
 """
 import os
+import time
 from datetime import datetime, timezone
 
 from pydantic import model_validator
@@ -170,6 +171,41 @@ def add_item(params: ItemParams):
             raise RuntimeError("{}: {}".format(target.name, problem))
         say("Added {} to {}".format(params.item, target.name))
     return Text("Added {}".format(params.item))
+
+
+class HoldParams(DeviceParams):
+    seconds: float = Option(0.2, help="How long to hold each device.")
+    log: str = Option("", help="A file to which to add a line when the "
+                               "job starts and ends with each device.")
+
+
+def _mark(log, what, job, device):
+    if log:
+        # One write of a line opened for appending: lines of processes
+        # that write at the same time do not mix
+        line = "{} {} {} {!r}\n".format(what, job, device, time.time())
+        fd = os.open(log, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        try:
+            os.write(fd, line.encode())
+        finally:
+            os.close(fd)
+
+
+@cli.command("hold", effect="change")
+def hold(params: HoldParams):
+    """Hold each device for a while, one after the other, and write in
+    `log` when (for the chaos tests: mast/testsuite/chaos)."""
+    from mast.jobs.runner import current_job
+    job = current_job()
+    for target, password in _devices(params):
+        problem = _problem(target, password)
+        if problem:
+            raise RuntimeError("{}: {}".format(target.name, problem))
+        _mark(params.log, "start", job, target.name)
+        say("Holding {}".format(target.name))
+        time.sleep(params.seconds)
+        _mark(params.log, "end", job, target.name)
+    return Text("Held")
 
 
 @cli.command("collect-crypto", effect="read", group="inventory",
