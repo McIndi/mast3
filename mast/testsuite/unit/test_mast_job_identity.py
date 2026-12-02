@@ -298,10 +298,19 @@ class TestScheduleRunAs(ScheduleCase):
 
     def test_changing_what_another_user_runs_is_a_delegation(self):
         self.make(ADMIN, run_as="olga")
-        # When it runs is not what it does
-        info = schedules.update("look", principal=self.sam,
-                                cron_text="0 3 * * *")
-        self.assertEqual(info.updated_by, "sam")
+        # When and whether it runs is a delegation too: a review found
+        # sam running olga's schedule now, or every minute, without one
+        for change in ({"cron_text": "* * * * *"}, {"enabled": True}):
+            with self.subTest(change=change):
+                with self.assertRaises(Denied):
+                    schedules.update("look", principal=self.sam, **change)
+        with self.assertRaises(Denied):
+            schedules.run_now("look", principal=self.sam)
+        self.assertEqual(jobs.list_jobs(), [])
+        # Pausing it, or its description, is not
+        info = schedules.update("look", principal=self.sam, enabled=False,
+                                description="paused by sam")
+        self.assertEqual((info.enabled, info.updated_by), (False, "sam"))
         with self.assertRaises(Denied):
             schedules.update("look", principal=self.sam,
                              params={"appliances": ["dp1"],
