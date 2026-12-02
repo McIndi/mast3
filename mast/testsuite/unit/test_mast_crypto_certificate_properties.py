@@ -25,8 +25,12 @@ import json
 import unittest
 import warnings
 
-from hypothesis import HealthCheck, given, settings
-from hypothesis import strategies as st
+try:
+    from hypothesis import HealthCheck, given, settings
+    from hypothesis import strategies as st
+except ImportError:
+    # A development dependency: the tests of a bundle run without it
+    raise unittest.SkipTest("needs hypothesis (uv sync --dev)")
 
 from mast.crypto.certificates import parse
 
