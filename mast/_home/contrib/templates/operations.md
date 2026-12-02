@@ -622,6 +622,12 @@ front side handlers that use a server profile, the XML management and
 the WebGUI), and the XML management and WebGUI ports of the registry.
 For those two the port of the registry wins, so that an appliance
 behind NAT or a port mapping is reached.
+* A port given with `-t` that belongs to no registered target is
+probed only in the networks of `[probe] allow` in crypto.conf, or by a
+user with `x` on `mast/core/crypto-probe-any-host` (the admin set has
+it). Loopback, link-local and multicast addresses (the MAST host, the
+metadata of a cloud) need an entry of the list for anyone. Otherwise
+the probe would scan ports from MAST, on the network of the appliances.
 * The group checks need Python 3.15 (the Python that MAST ships with)
 and OpenSSL 3.5. On an older Python, the probe still checks the
 protocols and the certificates, and says that the groups were not

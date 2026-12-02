@@ -340,6 +340,93 @@ def _target(text):
     return host, int(port)
 
 
+# Who may probe what
+# ==================
+
+# x on this path lets a user probe any host:port that is not a target
+ANY_HOST_PATH = "mast/core/crypto-probe-any-host"
+
+
+def allowed_networks(text=None):
+    """
+    _function_: `mast.crypto.probe.allowed_networks(text=None)`
+
+    `[(network, port or None)]` of `[probe] allow` in crypto.conf (or
+    `text`): networks (CIDR or one address), each with `:port` to allow
+    only that port, separated by commas. Raises `ValueError` for one
+    that is not.
+    """
+    import ipaddress
+    if text is None:
+        from mast.config import get_config
+        config = get_config("crypto.conf")
+        text = config.get("probe", "allow", raw=True, fallback="")
+    found = []
+    for item in (part.strip() for part in text.split(",")):
+        if not item:
+            continue
+        network, port = item, None
+        head, sep, tail = item.rpartition(":")
+        if sep and tail.isdigit() and ("." in head or head.endswith("]")):
+            network, port = head.strip("[]"), int(tail)
+        found.append((ipaddress.ip_network(network.strip("[]"),
+                                           strict=False), port))
+    return found
+
+
+def _addresses(host):
+    import ipaddress
+    import socket
+    try:
+        return [ipaddress.ip_address(host)]
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except (OSError, UnicodeError) as exc:
+        raise ValueError("{} cannot be resolved: {}".format(host, exc))
+    return sorted({ipaddress.ip_address(i[4][0].split("%")[0])
+                   for i in infos}, key=str)
+
+
+def check_extra(principal, host, port, networks=None):
+    """
+    _function_: `mast.crypto.probe.check_extra(principal, host, port,
+    networks=None)`
+
+    Raise `mast.jobs.auth.Denied` unless `principal` may probe
+    `host:port`, which belongs to no target (MAST itself may): every address of the host
+    is in `[probe] allow` of crypto.conf (with its port, if the entry
+    names one), or the user has `x` on `ANY_HOST_PATH`. A loopback,
+    link-local, multicast or unspecified address needs an entry of the
+    allow list in either case: the MAST host and its cloud metadata are
+    not for probing. A port scan from MAST, on the network of the
+    appliances, was what any operator could do before (a review).
+    """
+    from mast import permissions
+    from mast.jobs.auth import Denied
+    if principal is None or getattr(principal, "system", False):
+        return
+    networks = allowed_networks() if networks is None else networks
+
+    def listed(address):
+        return any(address in network and (only is None or only == port)
+                   for network, only in networks)
+    anywhere = permissions.decide(principal.acts_for, "x",
+                                  ANY_HOST_PATH).allowed
+    for address in _addresses(host):
+        special = (address.is_loopback or address.is_link_local
+                   or address.is_multicast or address.is_unspecified)
+        if listed(address) or (anywhere and not special):
+            continue
+        raise Denied(
+            "{}:{} ({}) is no registered target and not in [probe] allow "
+            "of crypto.conf{}".format(
+                host, port, address,
+                "" if anywhere or special else
+                "; probing any host needs x on " + ANY_HOST_PATH))
+
+
 # Keeping it
 # ==========
 
@@ -494,8 +581,12 @@ each port accepts. Needs no credential. The group checks need Python
         snapshots[appliance.id] = snapshot_id
         work += [(appliance, snapshot_id, host, port, target)
                  for host, port, target in targets]
+    from .posture import _principal
+    principal = _principal()
+    networks = allowed_networks() if params.targets else []
     for text in params.targets:
         host, port = _target(text)
+        check_extra(principal, host, port, networks)
         work.append((None, None, host, port, {"kind": "extra",
                                               "name": text.strip()}))
     say("Probing {} port(s)".format(len(work)))
