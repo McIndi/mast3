@@ -65,7 +65,8 @@ from mast.logging import make_logger
 from mast.web import catalog, security, uploads
 from mast.web.auth import principal
 from mast.web.page import (
-    MAX_ROW_ID, json_object, name_list, string_list, whole_number)
+    MAX_ROW_ID, bad_request, json_object, name_list, string_list,
+    whole_number)
 
 __all__ = ["blueprint", "error", "secret_free"]
 
@@ -1185,13 +1186,17 @@ def change_fleet(name):
     jobs_auth.authorize(principal(), "core.update-fleet")
     body = json_object()
     members = name_list(body, "members")
+    # Checked before anything changes: the members are written first
+    description = body.get("description")
+    if description is not None and not isinstance(description, str):
+        bad_request("description must be a string")
     try:
-        # The members first: they are checked before anything changes,
-        # and then the rest cannot fail
+        # The members first: registry checks them before anything
+        # changes, and the rest is checked above
         if "members" in body:
             registry.fleet_set_members(name, members)
         found = registry.fleet_update(
-            name, body.get("description"),
+            name, description,
             None if "production" not in body else bool(body["production"]))
     except registry.RegistryError as exc:
         return _registry_error(exc)

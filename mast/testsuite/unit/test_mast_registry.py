@@ -581,6 +581,11 @@ class TestRegistryApi(WebCase):
                               .status_code, (400, 404, 422))
                 self.assertNotEqual(registry.fleet_get("lab").description,
                                     "x")
+        # Nor the members before a description that is no string (from
+        # the Codex review)
+        self.assertEqual(self.call("PATCH", "/fleets/lab", {
+            "members": [], "description": {}}).status_code, 400)
+        self.assertEqual(registry.fleet_get("lab").members, ["dp-two", "dp1"])
         self.assertEqual(self.call("POST", "/fleets", {
             "name": "prod", "kind": "device",
             "members": ["dp1"]}).status_code, 201)
