@@ -66,6 +66,7 @@ dev = [
     "pytest>=9.0.0",
     "mcindi-mast-datapower",
     "mcindi-mast-linux",
+    "hypothesis>=6.100",
 ]
 
 # The three distributions of MAST 4.0 (step 1 of docs/design/mast-4.0.md)

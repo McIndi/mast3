@@ -283,7 +283,17 @@ class TestStart(unittest.TestCase):
         server.check_transport(False, "127.0.0.1")
         server.check_transport(False, "::1")
         server.check_transport(True, "0.0.0.0")
-        for host in ("0.0.0.0", "10.1.2.3", "::", "mast.example.com"):
+        # A review found localhost refused
+        server.check_transport(False, "localhost")
+        server.check_transport(False, "127.0.0.2")
+        # A name with any address that is not loopback is refused
+        import socket
+        both = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (a, 0))
+                for a in ("127.0.0.1", "10.1.2.3")]
+        with mock.patch("socket.getaddrinfo", return_value=both):
+            with self.assertRaises(server.InsecureServer):
+                server.check_transport(False, "localhost")
+        for host in ("0.0.0.0", "10.1.2.3", "::", "mast.example.com", ""):
             with self.subTest(host=host):
                 with self.assertRaises(server.InsecureServer) as caught:
                     server.check_transport(False, host)

@@ -39,7 +39,7 @@ import atexit
 import flask
 
 from mast.jobs.auth import Forbidden
-from mast.web.page import Page
+from mast.web.page import Page, json_object
 
 from .sessions import (COMMAND, NoSuchSession, SessionManager,
                        TooManySessions)
@@ -60,11 +60,6 @@ def _user():
 
 def _error(status, message):
     return flask.jsonify({"error": message}), status
-
-
-def _body():
-    body = flask.request.get_json(silent=True)
-    return body if isinstance(body, dict) else {}
 
 
 def _names(value):
@@ -156,7 +151,7 @@ def open_session():
     Exposed at: `/api/v1/ssh/sessions` via POST
     """
     from mast.web.auth import principal
-    body = _body()
+    body = json_object()
     names = _names(body.get("appliances"))
     if not names:
         return _error(422, "Add the appliances to the target bar first.")
@@ -238,7 +233,7 @@ def send_line(session_id):
 
     Exposed at: `/api/v1/ssh/sessions/<session_id>/lines` via POST
     """
-    body = _body()
+    body = json_object()
     text = body.get("line")
     if not isinstance(text, str) or "\n" in text or "\r" in text:
         return _error(422, "Send one line.")
@@ -276,7 +271,7 @@ def interrupt(session_id):
 
     Exposed at: `/api/v1/ssh/sessions/<session_id>/interrupt` via POST
     """
-    names = _body().get("appliances")
+    names = json_object().get("appliances")
     sent = MANAGER.interrupt(session_id, _user(),
                              _names(names) if names is not None else None)
     return flask.jsonify({"interrupted": sent})
@@ -292,7 +287,7 @@ def reconnect(session_id):
 
     Exposed at: `/api/v1/ssh/sessions/<session_id>/reconnect` via POST
     """
-    body = _body()
+    body = json_object()
     session = _session(session_id)
     name = str(body.get("appliance") or "")
     credentials = _credentials(body.get("credentials"))

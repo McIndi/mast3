@@ -377,6 +377,29 @@ class TestDataPowerSends(TLSCase):
             "dp1", "soma", self.certs.sha256("self"), "os:me")
             .trust_for("soma").mismatch)
 
+    def test_a_file_over_ten_megabytes_of_base_64_is_read(self):
+        # lxml refuses a text node over 10 MB unless told otherwise: on a
+        # DataPower 11, get-file and normal-backup failed for a file of
+        # 9 MB with "Text node too long, try XML_PARSE_HUGE"
+        data = os.urandom(9_000_000)
+        answer = (
+            b'<env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/'
+            b'envelope/"><env:Body><dp:response xmlns:dp="http://www.'
+            b'datapower.com/schemas/management"><dp:file name="local:///big">'
+            + base64.b64encode(data)
+            + b"</dp:file></dp:response></env:Body></env:Envelope>")
+        dp = self.appliance("self", sha256=self.certs.sha256("self"))
+        with mock.patch(__name__ + ".ANSWER", answer):
+            self.assertEqual(dp.getfile("default", "local:///big"), data)
+
+    def test_an_entity_in_a_response_is_not_resolved(self):
+        from mast_datapower.datapower.DataPower import parse_response
+        root = parse_response(
+            b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x SYSTEM '
+            b'"file:///etc/hostname">]><r>&x;</r>')
+        # The reference stays as it is: the file is not read
+        self.assertEqual("".join(root.itertext()), "&x;")
+
     def test_firmware_with_a_bad_pin_sends_nothing(self):
         dp = self.appliance("self", sha256=self.certs.sha256("good"))
         image = os.path.join(self.tmp, "image.scrypt4")
@@ -571,6 +594,19 @@ class TestSSH(SSHCase):
         self.assertEqual(self.server.passwords, [])
         self.assertEqual(registry.get("dp1").trust_for("ssh").mismatch,
                          tls.ssh_fingerprint(self.server.host_key()))
+
+    def test_a_line_break_in_what_is_typed_at_the_login_is_refused(self):
+        # From a review: the rest would be typed as commands of the CLI
+        registry.add("dp1", "datapower", "127.0.0.1",
+                     attributes={"ssh_port": self.server.port})
+        for credentials, domain in (("admin:" + SECRET, "d\nshow users"),
+                                    ("ad\rmin:" + SECRET, "default"),
+                                    ("admin:x\nreload", "default")):
+            with self.subTest(credentials=credentials, domain=domain):
+                with self.assertRaises(ValueError):
+                    DataPower("dp1", credentials).ssh_connect(
+                        domain=domain, timeout=10)
+        self.assertEqual(self.server.passwords, [])
 
     def test_ssh_connect_without_a_pin_with_a_stored_credential(self):
         registry.add("dp1", "datapower", "127.0.0.1", attributes={"ssh_port": self.server.port})
