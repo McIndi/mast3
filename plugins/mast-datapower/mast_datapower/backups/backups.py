@@ -34,17 +34,18 @@ cli = _provider.section("backups")
 
 
 @logged("mast_datapower.backups")
-def _verify_zip(zip_file):
-    if isinstance(zip_file, str):
-        try:
-            zip_file = zipfile.ZipFile(zip_file, "r")
-        except zipfile.BadZipfile:
-            return False
-    if zip_file.testzip() is None:
-        # if testzip returns None then there were no errors
-        zip_file.close()
-        return True
-    return False
+def _verify_zip(path):
+    """Whether the file at `path` is a zip file whose members all read
+    back with the right CRC. A damaged file can make zipfile raise
+    almost anything (zlib.error, NotImplementedError for a version or a
+    method that the damage made up, OSError for a bad offset): each of
+    them means that the backup is corrupt."""
+    try:
+        with zipfile.ZipFile(path, "r") as archive:
+            # testzip gives the name of the first bad member, or None
+            return archive.testzip() is None
+    except Exception:
+        return False
 
 
 @logged("mast_datapower.backups")
@@ -78,7 +79,7 @@ class RestoreNormalBackup(ApplianceParams):
         help="The backup file which will be restored. This must be in "
              "the format specified in source_type")
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain to which to restore the backup")
     source_type: Literal["ZIP", "XML"] = Option(
         "ZIP", short="s", help="The type of backup.")
@@ -447,7 +448,7 @@ def restore_secure_backup(params: RestoreSecureBackup):
 
 class ListCheckpoints(ApplianceParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain to list the checkpoints for")
 
 
@@ -478,7 +479,7 @@ def list_checkpoints(params: ListCheckpoints):
 class Checkpoint(ApplianceParams):
     """The parameters of a command that works on one checkpoint."""
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain of the checkpoint")
     checkpoint_name: str = Option(
         "", short="C", help="The name of the checkpoint")
