@@ -163,9 +163,14 @@ class WorkersCase(SqliteCase):
                     sorted(device for device, _ in held),
                     sorted(info.params["appliances"]), job_id)
                 self.assertTrue(all(end is not None for _, (_, end) in held))
-        # No two jobs held a device at the same time. A job that was
-        # lost holds its device until its worker died: the next one
-        # starts only after the lease ran out, so after the death too.
+        # No two jobs held a device at the same time, but for one case
+        # that the queue allows: a job that was lost while its worker
+        # lives (it could not renew its lease) gives up its devices when
+        # the lease runs out, and its command stops at its next check
+        # (before a request to a device, or a line of progress). What it
+        # was doing goes on: hold sleeps between two checks, so it can
+        # overlap the next job by at most one sleep (0.4 s).
+        self.overlaps = []
         by_device = collections.defaultdict(list)
         for (job, device), (start, end) in spans.items():
             by_device[device].append((start, end, job))
@@ -173,9 +178,13 @@ class WorkersCase(SqliteCase):
             held.sort()
             for (start, end, job), (next_start, _, next_job) in zip(
                     held, held[1:]):
-                if end is not None:
-                    self.assertLessEqual(end, next_start, (
-                        device, job, next_job))
+                if end is None or end <= next_start:
+                    continue
+                self.overlaps.append((device, job, next_job, end - next_start))
+                self.assertIn(jobs.LOST, (infos[job].status,
+                                          infos[next_job].status), (
+                    "two jobs held a device", device, job, next_job))
+                self.assertLess(end - next_start, 0.5, (device, job, next_job))
         return statuses
 
 

@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pydantic import model_validator
 
 from mast import registry
-from mast.cli import Cli, Option, Params, Table, Text, say
+from mast.cli import Cli, Option, Params, Table, Text, checkpoint, say
 
 __all__ = ["cli", "DeviceParams", "CredentialChecks", "PASSWORD",
            "GREETING", "BACKUPS_DIR"]
@@ -201,6 +201,8 @@ def hold(params: HoldParams):
         problem = _problem(target, password)
         if problem:
             raise RuntimeError("{}: {}".format(target.name, problem))
+        # As a command does before each request to a device
+        checkpoint()
         _mark(params.log, "start", job, target.name)
         say("Holding {}".format(target.name))
         time.sleep(params.seconds)
