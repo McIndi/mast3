@@ -32,8 +32,9 @@ from mast.cli import params as cli_params
 from mast.jobs import schedules
 from mast.logging import make_logger
 from mast.web import catalog
-from mast.web.api import _body, blueprint, error
+from mast.web.api import blueprint, error
 from mast.web.auth import principal
+from mast.web.page import json_object
 
 
 def schedule_json(info):
@@ -121,7 +122,7 @@ def add_schedule():
     """
     from mast.jobs import auth as jobs_auth
     jobs_auth.authorize(principal(), "core.add-schedule")
-    body = _body()
+    body = json_object()
     command = str(body.get("command") or "")
     values, problems = _params(command, body.get("params") or {})
     if problems:
@@ -148,7 +149,7 @@ def change_schedule(name):
     """
     from mast.jobs import auth as jobs_auth
     jobs_auth.authorize(principal(), "core.update-schedule")
-    body = _body()
+    body = json_object()
     params = None
     try:
         if "params" in body:

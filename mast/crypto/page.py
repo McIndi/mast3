@@ -58,7 +58,7 @@ import flask
 from sqlalchemy import func, select
 
 from mast.jobs.auth import Forbidden
-from mast.web.page import Page
+from mast.web.page import MAX_ROW_ID, Page, json_object
 
 from mast.crypto.models import (
     CryptoAsset, CryptoCertificate, CryptoEndpoint, CryptoKeyDetails,
@@ -649,7 +649,7 @@ def add_exception():
     Exposed at: `/api/v1/crypto/exceptions` via POST
     """
     from mast.web.auth import principal
-    body = flask.request.get_json(silent=True) or {}
+    body = json_object()
     try:
         found = posture.add_exception(
             body.get("rule_id"), body.get("object_pattern"),
@@ -771,6 +771,8 @@ def diff():
         second = int(flask.request.args.get("to", ""))
     except ValueError:
         return _error(422, "from and to are the ids of two snapshots.")
+    if not (0 < first <= MAX_ROW_ID and 0 < second <= MAX_ROW_ID):
+        return _error(404, "There is no such snapshot.")
     with db.session(write=False) as session:
         rows = [session.get(CryptoSnapshot, i) for i in (first, second)]
         if None in rows:
@@ -830,7 +832,7 @@ def run_now():
 
     from mast import jobs
     from mast.web.auth import principal
-    credential = _credential(flask.request.get_json(silent=True) or {})
+    credential = _credential(json_object())
     if not credential:
         return _error(422, "Choose a stored credential for collecting.")
     try:
@@ -867,7 +869,7 @@ def schedule():
     """
     from mast.jobs import schedules
     from mast.web.auth import principal
-    body = flask.request.get_json(silent=True) or {}
+    body = json_object()
     credential = _credential(body)
     try:
         hour = int(body.get("hour", 2))
