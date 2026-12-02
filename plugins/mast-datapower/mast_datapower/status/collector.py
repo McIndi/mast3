@@ -166,6 +166,10 @@ class _Poller(object):
     def firmware(self):
         try:
             entry = self.entry("FirmwareVersion3")
+        except OSError:
+            # The appliance did not answer (refused, reset, timed out,
+            # TLS): asking it again would wait as long again
+            raise
         except Exception:
             entry = None
         if entry is None or _text(entry, "Version") is None:

@@ -192,6 +192,16 @@ class TestPoll(SqliteCase):
                           values["delivery"], values["serial"]),
                          ("IDG.10.5.0.23", "52X", None, "S0"))
 
+    def test_an_appliance_that_does_not_answer_is_asked_once(self):
+        # A paused appliance: the TLS handshake timed out. Asking for the
+        # older FirmwareVersion would wait the whole timeout again.
+        for error in (TimeoutError("The handshake operation timed out"),
+                      ConnectionRefusedError(111, "refused")):
+            appliance = FakeAppliance("dp1", fail=error)
+            with self.assertRaises(type(error)):
+                collector._Poller(appliance, 0).firmware()
+            self.assertEqual(appliance.calls, [("FirmwareVersion3", "default")])
+
     def test_requests_to_one_appliance_wait_between_them(self):
         with mock.patch.object(collector.time, "sleep") as sleep:
             collector.poll(FakeAppliance("dp1"), now=T0, delay=0.25)
