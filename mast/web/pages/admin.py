@@ -45,7 +45,7 @@ from mast import permissions, plugins
 from mast.auth import passwords, users
 from mast.jobs import auth as jobs_auth
 from mast.logging import make_logger
-from mast.web.page import Page
+from mast.web.page import Page, json_object
 
 __all__ = ["page"]
 
@@ -88,11 +88,6 @@ def _groups(body):
     if isinstance(groups, str):
         groups = [groups]
     return [str(g) for g in groups]
-
-
-def _body():
-    body = flask.request.get_json(silent=True)
-    return body if isinstance(body, dict) else {}
 
 
 @blueprint.get("/admin")
@@ -142,7 +137,7 @@ def add_user():
     Exposed at: `/api/v1/users` via POST
     """
     _authorize("add-user")
-    body = _body()
+    body = json_object()
     try:
         info = users.add(str(body.get("name") or ""),
                          str(body.get("password") or ""), _groups(body))
@@ -167,7 +162,7 @@ def change_user(name):
 
     Exposed at: `/api/v1/users/<name>` via PATCH
     """
-    body = _body()
+    body = json_object()
     try:
         target = users.get(name)
     except (users.UserNotFound, users.InvalidName):

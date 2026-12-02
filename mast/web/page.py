@@ -37,7 +37,15 @@ import flask
 
 from mast.logging import make_logger
 
-__all__ = ["Page", "load_pages", "CORE_PAGES"]
+__all__ = [
+    "Page", "load_pages", "CORE_PAGES",
+    "bad_request", "json_object", "name_list", "string_list",
+    "whole_number", "MAX_ROW_ID",
+]
+
+# The largest id that the job database can hold (SQLite and PostgreSQL
+# store an id as a signed 64-bit integer).
+MAX_ROW_ID = 2 ** 63 - 1
 
 # The pages of core, `module:attribute` of each Page
 CORE_PAGES = (
@@ -106,6 +114,83 @@ def _guard(page):
                 page.requires)}), 403
         flask.abort(403)
     return check
+
+
+def bad_request(message):
+    """
+    _function_: `mast.web.page.bad_request(message)`
+
+    End the request with 400 and the JSON `{"error": message}`.
+    """
+    flask.abort(flask.make_response(flask.jsonify({"error": message}), 400))
+
+
+def json_object():
+    """
+    _function_: `mast.web.page.json_object()`
+
+    Return the JSON object in the body of the request: `{}` when there
+    is no body, and 400 (`bad_request`) when the body is anything else
+    than a JSON object, so that a body of the wrong shape is refused
+    rather than taken for an empty one.
+    """
+    request = flask.request
+    body = request.get_json(silent=True)
+    if isinstance(body, dict):
+        return body
+    if body is None and not request.get_data(cache=True).strip():
+        return {}
+    bad_request("The body must be a JSON object.")
+
+
+def string_list(body, key):
+    """
+    _function_: `mast.web.page.string_list(body, key)`
+
+    Return `body[key]` as a list of strings: `[]` when it is missing or
+    null, and 400 when it is not a list of strings. (A string is not
+    taken for a list: `"dp1"` would be `d`, `p` and `1`.)
+    """
+    value = body.get(key)
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(
+            isinstance(item, str) for item in value):
+        bad_request("{} must be a list of strings.".format(key))
+    return list(value)
+
+
+def name_list(body, key):
+    """
+    _function_: `mast.web.page.name_list(body, key)`
+
+    `string_list`, with each name stripped and empty ones dropped.
+    """
+    return [item.strip() for item in string_list(body, key) if item.strip()]
+
+
+def whole_number(value, what, default, minimum, maximum):
+    """
+    _function_: `mast.web.page.whole_number(value, what, default,
+    minimum, maximum)`
+
+    Return `value` (from a JSON body or a query string) as an int from
+    `minimum` to `maximum`, `default` when it is missing, null or
+    empty, and 400 when it is not a whole number in that range.
+    """
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        number = None
+    else:
+        try:
+            number = int(value)
+        except ValueError:
+            number = None
+    if number is None or not minimum <= number <= maximum:
+        bad_request("{} is a whole number from {} to {}.".format(
+            what, minimum, maximum))
+    return number
 
 
 class _NameTaken(ValueError):

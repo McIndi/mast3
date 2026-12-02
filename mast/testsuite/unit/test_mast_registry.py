@@ -578,7 +578,7 @@ class TestRegistryApi(WebCase):
                      {"description": "x", "members": "dp1"}):
             with self.subTest(body=body):
                 self.assertIn(self.call("PATCH", "/fleets/lab", body)
-                              .status_code, (404, 422))
+                              .status_code, (400, 404, 422))
                 self.assertNotEqual(registry.fleet_get("lab").description,
                                     "x")
         self.assertEqual(self.call("POST", "/fleets", {
