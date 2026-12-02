@@ -529,6 +529,35 @@ def _principal():
     return job_principal(info.submitted_by, info.run_as)
 
 
+# A user reads the crypto data of a target with r on this path for it
+INVENTORY_PATH = "mast/core/crypto-inventory"
+
+
+def readable_targets(principal):
+    """
+    _function_: `mast.crypto.posture.readable_targets(principal)`
+
+    The ids of the targets whose crypto data (snapshots, assets,
+    findings, probes) `principal` may read: `r` on
+    `mast/core/crypto-inventory` for the target. None for every target
+    (MAST itself).
+    """
+    if principal is None or getattr(principal, "system", False):
+        return None
+    from mast import permissions, registry
+    user = principal.acts_for
+    rules = permissions.rules_of(user)
+    found = set()
+    for target in registry.list_targets():
+        try:
+            if permissions.decide(user, "r", INVENTORY_PATH, target.name,
+                                  rules).allowed:
+                found.add(target.id)
+        except permissions.InvalidRule:
+            pass
+    return found
+
+
 def _findings_table(findings):
     order = {s: n for n, s in enumerate(SEVERITIES)}
     rows = sorted(findings, key=lambda f: (
@@ -560,10 +589,20 @@ etc/local/crypto.conf; adding or removing an exception needs no run."""
     from mast.jobs import db
     if params.snapshot is not None and params.appliances:
         raise ValueError("give either a snapshot or appliances, not both")
+    principal = _principal()
+    allowed = readable_targets(principal)
     if params.snapshot is not None:
+        with db.session(write=False) as session:
+            found = session.get(CryptoSnapshot, params.snapshot)
+            # One of a target out of the scope of the user is not there
+            if found is None or (allowed is not None
+                                 and found.target_id not in allowed):
+                raise ValueError("there is no snapshot {}".format(
+                    params.snapshot))
         ids = [params.snapshot]
     else:
-        wanted = None
+        # Without appliances: those whose crypto data the user may read
+        wanted = None if allowed is None else sorted(allowed)
         if params.appliances:
             wanted = []
             for name in params.appliances:

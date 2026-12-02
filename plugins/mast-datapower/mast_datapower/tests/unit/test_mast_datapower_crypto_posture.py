@@ -627,6 +627,35 @@ class TestCommands(PostureCase):
         with self.assertRaises(ValueError):
             posture.posture(appliances=["nothing"])
 
+    def test_posture_and_export_read_only_the_targets_of_the_scope(self):
+        from mast import permissions
+        from mast.auth import users
+        from mast.crypto import export
+        users.add("dana", "a-long-password-3", [])
+        permissions.add_set("dp2-crypto", [
+            {"path": "mast/core/crypto-*", "allow": ["x"],
+             "scope": {"all": True}},
+            {"path": "mast/core/crypto-inventory", "allow": ["r"],
+             "scope": {"targets": ["dp2"]}}])
+        permissions.add_group("dp2-crypto", sets=["dp2-crypto"])
+        permissions.add_member("dp2-crypto", "dana")
+        dana = Principal("dana")
+        out = self.tmp + "/x.csv"
+        for command, params in (
+                ("core.crypto-posture", {}),
+                ("core.crypto-posture", {"snapshot": self.snapshot_id}),
+                ("core.crypto-export", {"format": "csv", "out_file": out}),
+                ("core.crypto-export", {"format": "csv", "out_file": out,
+                                        "snapshot": self.snapshot_id})):
+            with self.subTest(command=command, params=params):
+                job = jobs.submit(command, params, principal=dana)
+                jobs.run_next("w1")
+                info = jobs.get(job)
+                self.assertEqual(info.status, jobs.FAILED, info.error)
+                self.assertIn("no snapshot", info.error)
+        self.assertEqual(export.load(readable=set()), [])
+        self.assertEqual(len(export.load()), 1)
+
     def test_exceptions_through_the_queue(self):
         from mast.auth import users
         users.add("ada", "a-long-password-1", as_role("admin"))
@@ -759,6 +788,43 @@ class TestCryptoPage(WebCase):
             return session.scalars(select(CryptoAsset.id).where(
                 CryptoAsset.snapshot_id == self.second,
                 CryptoAsset.name == name)).one()
+
+    def test_a_user_reads_the_crypto_data_of_the_targets_of_its_scope(self):
+        # A review found every view open to whoever may see the page
+        from mast import permissions
+        from mast.auth import users
+        from mast.testsuite.unit.web_helpers import PASSWORD
+        users.add("dana", PASSWORD, [])
+        users.set_password("dana", PASSWORD, False)
+        permissions.add_set("dp2-crypto", [
+            {"path": "mast/core/crypto-posture", "allow": ["r", "x"]},
+            {"path": "mast/core/crypto-inventory", "allow": ["r"],
+             "scope": {"targets": ["dp2"]}}])
+        permissions.add_group("dp2-crypto", sets=["dp2-crypto"])
+        permissions.add_member("dp2-crypto", "dana")
+        dana = self.as_role("dana")
+        overview = self.call("GET", "/crypto/overview", client=dana).get_json()
+        self.assertEqual([a["name"] for a in overview["appliances"]], ["dp2"])
+        self.assertEqual((overview["expiring"], overview["exportable"]),
+                         ([], False))
+        self.assertEqual(self.call("GET", "/crypto/inventory",
+                                   client=dana).get_json()["rows"], [])
+        self.assertEqual(self.call("GET", "/crypto/findings",
+                                   client=dana).get_json()["findings"], [])
+        for path in ("/crypto/assets/{}".format(self.asset_id("soon")),
+                     "/crypto/snapshots?appliance=dp1",
+                     "/crypto/diff?from={}&to={}".format(self.first,
+                                                         self.second),
+                     "/crypto/export?format=csv"):
+            with self.subTest(path=path):
+                self.assertEqual(self.call("GET", path,
+                                           client=dana).status_code, 404)
+        # A viewer reads every target, as before
+        viewer = self.as_role("viewer")
+        self.assertEqual(self.call("GET", "/crypto/snapshots?appliance=dp1",
+                                   client=viewer).status_code, 200)
+        self.assertEqual(posture.readable_targets(Principal("dana")),
+                         {registry.by_name("dp2").id})
 
     def test_the_page_and_its_files(self):
         self.login("viewer")
