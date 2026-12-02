@@ -66,7 +66,10 @@ not exist yet), with the files that core and each installed plugin give
 a home: the default configuration in `etc/default`, the SOMA specs of
 DataPower, the documents and the scripts of `contrib`. It records the
 home in the virtual environment, so that `mast` finds it from any folder;
-`--home PATH` or `MAST_HOME` name another one.
+`--home PATH` or `MAST_HOME` name another one. If the environment has a
+home already, it refuses: `--no-record` makes a home that the
+environment does not use, and `--replace-record` makes the new one its
+home (the old one stays as it is).
 
 After you upgrade the packages (or install another plugin), bring the
 home up to date, then its database:
