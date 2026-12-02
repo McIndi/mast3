@@ -202,5 +202,23 @@ class TestConsoleScript(HomeTestCase):
         self.assertNotIn("Traceback", result.stderr)
 
 
+
+class TestCtrlC(unittest.TestCase):
+
+    def test_a_ctrl_c_that_no_command_took_exits_130(self):
+        # A Ctrl-C as `mast jobs follow` ended killed Python (-2), with a
+        # traceback, on a slow runner
+        import mast.main
+        with mock.patch.object(mast.main, "main",
+                               side_effect=KeyboardInterrupt):
+            with self.assertRaises(SystemExit) as found:
+                mast.main.entry()
+        self.assertEqual(found.exception.code, 130)
+        with mock.patch.object(mast.main, "main", return_value=3):
+            with self.assertRaises(SystemExit) as found:
+                mast.main.entry()
+        self.assertEqual(found.exception.code, 3)
+
+
 if __name__ == "__main__":
     unittest.main()
