@@ -18,6 +18,8 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
+from sqlalchemy import select
+
 from mast import main as mast_main
 from mast import permissions
 from mast.auth import identity, session, tokens, users
@@ -135,6 +137,26 @@ class TestTokens(IdentityCase):
         self.assertEqual(tokens.revoke_all("alice"), 2)
         with self.assertRaises(tokens.BadToken):
             tokens.authenticate(token)
+
+
+    def test_a_new_password_revokes_the_tokens_of_mast_login(self):
+        # An admin resets the password of someone whose password got
+        # out: whoever knew it could have made a token with mast login
+        _, token = tokens.issue("alice", "mast login", hours=12)
+        users.set_password("alice", PASSWORD + "-new", temporary=True)
+        with self.assertRaisesRegex(tokens.BadToken, "revoked"):
+            tokens.authenticate(token)
+        # So does a change by the user
+        users.set_password("alice", PASSWORD, False)
+        _, token = tokens.issue("alice", "mast login", hours=12)
+        users.change_password("alice", PASSWORD, PASSWORD + "-other")
+        with self.assertRaises(tokens.BadToken):
+            tokens.authenticate(token)
+        # The token of a service account is how it logs in
+        users.add_service("nightly", ["viewer"])
+        _, service = tokens.issue("nightly", "service account nightly")
+        users.set_password("alice", PASSWORD, False)
+        self.assertEqual(tokens.authenticate(service).name, "nightly")
 
 
 class TestTokensPostgres(PostgresMixin, TestTokens):
@@ -354,6 +376,19 @@ class TestApiTokens(WebCase):
         answer = self.client.get("/api/v1/groups", headers=headers)
         self.assertEqual(answer.status_code, 401)
         self.assertIn("revoked", answer.get_json()["error"])
+
+    def test_a_token_of_a_user_who_must_choose_a_password(self):
+        # As in the web UI, nothing but a new password first. A new
+        # password revokes the tokens, so the flag is set here directly.
+        from mast.auth.models import User
+        _, token = tokens.issue("viewer", "script")
+        with db.session() as session:
+            session.scalars(select(User).where(
+                User.name == "viewer")).one().must_change = True
+        answer = self.client.get("/api/v1/jobs", headers={
+            "Authorization": "Bearer " + token})
+        self.assertEqual(answer.status_code, 403)
+        self.assertIn("new password", answer.get_json()["error"])
 
     def test_pages_take_no_token(self):
         _, token = tokens.issue("admin", "script")
