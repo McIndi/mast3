@@ -40,6 +40,7 @@ from mast.jobs import client as jobs_client
 from mast.logging import make_logger
 from mast.web.api import blueprint, error
 from mast.web.auth import principal
+from mast.web.page import json_object
 
 __all__ = ["credential_json"]
 
@@ -52,11 +53,6 @@ def credential_json(credential):
     no password, because a `Credential` has none.
     """
     return credential.model_dump(mode="json")
-
-
-def _body():
-    body = flask.request.get_json(silent=True)
-    return body if isinstance(body, dict) else {}
 
 
 def _store_error(exc):
@@ -129,7 +125,7 @@ def add_credential():
     """
     who = principal()
     jobs_auth.authorize(who, "core.add-credential")
-    body = _body()
+    body = json_object()
     try:
         found = store.create(
             _text(body.get("name")), _text(body.get("username")),
@@ -162,7 +158,7 @@ def change_credential(name):
     """
     who = principal()
     jobs_auth.authorize(who, "core.update-credential")
-    body = _body()
+    body = json_object()
     try:
         found = store.get(name)
         if "password" in body or "private_key" in body:
@@ -218,7 +214,7 @@ def start_test(name):
     """
     who = principal()
     jobs_auth.authorize(who, "core.test-credential")
-    appliance = _text(_body().get("appliance")).strip()
+    appliance = _text(json_object().get("appliance")).strip()
     if not appliance:
         return error(422, "Choose an appliance to test it on.",
                      {"appliance": "Choose an appliance."})
