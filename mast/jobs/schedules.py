@@ -16,8 +16,9 @@ fields, in UTC). When the expression is due, the scheduler of a worker
 
 * **run_as:** the user whose permissions its jobs have. By default the
 user who makes the schedule. Making a schedule that runs as another user,
-or changing what a schedule of another user runs, is a delegation: it
-needs `x` on `mast/users/NAME` (`authorize(..., "run-as")`). The maker,
+or changing what a schedule of another user runs, when it runs, or
+enabling it or running it now, is a delegation: it needs `x` on
+`mast/users/NAME` (`authorize(..., "run-as")`). Pausing it is not. The maker,
 the last editor and the execution identity are recorded with the
 schedule, and its id and execution identity with each of its jobs.
 
@@ -313,8 +314,9 @@ def update(name, principal=SYSTEM, cron_text=None, params=None,
     replace the old ones), its description, whether it is enabled, or
     the user that it runs as. Enabling it checks it again, as its
     execution identity may have lost a right since it was paused.
-    Changing the parameters of a schedule that runs as another user, or
-    making it run as another user, needs a delegation (see the module).
+    Changing the parameters, the cron expression, or enabling a schedule
+    that runs as another user, or making it run as another user, needs a
+    delegation (see the module). Pausing it does not.
     """
     authorize(principal, "core.update-schedule")
     with db.session(write=False) as session:
@@ -329,7 +331,11 @@ def update(name, principal=SYSTEM, cron_text=None, params=None,
     identity = run_as_of(current) if not run_as else run_as
     if run_as and run_as != run_as_of(current):
         changes["run_as"] = run_as
-    if params is not None or "run_as" in changes:
+    # What it does, and when and whether it runs, as another user is a
+    # delegation (a review found run-now and every minute without one);
+    # pausing it, or its description, is not
+    if params is not None or "run_as" in changes or cron_text is not None \
+            or enabled:
         _delegate(principal, identity)
     if params is not None or enabled or "run_as" in changes:
         changes["params"] = _check(
@@ -489,11 +495,15 @@ def run_now(name, principal=SYSTEM):
 
     Queue the job of a schedule now, whatever its cron expression says,
     and return its id. A paused schedule runs too. The rules of a run
-    still apply: `ScheduleError` says why no job was queued.
+    still apply: `ScheduleError` says why no job was queued. Running a
+    schedule that runs as another user needs a delegation, as making it.
     """
     authorize(principal, "core.run-schedule")
     with db.session(write=False) as session:
-        schedule_id = _require(session, name).id
+        row = _require(session, name)
+        schedule_id = row.id
+        identity = run_as_of(_info(row))
+    _delegate(principal, identity)
     info = _claim(schedule_id, _now(), force=True)
     job_id, reason = _fire(info, force=True)
     if job_id is None:
