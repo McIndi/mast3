@@ -10,6 +10,16 @@ on:
   workflow_call:
 
 jobs:
+  # ruff, for the mistakes that a test may not reach: a name that is not
+  # defined, a format string that does not match, a syntax error. The
+  # rules are in pyproject.toml; the version is pinned.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.3.3
+      - run: uvx ruff@0.17.6 check mast plugins
+
   # The unit tests run on every Python that MAST supports (requires-python
   # in pyproject.toml). The other jobs use the Python of the installer.
   unit:
