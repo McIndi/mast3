@@ -164,6 +164,11 @@ def require_login(exempt=()):
                 user = tokens.authenticate(header[7:].strip())
             except tokens.BadToken as exc:
                 return _json_error(401, str(exc))
+            if user.must_change:
+                # As the web UI: nothing but a new password first
+                return _json_error(
+                    403, "{} must choose a new password first (in the web "
+                         "UI, or mast users set-password).".format(user.name))
             flask.g.mast_user = user
             flask.g.mast_principal = Principal(user.name)
             flask.g.mast_by_token = True
