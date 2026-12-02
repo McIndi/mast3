@@ -222,6 +222,30 @@ class TestCliAndApiDecideAlike(WebCase):
                 self.assertEqual(added.status_code == 201, status == 0)
                 self.assertEqual(status == 0, user == "target-adder")
 
+    def test_one_follows_the_job_that_one_ran(self):
+        # all-but runs the commands, and may not read jobs: a review
+        # found the command line saying "may not" while the job ran
+        from mast.jobs.auth import user_principal
+        from mast.testsuite.conformance.commands import cli
+        status, err = self.cli("all-but", cli, "list-items", "-a", "dp1")
+        self.assertEqual(status, 0, err)
+        mine, = queue.list_jobs(principal=user_principal("all-but"))
+        self.assertEqual(mine.status, "succeeded")
+        call = self.api("all-but")
+        answer = call("POST", "/jobs", {"command": "conformance.list-items",
+                                        "params": {"appliances": ["dp1"]}})
+        self.assertEqual(answer.status_code, 201, answer.get_json())
+        job_id = answer.get_json()["job_id"]
+        self.assertEqual(call("GET", "/jobs/" + job_id).status_code, 200)
+        self.assertEqual(call("GET", "/jobs/{}/events".format(job_id))
+                         .status_code, 200)
+        listed = call("GET", "/jobs").get_json()["jobs"]
+        self.assertEqual({j["id"] for j in listed}, {mine.id, job_id})
+        client = self.app.test_client()
+        self.login("all-but", client=client)
+        self.assertEqual(client.get("/jobs/" + job_id).status_code, 200)
+        self.assertEqual(client.get("/jobs").status_code, 200)
+
     def test_cancelling_a_job(self):
         """Cancelling one's own job, and the job of another."""
         from mast.jobs.cli import jobs_cli

@@ -33,6 +33,8 @@ never the principal of a person: the command line acts only for a user
 the path of the command, and `w` for a command whose effect is
 `change`, on every target in `targets`.
 * `"read"`: the views of the jobs (`core.list-jobs`).
+* `"own-jobs"`: the views of the jobs that one submitted: `"read"`, or
+  running any command of a plugin (`"submit"` without a command).
 * `"submit"`: run `command` on `targets` (as a command id above). Without
 a command, whether the user may run any command of a plugin at all.
 * `"cancel"`: `core.cancel-job`, or `mast/core/cancel-own-job` for a job
@@ -44,7 +46,10 @@ runs as the user NAME (a delegation). Nobody needs it for themselves.
 
 `job_reader` decides which jobs a principal may read: `r` on the path of
 the command of the job for every target that it recorded, or `r` on
-`mast/core/read-all-jobs`. Submitting a job does not let one read it.
+`mast/core/read-all-jobs`. Anyone may also read the jobs that they
+submitted (`mast.jobs.queue.get`; in `list_jobs`, only those without
+`core.list-jobs`): the command line and the web UI follow the job that
+they queued, whatever the sets say about reading jobs.
 
 Jobs that MAST 3.x queued have the principal `local` or `os:<account>`:
 nobody acts for them any more, so they do not run again; an admin can
@@ -200,6 +205,11 @@ def authorize(principal, action, command=None, targets=(), owner=None,
     from mast import permissions
     _user(principal.acts_for)
     if action == "read":
+        return _check_command(principal, "core.list-jobs", ())
+    if action == "own-jobs":
+        # The Jobs page: every job that one may read, or one's own
+        if permissions.may_run_any(principal.acts_for):
+            return None
         return _check_command(principal, "core.list-jobs", ())
     if action == "submit":
         if command is None:
