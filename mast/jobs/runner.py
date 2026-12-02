@@ -234,6 +234,11 @@ def _execute(job_id, worker_id, lease, echo=None):
         except queue.NotOwner:
             lease.lose()
             raise JobLost() from None
+        # The database can be away for longer than the lease while the
+        # event waits for it: the job is then lost (or soon will be) and
+        # its appliances go to the next job
+        if not lease.held():
+            raise JobLost()
         if echo is not None:
             echo(message)
         if cancelled:
@@ -485,6 +490,10 @@ def _call(job_id, worker_id, store, guard, redact, lease=None):
                     _stored_credential(name if found else None), \
                     stored_identity(identity), \
                     tracking_targets() as tracker:
+                # The steps before (the checks again, the stored
+                # credential) ask the database: if it was away for longer
+                # than the lease, the job is lost and must not start
+                guard()
                 result = command.fn(command.model(**values))
         finally:
             _current.reset(token)
