@@ -103,8 +103,12 @@ class Environment(object):
         for appliance in self.appliances:
             appliance.request.set_timeout(self.timeout)
 
-    def perform_action(self, func, **kwargs):
-        """Calls func with kwargs for each appliance in the environment"""
+    def perform_action(self, func, failures=None, **kwargs):
+        """Calls func with kwargs for each appliance in the environment,
+        one after the other. With `failures` (a dict), an appliance whose
+        call raises an `Exception` is put in it (hostname: the
+        exception) and the others go on; without it, the first one ends
+        all. Cancelling the job stops it either way."""
         if not hasattr(self, 'appliances') or not self.appliances:
             raise IndexError("appliances not defined in environment")
         responses = {}
@@ -112,7 +116,13 @@ class Environment(object):
             if not hasattr(appliance, func):
                 raise ValueError(
                     "Method %s does not exist in DataPower class" % (func))
-            responses[appliance.hostname] = getattr(appliance, func)(**kwargs)
+            try:
+                responses[appliance.hostname] = getattr(
+                    appliance, func)(**kwargs)
+            except Exception as exc:
+                if failures is None:
+                    raise
+                failures[appliance.hostname] = exc
         return responses
 
     def each(self):
