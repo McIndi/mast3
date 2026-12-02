@@ -27,7 +27,7 @@ import shlex
 
 from mast.cli import checkpoint
 
-__all__ = ["OPERATIONS", "PATH_OPERATIONS", "Host", "connect", "load_key",
+__all__ = ["OPERATIONS", "PATH_OPERATIONS", "BATCH_OPERATIONS", "Host", "connect", "load_key",
            "HostError", "checked_path", "MISSING_TOOL"]
 
 # The only things that the plugin runs on a host
@@ -64,6 +64,55 @@ PATH_OPERATIONS = {
 
 # The exit status of a shell whose command is not installed
 MISSING_TOOL = 127
+
+# The operations on many paths at once (`Host.run_on_many`): one SSH
+# command for a directory, not three for each of its files (a review
+# timed 600 files at 2 min 43 s). Each path is an argument of the
+# script, quoted; the script is fixed.
+BATCH_OPERATIONS = {
+    # $1 a directory (or a file), then the permitted roots: a line
+    # "\036ROOT\t<root>\t<its real path>" for each root, then for each
+    # file of $1 "<path>\t<real path>\t<owner>\t<group>\t<mode>\t<size>".
+    # Only GNU find (-printf) and a realpath (busybox has one) are needed;
+    # the status is that of find.
+    "scan": r"""
+src=$1; shift
+t=$(printf '\t')
+for r do printf '\036ROOT\t%s\t%s\n' "$r" "$(realpath "$r" 2>/dev/null)"; done
+{ find -L "$src" -maxdepth 1 -type f -printf '%p\t%u\t%g\t%m\t%s\n' 2>/dev/null
+  printf '\036END %s\n' "$?"; } | while IFS= read -r line; do
+  case "$line" in "$(printf '\036')END "*) exit "${line#* }";; esac
+  f=${line%%"$t"*}
+  printf '%s\t%s\t%s\n' "$f" "$(realpath "$f" 2>/dev/null)" "${line#*"$t"}"
+done
+""",
+    # For each file: a line "\036<path>", a line of flags (R readable,
+    # K a PEM private key, C a PEM certificate, O openssl is there, or
+    # "-" if it cannot be read), then its certificates as PEM; a line
+    # "\035" before those read as DER. No key leaves the host: openssl
+    # prints the certificates only, and grep says yes or no.
+    "inspect": r"""
+o=; openssl version >/dev/null 2>&1 && o=1
+for f do
+  printf '\036%s\n' "$f"
+  if ! test -r "$f"; then echo -; continue; fi
+  fl=R
+  grep -qs -e '-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----' "$f" && fl="${fl}K"
+  grep -qs -e '-----BEGIN CERTIFICATE-----' "$f" && fl="${fl}C"
+  test -n "$o" && fl="${fl}O"
+  echo "$fl"
+  test -n "$o" || continue
+  openssl crl2pkcs7 -nocrl -certfile "$f" </dev/null 2>/dev/null \
+    | openssl pkcs7 -print_certs 2>/dev/null
+  case "$fl" in *C*) continue;; esac
+  case "$f" in
+    *.[dD][eE][rR]|*.[cC][eE][rR]|*.[cC][rR][tT])
+      printf '\035\n'
+      openssl x509 -inform DER -in "$f" </dev/null 2>/dev/null;;
+  esac
+done
+""",
+}
 
 
 def checked_path(path, roots):
@@ -190,6 +239,28 @@ class Host(object):
             raise HostError("{}: {} {} failed with status {}{}".format(
                 self.name, operation, path, status,
                 ": " + err.splitlines()[0][:200] if err else ""))
+        return status, out
+
+    def run_on_many(self, operation, paths):
+        """
+        _method_: `mast_linux.host.Host.run_on_many(self, operation,
+        paths)`
+
+        Run the operation `operation` (a key of `BATCH_OPERATIONS`) with
+        `paths` as its arguments, in one SSH command. The caller has
+        checked the paths. Returns `(status, output)`.
+        """
+        command = "sh -c {} sh {}".format(
+            shlex.quote(BATCH_OPERATIONS[operation]),
+            " ".join(shlex.quote(p) for p in paths))
+        checkpoint()
+        _, stdout, _ = self.client.exec_command(command, timeout=self.timeout)
+        try:
+            out = stdout.read().decode("utf-8", "replace")
+            status = stdout.channel.recv_exit_status()
+        except OSError as exc:
+            raise HostError("{}: {} did not end: {}".format(
+                self.name, operation, exc)) from None
         return status, out
 
     def close(self):

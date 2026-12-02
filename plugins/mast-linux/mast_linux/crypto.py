@@ -161,23 +161,71 @@ def roots_of(target):
     return _lines(target.attr("cert_roots")) or list(DEFAULT_ROOTS)
 
 
+# Where the links of a trust store point (/etc/ssl/certs/*.pem are
+# links into /usr/share/ca-certificates): a file whose real path is in
+# one of these, or under a permitted root, is read; a link to anywhere
+# else is a problem of the snapshot, and is not read
+TRUST_STORES = ("/usr/share/ca-certificates", "/usr/local/share/ca-certificates",
+                "/etc/ssl", "/etc/pki", "/usr/share/pki",
+                "/etc/ca-certificates")
+
+# How many files one SSH command inspects
+INSPECT_BATCH = 200
+
+
+def _under(path, folders):
+    return any(path == f or path.startswith(f.rstrip("/") + "/")
+               for f in folders if f)
+
+
+def _scan(text):
+    """The output of the operation scan: `(roots, files, skipped)`:
+    the real path of each root, `[(path, real path, owner, group,
+    mode, size)]`, and how many lines could not be read (a name with a
+    tab or a line break)."""
+    roots, files, skipped = {}, [], 0
+    for line in (text or "").splitlines():
+        if line.startswith("\036ROOT\t"):
+            parts = line[1:].split("\t")
+            if len(parts) == 3:
+                roots[parts[1]] = parts[2]
+            continue
+        parts = line.split("\t")
+        if len(parts) != 6 or not parts[4].isdigit():
+            skipped += 1
+            continue
+        path, real, owner, group, mode, size = parts
+        files.append((path, real or path, owner, group, mode.zfill(3)[-4:],
+                      int(size) if size.isdigit() else None))
+    return roots, sorted(files), skipped
+
+
+def _inspected(text):
+    """The output of the operation inspect, by path: `(flags, PEM
+    text, DER text)`."""
+    found, path, lines = {}, None, []
+
+    def keep():
+        if path is None:
+            return
+        flags = lines[0] if lines else "-"
+        rest = "\n".join(lines[1:])
+        pem, _, der = rest.partition("\035")
+        found[path] = (flags, pem, der)
+    for line in (text or "").split("\n"):
+        if line.startswith("\036"):
+            keep()
+            path, lines = line[1:], []
+        elif path is not None:
+            lines.append(line)
+    keep()
+    return found
+
+
 def _der_certificates(text):
     import base64
     return [base64.b64decode("".join(body.split()))
             for body in _PEM.findall(text or "")]
-
-
-def _listing(text):
-    """The files of a `list`: `[(path, owner, group, mode, size)]`."""
-    found = []
-    for line in (text or "").splitlines():
-        parts = line.split("\t")
-        if len(parts) != 5 or not parts[3].isdigit():
-            continue
-        path, owner, group, mode, size = parts
-        found.append((path, owner, group, mode.zfill(3)[-4:],
-                      int(size) if size.isdigit() else None))
-    return sorted(found)
 
 
 class _Collector(object):
@@ -187,7 +235,6 @@ class _Collector(object):
         self.assets, self.certificates, self.keys = [], [], []
         self.tls, self.endpoints = [], []
         self.relations, self.problems = [], []
-        self.openssl = True
         self.der = False
         # The files already read, by path: a file in two sources (a
         # directory and the file itself) is read once, in the first
@@ -203,32 +250,14 @@ class _Collector(object):
                                 **values))
         return key
 
-    def certs_of(self, path):
-        """The DER certificates of a file, or None if openssl is not
-        there."""
-        self.der = False
-        if not self.openssl:
-            return None
-        status, out = self.host.run_on("certs", path, check=False)
-        if status == hosts.MISSING_TOOL:
-            self.openssl = False
-            return None
-        found = _der_certificates(out) if status == 0 else []
-        if not found and _DER_NAME.search(path):
-            status, out = self.host.run_on("der", path, check=False)
-            if status == 0:
-                found = _der_certificates(out)
-                self.der = bool(found)
-        return found
-
     def source(self, source, roots):
         try:
             source = hosts.checked_path(source, roots)
         except ValueError as exc:
             self.problem(source, "not read: {}".format(exc))
             return
-        status, out = self.host.run_on("list", source, check=False)
-        files = _listing(out)
+        status, out = self.host.run_on_many("scan", [source] + list(roots))
+        real_roots, files, skipped = _scan(out)
         if status == hosts.MISSING_TOOL:
             self.problem(source, "not read: find is not installed")
             return
@@ -238,34 +267,58 @@ class _Collector(object):
             return
         if status != 0:
             self.problem(source, "some files of it could not be listed")
+        if skipped:
+            self.problem(source, "{} file(s) not read: a name with a tab or "
+                                 "a line break".format(skipped))
         home = self.asset("source:" + source, "file", source, source,
                           state="enabled", native_class="source",
                           native={"path": source, "files": len(files)})
-        for path, owner, group, mode, size in files:
-            self.file(home, source, path, owner, group, mode, size)
+        allowed = list(roots) + list(real_roots.values()) + list(TRUST_STORES)
+        todo = []
+        for path, real, owner, group, mode, size in files:
+            if path in self.seen:
+                continue
+            self.seen.add(path)
+            if not _under(real, allowed):
+                # A link out of the roots (the roots are checked as the
+                # paths say; a link can name any file of the host)
+                self.problem(source, "not read: a link to {}, outside the "
+                                     "permitted roots".format(real), path)
+                continue
+            todo.append((path, owner, group, mode, size))
+        for start in range(0, len(todo), INSPECT_BATCH):
+            batch = todo[start:start + INSPECT_BATCH]
+            _, out = self.host.run_on_many(
+                "inspect", [path for path, *_ in batch])
+            found = _inspected(out)
+            for path, owner, group, mode, size in batch:
+                self.file(home, source, path, owner, group, mode, size,
+                          found.get(path, ("-", "", "")))
 
-    def file(self, home, source, path, owner, group, mode, size):
-        if path in self.seen:
-            return
-        self.seen.add(path)
-        self.der = False
-        readable = self.host.run_on("readable", path, check=False)[0] == 0
+    def file(self, home, source, path, owner, group, mode, size, found):
+        """One file, with what the operation inspect found in it:
+        `(flags, PEM text, DER text)`."""
+        flags, pem, der_text = found
+        readable = "R" in flags
         meta = {"path": path, "owner": owner, "group": group, "mode": mode,
                 "size": size, "readable": readable}
         name = posixpath.basename(path) or path
-        has_key = self.host.run_on("has-key", path, check=False)[0] == 0 \
-            if readable else bool(_KEY_NAME.search(path))
-        certs = self.certs_of(path) if readable else []
-        if certs is None:
+        has_key = "K" in flags if readable else bool(_KEY_NAME.search(path))
+        certs = []
+        self.der = False
+        if readable and "O" not in flags:
             self.problem(source, "certificates not read: openssl is not "
                                  "installed", path)
-            certs = []
+        elif readable:
+            certs = _der_certificates(pem)
+            if not certs and der_text:
+                certs = _der_certificates(der_text)
+                self.der = bool(certs)
         if not readable and not has_key:
             self.problem(source, "the user of MAST cannot read it", path)
             return
-        if readable and not certs and self.openssl and (
-                _DER_NAME.search(path) or self.host.run_on(
-                    "has-cert", path, check=False)[0] == 0):
+        if readable and not certs and "O" in flags and (
+                _DER_NAME.search(path) or "C" in flags):
             # It looks like a certificate, but none could be read: the
             # snapshot must not look complete
             self.problem(source, "no certificate could be read from it "

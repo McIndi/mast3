@@ -63,13 +63,22 @@ def write(path, data, mode=0o644):
 
 def shell(missing=()):
     """What the SSH server runs: the command in a shell, as a host does.
-    A command of `missing` is not installed."""
+    A command of `missing` is not installed (a stub that exits 127 comes
+    first in PATH)."""
+    stubs = tempfile.mkdtemp()
+    for tool in missing:
+        stub = os.path.join(stubs, tool)
+        with open(stub, "w") as handle:
+            handle.write("#!/bin/sh\nexit 127\n")
+        os.chmod(stub, 0o755)
+    env = dict(os.environ, PATH=stubs + os.pathsep + os.environ["PATH"])
+
     def run(command):
         for tool in missing:
             if command.startswith(tool + " "):
                 return 127, b""
         done = subprocess.run(["sh", "-c", command], capture_output=True,
-                              timeout=30)
+                              timeout=60, env=env)
         return done.returncode, done.stdout
     return run
 
@@ -211,6 +220,39 @@ class TestCollect(CollectCase):
                        assets[(certs, "file", certs)].id, "stored-in"),
                       relations)
 
+    def test_a_link_out_of_the_roots_is_not_read(self):
+        # From a review: find -L followed links anywhere on the host
+        outside = tempfile.mkdtemp(dir=self.tmp)
+        elsewhere, _ = make_cert("elsewhere.example")
+        write(os.path.join(outside, "secret.pem"), elsewhere)
+        os.symlink(os.path.join(outside, "secret.pem"),
+                   os.path.join(self.certs, "out.pem"))
+        # A link that stays in the roots is read
+        os.symlink("server.pem", os.path.join(self.certs, "in.pem"))
+        snapshot, _ = self.collect()
+        assets = self.assets(snapshot)
+        self.assertNotIn((self.certs, "certificate", "out.pem"), assets)
+        self.assertIn((self.certs, "certificate", "in.pem"), assets)
+        with db.session(write=False) as session:
+            problems = session.get(CryptoSnapshot, snapshot).problems
+        self.assertIn(("{}/out.pem".format(self.certs),
+                       "not read: a link to {}, outside the permitted "
+                       "roots".format(os.path.realpath(os.path.join(
+                           outside, "secret.pem")))),
+                      [(p["object"], p["reason"]) for p in problems])
+        self.assertNotIn(b"elsewhere.example", b"".join(self.server.sent))
+
+    def test_a_few_commands_for_many_files(self):
+        # From a review: three SSH commands for each file
+        for n in range(30):
+            write(os.path.join(self.certs, "many-{}.pem".format(n)),
+                  self.server_pem)
+        self.collect()
+        # 40 files in 5 sources: a scan and an inspect for each source,
+        # and the status of the host, not one or more for each file
+        self.assertLess(len(self.server.commands), 20,
+                        [c[:40] for c in self.server.commands])
+
     def test_no_key_leaves_the_host(self):
         self.collect()
         sent = b"".join(self.server.sent)
@@ -222,6 +264,9 @@ class TestCollect(CollectCase):
                 continue
             matched = [op for op, text in hosts.PATH_OPERATIONS.items()
                        if command.startswith(text.split("{path}")[0])]
+            matched += [op for op, text in hosts.BATCH_OPERATIONS.items()
+                        if command.startswith("sh -c {} sh ".format(
+                            shlex.quote(text)))]
             self.assertTrue(matched, command)
 
     def test_the_findings(self):
