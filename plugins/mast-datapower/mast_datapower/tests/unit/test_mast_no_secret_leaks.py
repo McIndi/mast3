@@ -381,9 +381,10 @@ class TestNoSecretLeaks(WebCase):
 
     def log_directory(self):
         import getpass
+        # The folder of the day, with the logs of this process
         return os.path.join(
             mast_logging.mast_home, "var", "log", getpass.getuser(),
-            "{}-{}".format(mast_logging.t.timestamp, os.getpid()))
+            mast_logging.t.timestamp[:8])
 
     def _values(self, rule, job_ids):
         """The values to try for each argument of a GET route."""

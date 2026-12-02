@@ -168,17 +168,20 @@ def make_logger(
     _logger.setLevel(level)
     _formatter = logging.Formatter(fmt)
 
+    # A folder for each day, not for each process: a review found a
+    # folder for every run of the command line. Each process still has
+    # files of its own (two processes must not rotate one file).
     pid = os.getpid()
     directory = os.path.join(
         mast_home,
         "var",
         "log",
         getpass.getuser(),
-        "{}-{}".format(t.timestamp, str(pid)),
+        t.timestamp[:8],
     )
     filename = os.path.join(
         directory,
-        "{}-{}.log".format(name, t.timestamp),
+        "{}-{}-{}.log".format(name, t.timestamp, pid),
     )
 
     # print(max_bytes)

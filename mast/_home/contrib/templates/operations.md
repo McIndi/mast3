@@ -1429,18 +1429,17 @@ of the system) would close part of the first gap. MAST is ready for one
 
 # Logs
 
-Each MAST program writes its logs into a folder of its own:
+Each run of a MAST program writes its own log files, in the folder of
+the day that it started:
 
     :::text
-    var/log/<user>/<date and time>-<process id>/<logger>-<date and time>.log
+    var/log/<user>/<YYYYMMDD>/<logger>-<date and time>-<process id>.log
 
 The level and the size of the logs are in `etc/local/logging.conf`
 (`level`, `max_bytes`, `backup_count`). A log file is rolled over when
-it reaches `max_bytes`. MAST does not delete old log folders. Delete
-them on a schedule, for example the folders older than 30 days:
-
-    :::bash
-    find /opt/mast/var/log -mindepth 2 -maxdepth 2 -type d -mtime +30 -exec rm -rf {} +
+it reaches `max_bytes`. The daily retention of mastd deletes the log
+files after `[retention] logs_days` of `jobs.conf` (30 days), and the
+folders that they leave empty.
 
 The web server also writes `var/log/flask.log`.
 
@@ -1611,5 +1610,5 @@ README for every status.
 
 **More detail**: set `level = 10` in the `[logging]` section of
 `etc/local/logging.conf`, run the command again, and look at its log
-folder in `var/log/<user>`. Lower the level again afterwards: level 10
+files in today's folder of `var/log/<user>`. Lower the level again afterwards: level 10
 logs much more.
