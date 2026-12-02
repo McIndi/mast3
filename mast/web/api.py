@@ -229,12 +229,13 @@ def choices(widget):
             return error(400, str(exc))
         if body.get("credential"):
             return _lookup(provider, widget, appliances, body)
+        # Checked here: in the try below, the 400 would be a 502
+        typed = string_list(body, "credentials")
+        timeout = whole_number(body.get("timeout"), "timeout", 30, 1,
+                               MAX_TIMEOUT)
         try:
             found = provider.ask(
-                widget, appliances,
-                string_list(body, "credentials"),
-                timeout=whole_number(body.get("timeout"), "timeout", 30, 1,
-                                     MAX_TIMEOUT),
+                widget, appliances, typed, timeout=timeout,
                 check_hostname=not body.get("no_check_hostname"))
         except Exception as exc:
             make_logger("gui").warning(

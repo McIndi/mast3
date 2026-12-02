@@ -87,6 +87,16 @@ class Regressions(WebCase):
                           content_type="application/json")
         return self.client.open(path, method=method, **kwargs)
 
+    def routed(self, path):
+        """Whether the app has `path`: the routes of a plugin are there
+        only with the plugin (a bundle can have none)."""
+        adapter = self.app.url_map.bind("localhost")
+        try:
+            adapter.match(path, method="POST")
+            return True
+        except Exception:
+            return False
+
     def assertRefused(self, answer, status=400):
         self.assertEqual(answer.status_code, status, answer.get_data(
             as_text=True))
@@ -108,10 +118,26 @@ class Regressions(WebCase):
         for path in ("/api/v1/crypto/exceptions", "/api/v1/crypto/run",
                      "/api/v1/crypto/schedule",
                      "/api/v1/appliances-status/polling"):
+            if not self.routed(path):
+                continue
             with self.subTest(path=path):
                 self.assertRefused(self.send("admin", "POST", path, '"s"'))
 
+    def test_the_fields_of_a_lookup_with_typed_credentials(self):
+        # Codex: checked inside the try of the lookup, a 400 became 502
+        from mast import registry
+        registry.add("dp1", "device", "10.0.0.1")
+        for body in ({"credentials": "admin:x"},
+                     {"credentials": ["admin:x"], "timeout": "x"},
+                     {"credentials": ["admin:x"], "timeout": 10 ** 6}):
+            with self.subTest(body=body):
+                self.assertRefused(self.send(
+                    "admin", "POST", "/api/v1/choices/configured:Item",
+                    dict(body, appliances=["dp1"])))
+
     def test_a_number_of_the_wrong_type(self):
+        if not self.routed("/api/v1/appliances-status/polling"):
+            self.skipTest("the route of mast-datapower is not here")
         self.assertRefused(self.send(
             "admin", "POST", "/api/v1/appliances-status/polling",
             {"credential": "c", "minutes": [5]}))
