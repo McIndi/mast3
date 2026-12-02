@@ -248,6 +248,12 @@ class TestCliAndApiDecideAlike(WebCase):
                 self.assertEqual(answer.status_code == 200, expected,
                                  answer.get_json())
                 self.assertEqual(status == 0, expected, err)
+                if expected:
+                    # It may not read jobs (core.list-jobs): the answer
+                    # says what became of the job, not what it is
+                    self.assertEqual(answer.get_json(), {
+                        "id": by_api, "status": "cancelled",
+                        "finished": True})
 
 
 class TestAPluginUninstalled(SqliteCase):
