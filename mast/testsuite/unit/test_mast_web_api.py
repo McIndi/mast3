@@ -662,6 +662,27 @@ class TestChoices(ApiCase):
         self.assertEqual(answer.status_code, 502)
         self.assertNotIn(SECRET, answer.get_data(as_text=True))
 
+    def test_a_few_requests_wait_for_the_appliances_at_once(self):
+        # From a review: enough of them took every thread of the server
+        from mast.web import api
+        self.login("operator")
+        body = {"appliances": ["dp1"], "credentials": ["admin:right"]}
+        held = [api._long_waits.acquire(blocking=False)
+                for _ in range(api.LONG_WAITS)]
+        try:
+            self.assertTrue(all(held))
+            self.assertEqual(self.api_post("/choices/configured:Item",
+                                           body).status_code, 503)
+            # Other requests are still answered
+            self.assertEqual(self.api_post("/choices/colour").status_code,
+                             200)
+        finally:
+            for _ in held:
+                api._long_waits.release()
+        self.assertEqual(self.api_post("/choices/configured:Item",
+                                       body).get_json(),
+                         {"choices": ["one", "two"]})
+
     def test_an_unknown_widget(self):
         self.login("viewer")
         self.assertEqual(self.api_post("/choices/upload").status_code, 404)

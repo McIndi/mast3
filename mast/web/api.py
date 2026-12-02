@@ -45,8 +45,10 @@ The routes for jobs are thin wrappers over `mast.jobs.queue`, which
 checks the role of the user for each action. No route goes around the
 queue.
 """
+import contextlib
 import io
 import os
+import threading
 import time
 import zipfile
 from datetime import datetime, timezone
@@ -76,6 +78,30 @@ MAX_LIMIT = 500
 # The longest that a lookup of choices may wait for the appliances, in
 # seconds.
 MAX_TIMEOUT = 300
+# The longest that any request waits for its job (the job goes on)
+MAX_WAIT = 300
+
+# A request that waits for appliances (the choices of a configured
+# widget, a lookup, the test of the target bar) holds a thread of the
+# web server (CherryPy has 10) as long as it waits. At most this many
+# wait at once, so that the other requests are still answered; one
+# more is answered 503.
+LONG_WAITS = 4
+_long_waits = threading.BoundedSemaphore(LONG_WAITS)
+
+
+class _Busy(Exception):
+    """As many requests as LONG_WAITS wait for appliances already."""
+
+
+@contextlib.contextmanager
+def _long_wait():
+    if not _long_waits.acquire(blocking=False):
+        raise _Busy()
+    try:
+        yield
+    finally:
+        _long_waits.release()
 
 
 def error(status, message, fields=None):
@@ -88,6 +114,12 @@ def error(status, message, fields=None):
     if fields:
         body["fields"] = fields
     return flask.jsonify(body), status
+
+
+@blueprint.errorhandler(_Busy)
+def _busy(exc):
+    return error(503, "MAST is waiting for appliances for other "
+                      "requests. Try again in a moment.")
 
 
 @blueprint.errorhandler(jobs.Forbidden)
@@ -234,9 +266,12 @@ def choices(widget):
         timeout = whole_number(body.get("timeout"), "timeout", 30, 1,
                                MAX_TIMEOUT)
         try:
-            found = provider.ask(
-                widget, appliances, typed, timeout=timeout,
-                check_hostname=not body.get("no_check_hostname"))
+            with _long_wait():
+                found = provider.ask(
+                    widget, appliances, typed, timeout=timeout,
+                    check_hostname=not body.get("no_check_hostname"))
+        except _Busy:
+            raise
         except Exception as exc:
             make_logger("gui").warning(
                 "Could not list {} on {}: {}".format(
@@ -308,13 +343,17 @@ def _lookup(provider, widget, appliances, body):
 def _run_and_wait(command, model, who, seconds):
     """Run a passive job of `command` with the parameters `model` (in a
     worker, or in this process if none is alive), and wait up to
-    `seconds` for it. Return `(job_id, info)`."""
-    job_id = jobs_client.start(command, model, principal=who, passive=True)
-    deadline = time.monotonic() + seconds
-    info = queue.get(job_id, who)
-    while info.status not in FINISHED and time.monotonic() < deadline:
-        time.sleep(0.1)
+    `seconds` (at most MAX_WAIT) for it. Return `(job_id, info)`; the
+    job goes on after that. `_Busy` (503) if LONG_WAITS requests wait
+    already: then no job is started."""
+    with _long_wait():
+        job_id = jobs_client.start(command, model, principal=who,
+                                   passive=True)
+        deadline = time.monotonic() + min(seconds, MAX_WAIT)
         info = queue.get(job_id, who)
+        while info.status not in FINISHED and time.monotonic() < deadline:
+            time.sleep(0.1)
+            info = queue.get(job_id, who)
     return job_id, info
 
 
