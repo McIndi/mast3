@@ -1536,6 +1536,15 @@ password (`mast users set-password -u alice -t`, so that they change it
 at their next login), log out, and change the password of the
 break-glass admin and seal it again.
 
+**An admin is locked.** Five wrong passwords in a row lock a user for
+15 minutes, and anyone who can reach the login page can type them, for
+the admin too. Another admin unlocks them (Admin -> Users, Unlock), or,
+on the MAST host, with the token of an admin (the break-glass admin, or
+a service account that may run core.unlock-user):
+`mast users unlock -u alice`. Their password stays. Keep the web UI
+where only the people who use it can reach it, and look in
+`mast.web.auth.log` for the address that locked them.
+
 `mast users add-first-admin` makes an admin with no login only while no
 enabled user may manage the users: after every admin was disabled or
 deleted, not after a forgotten password.

@@ -490,6 +490,26 @@ class TestMastUsers(SqliteCase):
         self.run_cli("delete", "-u", "alice")
         self.assertFalse(users.any_users())
 
+    def test_unlock(self):
+        # A review found that anyone could keep the admin locked out,
+        # and that only a new password let them in again
+        users.add("alice", GOOD, as_role("admin"))
+        for _ in range(users.MAX_FAILURES):
+            with self.assertRaises(users.LoginFailed):
+                users.authenticate("alice", OTHER)
+        self.assertTrue(users.is_locked(users.get("alice")))
+        status, out, _ = self.run_cli("list")
+        self.assertIn("locked (mast users unlock)", out)
+        status, out, err = self.run_cli("unlock", "-u", "alice")
+        self.assertEqual((status, out.strip()), (0, "Unlocked alice."), err)
+        self.assertFalse(users.is_locked(users.get("alice")))
+        users.authenticate("alice", GOOD)
+        # Its password is the same, and a lock that ended is no lock
+        later = datetime.now(timezone.utc) - timedelta(minutes=1)
+        with db.session() as session:
+            session.get(User, users.get("alice").id).locked_until = later
+        self.assertFalse(users.is_locked(users.get("alice")))
+
     def test_the_password_must_be_typed_twice_the_same(self):
         status, _, err = self.run_cli(
             "add", "-u", "alice", "-g", "viewer", typed=[GOOD, OTHER])

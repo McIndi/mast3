@@ -71,7 +71,7 @@ def _user_json(info):
         "groups": permissions.groups_of(info.name),
         "disabled": info.disabled,
         "must_change": info.must_change,
-        "locked": info.locked_until is not None,
+        "locked": users.is_locked(info),
         "created_at": info.created_at.isoformat(),
         "last_login_at": info.last_login_at.isoformat()
         if info.last_login_at else None,
@@ -183,6 +183,8 @@ def change_user(name):
             _authorize(command)
     if "disabled" in body:
         _authorize("disable-user" if body["disabled"] else "enable-user")
+    if body.get("unlock"):
+        _authorize("unlock-user")
     info = target
     try:
         if "groups" in body:
@@ -196,6 +198,9 @@ def change_user(name):
             else:
                 info = users.enable(target.name)
                 _log("Enabled {}".format(info.name))
+        if body.get("unlock"):
+            info = users.unlock(target.name)
+            _log("Unlocked {}".format(info.name))
         if "password" in body:
             info = users.set_password(
                 target.name, str(body["password"] or ""), temporary=True)

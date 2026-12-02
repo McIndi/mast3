@@ -329,6 +329,37 @@ def enable(name):
         return UserInfo.model_validate(user)
 
 
+def unlock(name):
+    """
+    _function_: `mast.auth.users.unlock(name)`
+
+    End the lock of a user that failed to log in `MAX_FAILURES` times,
+    and count their failures from 0. Does nothing to a user who is not
+    locked. Anyone can lock any user by typing a wrong password: this is
+    the way back in before `LOCK_MINUTES` end, also for the admin
+    (`mast users unlock` on the MAST host).
+    """
+    with db.session() as session:
+        user = _require(session, name)
+        user.failed_logins = 0
+        user.locked_until = None
+        return UserInfo.model_validate(user)
+
+
+def is_locked(info, now=None):
+    """
+    _function_: `mast.auth.users.is_locked(info, now=None)`
+
+    Whether the user of the `UserInfo` `info` is locked now.
+    """
+    until = info.locked_until
+    if until is None:
+        return False
+    if until.tzinfo is None:
+        until = until.replace(tzinfo=timezone.utc)
+    return until > (now or _now())
+
+
 def new_epoch(user_id):
     """
     _function_: `mast.auth.users.new_epoch(user_id)`
