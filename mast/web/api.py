@@ -45,8 +45,10 @@ The routes for jobs are thin wrappers over `mast.jobs.queue`, which
 checks the role of the user for each action. No route goes around the
 queue.
 """
+import contextlib
 import os
 import tempfile
+import threading
 import time
 import zipfile
 from datetime import datetime, timezone
@@ -64,6 +66,8 @@ from mast.jobs.models import FINISHED, SUCCEEDED
 from mast.logging import make_logger
 from mast.web import catalog, security, uploads
 from mast.web.auth import principal
+from mast.web.page import (
+    MAX_ROW_ID, json_object, name_list, string_list, whole_number)
 
 __all__ = ["blueprint", "error", "secret_free"]
 
@@ -71,6 +75,33 @@ blueprint = flask.Blueprint("api", __name__, url_prefix="/api/v1")
 
 # The most jobs that one request lists
 MAX_LIMIT = 500
+# The longest that a lookup of choices may wait for the appliances, in
+# seconds.
+MAX_TIMEOUT = 300
+# The longest that any request waits for its job (the job goes on)
+MAX_WAIT = 300
+
+# A request that waits for appliances (the choices of a configured
+# widget, a lookup, the test of the target bar) holds a thread of the
+# web server (CherryPy has 10) as long as it waits. At most this many
+# wait at once, so that the other requests are still answered; one
+# more is answered 503.
+LONG_WAITS = 4
+_long_waits = threading.BoundedSemaphore(LONG_WAITS)
+
+
+class _Busy(Exception):
+    """As many requests as LONG_WAITS wait for appliances already."""
+
+
+@contextlib.contextmanager
+def _long_wait():
+    if not _long_waits.acquire(blocking=False):
+        raise _Busy()
+    try:
+        yield
+    finally:
+        _long_waits.release()
 
 
 def error(status, message, fields=None):
@@ -83,6 +114,12 @@ def error(status, message, fields=None):
     if fields:
         body["fields"] = fields
     return flask.jsonify(body), status
+
+
+@blueprint.errorhandler(_Busy)
+def _busy(exc):
+    return error(503, "MAST is waiting for appliances for other "
+                      "requests. Try again in a moment.")
 
 
 @blueprint.errorhandler(jobs.Forbidden)
@@ -103,11 +140,6 @@ def _not_found(exc):
 @blueprint.errorhandler(catalog.CommandNotFound)
 def _no_command(exc):
     return error(404, "There is no command {}.".format(exc))
-
-
-def _body():
-    body = flask.request.get_json(silent=True)
-    return body if isinstance(body, dict) else {}
 
 
 def secret_free(params):
@@ -215,8 +247,8 @@ def choices(widget):
         return error(404, "{} is not a choice widget.".format(widget))
     if widget.startswith("configured:"):
         jobs_auth.authorize(principal(), "submit")
-        body = _body()
-        appliances = [str(a) for a in body.get("appliances") or []]
+        body = json_object()
+        appliances = name_list(body, "appliances")
         if not appliances:
             return flask.jsonify({"choices": []})
         from mast import registry
@@ -229,12 +261,17 @@ def choices(widget):
             return error(400, str(exc))
         if body.get("credential"):
             return _lookup(provider, widget, appliances, body)
+        # Checked here: in the try below, the 400 would be a 502
+        typed = string_list(body, "credentials")
+        timeout = whole_number(body.get("timeout"), "timeout", 30, 1,
+                               MAX_TIMEOUT)
         try:
-            found = provider.ask(
-                widget, appliances,
-                [str(c) for c in body.get("credentials") or []],
-                timeout=int(body.get("timeout") or 30),
-                check_hostname=not body.get("no_check_hostname"))
+            with _long_wait():
+                found = provider.ask(
+                    widget, appliances, typed, timeout=timeout,
+                    check_hostname=not body.get("no_check_hostname"))
+        except _Busy:
+            raise
         except Exception as exc:
             make_logger("gui").warning(
                 "Could not list {} on {}: {}".format(
@@ -273,7 +310,8 @@ def _lookup(provider, widget, appliances, body):
     """The objects of a `configured:<Class>` widget, asked by a
     passive job with a stored credential."""
     who = principal()
-    timeout = int(body.get("timeout") or 30)
+    timeout = whole_number(body.get("timeout"), "timeout", 30, 1,
+                           MAX_TIMEOUT)
     params = provider.lookup_params(
         widget, appliances, str(body["credential"]),
         no_check_hostname=body.get("no_check_hostname"), timeout=timeout)
@@ -305,13 +343,17 @@ def _lookup(provider, widget, appliances, body):
 def _run_and_wait(command, model, who, seconds):
     """Run a passive job of `command` with the parameters `model` (in a
     worker, or in this process if none is alive), and wait up to
-    `seconds` for it. Return `(job_id, info)`."""
-    job_id = jobs_client.start(command, model, principal=who, passive=True)
-    deadline = time.monotonic() + seconds
-    info = queue.get(job_id, who)
-    while info.status not in FINISHED and time.monotonic() < deadline:
-        time.sleep(0.1)
+    `seconds` (at most MAX_WAIT) for it. Return `(job_id, info)`; the
+    job goes on after that. `_Busy` (503) if LONG_WAITS requests wait
+    already: then no job is started."""
+    with _long_wait():
+        job_id = jobs_client.start(command, model, principal=who,
+                                   passive=True)
+        deadline = time.monotonic() + min(seconds, MAX_WAIT)
         info = queue.get(job_id, who)
+        while info.status not in FINISHED and time.monotonic() < deadline:
+            time.sleep(0.1)
+            info = queue.get(job_id, who)
     return job_id, info
 
 
@@ -408,8 +450,8 @@ def connectivity():
     Exposed at: `/api/v1/connectivity` via POST
     """
     who = principal()
-    body = _body()
-    names = [str(a) for a in body.get("appliances") or [] if str(a)]
+    body = json_object()
+    names = name_list(body, "appliances")
     if not names:
         return error(422, "Add the targets to the target bar first.")
     if not body.get("credential") and not body.get("credentials"):
@@ -421,7 +463,7 @@ def connectivity():
                           "of the login, or it is not registered.".format(
                               ", ".join(untested)))
     timeout = 20
-    typed = [str(c) for c in body.get("credentials") or []]
+    typed = string_list(body, "credentials")
     # One credential for each name of the bar goes with its name into
     # the job of its kind; one for all goes to every job
     paired = len(typed) > 1 and len(typed) == len(names)
@@ -486,7 +528,7 @@ def submit():
 
     Exposed at: `/api/v1/jobs` via POST
     """
-    body = _body()
+    body = json_object()
     found = catalog.find(str(body.get("command") or ""))
     command_id = found.id
     who = principal()
@@ -651,10 +693,8 @@ def events(job_id):
 
     Exposed at: `/api/v1/jobs/<id>/events` via GET
     """
-    try:
-        after = int(flask.request.args.get("after") or 0)
-    except ValueError:
-        return error(400, "after must be a number.")
+    after = whole_number(flask.request.args.get("after"), "after", 0, 0,
+                         MAX_ROW_ID)
     found = queue.events(job_id, after, principal())
     return flask.jsonify({
         "events": [event.model_dump(mode="json") for event in found],
@@ -897,7 +937,7 @@ def add_target():
     """
     from mast import registry
     jobs_auth.authorize(principal(), "core.add-target")
-    body = _body()
+    body = json_object()
     try:
         found = registry.add(
             str(body.get("name") or ""), str(body.get("kind") or ""),
@@ -923,7 +963,7 @@ def change_target(name):
     """
     from mast import registry
     jobs_auth.authorize(principal(), "core.update-target")
-    body = _body()
+    body = json_object()
     try:
         extra = {}
         if "credential_types" in body:
@@ -968,7 +1008,7 @@ def extend_target(name):
     """
     from mast import registry
     jobs_auth.authorize(principal(), "core.extend-target")
-    body = _body()
+    body = json_object()
     change = registry.update_extension if body.get("update") \
         else registry.extend
     try:
@@ -1016,7 +1056,7 @@ def trust_target(name):
     """
     from mast import registry
     jobs_auth.authorize(principal(), "core.trust-target")
-    body = _body()
+    body = json_object()
     endpoint, scope = _endpoint_of(body)
     try:
         found = registry.set_trust(name, endpoint, body.get("mode"),
@@ -1041,7 +1081,7 @@ def preview_pin(name):
     """
     from mast import registry, trust
     jobs_auth.authorize(principal(), "core.pin-target")
-    body = _body()
+    body = json_object()
     try:
         record = registry.get(name)
     except registry.RegistryError as exc:
@@ -1063,7 +1103,7 @@ def pin_target(name):
     """
     from mast import registry, trust
     jobs_auth.authorize(principal(), "core.pin-target")
-    pins = _body().get("pins") or []
+    pins = json_object().get("pins") or []
     if not pins:
         return error(422, "Give pins: [{endpoint, scope, value}].")
     try:
@@ -1102,7 +1142,7 @@ def unpin_target(name):
     """
     from mast import registry
     jobs_auth.authorize(principal(), "core.unpin-target")
-    endpoint, scope = _endpoint_of(_body())
+    endpoint, scope = _endpoint_of(json_object())
     try:
         found = registry.unpin(name, endpoint, scope)
     except registry.RegistryError as exc:
@@ -1124,7 +1164,7 @@ def review_target(name):
     """
     from mast import registry
     jobs_auth.authorize(principal(), "core.review-target")
-    endpoint, scope = _endpoint_of(_body())
+    endpoint, scope = _endpoint_of(json_object())
     try:
         found = registry.review(name, endpoint, principal().name, scope)
     except registry.RegistryError as exc:
@@ -1159,13 +1199,13 @@ def add_fleet():
     """
     from mast import registry
     jobs_auth.authorize(principal(), "core.add-fleet")
-    body = _body()
+    body = json_object()
     try:
         found = registry.fleet_add(
             str(body.get("name") or ""), str(body.get("kind") or ""),
             str(body.get("description") or ""),
             bool(body.get("production")),
-            [str(m) for m in body.get("members") or []])
+            name_list(body, "members"))
     except registry.RegistryError as exc:
         return _registry_error(exc)
     _changed("Added the fleet {}".format(found.name))
@@ -1183,14 +1223,14 @@ def change_fleet(name):
     """
     from mast import registry
     jobs_auth.authorize(principal(), "core.update-fleet")
-    body = _body()
+    body = json_object()
     try:
         found = registry.fleet_update(
             name, body.get("description"),
             None if "production" not in body else bool(body["production"]))
         if "members" in body:
             found = registry.fleet_set_members(
-                name, [str(m) for m in body.get("members") or []])
+                name, name_list(body, "members"))
     except registry.RegistryError as exc:
         return _registry_error(exc)
     _changed("Changed the fleet {}".format(name))
