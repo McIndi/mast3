@@ -245,7 +245,7 @@ class TestEffectiveGroups(unittest.TestCase):
 from datetime import datetime, timedelta, timezone  # noqa: E402
 from unittest import mock  # noqa: E402
 
-from mast import registry  # noqa: E402
+from mast import jobs, registry  # noqa: E402
 from mast.crypto import posture  # noqa: E402
 from mast_datapower.crypto import inventory  # noqa: E402
 from mast.crypto import probe as probe_module  # noqa: E402
@@ -647,6 +647,9 @@ class TestProbe(SqliteCase):
                                     timeout=3)
         rows = result.rows
         self.assertEqual(len(rows), 3)
+        # The WebGUI on port 1 did not answer: the run is partial (a
+        # review found 0 for a run where no port answered)
+        self.assertEqual(result.outcome, jobs.PARTIAL)
         latest = probe_module.latest_results()
         self.assertEqual(len(latest), 3)
         by_target = {(r["target_id"], r["port"]): r["result"] for r in latest}
@@ -668,6 +671,8 @@ class TestProbe(SqliteCase):
         self.assertEqual([(r["target_id"], r["port"]) for r in
                           probe_module.latest_results()],
                          [(dp1, server.port), (None, server.port)])
+        nothing = probe_module.probe(targets=["127.0.0.1:1"], timeout=3)
+        self.assertEqual(nothing.outcome, jobs.FAILED)
 
     def test_a_target_must_be_host_and_port(self):
         from pydantic import ValidationError

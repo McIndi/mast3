@@ -529,7 +529,9 @@ each port accepts. Needs no credential. The group checks need Python
         rows.append([appliance.name if appliance else "", host, str(port),
                      what, result.get("protocol") or "",
                      result.get("group") or "", _summary(result)])
-        oks.append(True)
+        # Saved either way (a port that does not answer is a finding);
+        # the job says whether the ports answered: partial, or failed
+        oks.append(bool(result.get("ok")))
     return _Probed(rows, oks)
 
 
