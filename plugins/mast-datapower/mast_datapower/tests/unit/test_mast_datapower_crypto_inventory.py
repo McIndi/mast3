@@ -230,6 +230,15 @@ class TestParsing(SqliteCase):
                          ("ML-DSA-65", 15616))
         self.assertEqual(parsed["subject"], "CN=lab.example.test")
 
+    def test_a_bit_length_that_is_not_a_number_is_left_out(self):
+        der, details = inventory.certificate_from_details(
+            data("details-lab-server-cert.xml"))
+        for text in ("²", "١٢", "", "n/a"):
+            details.find("SubjectPublicKeyBitLength").text = text
+            parsed = inventory.parse_certificate(der, details)
+            # The key that cryptography reads gives the size
+            self.assertIsInstance(parsed["key_bits"], int, text)
+
     def test_the_objects_that_name_each_file(self):
         found = inventory.file_users_of(data("config-running.xml"))
         self.assertEqual(found["cert:///lab-old.key"], {"CryptoKey/lab-old-key"})
@@ -314,6 +323,27 @@ class TestCollect(InventoryCase):
         item = by_details["objects"][(DOMAIN, "CryptoKey", "lab-old-key")]
         self.assertEqual((item["running"], item["saved"]), (True, False))
         self.assertEqual(by_details["problems"], [])
+
+    def test_an_error_for_the_configuration_is_a_problem_not_an_empty_domain(self):
+        # From a review: such a domain counted as read, with no objects
+        appliance = FakeAppliance()
+        error = (b'<env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/'
+                 b'envelope/"><env:Body><dp:response xmlns:dp="http://www.'
+                 b'datapower.com/schemas/management"><dp:result>ERROR'
+                 b'</dp:result></dp:response></env:Body></env:Envelope>')
+        real = appliance.get_config
+
+        def get_config(domain="default", persisted=True, **kwargs):
+            if domain == DOMAIN:
+                return Response(error)
+            return real(domain, persisted, **kwargs)
+        appliance.get_config = get_config
+        found = self.collect(appliance)
+        problem, = found["problems"]
+        self.assertEqual(problem["domain"], DOMAIN)
+        self.assertIn("did not return the configuration: ERROR",
+                      problem["problem"])
+        self.assertFalse(any(k[0] == DOMAIN for k in found["objects"]))
 
     def test_temporary_files_are_deleted_when_the_read_fails(self):
         with mock.patch.object(inventory, "spec_for",
