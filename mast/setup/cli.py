@@ -17,6 +17,7 @@ installed packages (see `mast.setup`). It needs no home.
     mast setup build [OPTIONS]       (in a checkout)
 """
 import argparse
+import os
 import sys
 
 __all__ = ["main"]
@@ -38,6 +39,10 @@ def _parser():
     found.add_argument("--no-record", action="store_true",
                        help="Do not record it as the home of this "
                             "virtual environment.")
+    found.add_argument("--replace-record", action="store_true",
+                       help="Record it as the home of this virtual "
+                            "environment also if another home is "
+                            "recorded (which stays as it is).")
     found = commands.add_parser(
         "upgrade", help="Bring a home up to date.",
         description="Add the files that the installed packages give a "
@@ -105,8 +110,14 @@ def main(argv=None):
         return build.main(options)
     try:
         if args.command == "install":
-            count = setup.install(args.path, record=not args.no_record)
+            old = setup.recorded_home()
+            count = setup.install(args.path, record=not args.no_record,
+                                  replace=args.replace_record)
             print("Made the home {} ({} files).".format(args.path, count))
+            if not args.no_record and old and os.path.abspath(old) != \
+                    os.path.abspath(args.path):
+                print("This environment's home was {}; it is now {}.".format(
+                    old, os.path.abspath(args.path)))
             print("Next: mast users add-first-admin NAME, then mast web.")
             return 0
         path = args.home

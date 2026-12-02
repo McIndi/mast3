@@ -133,16 +133,26 @@ def _is_home(path):
     return home.is_home(path)
 
 
-def install(path, record=True):
+def install(path, record=True, replace=False):
     """
-    _function_: `mast.setup.install(path, record=True)`
+    _function_: `mast.setup.install(path, record=True, replace=False)`
 
     Make a new home at `path` (which must be empty or missing) with the
     files of the installed packages, and with `record`, record it as the
     home of this virtual environment. Return the number of files.
-    Raises `SetupError`.
+    Raises `SetupError`, before it writes anything, also when another
+    home that is still there is recorded and `replace` is not given:
+    the commands of this environment would quietly use the new home.
     """
     path = os.path.abspath(path)
+    old = recorded_home() if record else None
+    if old and os.path.abspath(old) != path and _is_home(old) \
+            and not replace:
+        raise SetupError(
+            "this environment's home is {}: its commands would use {} "
+            "instead. Give --replace-record to make {} its home, or "
+            "--no-record to make a home that it does not use".format(
+                old, path, path))
     if os.path.exists(path) and (not os.path.isdir(path) or os.listdir(path)):
         if _is_home(path):
             raise SetupError("{} is a MAST home already: mast setup upgrade "

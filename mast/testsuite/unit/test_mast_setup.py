@@ -70,6 +70,25 @@ class TestInstall(SetupCase):
             os.environ.pop("MAST_HOME", None)
             self.assertEqual(home.find_home(), os.path.abspath(self.path))
 
+    def test_a_second_home_does_not_take_the_place_of_the_first(self):
+        # A review found mast setup install quietly re-pointing the
+        # commands of the environment to the new home
+        setup.install(self.path)
+        second = os.path.join(self.tmp, "second")
+        with self.assertRaises(setup.SetupError) as found:
+            setup.install(second)
+        self.assertIn("--replace-record", str(found.exception))
+        self.assertFalse(os.path.exists(second))
+        self.assertEqual(setup.recorded_home(), os.path.abspath(self.path))
+        setup.install(second, record=False)
+        self.assertEqual(setup.recorded_home(), os.path.abspath(self.path))
+        third = os.path.join(self.tmp, "third")
+        setup.install(third, replace=True)
+        self.assertEqual(setup.recorded_home(), os.path.abspath(third))
+        # A recorded home that is gone is replaced without asking
+        shutil.rmtree(third)
+        setup.install(os.path.join(self.tmp, "fourth"))
+
     def test_core_gives_what_core_names(self):
         # The web server tells to run contrib/gen-cert.py: core gives it,
         # so a home with no plugin has it too
