@@ -146,7 +146,7 @@ def _import(params: Import):
 
 class Export(ApplianceParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain from which to export service/object")
     object_name: str = Option(
         short="o", help="The name of the object to export")

@@ -127,17 +127,36 @@ def _may(action):
     return auth.may(principal(), action)
 
 
+def _readable():
+    """The ids of the targets whose crypto data the user of the request
+    may read, or None for every target (see
+    `mast.crypto.posture.readable_targets`)."""
+    from mast.web.auth import principal
+    if "mast_crypto_readable" not in flask.g:
+        flask.g.mast_crypto_readable = posture.readable_targets(principal())
+    return flask.g.mast_crypto_readable
+
+
+def _may_read(target_id):
+    allowed = _readable()
+    return allowed is None or target_id in allowed
+
+
 def _names():
-    """Every registered target that has a crypto collector, by id."""
+    """Every registered target that has a crypto collector and whose
+    crypto data the user may read, by id."""
     from mast import registry
 
     from .inventory import collector_of
     return {t.id: t for t in registry.list_targets()
-            if collector_of(t) is not None}
+            if collector_of(t) is not None and _may_read(t.id)}
 
 
-def _latest(session):
-    return posture.latest_snapshots(session)
+def _latest(session, ok=True):
+    """The newest snapshot of each target that the user may read."""
+    return {target: snapshot for target, snapshot in
+            posture.latest_snapshots(session, ok=ok).items()
+            if _may_read(target)}
 
 
 class _Records(object):
@@ -238,10 +257,7 @@ def crypto_page():
     """
     from mast.jobs import db
     with db.session(write=False) as session:
-        exportable = session.scalar(
-            select(CryptoSnapshot.id).where(CryptoSnapshot.ok.is_(True),
-                                            CryptoSnapshot.kind.is_not(None))
-            .limit(1)) is not None
+        exportable = bool(_latest(session))
     return flask.render_template("crypto.html", exportable=exportable)
 
 
@@ -360,7 +376,7 @@ def overview():
     summary = posture.summary(now)
     checks = posture.self_check_findings(now)
     with db.session(write=False) as session:
-        newest = posture.latest_snapshots(session, ok=False)
+        newest = _latest(session, ok=False)
         last = {row.id: row for row in session.scalars(
             select(CryptoSnapshot).where(
                 CryptoSnapshot.id.in_(list(newest.values()) or [0])))}
@@ -430,7 +446,7 @@ def download():
     if format not in export.FORMATS:
         return _error(400, "format is one of {}.".format(
             ", ".join(export.FORMATS)))
-    snapshots = export.load()
+    snapshots = export.load(readable=_readable())
     if not snapshots:
         return _error(404, "There is no snapshot yet: run the inventory "
                            "first.")
@@ -559,9 +575,10 @@ def one_asset(asset_id):
     appliances = _names()
     with db.session(write=False) as session:
         asset = session.get(CryptoAsset, asset_id)
-        if asset is None:
+        snapshot = None if asset is None else session.get(
+            CryptoSnapshot, asset.snapshot_id)
+        if snapshot is None or not _may_read(snapshot.target_id):
             return _error(404, "There is no asset {}.".format(asset_id))
-        snapshot = session.get(CryptoSnapshot, asset.snapshot_id)
         records = _Records(session, [asset.snapshot_id])
         appliance = appliances.get(snapshot.target_id)
         endpoint = records.endpoints.get(asset.id)
@@ -699,7 +716,7 @@ def snapshots():
     from mast.jobs import db
     name = flask.request.args.get("appliance", "")
     appliance = registry.by_name(name) if name else None
-    if appliance is None:
+    if appliance is None or not _may_read(appliance.id):
         return _error(404, "There is no appliance {}.".format(name))
     with db.session(write=False) as session:
         rows = list(session.scalars(
@@ -775,7 +792,7 @@ def diff():
         return _error(404, "There is no such snapshot.")
     with db.session(write=False) as session:
         rows = [session.get(CryptoSnapshot, i) for i in (first, second)]
-        if None in rows:
+        if None in rows or not all(_may_read(r.target_id) for r in rows):
             return _error(404, "There is no such snapshot.")
         if rows[0].target_id != rows[1].target_id:
             return _error(422, "Compare two snapshots of the same appliance.")
@@ -919,6 +936,8 @@ def probes():
     appliances = _names()
     rows = []
     for item in latest_results():
+        if item["target_id"] is not None and not _may_read(item["target_id"]):
+            continue
         appliance = appliances.get(item["target_id"])
         result = item["result"]
         rows.append({

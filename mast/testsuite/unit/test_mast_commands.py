@@ -15,6 +15,7 @@ import contextlib
 import importlib.metadata
 import io
 import os
+import shutil
 import subprocess
 import sys
 import types
@@ -855,3 +856,29 @@ class TestV3Names(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(os.name == "posix", "the umask of POSIX")
+class TestPrivateFiles(unittest.TestCase):
+    """What MAST writes is not for the other users of the system (the
+    job database, the logs, the uploads, the backups)."""
+
+    def test_the_other_users_get_nothing(self):
+        import stat
+        import tempfile
+        from mast.main import private_files
+        before = os.umask(0o022)
+        self.addCleanup(os.umask, before)
+        private_files()
+        self.assertEqual(os.umask(0o022), 0o027)
+        private_files()
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        path = os.path.join(folder, "jobs.db")
+        with open(path, "w") as fout:
+            fout.write("x")
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode) & 0o007, 0)
+        # A stricter umask stays as it is
+        os.umask(0o077)
+        private_files()
+        self.assertEqual(os.umask(0o077), 0o077)
