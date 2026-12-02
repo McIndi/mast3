@@ -80,6 +80,22 @@ class TestDeclarations(unittest.TestCase):
                 expected = () if command.name == "xor" else ("datapower",)
                 self.assertEqual(command.targets, expected)
 
+    def test_no_command_sends_an_empty_domain(self):
+        # DataPower answers a request for the domain "" with
+        # "Authentication failure" (RBM: access denied), whoever asks: a
+        # command whose Domain defaulted to "" seemed to have a bad
+        # credential when the domain was not given
+        for command in registry.commands("datapower"):
+            field = command.model.model_fields.get("Domain")
+            if field is not None and field.annotation is str:
+                with self.subTest(command=command.id):
+                    self.assertNotEqual(field.default, "")
+        code, _, err = run_mast(
+            "datapower", "del-file", "-a", "dp1", "-c", "u:p",
+            "-f", "local:///a")
+        self.assertEqual(code, 2)
+        self.assertIn("Domain", err)
+
     def test_secret_parameters(self):
         self.assertEqual(
             registry.resolve("datapower.get-status").secret_params,
