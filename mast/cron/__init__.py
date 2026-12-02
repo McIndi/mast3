@@ -29,6 +29,7 @@ Schedules) are not in this file: the workers queue their jobs (see
 """
 
 import os
+import re
 import time
 from mast.logging import make_logger
 import datetime
@@ -97,7 +98,10 @@ class CronExpression(object):
 
         minutes, hours, dom, months, dow, self.comment = fields
 
-        dow = dow.replace('7', '0').replace('?', '*')
+        # Sunday is 0 or 7. A plain day is folded in compute_numtab; here
+        # only the 7 of 7#n and 7L, which check_trigger reads (replacing
+        # every 7 turned */7 into */0 and 0-7 into 0-0).
+        dow = re.sub(r"(?<![\d/])7(?=[#L])", "0", dow.replace('?', '*'))
         dom = dom.replace('?', '*')
 
         for monthstr, monthnum in MONTH_NAMES:
@@ -150,7 +154,11 @@ class CronExpression(object):
         """
         self.numerical_tab = []
 
-        for field_str, span in zip(self.string_tab, FIELD_RANGES):
+        for index, (field_str, span) in enumerate(
+                zip(self.string_tab, FIELD_RANGES)):
+            if index == 4:
+                # The day of the week may be 7 for Sunday
+                span = (span[0], 7)
             split_field_str = field_str.split(',')
             if len(split_field_str) > 1 and "*" in split_field_str:
                 raise ValueError("\"*\" must be alone in a field.")
@@ -164,6 +172,9 @@ class CronExpression(object):
                 else:
                     unified.update(parse_atom(cron_atom, span))
 
+            if index == 4 and 7 in unified:
+                unified.discard(7)
+                unified.add(0)
             self.numerical_tab.append(unified)
 
         if self.string_tab[2] == "*" and self.string_tab[4] != "*":
@@ -313,6 +324,9 @@ def parse_atom(parse, minmax):
         if len(divide) == 2:
             # Example: 1-3/5 or */7 increment should be 5 and 7 respectively
             increment = int(divide[1])
+            if increment < 1:
+                # */-1 matched nothing: a schedule that is never due
+                raise ValueError("Invalid step: \"%s\"" % parse)
 
         if '-' in subrange:
             # Example: a-b
@@ -373,6 +387,11 @@ def is_due(expression, when):
         (when.year, when.month, when.day, when.hour, when.minute)))
 
 
+# The characters of a minute or hour field whose values parse_atom gives
+# in full (no periodicity, %).
+_PLAIN = frozenset("0123456789*-/,")
+
+
 def next_runs(expression, after, count=5, days=732):
     """
     _function_: `mast.cron.next_runs(expression, after, count=5, days=732)`
@@ -395,9 +414,18 @@ def next_runs(expression, after, count=5, days=732):
 
     minutes = candidates(minutes_str, expression.numerical_tab[0], MINUTES)
     hours = candidates(hours_str, expression.numerical_tab[1], HOURS)
+    # With plain minute and hour fields, each candidate minute and hour
+    # matches, so one check of the day says whether any time of it can:
+    # a schedule that is never due (31 February) takes a check a day
+    # rather than one a minute, which was seconds for each request.
+    plain = all(set(field) <= _PLAIN for field in (minutes_str, hours_str))
     found = []
     day = after.date()
     for _ in range(days + 1):
+        if plain and not expression.check_trigger(
+                (day.year, day.month, day.day, hours[0], minutes[0])):
+            day += datetime.timedelta(days=1)
+            continue
         for hour in hours:
             for minute in minutes:
                 when = datetime.datetime(day.year, day.month, day.day, hour,
