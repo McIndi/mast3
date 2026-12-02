@@ -83,9 +83,6 @@ in their exit status yet.
 reach the login page can type them, for an admin too. An admin unlocks
 them (`mast users unlock`, or Admin -> Users). Keep the web GUI where
 only the people who use it can reach it.
-* Each run of the command line makes a log folder of its own under
-`var/log`. The daily retention deletes them after `[retention]
-logs_days` of `jobs.conf`.
 
 # History
 
