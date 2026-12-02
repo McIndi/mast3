@@ -46,8 +46,8 @@ checks the role of the user for each action. No route goes around the
 queue.
 """
 import contextlib
-import io
 import os
+import tempfile
 import threading
 import time
 import zipfile
@@ -813,12 +813,22 @@ def download(job_id, name):
     return error(404, "The job {} has no file {}.".format(job_id, name))
 
 
+# A zip bigger than this is written to a temporary file, not kept in
+# memory while it is sent
+ZIP_IN_MEMORY = 8 * 1024 * 1024
+
+
 def _zip(directory):
-    buffer = io.BytesIO()
+    """The files under `directory` as a zip, in a temporary file that is
+    gone when it is closed (send_file closes it). A link is left out:
+    it could name a file outside the directory of the job."""
+    buffer = tempfile.SpooledTemporaryFile(max_size=ZIP_IN_MEMORY)
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for root, _, names in os.walk(directory):
             for name in names:
                 path = os.path.join(root, name)
+                if os.path.islink(path) or not os.path.isfile(path):
+                    continue
                 archive.write(path, os.path.relpath(path, directory))
     buffer.seek(0)
     return buffer
