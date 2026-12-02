@@ -68,7 +68,7 @@ def run(command, params, detach=False, local=False, principal=queue.SYSTEM):
         worker_id = runner.new_worker_id()
         job_id = queue.submit(
             command, params, principal=principal, attached=True,
-            reserved_for=worker_id if local else None, followed=True)
+            reserved_for=worker_id if local else None)
         return follow(job_id, local=local, principal=principal,
                       worker_id=worker_id)
     job_id = queue.submit(command, params, principal=principal)
