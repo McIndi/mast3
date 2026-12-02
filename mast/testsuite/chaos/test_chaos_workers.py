@@ -37,7 +37,6 @@ import signal
 import sqlite3
 import subprocess
 import sys
-import threading
 import time
 import unittest
 
@@ -250,9 +249,10 @@ class DatabaseAway(WorkersCase):
         workers = [self.spawn() for _ in range(3)]
         self.assertTrue(wait_for(lambda: any(
             jobs.get(j).status == jobs.SUCCEEDED for j in submitted), 60))
-        away = threading.Thread(target=self.take_database_away, args=(8,))
-        away.start()
-        away.join()
+        # In this thread: if the database cannot be taken away, the test
+        # fails (in a thread of its own, the error was lost and the test
+        # passed with the database there all along)
+        self.take_database_away(8)
         self.assertTrue(wait_for(lambda: self.settled(submitted), 240))
         self.assertEqual([p.poll() for p in workers], [None] * len(workers),
                          "a worker died while the database was away")
