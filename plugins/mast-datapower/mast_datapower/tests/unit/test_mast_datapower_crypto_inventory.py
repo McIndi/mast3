@@ -230,6 +230,15 @@ class TestParsing(SqliteCase):
                          ("ML-DSA-65", 15616))
         self.assertEqual(parsed["subject"], "CN=lab.example.test")
 
+    def test_a_bit_length_that_is_not_a_number_is_left_out(self):
+        der, details = inventory.certificate_from_details(
+            data("details-lab-server-cert.xml"))
+        for text in ("²", "١٢", "", "n/a"):
+            details.find("SubjectPublicKeyBitLength").text = text
+            parsed = inventory.parse_certificate(der, details)
+            # The key that cryptography reads gives the size
+            self.assertIsInstance(parsed["key_bits"], int, text)
+
     def test_the_objects_that_name_each_file(self):
         found = inventory.file_users_of(data("config-running.xml"))
         self.assertEqual(found["cert:///lab-old.key"], {"CryptoKey/lab-old-key"})

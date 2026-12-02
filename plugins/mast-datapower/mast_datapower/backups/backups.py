@@ -34,17 +34,18 @@ cli = _provider.section("backups")
 
 
 @logged("mast_datapower.backups")
-def _verify_zip(zip_file):
-    if isinstance(zip_file, str):
-        try:
-            zip_file = zipfile.ZipFile(zip_file, "r")
-        except zipfile.BadZipfile:
-            return False
-    if zip_file.testzip() is None:
-        # if testzip returns None then there were no errors
-        zip_file.close()
-        return True
-    return False
+def _verify_zip(path):
+    """Whether the file at `path` is a zip file whose members all read
+    back with the right CRC. A damaged file can make zipfile raise
+    almost anything (zlib.error, NotImplementedError for a version or a
+    method that the damage made up, OSError for a bad offset): each of
+    them means that the backup is corrupt."""
+    try:
+        with zipfile.ZipFile(path, "r") as archive:
+            # testzip gives the name of the first bad member, or None
+            return archive.testzip() is None
+    except Exception:
+        return False
 
 
 @logged("mast_datapower.backups")

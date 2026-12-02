@@ -193,18 +193,6 @@ def _zipdir(path, z):
             z.write(os.path.join(root, file), os.path.basename(file))
 
 
-def _verify_zip(zip_file):
-    if isinstance(zip_file, str):
-        try:
-            zip_file = zipfile.ZipFile(zip_file, 'r')
-        except zipfile.BadZipfile:
-            return False
-    if zip_file.testzip() is None:
-        # if testzip returns None then there were no errors
-        return True
-    return False
-
-
 def _action(params, action, suffix, description, **kwargs):
     """Perform action on each appliance in params and return the
     responses. description says what the action does, for the log and
