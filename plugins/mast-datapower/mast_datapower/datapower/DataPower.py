@@ -827,6 +827,12 @@ class DataPower(object):
             self.domain = domain
             self._ssh = paramiko.SSHClient()
             username, password = _s(self.credentials).split(':', 1)
+            # Each is typed at a prompt of the CLI: a line break in one
+            # would type the rest as commands
+            for what, value in (("domain", domain), ("user name", username),
+                                ("password", password)):
+                if any(c in _s(value) for c in "\r\n"):
+                    raise ValueError("the {} has a line break".format(what))
 
             # The host key is checked after the key exchange and before
             # the login, see mast.trust.host_key_policy
