@@ -782,6 +782,14 @@ any other is a problem of the snapshot, which is then partial.
         -s cert_sources=$'/etc/ssl/certs\n/etc/nginx/tls'
     ./mast crypto inventory -a web1 --credential web-key
 
+* A file that is a link is read only if its real path is under a
+permitted root, or in a trust store (`/usr/share/ca-certificates`,
+`/usr/local/share/ca-certificates`, `/etc/ssl`, `/etc/pki`,
+`/usr/share/pki`, `/etc/ca-certificates`), where the links of
+`/etc/ssl/certs` point. A link to anywhere else is a problem of the
+snapshot, and is not read. The host needs GNU `find`, `stat` and
+`realpath`; MAST sends two commands for each source (it lists the files,
+then reads 200 at a time), not some for each file.
 * Only certificates leave the host. They are extracted there with
 `openssl` (which must be installed; without it, the snapshot is partial
 and only the key files are known). A file with several certificates is
