@@ -22,7 +22,7 @@ import shutil
 import unittest
 from unittest import mock
 
-from mast import jobs
+from mast import jobs, permissions
 from mast.auth import users
 from mast.cli import Cli, Option, Params, Table, Text
 from mast.jobs import queue, registry
@@ -698,6 +698,12 @@ class TestAdminUsers(ApiCase):
         self.assertEqual(patch({"groups": ["root"]}).status_code, 422)
         self.assertEqual(users.get("dora").name, "dora")
         self.assertEqual(patch({"password": "short"}).status_code, 422)
+        # A change is whole or not made (a review found the groups and
+        # the disabling made before a weak password was refused)
+        self.assertEqual(patch({"groups": ["viewer"], "disabled": True,
+                                "password": "short"}).status_code, 422)
+        self.assertEqual(permissions.groups_of("dora"), ["operator", "viewer"])
+        self.assertFalse(users.get("dora").disabled)
         answer = self.client.delete("/api/v1/users/dora",
                                     headers={"X-CSRF-Token": self.token()})
         self.assertEqual(answer.status_code, 204)

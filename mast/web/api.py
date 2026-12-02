@@ -1183,13 +1183,18 @@ def change_fleet(name):
     from mast import registry
     jobs_auth.authorize(principal(), "core.update-fleet")
     body = _body()
+    members = body.get("members") or []
+    if not isinstance(members, list):
+        return error(422, "members must be a list of names.",
+                     {"members": "a list of names"})
     try:
+        # The members first: they are checked before anything changes,
+        # and then the rest cannot fail
+        if "members" in body:
+            registry.fleet_set_members(name, [str(m) for m in members])
         found = registry.fleet_update(
             name, body.get("description"),
             None if "production" not in body else bool(body["production"]))
-        if "members" in body:
-            found = registry.fleet_set_members(
-                name, [str(m) for m in body.get("members") or []])
     except registry.RegistryError as exc:
         return _registry_error(exc)
     _changed("Changed the fleet {}".format(name))

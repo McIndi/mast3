@@ -183,6 +183,18 @@ def change_user(name):
             _authorize(command)
     if "disabled" in body:
         _authorize("disable-user" if body["disabled"] else "enable-user")
+    # Check all of it first: a change is made whole or not at all
+    try:
+        if "groups" in body:
+            for group in _groups(body):
+                permissions.get_group(group)
+        if "password" in body:
+            passwords.check_strength(str(body["password"] or ""),
+                                     target.name)
+    except permissions.UnknownName as exc:
+        return _error(422, str(exc), {"groups": str(exc)})
+    except passwords.WeakPassword as exc:
+        return _error(422, str(exc), {"password": str(exc)})
     info = target
     try:
         if "groups" in body:
