@@ -79,11 +79,13 @@ scheduled and long-running work does not need a person to type them.
 * Commands whose result is a download or a table of their own
 (`fetch-logs`, `check-connectivity` and others) do not report a failure
 in their exit status yet.
-* The web GUI has no users or permissions yet (see step 3). Everybody
-who can open it can see and cancel every job. Run it only where the
-people who can reach it may do that.
-* MAST does not delete old jobs from the job queue, or old log folders
-from `var/log`.
+* Five wrong passwords lock a user for 15 minutes, and anyone who can
+reach the login page can type them, for an admin too. An admin unlocks
+them (`mast users unlock`, or Admin -> Users). Keep the web GUI where
+only the people who use it can reach it.
+* Each run of the command line makes a log folder of its own under
+`var/log`. The daily retention deletes them after `[retention]
+logs_days` of `jobs.conf`.
 
 # History
 
