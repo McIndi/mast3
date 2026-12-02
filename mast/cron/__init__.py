@@ -156,9 +156,6 @@ class CronExpression(object):
 
         for index, (field_str, span) in enumerate(
                 zip(self.string_tab, FIELD_RANGES)):
-            if index == 4:
-                # The day of the week may be 7 for Sunday
-                span = (span[0], 7)
             split_field_str = field_str.split(',')
             if len(split_field_str) > 1 and "*" in split_field_str:
                 raise ValueError("\"*\" must be alone in a field.")
@@ -170,7 +167,9 @@ class CronExpression(object):
                     if special_char in cron_atom:
                         break
                 else:
-                    unified.update(parse_atom(cron_atom, span))
+                    unified.update(parse_atom(*_weekday(cron_atom, span)
+                                              if index == 4
+                                              else (cron_atom, span)))
 
             if index == 4 and 7 in unified:
                 unified.discard(7)
@@ -281,6 +280,16 @@ class CronExpression(object):
         # Arriving at this point means the date landed within the constraints
         # of all fields; the associated trigger should be fired.
         return True
+
+
+def _weekday(atom, span):
+    """`(atom, span)` for an atom of the day of the week, which may name
+    Sunday as 7: then the span goes to 7, and a range from 7 starts at
+    0. Otherwise it stays 0 to 6, so that a range that wraps past
+    Sunday (5-2/2) counts Sunday once before its step."""
+    if re.search(r"(^|-)7($|[-/])", atom.strip()):
+        return re.sub(r"^7-", "0-", atom.strip()), (span[0], 7)
+    return atom, span
 
 
 def parse_atom(parse, minmax):
