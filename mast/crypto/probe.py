@@ -530,9 +530,17 @@ each port accepts. Needs no credential. The group checks need Python
                      what, result.get("protocol") or "",
                      result.get("group") or "", _summary(result)])
         # Saved either way (a port that does not answer is a finding);
-        # the job says whether the ports answered: partial, or failed
-        oks.append(bool(result.get("ok")))
+        # the job says whether the ports answered: partial, or failed.
+        # One that only an explicit offer reached (TLS 1.0 only) answered.
+        oks.append(_answered(result))
     return _Probed(rows, oks)
+
+
+def _answered(result):
+    """Whether the port answered the probe: the default handshake, or
+    one of the explicit offers, was accepted."""
+    return bool(result.get("ok")) or any(
+        v is True for v in (result.get("offers") or {}).values())
 
 
 class _Probed(Table):

@@ -674,6 +674,16 @@ class TestProbe(SqliteCase):
         nothing = probe_module.probe(targets=["127.0.0.1:1"], timeout=3)
         self.assertEqual(nothing.outcome, jobs.FAILED)
 
+    def test_a_port_that_only_an_old_offer_reaches_answered(self):
+        # From the Codex review: TLS 1.0 only fails the default
+        # handshake, but the probe found what it is
+        legacy = {"ok": False, "error": "handshake failure",
+                  "offers": {"TLSv1.0": True, "TLSv1.2": False}}
+        self.assertTrue(probe_module._answered(legacy))
+        self.assertFalse(probe_module._answered(
+            {"ok": False, "offers": {"TLSv1.0": None, "TLSv1.2": False}}))
+        self.assertTrue(probe_module._answered({"ok": True, "offers": {}}))
+
     def test_a_target_must_be_host_and_port(self):
         from pydantic import ValidationError
         for bad in ("nohost", "host:", "host:99999", ":443"):
