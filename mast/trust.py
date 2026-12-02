@@ -44,6 +44,7 @@ import http.client
 import io
 import re
 import socket
+import time
 import ssl
 import urllib.error
 import urllib.parse
@@ -52,6 +53,7 @@ from dataclasses import dataclass
 from mast.cli.results import stored_credential, using_stored_credential
 
 __all__ = [
+    "DeadlineExceeded",
     "TLSError", "PinMismatch", "NotPinned", "Refused", "HostKeyMismatch",
     "Policy", "policy_for", "context_for", "check_peer", "post", "get",
     "stored_credential", "using_stored_credential", "fingerprint",
@@ -270,10 +272,47 @@ def _split(url):
     return parts.scheme, parts.hostname, parts.port, path
 
 
-def _request(policy, method, url, body=None, headers=None, timeout=None):
+class DeadlineExceeded(urllib.error.URLError):
+    """
+    _class_: `mast.trust.DeadlineExceeded`
+
+    The answer took longer than the whole request may (`deadline`),
+    although each read came within `timeout`: a server that sends a
+    little at a time.
+    """
+
+
+def _read(connection, response, deadline_at, deadline):
+    """The body of `response`, read in parts; `DeadlineExceeded` once
+    `deadline_at` (a monotonic time) has passed."""
+    if deadline_at is None:
+        return response.read()
+    parts = []
+    while True:
+        left = deadline_at - time.monotonic()
+        if left <= 0:
+            raise DeadlineExceeded(
+                "the answer took more than {} seconds in all (the "
+                "deadline of the request), although its parts kept "
+                "coming".format(deadline))
+        if connection.sock is not None:
+            connection.sock.settimeout(min(left, connection.timeout or left))
+        # read1: what has come, not 64 KB (which a drip would take
+        # longer than any deadline to fill)
+        part = response.read1(65536)
+        if not part:
+            return b"".join(parts)
+        parts.append(part)
+
+
+def _request(policy, method, url, body=None, headers=None, timeout=None,
+             deadline=None):
     """Connect, check the certificate, then send. Return the answer as
     bytes; an HTTP error status raises `urllib.error.HTTPError`, as
-    `urllib.request.urlopen` does."""
+    `urllib.request.urlopen` does. `timeout` is for each connect and
+    read; `deadline`, if given, for the whole request
+    (`DeadlineExceeded`)."""
+    deadline_at = None if not deadline else time.monotonic() + deadline
     scheme, host, port, path = _split(url)
     _check_allowed(policy, scheme)
     if timeout is None:
@@ -295,7 +334,9 @@ def _request(policy, method, url, body=None, headers=None, timeout=None):
         try:
             connection.request(method, path, body=body, headers=headers or {})
             response = connection.getresponse()
-            data = response.read()
+            data = _read(connection, response, deadline_at, deadline)
+        except DeadlineExceeded:
+            raise
         except (OSError, http.client.HTTPException) as exc:
             raise urllib.error.URLError(exc)
         if response.status >= 400:
@@ -307,14 +348,17 @@ def _request(policy, method, url, body=None, headers=None, timeout=None):
         connection.close()
 
 
-def post(policy, url, body, headers=None, timeout=None):
+def post(policy, url, body, headers=None, timeout=None, deadline=None):
     """
-    _function_: `mast.trust.post(policy, url, body, headers=None, timeout=None)`
+    _function_: `mast.trust.post(policy, url, body, headers=None,
+    timeout=None, deadline=None)`
 
     POST `body` to `url`, checked as `policy` says, and return the
-    body of the answer.
+    body of the answer. `timeout` is for each read, `deadline` for the
+    whole request (`DeadlineExceeded`).
     """
-    return _request(policy, "POST", url, body, headers, timeout)[1]
+    return _request(policy, "POST", url, body, headers, timeout,
+                    deadline)[1]
 
 
 def get(policy, url, headers=None, timeout=None):
