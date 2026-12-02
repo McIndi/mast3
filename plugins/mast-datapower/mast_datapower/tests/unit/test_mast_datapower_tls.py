@@ -572,6 +572,19 @@ class TestSSH(SSHCase):
         self.assertEqual(registry.get("dp1").trust_for("ssh").mismatch,
                          tls.ssh_fingerprint(self.server.host_key()))
 
+    def test_a_line_break_in_what_is_typed_at_the_login_is_refused(self):
+        # From a review: the rest would be typed as commands of the CLI
+        registry.add("dp1", "datapower", "127.0.0.1",
+                     attributes={"ssh_port": self.server.port})
+        for credentials, domain in (("admin:" + SECRET, "d\nshow users"),
+                                    ("ad\rmin:" + SECRET, "default"),
+                                    ("admin:x\nreload", "default")):
+            with self.subTest(credentials=credentials, domain=domain):
+                with self.assertRaises(ValueError):
+                    DataPower("dp1", credentials).ssh_connect(
+                        domain=domain, timeout=10)
+        self.assertEqual(self.server.passwords, [])
+
     def test_ssh_connect_without_a_pin_with_a_stored_credential(self):
         registry.add("dp1", "datapower", "127.0.0.1", attributes={"ssh_port": self.server.port})
         dp = DataPower("dp1", "admin:" + SECRET)
