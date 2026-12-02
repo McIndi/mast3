@@ -96,10 +96,13 @@ def service_token_file(name, home=None):
     """
     _function_: `mast.auth.identity.service_token_file(name, home=None)`
 
-    The token file of the service account `name` in the home.
+    The token file of the service account `name` in the home. Raises
+    `mast.auth.users.InvalidName` for a name that no user can have: it
+    is part of a path (`mast --as ../x` named a file outside the folder).
     """
+    from mast.auth.users import normalize
     return os.path.join(home or _home(), "etc", "local", "tokens",
-                        name + ".token")
+                        normalize(name) + ".token")
 
 
 def write_token(path, token):
