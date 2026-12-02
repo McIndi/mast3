@@ -1243,8 +1243,10 @@ def change_fleet(name):
         # The members first: registry checks them before anything
         # changes, and the rest is checked above
         if "members" in body:
-            found = registry.fleet_set_members(
-                name, name_list(body, "members"))
+            registry.fleet_set_members(name, members)
+        found = registry.fleet_update(
+            name, description,
+            None if "production" not in body else bool(body["production"]))
     except registry.RegistryError as exc:
         return _registry_error(exc)
     _changed("Changed the fleet {}".format(name))
