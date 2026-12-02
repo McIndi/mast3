@@ -31,7 +31,7 @@ import flask
 from sqlalchemy import select
 
 from mast.jobs.auth import Forbidden
-from mast.web.page import Page
+from mast.web.page import Page, json_object, whole_number
 
 __all__ = ["page", "COMMAND", "SCHEDULE"]
 
@@ -233,12 +233,9 @@ def set_up_polling():
     """
     from mast.jobs import schedules
     from mast.web.auth import principal
-    body = flask.request.get_json(silent=True) or {}
+    body = json_object()
     credential = str(body.get("credential") or "").strip()
-    try:
-        minutes = int(body.get("minutes") or 5)
-    except ValueError:
-        minutes = 0
+    minutes = whole_number(body.get("minutes"), "minutes", 5, 1, 60)
     if not credential:
         return _error(422, "Choose a stored credential for collecting.")
     if minutes not in (1, 2, 3, 5, 10, 15, 20, 30, 60):

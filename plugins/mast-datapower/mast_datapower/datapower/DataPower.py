@@ -191,6 +191,21 @@ def pretty_print(elem, level=0):
             elem.tail = i
 
 
+def parse_response(data):
+    """
+    _function_: `mast_datapower.datapower.DataPower.parse_response(data)`
+
+    Parse the bytes of a SOMA response. A file (get-file, a backup, an
+    export) is one text node of base 64, so the parser takes text nodes
+    over 10 MB (huge_tree): without it, a file over about 7.5 MB could
+    not be read. Entities are not resolved and nothing is fetched from
+    the network.
+    """
+    parser = etree.XMLParser(
+        huge_tree=True, resolve_entities=False, no_network=True)
+    return etree.fromstring(data, parser)
+
+
 class DPResponse(object):
     """
     _class_: `mast_datapower.datapower.DPResponse(object)`
@@ -270,7 +285,7 @@ class DPResponse(object):
             #         'http://schemas.xmlsoap.org/soap/envelope/')
             # else:
             #     pass
-            self._xml = etree.fromstring(self.text.encode())
+            self._xml = parse_response(self.text.encode())
         return self._xml
 
     @property
@@ -812,6 +827,12 @@ class DataPower(object):
             self.domain = domain
             self._ssh = paramiko.SSHClient()
             username, password = _s(self.credentials).split(':', 1)
+            # Each is typed at a prompt of the CLI: a line break in one
+            # would type the rest as commands
+            for what, value in (("domain", domain), ("user name", username),
+                                ("password", password)):
+                if any(c in _s(value) for c in "\r\n"):
+                    raise ValueError("the {} has a line break".format(what))
 
             # The host key is checked after the key exchange and before
             # the login, see mast.trust.host_key_policy
