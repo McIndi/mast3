@@ -1,4 +1,5 @@
 import os
+import sys
 import atexit
 from mast.cli import Cli
 from mast.cli import Params, Option

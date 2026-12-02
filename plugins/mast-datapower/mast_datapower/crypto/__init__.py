@@ -127,7 +127,8 @@ A spreadsheet. The web GUI also shows a table."""
                 try:
                     filename = cert.find("Filename").text
                 except Exception:
-                    rows.append([appliance.hostname, domain, name])
+                    rows.append([appliance.hostname, domain,
+                                 cert.get("name")])
                     say(f"Skipping cert: {cert}")
                     logger.exception(f"An exception has occurred. The certificate {cert.get('name')} is being skipped and the error is being ignored")
                     continue

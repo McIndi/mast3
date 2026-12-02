@@ -75,6 +75,12 @@ dev = [
 # is given, so that conftest.py (the private home of the tests) applies
 # to the tests of the plugins too. With no arguments, it runs the unit
 # tests of core and of the plugins.
+[tool.ruff.lint]
+# Only the rules that find bugs (see the lint job of tests.yml): syntax
+# errors, undefined names, broken format strings, and misused
+# comparisons. Style is not checked.
+select = ["E9", "F50", "F52", "F63", "F7", "F82"]
+
 [tool.pytest.ini_options]
 testpaths = [
     "mast/testsuite/unit", "mast/testsuite/regression",

@@ -17,7 +17,7 @@ class SyslogUDPHandler(socketserver.BaseRequestHandler):
     def handle(self):
         data = bytes.decode(self.request[0].strip())
         socket = self.request[1]
-        data = "{}: {}" % self.client_address[0], str(data)
+        data = "{}: {}".format(self.client_address[0], data)
         logging.info(str(data))
 
 if __name__ == "__main__":
