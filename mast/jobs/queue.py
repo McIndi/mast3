@@ -361,7 +361,7 @@ class NotPassive(ValueError):
 
 def submit(command, params=None, principal=SYSTEM, exclusive=None,
            parent_id=None, reserved_for=None, attached=False, job_id=None,
-           passive=False, schedule_id=None):
+           passive=False, schedule_id=None, followed=False):
     """
     _function_: `mast.jobs.queue.submit(command, params=None,
     principal=SYSTEM, exclusive=None, parent_id=None, reserved_for=None,
@@ -403,6 +403,12 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
     credential on the appliances of the job with this command, see
     `mast.credentials.store.check_use`. Otherwise `Forbidden` says why.
     Only the name of the credential is stored with the job.
+
+    A `followed` job (the command line, which waits for the job and
+    shows it) of a principal that may not read it (see
+    `mast.jobs.auth.job_reader`) is not queued: `Denied`. The program
+    would follow it as that principal, be refused, and say that it
+    failed while the job runs.
     """
     cmd = registry.resolve(command)
     if not getattr(cmd, "queued", True):
@@ -464,8 +470,33 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
                 job_id=job_id, appliance=name,
                 target_id=None if target is None else target.id,
                 revision=None if target is None else target.revision))
+        if followed and not principal.system:
+            # The program that submits the job follows it as the same
+            # principal: a job that it could not read would run while
+            # the program says that it was refused, and running it again
+            # would make the change twice. Nothing is queued then.
+            _may_follow(session, principal, job_id, command)
         _event(session, job_id, "state", QUEUED, now)
     return job_id
+
+
+def _may_follow(session, principal, job_id, command):
+    """Raise `Denied` if `principal` may not read the job `job_id` that
+    it is submitting (see `mast.jobs.auth.job_reader`)."""
+    job = session.get(Job, job_id)
+    try:
+        authorize(principal, "read")
+        allowed = job_reader(principal).may_read(
+            _path_of(job), _where(session, [job_id]).get(job_id, ()))
+    except Denied:
+        allowed = False
+    if not allowed:
+        raise Denied(
+            "{} may run {} but may not read its job, so it is not "
+            "queued: reading it needs core.list-jobs and r on {} for "
+            "each of its targets. Run it with --detach, or ask an "
+            "admin for a permission set that allows reading it.".format(
+                principal.name, command, _path_of(job)))
 
 
 def attach(job_id):

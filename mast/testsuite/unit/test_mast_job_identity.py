@@ -128,6 +128,27 @@ class TestReading(IdentityCase):
         # It may still cancel it
         self.assertEqual(jobs.cancel(mine, OTTO).status, jobs.CANCELLED)
 
+    def test_a_job_that_its_program_cannot_follow_is_not_queued(self):
+        # The command line follows the job as the same user: it would
+        # run while the command line says that it was refused
+        permissions.remove_member("test-operators", "otto")
+        grant("otto", "runner", [{"path": "mast/test/*", "allow": ["w", "x"],
+                                  "scope": {"all": True}}])
+        before = queue.count_jobs()
+        with self.assertRaises(Denied) as caught:
+            jobs.submit("test.work", {"appliances": ["dp1"]},
+                        principal=OTTO, attached=True,
+                        followed=True)
+        self.assertIn("--detach", str(caught.exception))
+        self.assertEqual(queue.count_jobs(), before)
+        # With r on the command too, it is queued and followed
+        permissions.add_rule("runner", {"path": "mast/test/*", "allow": ["r"],
+                                        "scope": {"all": True}})
+        mine = jobs.submit("test.work", {"appliances": ["dp1"]},
+                           principal=OTTO, attached=True,
+                        followed=True)
+        self.assertEqual(jobs.get(mine, OTTO).id, mine)
+
     def test_read_all_jobs(self):
         grant("rita", "auditor", [{"path": "mast/core/read-all-jobs",
                                    "allow": ["r"]}])

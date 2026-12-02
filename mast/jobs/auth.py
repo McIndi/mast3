@@ -44,7 +44,10 @@ runs as the user NAME (a delegation). Nobody needs it for themselves.
 
 `job_reader` decides which jobs a principal may read: `r` on the path of
 the command of the job for every target that it recorded, or `r` on
-`mast/core/read-all-jobs`. Submitting a job does not let one read it.
+`mast/core/read-all-jobs`. Submitting a job does not let one read it,
+so a job that the command line follows (`submit(..., followed=True)`)
+is queued only if its submitter may read it; otherwise `Denied`, and
+nothing runs.
 
 Jobs that MAST 3.x queued have the principal `local` or `os:<account>`:
 nobody acts for them any more, so they do not run again; an admin can
