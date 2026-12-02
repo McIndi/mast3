@@ -338,14 +338,28 @@ class TestCancel(InstalledTestCase):
         self.assertEqual(self.requests()[1:], [0, 0], "the job went on after the cancel")
 
     def test_ctrl_c_twice_stops_at_once_and_the_job_is_lost(self):
-        self.slow(SLOW)
+        # The first appliance does not answer until the test ends, so the
+        # job still runs at the second Ctrl-C (on a slow runner a slow
+        # answer came, and the cancelled job ended, before it)
+        self.hold_first()
         before = self.newest_job()
         proc = self.start(*self.list_domains())
         job_id = self.wait_running(before)
+        lines = []
+        reader = threading.Thread(
+            target=lambda: lines.extend(iter(proc.stdout.readline, "")))
+        reader.start()
         proc.send_signal(signal.SIGINT)
-        time.sleep(0.5)
+        # The second Ctrl-C once the first was taken, not after a time
+        self.wait_until(lambda: "Asked to cancel" in "".join(lines),
+                        "the answer to the first Ctrl-C")
         proc.send_signal(signal.SIGINT)
-        out = self.communicate(proc, SLOW * 2)
+        try:
+            proc.wait(SLOW * 2)
+        except subprocess.TimeoutExpired:
+            self.fail("mast did not stop at the second Ctrl-C")
+        reader.join(5)
+        out = "".join(lines)
         self.assertEqual(proc.returncode, 130, out)
         self.assertEqual(self.status(job_id), "lost")
 

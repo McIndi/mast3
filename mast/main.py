@@ -212,6 +212,12 @@ def entry():
     """
     _function_: `mast.main.entry()`
 
-    The console script `mast`.
+    The console script `mast`. A Ctrl-C that no command took (one that
+    comes as a command ends, say) exits with 130, the status of a
+    command that the user stopped, with no traceback.
     """
-    sys.exit(main())
+    try:
+        status = main()
+    except KeyboardInterrupt:
+        status = 130
+    sys.exit(status)

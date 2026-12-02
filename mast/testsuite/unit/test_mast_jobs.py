@@ -1044,10 +1044,15 @@ class TestRunner(JobsCase):
         self.assertEqual(jobs.get(job_id).status, jobs.LOST)
 
     def test_a_cancelled_job_sends_no_request_to_the_next_appliance(self):
-        job_id, thread, outcome = self.run_requests(lease_seconds=0.6)
-        jobs.cancel(job_id)
-        # The heartbeat brings the request to cancel
-        time.sleep(0.5)
+        with mock.patch.object(queue, "heartbeat",
+                               wraps=queue.heartbeat) as beat:
+            job_id, thread, outcome = self.run_requests(lease_seconds=0.6)
+            jobs.cancel(job_id)
+            # A heartbeat brings the request to cancel: wait for two that
+            # start after it (the first has ended when the second starts),
+            # not for a time that a slow runner may need more than
+            calls = beat.call_count
+            self.assertTrue(wait_for(lambda: beat.call_count >= calls + 2))
         blocked["dp1"].set()
         thread.join(5)
         self.assertEqual(sent, ["dp1"])
@@ -1105,10 +1110,11 @@ class TestRunner(JobsCase):
         self.assertEqual(jobs.get(job_id).status, jobs.LOST)
 
     def test_a_job_that_keeps_its_lease_sends_every_request(self):
-        # The request takes longer than the lease; the heartbeats (every
-        # half second) keep it
-        job_id, thread, outcome = self.run_requests(lease_seconds=1.5)
-        time.sleep(2.0)
+        # The request takes longer than the lease; the heartbeats (a
+        # third of the lease) keep it. A lease of 4 s leaves room for a
+        # slow runner, whose heartbeats on PostgreSQL can be late
+        job_id, thread, outcome = self.run_requests(lease_seconds=4.0)
+        time.sleep(5.0)
         blocked["dp1"].set()
         thread.join(5)
         self.assertEqual(sent, ["dp1", "dp2"])
@@ -1947,6 +1953,10 @@ class TestMastJobs(CliCase):
         status, out, _ = self.run_cli("work", "-a", "dp1", "--detach")
         job_id = out.strip()
         self.start_worker()
+        # Once the worker has it: a job that waits more than 2 s (a slow
+        # runner) is followed with a note that it waits
+        self.assertTrue(wait_for(
+            lambda: jobs.get(job_id).status != jobs.QUEUED))
         status, out, err = self.mast_jobs("follow", "-j", job_id)
         self.assertEqual(
             (status, out, err), (0, "working on dp1\nworked with \n", ""))
