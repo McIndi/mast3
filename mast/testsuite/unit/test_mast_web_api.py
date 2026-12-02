@@ -602,6 +602,11 @@ class TestUploadsAndFiles(ApiCase):
         self.assertTrue(info.params["file_in"].startswith(uploads.UPLOADS_DIR))
         jobs.run_next("w1")
         self.assertEqual(jobs.get(job_id).status, "succeeded")
+        # A link in out_dir is not followed into the zip
+        os.symlink(os.path.join(self.tmp, "secret"),
+                   os.path.join(info.params["out_dir"], "link.txt"))
+        with open(os.path.join(self.tmp, "secret"), "w") as fout:
+            fout.write("not for the zip")
         job = self.get("/jobs/" + job_id).get_json()
         names = sorted(f["name"] for f in job["files"])
         self.assertEqual(names, ["copy-{}.txt".format(job_id[:8]), "out.zip"])
@@ -613,6 +618,7 @@ class TestUploadsAndFiles(ApiCase):
         import zipfile
         with zipfile.ZipFile(io.BytesIO(archive.get_data())) as opened:
             self.assertEqual(opened.read("one.txt"), b"hello")
+            self.assertNotIn("link.txt", opened.namelist())
         self.assertEqual(self.get("/jobs/{}/files/passwd".format(job_id))
                          .status_code, 404)
 
