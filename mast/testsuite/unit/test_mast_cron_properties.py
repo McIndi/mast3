@@ -13,15 +13,18 @@ generated expressions and text (Hypothesis):
 * `parse_schedule` takes any text and either gives an expression or
   raises ValueError, never another exception.
 * `next_runs` gives the times that checking every minute gives.
-* An expression that is never due is answered quickly: the web UI
-  previews the text a user types (`/api/v1/schedules/preview`).
+
+The examples are in test_mast_cron_schedules.
 """
 import datetime
-import time
 import unittest
 
-from hypothesis import HealthCheck, given, settings
-from hypothesis import strategies as st
+try:
+    from hypothesis import HealthCheck, given, settings
+    from hypothesis import strategies as st
+except ImportError:
+    # A development dependency: the tests of a bundle run without it
+    raise unittest.SkipTest("needs hypothesis (uv sync --dev)")
 
 from mast import cron
 
@@ -103,34 +106,3 @@ class Properties(unittest.TestCase):
     def test_a_step_below_one_is_refused(self, step):
         with self.assertRaises(ValueError):
             cron.parse_schedule("*/{} * * * *".format(step))
-
-
-class NeverDue(unittest.TestCase):
-
-    def test_a_schedule_that_is_never_due_is_answered_quickly(self):
-        for text in ("* * 31 2 *", "* * 30 2 *", "*/5 */2 31 4,6,9,11 *"):
-            started = time.monotonic()
-            self.assertEqual(cron.next_runs(text, START), [], text)
-            # It checked every minute of two years: seconds
-            self.assertLess(time.monotonic() - started, 0.5, text)
-
-
-class Sunday(unittest.TestCase):
-    """Sunday is 0 or 7 in the day of the week."""
-
-    def days(self, dow):
-        expression = cron.parse_schedule("0 0 * * " + dow)
-        # 2026-03-01 is a Sunday; the week that follows
-        return {when.strftime("%a") for when in cron.next_runs(
-            expression, datetime.datetime(2026, 2, 28, 12, tzinfo=UTC),
-            count=7, days=7)}
-
-    def test_seven_is_sunday(self):
-        week = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
-        self.assertEqual(self.days("7"), {"Sun"})
-        self.assertEqual(self.days("0"), {"Sun"})
-        self.assertEqual(self.days("0-7"), week)
-        self.assertEqual(self.days("1-7"), week)
-        self.assertEqual(self.days("5-7"), {"Fri", "Sat", "Sun"})
-        self.assertEqual(self.days("*/7"), {"Sun"})
-        self.assertEqual(self.days("6,7"), {"Sat", "Sun"})
