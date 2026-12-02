@@ -731,6 +731,15 @@ class TestAdminUsers(ApiCase):
                                 "password": "short"}).status_code, 422)
         self.assertEqual(permissions.groups_of("dora"), ["operator", "viewer"])
         self.assertFalse(users.get("dora").disabled)
+        # Locked by wrong passwords, and unlocked by an admin
+        for _ in range(users.MAX_FAILURES):
+            with self.assertRaises(users.LoginFailed):
+                users.authenticate("dora", "a wrong password!")
+        self.assertTrue(self.get("/users").get_json()["users"][
+            [u["name"] for u in self.get("/users").get_json()["users"]]
+            .index("dora")]["locked"])
+        self.assertFalse(patch({"unlock": True}).get_json()["locked"])
+        users.authenticate("dora", "another temp password")
         answer = self.client.delete("/api/v1/users/dora",
                                     headers={"X-CSRF-Token": self.token()})
         self.assertEqual(answer.status_code, 204)

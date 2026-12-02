@@ -71,6 +71,16 @@ function row(user) {
         }
     });
 
+    // Shown only while the user is locked (too many wrong passwords)
+    const unlock = user.locked
+        ? el("button", {type: "button", className: "btn btn-sm btn-outline-warning"}, "Unlock")
+        : null;
+    if (unlock) {
+        unlock.addEventListener("click", () => act(
+            api.patch("/users/" + encodeURIComponent(user.name), {unlock: true}),
+            "Unlocked " + user.name + "."));
+    }
+
     const remove = el("button", {type: "button", className: "btn btn-sm btn-outline-danger", disabled: own}, "Delete");
     remove.addEventListener("click", () => {
         if (window.confirm("Delete the user " + user.name + "? Their jobs stay.")) {
@@ -84,7 +94,7 @@ function row(user) {
         el("td", {}, groups, save),
         el("td", {className: "small"}, state(user)),
         el("td", {className: "small text-nowrap"}, when(user.last_login_at)),
-        el("td", {}, el("div", {className: "d-flex flex-wrap gap-1"}, toggle, reset, remove), passwordForm));
+        el("td", {}, el("div", {className: "d-flex flex-wrap gap-1"}, unlock, toggle, reset, remove), passwordForm));
 }
 
 async function refresh() {

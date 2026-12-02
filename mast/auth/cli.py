@@ -212,6 +212,15 @@ def enable(params: UserParams):
     return Text("Enabled {}.".format(info.name))
 
 
+@cli.command("unlock", effect="change", id="unlock-user")
+def unlock(params: UserParams):
+    """Let a user who failed to log in too often log in again now, not
+    when the lock ends. Anyone can lock a user, the admin too, by typing
+    wrong passwords for them on the login page."""
+    info = _do(users.unlock, params.user)
+    return Text("Unlocked {}.".format(info.name))
+
+
 @cli.command("delete", effect="change", id="delete-user")
 def delete(params: UserParams):
     """Remove a user. The jobs of the user stay, with the name of the
@@ -231,6 +240,7 @@ def list_users(params: Params):
         ("User", "Kind", "Groups", "State", "Created", "Last login"),
         [(user.name, user.kind, ", ".join(permissions.groups_of(user.name)),
           "disabled" if user.disabled
+          else "locked (mast users unlock)" if users.is_locked(user)
           else "must change password" if user.must_change else "",
           _when(user.created_at), _when(user.last_login_at))
          for user in found])
