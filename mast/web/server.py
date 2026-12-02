@@ -65,14 +65,29 @@ def _in_home(path):
     return path if os.path.isabs(path) else os.path.join(MAST_HOME, path)
 
 
+def _only_loopback(host):
+    """Whether every address of `host` (an address or a name) is a
+    loopback address of this host."""
+    import ipaddress
+    import socket
+    try:
+        found = {info[4][0] for info in socket.getaddrinfo(
+            str(host), None, proto=socket.IPPROTO_TCP)}
+        return bool(found) and all(
+            ipaddress.ip_address(a.split("%")[0]).is_loopback for a in found)
+    except (OSError, ValueError, UnicodeError):
+        return False
+
+
 def check_transport(secure, host):
     """
     _function_: `mast.web.server.check_transport(secure, host)`
 
     Raise `InsecureServer` if `secure` is False and `host` is not a
-    loopback address (`127.0.0.1` or `::1`).
+    loopback address (`127.0.0.1`, any of `127.0.0.0/8`, `::1`), or a
+    name, such as `localhost`, that is only loopback addresses here.
     """
-    if secure or host in LOOPBACK:
+    if secure or host in LOOPBACK or _only_loopback(host):
         return
     raise InsecureServer(
         "The web UI does not use TLS (secure = false in server.conf), "
