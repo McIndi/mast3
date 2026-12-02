@@ -163,6 +163,23 @@ class TestBackupsCommands(unittest.TestCase):
                 backups.get_normal_backup, Domain=["a"], out_dir=self.out_dir)
         self.assertEqual(["Corrupt"], list(result.results.values()))
 
+    def test_normal_backup_whose_data_is_damaged_is_corrupt(self):
+        # A zip file whose deflated data is damaged makes zipfile raise
+        # zlib.error, not BadZipFile: the backup is still only corrupt
+        import io
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("x", bytes(range(256)) * 50)
+            size = archive.getinfo("x").compress_size
+        damaged = bytearray(buffer.getvalue())
+        # The data follows the local header (30 bytes) and the name
+        damaged[31:31 + size] = b"\xff" * size
+        with mock.patch.object(FakeEnvironment, "backup", bytes(damaged)):
+            result, _ = self.call(
+                backups.get_normal_backup, Domain=["a"], out_dir=self.out_dir)
+        self.assertEqual(["Corrupt"], list(result.results.values()))
+
     def test_normal_backup_called_as_other_commands_call_it(self):
         # firmware-upgrade passes one hostname, one credential and one
         # domain, each as a string

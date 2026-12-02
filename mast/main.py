@@ -123,6 +123,20 @@ def _enter(home_path):
         os.environ.pop("MAST_TOKEN", None)
 
 
+def private_files():
+    """
+    _function_: `mast.main.private_files()`
+
+    Make the files and directories that MAST makes unreadable to other
+    users of the system (the umask keeps its bits, and adds 007): the
+    job database, the logs, the uploads, the backups and the files that
+    commands write. The group keeps what the umask gives it. Does
+    nothing on Windows, where the folder of the home decides.
+    """
+    if os.name == "posix":
+        os.umask(os.umask(0o077) | 0o007)
+
+
 def main(argv=None):
     """
     _function_: `mast.main.main(argv=None)`
@@ -131,6 +145,7 @@ def main(argv=None):
     `sys.argv[1:]`). Return the exit status, or raise `SystemExit`.
     """
     argv = sys.argv[1:] if argv is None else argv
+    private_files()
     try:
         home_path, root, rest = _split(argv)
     except ValueError as exc:
