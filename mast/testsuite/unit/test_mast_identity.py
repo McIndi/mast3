@@ -240,6 +240,19 @@ class TestCliIdentity(IdentityCase):
                                     ["--as=nobody", "whoami"])
         self.assertEqual(status, 2)
         self.assertIn("no token file of the service account nobody", err)
+        # The name is part of a path: one that no user can have is
+        # refused, not read (a review found --as ../x read any .token)
+        outside = os.path.join(os.path.dirname(
+            identity.service_token_file("nightly")), "..", "x.token")
+        identity.write_token(outside, token)
+        for name in ("../x", "/tmp/x", "a/b", ""):
+            identity.reset()
+            with self.subTest(name=name), \
+                    mock.patch.dict(os.environ, {}):
+                status, out, err = _quiet(mast_main.main,
+                                          ["--as", name, "whoami"])
+                self.assertEqual(status, 2, out)
+                self.assertIn("--as: A user name has", err)
         # A token that stops working is a short error of mast
         tokens.revoke_all("nightly")
         identity.reset()

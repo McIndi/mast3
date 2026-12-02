@@ -106,11 +106,14 @@ def _enter(home_path):
     except home.MastHomeNotFound as exc:
         sys.stderr.write("{}\n".format(exc))
         raise SystemExit(2)
-    if _as:
+    if _as is not None:
         # The token file of the service account, which only the owner
         # of the home can read (mast.auth.identity)
-        from mast.auth import identity
-        path = identity.service_token_file(_as)
+        from mast.auth import identity, users
+        try:
+            path = identity.service_token_file(_as)
+        except users.InvalidName as exc:
+            raise SystemExit(_fail("--as: {}".format(exc)))
         if not os.path.exists(path):
             raise SystemExit(_fail(
                 "there is no token file of the service account {} ({}). "
