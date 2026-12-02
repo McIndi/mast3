@@ -684,6 +684,45 @@ class TestProbe(SqliteCase):
             {"ok": False, "offers": {"TLSv1.0": None, "TLSv1.2": False}}))
         self.assertTrue(probe_module._answered({"ok": True, "offers": {}}))
 
+    def test_who_may_probe_a_port_that_is_no_target(self):
+        # A review found any operator probing any host:port from MAST
+        from mast.auth import users
+        from mast.jobs.auth import Denied, Principal
+        from mast.testsuite.unit.test_mast_auth import as_role
+        users.add("otto", "a-long-password-2", as_role("operator"))
+        users.add("ada", "a-long-password-1", as_role("admin"))
+        otto, ada = Principal("otto"), Principal("ada")
+        nets = probe_module.allowed_networks(
+            "10.20.0.0/16, 192.0.2.10:8443, [::1]:443")
+        check = probe_module.check_extra
+        check(otto, "10.20.3.4", 22, nets)
+        check(otto, "192.0.2.10", 8443, nets)
+        check(otto, "::1", 443, nets)
+        for host, port in (("10.21.0.1", 443), ("192.0.2.10", 443),
+                           ("127.0.0.1", 443), ("::1", 22)):
+            with self.subTest(host=host, port=port), \
+                    self.assertRaises(Denied):
+                check(otto, host, port, nets)
+        # The admin set may probe any host, but not the MAST host or the
+        # metadata of a cloud, unless the list names them
+        check(ada, "10.21.0.1", 443, nets)
+        for host in ("127.0.0.1", "169.254.169.254", "0.0.0.0", "224.0.0.1"):
+            with self.subTest(host=host), self.assertRaises(Denied):
+                check(ada, host, 80, [])
+        # MAST itself (not a user) is not limited
+        check(None, "127.0.0.1", 1, [])
+        with self.assertRaises(ValueError):
+            probe_module.allowed_networks("10.0.0.0/33")
+        # Through the queue, as the operator
+        server = self.server()
+        job = jobs.submit("core.crypto-probe", {
+            "targets": ["127.0.0.1:{}".format(server.port)]}, principal=otto)
+        jobs.run_next("w1")
+        info = jobs.get(job)
+        self.assertEqual(info.status, jobs.FAILED)
+        self.assertIn("not in [probe] allow", info.error)
+        self.assertEqual(probe_module.latest_results(), [])
+
     def test_a_target_must_be_host_and_port(self):
         from pydantic import ValidationError
         for bad in ("nohost", "host:", "host:99999", ":443"):
