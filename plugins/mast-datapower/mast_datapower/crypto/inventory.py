@@ -311,7 +311,8 @@ def parse_certificate(der, details=None):
     if details is not None:
         algorithm = details.findtext("SubjectPublicKeyAlgorithm") or None
         text = details.findtext("SubjectPublicKeyBitLength") or ""
-        bits = int(text) if text.isdigit() else None
+        # isdigit() is also true of "²", which int() refuses
+        bits = int(text) if text.isascii() and text.isdigit() else None
     return parse(der, key_alg=algorithm, key_bits=bits)
 
 
