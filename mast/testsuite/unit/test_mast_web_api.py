@@ -166,7 +166,7 @@ class TestPages(ApiCase):
 
     def test_the_core_registers_its_pages(self):
         found = {page.name: page for page in load_pages()}
-        self.assertEqual(found["jobs"].requires, "read")
+        self.assertEqual(found["jobs"].requires, "own-jobs")
         self.assertEqual(found["commands"].requires, "submit")
         self.assertEqual(found["admin"].requires, "core.list-users")
         self.assertLess(found["jobs"].order, found["admin"].order)

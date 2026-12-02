@@ -47,5 +47,5 @@ def job(job_id):
     return flask.render_template("job.html", job_id=job_id)
 
 
-page = Page(name="jobs", title="Jobs", order=50, requires="read",
+page = Page(name="jobs", title="Jobs", order=50, requires="own-jobs",
             blueprint=blueprint)

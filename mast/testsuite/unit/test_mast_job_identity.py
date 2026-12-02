@@ -20,7 +20,7 @@ from sqlalchemy import text
 from mast import jobs, permissions, registry
 from mast.auth import users
 from mast.jobs import db, queue, schedules
-from mast.jobs.auth import SYSTEM, Denied, Forbidden, Principal
+from mast.jobs.auth import SYSTEM, Denied, Forbidden, Principal, may
 from mast.jobs.models import Schedule
 from mast.testsuite.unit.test_mast_auth import GOOD, as_role, fast_hashes
 from mast.testsuite.unit.test_mast_credentials import ADMIN, OPERATOR
@@ -115,18 +115,31 @@ class TestReading(IdentityCase):
         self.assertEqual([j.id for j in jobs.list_jobs(
             limit=1, principal=self.rita)], [self.on_dp1])
 
-    def test_submitting_does_not_give_read(self):
-        # otto runs the commands of the tests (test-operators gives r too)
+    def test_one_reads_the_jobs_that_one_submitted(self):
+        # otto runs the commands of the tests, but may read no jobs: no
+        # core.list-jobs, no r (a review found its command line saying
+        # "may not" while the job ran, and a retry running it twice)
         permissions.remove_member("test-operators", "otto")
+        for group in permissions.groups_of("otto"):
+            permissions.remove_member(group, "otto")
         grant("otto", "runner", [{"path": "mast/test/*", "allow": ["w", "x"],
                                   "scope": {"all": True}}])
         mine = jobs.submit("test.work", {"appliances": ["dp1"]},
                            principal=OTTO)
+        self.assertEqual(jobs.get(mine, OTTO).id, mine)
+        self.assertEqual(queue.events(mine, principal=OTTO)[0].message,
+                         jobs.QUEUED)
+        self.assertEqual(queue.find(mine[:6], OTTO), mine)
+        # Its own jobs, and no others
+        self.assertEqual([j.id for j in jobs.list_jobs(principal=OTTO)],
+                         [mine])
+        self.assertEqual(queue.count_jobs(principal=OTTO), 1)
         with self.assertRaises(Denied):
-            jobs.get(mine, OTTO)
-        self.assertEqual(jobs.list_jobs(principal=OTTO), [])
-        # It may still cancel it
-        self.assertEqual(jobs.cancel(mine, OTTO).status, jobs.CANCELLED)
+            jobs.get(self.on_dp1, OTTO)
+        with self.assertRaises(queue.JobNotFound):
+            queue.find(self.on_dp1[:8], OTTO)
+        self.assertTrue(may(OTTO, "own-jobs"))
+        self.assertFalse(may(OTTO, "read"))
 
     def test_read_all_jobs(self):
         grant("rita", "auditor", [{"path": "mast/core/read-all-jobs",

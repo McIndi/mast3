@@ -524,9 +524,32 @@ def _where(session, job_ids):
     return found
 
 
-def _readable(session, query, reader, limit=None, batch=200):
-    """The jobs of `query` (in its order) that `reader` may read, at
-    most `limit`."""
+def _reader_of(principal):
+    """`(reader, owner)` for the jobs that `principal` lists: `reader`
+    (`job_reader`) if it may read jobs (`core.list-jobs`), else None;
+    `owner`, the name whose jobs it may always read, or None for
+    MAST itself. Raises `Denied` for a principal that is no user."""
+    if getattr(principal, "system", False):
+        return job_reader(principal), None
+    reader = job_reader(principal)
+    try:
+        authorize(principal, "read")
+    except Denied:
+        return None, principal.name
+    return reader, principal.name
+
+
+def _own(query, reader, owner):
+    """`query` limited to the jobs of `owner`, for a principal that may
+    read no others (`reader` None)."""
+    if reader is None:
+        return query.where(Job.submitted_by == owner)
+    return query
+
+
+def _readable(session, query, reader, limit=None, batch=200, owner=None):
+    """The jobs of `query` (in its order) that `reader` may read, and
+    those that `owner` submitted, at most `limit`."""
     offset, count = 0, 0
     while True:
         jobs = list(session.scalars(query.offset(offset).limit(batch)))
@@ -535,7 +558,8 @@ def _readable(session, query, reader, limit=None, batch=200):
         offset += len(jobs)
         where = _where(session, [job.id for job in jobs])
         for job in jobs:
-            if reader.may_read(_path_of(job), where.get(job.id, ())):
+            if (owner is not None and job.submitted_by == owner) or \
+                    reader.may_read(_path_of(job), where.get(job.id, ())):
                 yield job
                 count += 1
                 if limit is not None and count >= limit:
@@ -548,12 +572,17 @@ def get(job_id, principal=SYSTEM):
 
     Return the `JobInfo` of a job. Raises `JobNotFound`, or `Denied` if
     `principal` may not read it (`r` on the path of its command for each
-    of its targets, see `mast.jobs.auth.job_reader`).
+    of its targets, see `mast.jobs.auth.job_reader`). One may always
+    read the jobs that one submitted.
     """
     with db.session(write=False) as session:
         job = _require(session, job_id)
         info = _info(session, job)
         if not getattr(principal, "system", False):
+            # Checks that the principal is a user of MAST
+            job_reader(principal)
+            if job.submitted_by == principal.name:
+                return info
             authorize(principal, "read")
             where = _where(session, [job.id])
             if not job_reader(principal).may_read(
@@ -573,14 +602,14 @@ def find(prefix, principal=SYSTEM):
     person does not have to type all of an id. Raises `JobNotFound` if
     no job, or more than one job, has such an id.
     """
-    authorize(principal, "read")
+    reader, owner = _reader_of(principal)
     prefix = prefix.strip().lower()
     if not prefix or not all(c in "0123456789abcdef" for c in prefix):
         raise JobNotFound(prefix)
     with db.session(write=False) as session:
-        found = session.scalars(
-            select(Job.id).where(Job.id.startswith(prefix, autoescape=True))
-            .limit(2)).all()
+        found = session.scalars(_own(
+            select(Job.id).where(Job.id.startswith(prefix, autoescape=True)),
+            reader, owner).limit(2)).all()
     if len(found) == 1:
         return found[0]
     if found:
@@ -622,8 +651,10 @@ def list_jobs(status=None, limit=50, principal=SYSTEM, submitted_by=None,
     principal=SYSTEM, submitted_by=None, command=None, appliance=None,
     before=None, parent_id=None, schedule_id=None, scheduled=None)`
 
-    Return the newest jobs first, as a list of `JobInfo`. `status`
-    can be one status or a sequence of them. The other filters:
+    Return the newest jobs first, as a list of `JobInfo`: those that
+    `principal` may read and those that it submitted (only those, without
+    `core.list-jobs`). `status` can be one status or a sequence of them.
+    The other filters:
 
     * `submitted_by`: The name of the principal that submitted them.
     * `command`: The id of their command.
@@ -636,19 +667,18 @@ def list_jobs(status=None, limit=50, principal=SYSTEM, submitted_by=None,
     False for only the others (those that people submitted). The
     default is both.
     """
-    authorize(principal, "read")
-    reader = job_reader(principal)
+    reader, owner = _reader_of(principal)
     query = _filtered(
         select(Job).order_by(Job.created_at.desc(), Job.id),
         status=status, submitted_by=submitted_by, command=command,
         appliance=appliance, before=before, parent_id=parent_id,
         schedule_id=schedule_id, scheduled=scheduled)
     with db.session(write=False) as session:
-        if reader.everything:
-            return [_info(session, job)
-                    for job in session.scalars(query.limit(limit))]
-        return [_info(session, job)
-                for job in _readable(session, query, reader, limit)]
+        if reader is None or reader.everything:
+            return [_info(session, job) for job in
+                    session.scalars(_own(query, reader, owner).limit(limit))]
+        return [_info(session, job) for job in
+                _readable(session, query, reader, limit, owner=owner)]
 
 
 def count_jobs(principal=SYSTEM, **filters):
@@ -658,14 +688,15 @@ def count_jobs(principal=SYSTEM, **filters):
     Return how many jobs `list_jobs` would find with these filters and
     no limit.
     """
-    authorize(principal, "read")
-    reader = job_reader(principal)
+    reader, owner = _reader_of(principal)
     with db.session(write=False) as session:
-        if reader.everything:
-            return session.scalar(
-                _filtered(select(func.count()).select_from(Job), **filters))
+        if reader is None or reader.everything:
+            return session.scalar(_own(_filtered(
+                select(func.count()).select_from(Job), **filters),
+                reader, owner))
         return sum(1 for _ in _readable(
-            session, _filtered(select(Job), **filters), reader))
+            session, _filtered(select(Job), **filters), reader,
+            owner=owner))
 
 
 def events(job_id, after=0, principal=SYSTEM):

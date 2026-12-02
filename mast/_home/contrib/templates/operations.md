@@ -280,8 +280,11 @@ Reading a job (its progress, its result and its files) needs `r` on the
 path of its command for **every** target of the job: a job on `dp1` and
 `dp2` is shown only to a user who may read that command on both. The
 lists and counts of the Jobs page, `mast jobs list` and the API leave
-out the jobs that the user may not read. Submitting a job does not let
-one read it, and cancelling one's own job does not need it. `r` on
+out the jobs that the user may not read. Anyone reads the jobs that
+they submitted, whatever their sets say: the command line and the web
+UI follow the job that they queued, and the Jobs page of a user who may
+run commands but not read jobs lists only their own. Cancelling one's
+own job does not need reading it. `r` on
 `mast/core/read-all-jobs` reads every job: the seeded `admin` set has
 it. The DataPower groups give `r` on their commands, and `viewer`
 reads the jobs of the crypto inventory and probe.
