@@ -787,8 +787,8 @@ permitted root, or in a trust store (`/usr/share/ca-certificates`,
 `/usr/local/share/ca-certificates`, `/etc/ssl`, `/etc/pki`,
 `/usr/share/pki`, `/etc/ca-certificates`), where the links of
 `/etc/ssl/certs` point. A link to anywhere else is a problem of the
-snapshot, and is not read. The host needs GNU `find`, `stat` and
-`realpath`; MAST sends two commands for each source (it lists the files,
+snapshot, and is not read. The host needs GNU `find` and a
+`realpath` (BusyBox has one); MAST sends two commands for each source (it lists the files,
 then reads 200 at a time), not some for each file.
 * Only certificates leave the host. They are extracted there with
 `openssl` (which must be installed; without it, the snapshot is partial

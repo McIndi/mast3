@@ -197,14 +197,14 @@ class TestTheHost(LinuxHostCase):
         # Every answer of the host, as the collector reads it
         from mast_linux import host as hosts
         answers = []
-        real = hosts.Host.run_on
+        real = hosts.Host.run_on_many
 
-        def keep(self, operation, path, check=True):
-            status, out = real(self, operation, path, check)
+        def keep(self, operation, paths):
+            status, out = real(self, operation, paths)
             answers.append(out)
             return status, out
         from unittest import mock
-        with mock.patch.object(hosts.Host, "run_on", keep):
+        with mock.patch.object(hosts.Host, "run_on_many", keep):
             self.collect()
         text = "".join(answers)
         self.assertIn("BEGIN CERTIFICATE", text)

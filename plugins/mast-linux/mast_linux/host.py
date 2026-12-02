@@ -72,15 +72,19 @@ MISSING_TOOL = 127
 BATCH_OPERATIONS = {
     # $1 a directory (or a file), then the permitted roots: a line
     # "\036ROOT\t<root>\t<its real path>" for each root, then for each
-    # file of $1 "<path>\t<real path>\t<owner>\t<group>\t<mode>\t<size>"
+    # file of $1 "<path>\t<real path>\t<owner>\t<group>\t<mode>\t<size>".
+    # Only GNU find (-printf) and a realpath (busybox has one) are needed;
+    # the status is that of find.
     "scan": r"""
 src=$1; shift
-for r do printf '\036ROOT\t%s\t%s\n' "$r" "$(realpath -m -- "$r" 2>/dev/null)"; done
-find -L "$src" -maxdepth 1 -type f -exec sh -c '
-for f do
-  s=$(stat -L --printf "%U\t%G\t%a\t%s" -- "$f" 2>/dev/null) || continue
-  printf "%s\t%s\t%s\n" "$f" "$(realpath -m -- "$f" 2>/dev/null)" "$s"
-done' sh {} +
+t=$(printf '\t')
+for r do printf '\036ROOT\t%s\t%s\n' "$r" "$(realpath "$r" 2>/dev/null)"; done
+{ find -L "$src" -maxdepth 1 -type f -printf '%p\t%u\t%g\t%m\t%s\n' 2>/dev/null
+  printf '\036END %s\n' "$?"; } | while IFS= read -r line; do
+  case "$line" in "$(printf '\036')END "*) exit "${line#* }";; esac
+  f=${line%%"$t"*}
+  printf '%s\t%s\t%s\n' "$f" "$(realpath "$f" 2>/dev/null)" "${line#*"$t"}"
+done
 """,
     # For each file: a line "\036<path>", a line of flags (R readable,
     # K a PEM private key, C a PEM certificate, O openssl is there, or
