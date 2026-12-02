@@ -20,7 +20,9 @@ the manifest of each plugin names (see `mast.web.page`). The JSON API
 is `mast.web.api`, under `/api/v1`.
 """
 import flask
+from werkzeug.routing import IntegerConverter
 
+from mast.auth import users
 from mast.jobs import auth as jobs_auth
 from mast.config import get_configs_dict
 from mast.logging import make_logger
@@ -29,7 +31,7 @@ from mast.web import api, auth, security
 from mast.web import credentials as _credentials  # noqa: F401
 from mast.web import permissions as _permissions  # noqa: F401
 from mast.web import schedules as _schedules  # noqa: F401
-from mast.web.page import load_pages
+from mast.web.page import MAX_ROW_ID, load_pages
 
 __all__ = ["create_app", "settings"]
 
@@ -90,6 +92,17 @@ def configure_session(app, values):
         MAST_MAX_SECONDS=values["max_seconds"])
 
 
+class _RowId(IntegerConverter):
+    """`<int:...>` in a route: a larger number is no row, so the route
+    does not match (404) instead of failing in the database (500)."""
+
+    def __init__(self, url_map, fixed_digits=0, min=None, max=None,
+                 signed=False):
+        super().__init__(url_map, fixed_digits=fixed_digits, min=min,
+                         max=MAX_ROW_ID if max is None else max,
+                         signed=signed)
+
+
 def _is_api():
     return flask.request.path.startswith(api.blueprint.url_prefix + "/")
 
@@ -112,6 +125,8 @@ def create_app(server_conf=None, pages=None):
     configure_session(app, values)
     app.config["MAST_SECURE"] = values["secure"]
     app.config["MAST_HSTS_MAX_AGE"] = values["hsts_max_age"]
+    # Before the blueprints, whose routes use it
+    app.url_map.converters["int"] = _RowId
     app.register_blueprint(auth.blueprint)
     app.register_blueprint(api.blueprint)
     pages = load_pages() if pages is None else list(pages)
@@ -144,6 +159,14 @@ def create_app(server_conf=None, pages=None):
         if _is_api():
             return api.error(400, message)
         return flask.Response(message + "\n", status=400,
+                              mimetype="text/plain")
+
+    @app.errorhandler(users.InvalidName)
+    def invalid_name(exc):
+        # A name in a URL or a body that no user can have
+        if _is_api():
+            return api.error(400, str(exc))
+        return flask.Response(str(exc) + "\n", status=400,
                               mimetype="text/plain")
 
     @app.after_request

@@ -168,11 +168,11 @@ class TestDeploymentCommands(unittest.TestCase):
 
     def test_predeploy_secure_backup_needs_a_certificate(self):
         with self.assertRaises(ValueError) as caught:
-            self.call(deployment.predeploy, do_secure_backup=True)
+            self.call(deployment.predeploy, do_secure_backup=True, Domain="d")
         self.assertIn("CryptoCertificate", str(caught.exception))
         err = io.StringIO()
         with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
-            cli.run(["predeploy", "-a", "dp1", "-d"])
+            cli.run(["predeploy", "-a", "dp1", "-D", "d", "-d"])
         self.assertIn("CryptoCertificate must be specified", err.getvalue())
 
     def test_command_line(self):

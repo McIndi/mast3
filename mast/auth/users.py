@@ -33,7 +33,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 
 from mast.auth import passwords
-from mast.auth.models import User
+from mast.auth.models import ApiToken, User
 from mast.jobs import db
 
 __all__ = [
@@ -264,7 +264,9 @@ def set_password(name, password, temporary=False):
     temporary=False)`
 
     Give a user a new password. This logs out every session of the
-    user, and ends a lock after failed logins.
+    user, revokes the tokens of the user (of mast login: whoever knew
+    the old password could have made one), and ends a lock after failed
+    logins.
 
     Parameters:
 
@@ -282,6 +284,14 @@ def set_password(name, password, temporary=False):
         user.failed_logins = 0
         user.locked_until = None
         user.session_epoch += 1
+        if user.kind == PERSON:
+            # A service account has no password; its token is how it
+            # logs in
+            now = datetime.now(timezone.utc)
+            for token in session.scalars(select(ApiToken).where(
+                    ApiToken.user_id == user.id,
+                    ApiToken.revoked_at.is_(None))):
+                token.revoked_at = now
         return UserInfo.model_validate(user)
 
 

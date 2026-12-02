@@ -34,13 +34,9 @@ from mast.jobs import auth as jobs_auth
 from mast.logging import make_logger
 from mast.web.api import blueprint, error
 from mast.web.auth import principal
+from mast.web.page import json_object
 
 __all__ = []
-
-
-def _body():
-    body = flask.request.get_json(silent=True)
-    return body if isinstance(body, dict) else {}
 
 
 def _admin(command):
@@ -94,7 +90,7 @@ def add_set():
     Exposed at: `/api/v1/permission-sets` via POST
     """
     _admin("add-permission-set")
-    body = _body()
+    body = json_object()
     try:
         rules = body.get("rules") or []
         if not isinstance(rules, list):
@@ -130,7 +126,7 @@ def change_set(name):
     Exposed at: `/api/v1/permission-sets/<name>` via PATCH
     """
     _admin("update-permission-set")
-    body = _body()
+    body = json_object()
     try:
         rules = body.get("rules")
         if rules is not None and not isinstance(rules, list):
@@ -179,7 +175,7 @@ def add_group():
     Exposed at: `/api/v1/groups` via POST
     """
     _admin("add-group")
-    body = _body()
+    body = json_object()
     try:
         members = _list(body.get("members"), "members") or []
         if members:
@@ -233,7 +229,7 @@ def change_group(name):
     Exposed at: `/api/v1/groups/<name>` via PATCH
     """
     _admin("update-group")
-    body = _body()
+    body = json_object()
     try:
         sets = _list(body.get("sets"), "sets")
         members = _list(body.get("members"), "members")
@@ -303,7 +299,7 @@ def check():
     Exposed at: `/api/v1/permissions/check` via POST
     """
     _admin("check-permission")
-    body = _body()
+    body = json_object()
     try:
         user = str(body.get("user") or "")
         targets = _list(body.get("targets"), "targets") or []
