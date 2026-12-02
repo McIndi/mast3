@@ -79,7 +79,7 @@ class RestoreNormalBackup(ApplianceParams):
         help="The backup file which will be restored. This must be in "
              "the format specified in source_type")
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain to which to restore the backup")
     source_type: Literal["ZIP", "XML"] = Option(
         "ZIP", short="s", help="The type of backup.")
@@ -427,7 +427,7 @@ def restore_secure_backup(params: RestoreSecureBackup):
 
 class ListCheckpoints(ApplianceParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain to list the checkpoints for")
 
 
@@ -458,7 +458,7 @@ def list_checkpoints(params: ListCheckpoints):
 class Checkpoint(ApplianceParams):
     """The parameters of a command that works on one checkpoint."""
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain of the checkpoint")
     checkpoint_name: str = Option(
         "", short="C", help="The name of the checkpoint")

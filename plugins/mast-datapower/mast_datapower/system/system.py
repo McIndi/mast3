@@ -411,7 +411,7 @@ The Test button of the target bar of the web UI runs this."""
 
 class FlushAAACache(ApplianceParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain where the specified AAAPolicy resides")
     aaa_policy: str = Option(
         "", short="A",
@@ -445,7 +445,7 @@ def flush_dns_cache(params: ApplianceParams):
 
 class XMLManagerParams(ApplianceParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain where xml_manager resides")
     xml_manager: str = Option(
         "", short="x",
@@ -483,7 +483,7 @@ def flush_nd_cache(params: ApplianceParams):
 
 class FlushNSSCache(ApplianceParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain where zos_nss_client resides")
     zos_nss_client: str = Option(
         "", short="z",
@@ -519,7 +519,7 @@ for the specified appliances."""
 
 class FlushRBMCache(ApplianceParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain whose RBM cache you would like to flush")
 
 
@@ -589,7 +589,7 @@ class QuiesceService(ApplianceParams):
     type: str = Option("", short="T", help="The type of service to quiesce")
     name: str = Option("", short="N", help="The name of the service to quiesce")
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain in which the service resides")
     quiesce_timeout: int = Option(
         60, short="q",
@@ -613,7 +613,7 @@ appliances."""
 
 class UnquiesceService(ApplianceParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain in which the service resides")
     type: str = Option(
         "", short="T", help="The type of the service to unquiesce")
@@ -707,7 +707,7 @@ def add_domain(params: AddDomain):
 
 class DelDomain(SaveConfigParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The name of the domain to remove")
 
 
@@ -1237,7 +1237,7 @@ into `-o, --out-dir`."""
 
 class GetFilestore(ApplianceParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain from which to get the filestore")
     location: str = Option(
         "local:", short="l",
@@ -1267,7 +1267,7 @@ def _succeeded(responses, env, suffix=None, good="Success", bad="Failed"):
 
 class CopyFile(ApplianceParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain for both src and dst")
     src: str = Option(
         "", short="s",
@@ -1368,7 +1368,7 @@ def get_file(params: GetFile):
 
 class DeleteFile(ApplianceParams):
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain from which to delete the file")
     filename: str = Option(
         "", short="f",
@@ -1481,7 +1481,7 @@ class CopyDirectory(ApplianceParams):
         help="The local directory into which to copy the files from "
              "the appliance(s)")
     Domain: str = Option(
-        "", short="D", widget=configured("Domain"),
+        ..., short="D", widget=configured("Domain"),
         help="The domain from which to copy the files")
     recursive: bool = Option(
         False, short="r",
