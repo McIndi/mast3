@@ -91,10 +91,20 @@ def _now():
 def _config_root(xml):
     """The `config` element of a get-config response (bytes, str or an
     element)."""
-    if isinstance(xml, (bytes, str)):
+    response = isinstance(xml, (bytes, str))
+    if response:
         xml = etree.fromstring(xml.encode() if isinstance(xml, str) else xml)
     found = xml.find(".//{%s}config" % MGMT)
-    return found if found is not None else xml
+    if found is not None:
+        return found
+    if response and (_tag(xml) == "Envelope"
+                     or xml.find(".//{%s}response" % MGMT) is not None):
+        # A response of SOMA with an error (dp:result, a SOAP fault):
+        # read as a configuration, it would be a domain with no objects
+        said = " ".join("".join(xml.itertext()).split())[:200]
+        raise ValueError("the appliance did not return the configuration"
+                         + (": " + said if said else ""))
+    return xml
 
 
 def _tag(element):
@@ -561,11 +571,11 @@ def collect(appliance, domains=None, delay=0.1, job_id=None, etc_dir=None):
         try:
             running = _text(call("get_config", domain=domain, persisted=False))
             saved = _text(call("get_config", domain=domain, persisted=True))
+            objects = objects_of(running)
+            saved_objects = objects_of(saved)
         except Exception as exc:
             found["problems"].append({"domain": domain, "problem": _error(exc)})
             continue
-        objects = objects_of(running)
-        saved_objects = objects_of(saved)
         for name, users in file_users_of(running).items():
             found["file_users"].setdefault(name, set()).update(
                 "{}/{}".format(domain, user) for user in users)
