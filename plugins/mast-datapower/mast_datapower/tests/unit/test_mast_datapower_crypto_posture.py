@@ -641,18 +641,24 @@ class TestCommands(PostureCase):
         permissions.add_member("dp2-crypto", "dana")
         dana = Principal("dana")
         out = self.tmp + "/x.csv"
-        for command, params in (
-                ("core.crypto-posture", {}),
-                ("core.crypto-posture", {"snapshot": self.snapshot_id}),
-                ("core.crypto-export", {"format": "csv", "out_file": out}),
+        for command, params, said in (
+                ("core.crypto-posture", {}, "no snapshot"),
+                ("core.crypto-posture", {"snapshot": self.snapshot_id},
+                 "no snapshot"),
+                # Named, it is not there either (from the Codex review)
+                ("core.crypto-posture", {"appliances": ["dp1"]},
+                 "no appliance dp1"),
+                ("core.crypto-export", {"format": "csv", "out_file": out},
+                 "no snapshot"),
                 ("core.crypto-export", {"format": "csv", "out_file": out,
-                                        "snapshot": self.snapshot_id})):
+                                        "snapshot": self.snapshot_id},
+                 "no snapshot")):
             with self.subTest(command=command, params=params):
                 job = jobs.submit(command, params, principal=dana)
                 jobs.run_next("w1")
                 info = jobs.get(job)
                 self.assertEqual(info.status, jobs.FAILED, info.error)
-                self.assertIn("no snapshot", info.error)
+                self.assertIn(said, info.error)
         self.assertEqual(export.load(readable=set()), [])
         self.assertEqual(len(export.load()), 1)
 

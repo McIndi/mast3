@@ -607,7 +607,9 @@ etc/local/crypto.conf; adding or removing an exception needs no run."""
             wanted = []
             for name in params.appliances:
                 record = registry.by_name(name)
-                if record is None:
+                # One out of the scope of the user is not there either
+                if record is None or (allowed is not None
+                                      and record.id not in allowed):
                     raise ValueError("there is no appliance {}".format(name))
                 wanted.append(record.id)
         with db.session(write=False) as session:
