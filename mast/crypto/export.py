@@ -94,9 +94,10 @@ def _snapshot_ids(session, snapshot=None, targets=()):
     return sorted(i for _, i in session.execute(query))
 
 
-def load(snapshot=None, targets=()):
+def load(snapshot=None, targets=(), readable=None):
     """
-    _function_: `mast.crypto.export.load(snapshot=None, targets=())`
+    _function_: `mast.crypto.export.load(snapshot=None, targets=(),
+    readable=None)`
 
     The snapshot `snapshot`, or the newest snapshot that worked of each
     target (of `targets`, if given), as a list of dicts with `snapshot`,
@@ -104,7 +105,10 @@ def load(snapshot=None, targets=()):
     scope, class and name), `certificates`, `keys`, `tls` and
     `endpoints` (each by asset id), `relations`, `findings` (dicts of
     `posture.findings_of`) and `probes` (the newest TLS probe of the
-    target, from `probe.latest_results`).
+    target, from `probe.latest_results`). With `readable` (the ids of
+    the targets that the user may read, see
+    `mast.crypto.posture.readable_targets`), only the snapshots of those
+    targets.
     """
     from mast import registry
     from mast.jobs import db
@@ -126,6 +130,8 @@ def load(snapshot=None, targets=()):
             row = session.get(CryptoSnapshot, snapshot_id)
             if row is None:
                 raise ValueError("there is no snapshot {}".format(snapshot_id))
+            if readable is not None and row.target_id not in readable:
+                continue
             assets = {a.id: a for a in session.scalars(
                 select(CryptoAsset).where(CryptoAsset.snapshot_id == row.id)
                 .order_by(CryptoAsset.scope, CryptoAsset.native_class,
@@ -750,7 +756,9 @@ def export(params: Export):
     """Write the crypto inventory to a file: a CycloneDX 1.6 CBOM (JSON),
 a spreadsheet, or the certificates as CSV. Without --snapshot, the
 newest snapshot of each target (or of the targets given)."""
-    snapshots = load(params.snapshot, params.appliances)
+    from mast.crypto.posture import _principal, readable_targets
+    snapshots = load(params.snapshot, params.appliances,
+                     readable_targets(_principal()))
     if not snapshots:
         raise ValueError("there is no snapshot yet: run mast crypto "
                          "inventory first")
