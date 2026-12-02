@@ -572,6 +572,20 @@ class TestRegistryApi(WebCase):
             "members": ["dp-two", "dp1"], "production": True})
         self.assertEqual(answer.get_json()["members"], ["dp-two", "dp1"])
         self.assertTrue(answer.get_json()["production"])
+        # Not a part of a change (a review found the description changed
+        # before unknown members were refused), and no letters as names
+        for body in ({"description": "x", "members": ["nothing"]},
+                     {"description": "x", "members": "dp1"}):
+            with self.subTest(body=body):
+                self.assertIn(self.call("PATCH", "/fleets/lab", body)
+                              .status_code, (400, 404, 422))
+                self.assertNotEqual(registry.fleet_get("lab").description,
+                                    "x")
+        # Nor the members before a description that is no string (from
+        # the Codex review)
+        self.assertEqual(self.call("PATCH", "/fleets/lab", {
+            "members": [], "description": {}}).status_code, 400)
+        self.assertEqual(registry.fleet_get("lab").members, ["dp-two", "dp1"])
         self.assertEqual(self.call("POST", "/fleets", {
             "name": "prod", "kind": "device",
             "members": ["dp1"]}).status_code, 201)

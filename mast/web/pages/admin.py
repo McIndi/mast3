@@ -180,6 +180,18 @@ def change_user(name):
         _authorize("disable-user" if body["disabled"] else "enable-user")
     if body.get("unlock"):
         _authorize("unlock-user")
+    # Check all of it first: a change is made whole or not at all
+    try:
+        if "groups" in body:
+            for group in _groups(body):
+                permissions.get_group(group)
+        if "password" in body:
+            passwords.check_strength(str(body["password"] or ""),
+                                     target.name)
+    except permissions.UnknownName as exc:
+        return _error(422, str(exc), {"groups": str(exc)})
+    except passwords.WeakPassword as exc:
+        return _error(422, str(exc), {"password": str(exc)})
     info = target
     try:
         if "groups" in body:
@@ -351,4 +363,6 @@ page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
                                       ("Permissions", "/admin/permissions"),
                                       ("Credentials", "/admin/credentials"),
                                       ("Schedules", "/admin/schedules"),
-                                      ("Plugins", "/admin/plugins")))
+                                      ("Plugins", "/admin/plugins")),
+            # A viewer may list the plugins, also on the API
+            own_checks=("admin.list_plugins",))

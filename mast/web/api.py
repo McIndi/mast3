@@ -67,7 +67,8 @@ from mast.logging import make_logger
 from mast.web import catalog, security, uploads
 from mast.web.auth import principal
 from mast.web.page import (
-    MAX_ROW_ID, json_object, name_list, string_list, whole_number)
+    MAX_ROW_ID, bad_request, json_object, name_list, string_list,
+    whole_number)
 
 __all__ = ["blueprint", "error", "secret_free"]
 
@@ -743,11 +744,20 @@ def cancel(job_id):
     _function_: `mast.web.api.cancel(job_id)`
 
     Cancel a job. An operator may cancel only their own jobs; an admin
-    any job.
+    any job. The answer is the job, or only its `id` and `status` for a
+    user who may cancel it but not read it.
 
     Exposed at: `/api/v1/jobs/<id>/cancel` via POST
     """
-    return flask.jsonify(_job_json(queue.cancel(job_id, principal())))
+    who = principal()
+    info = queue.cancel(job_id, who)
+    try:
+        info = queue.get(job_id, who)
+    except jobs_auth.Forbidden:
+        # Its parameters, targets and output are not for this user
+        return flask.jsonify({"id": info.id, "status": info.status,
+                              "finished": info.finished})
+    return flask.jsonify(_job_json(info))
 
 
 def _within(path, directory):
@@ -1224,13 +1234,19 @@ def change_fleet(name):
     from mast import registry
     jobs_auth.authorize(principal(), "core.update-fleet")
     body = json_object()
+    members = name_list(body, "members")
+    # Checked before anything changes: the members are written first
+    description = body.get("description")
+    if description is not None and not isinstance(description, str):
+        bad_request("description must be a string")
     try:
-        found = registry.fleet_update(
-            name, body.get("description"),
-            None if "production" not in body else bool(body["production"]))
+        # The members first: registry checks them before anything
+        # changes, and the rest is checked above
         if "members" in body:
-            found = registry.fleet_set_members(
-                name, name_list(body, "members"))
+            registry.fleet_set_members(name, members)
+        found = registry.fleet_update(
+            name, description,
+            None if "production" not in body else bool(body["production"]))
     except registry.RegistryError as exc:
         return _registry_error(exc)
     _changed("Changed the fleet {}".format(name))

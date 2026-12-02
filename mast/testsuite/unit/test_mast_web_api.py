@@ -22,7 +22,7 @@ import shutil
 import unittest
 from unittest import mock
 
-from mast import jobs
+from mast import jobs, permissions
 from mast.auth import users
 from mast.cli import Cli, Option, Params, Table, Text
 from mast.jobs import queue, registry
@@ -205,7 +205,10 @@ class TestPages(ApiCase):
         client = self.app.test_client()
         self.login("operator", client=client)
         self.assertEqual(client.get("/admin/plugins").status_code, 403)
-        self.assertEqual(client.get("/api/v1/plugins").status_code, 403)
+        # Viewers (and so operators) may list the plugins, as mast
+        # list-plugins does; a review found the API needed core.list-users
+        self.assertEqual(client.get("/api/v1/plugins").status_code, 200)
+        self.assertEqual(client.get("/api/v1/users").status_code, 403)
 
     def test_the_permissions_page(self):
         # Admin -> Permissions: the groups, the sets, and the check of
@@ -722,6 +725,12 @@ class TestAdminUsers(ApiCase):
         self.assertEqual(patch({"groups": ["root"]}).status_code, 422)
         self.assertEqual(users.get("dora").name, "dora")
         self.assertEqual(patch({"password": "short"}).status_code, 422)
+        # A change is whole or not made (a review found the groups and
+        # the disabling made before a weak password was refused)
+        self.assertEqual(patch({"groups": ["viewer"], "disabled": True,
+                                "password": "short"}).status_code, 422)
+        self.assertEqual(permissions.groups_of("dora"), ["operator", "viewer"])
+        self.assertFalse(users.get("dora").disabled)
         # Locked by wrong passwords, and unlocked by an admin
         for _ in range(users.MAX_FAILURES):
             with self.assertRaises(users.LoginFailed):
