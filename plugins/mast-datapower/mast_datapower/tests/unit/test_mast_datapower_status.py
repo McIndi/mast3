@@ -111,7 +111,9 @@ class FakeAppliance(object):
         if provider == "ObjectStatus":
             return Response(OBJECTS.get(domain, ""))
         if provider == "FirmwareVersion3" and self.old_firmware:
-            raise RuntimeError("no such provider")
+            raise self.old_firmware if isinstance(
+                self.old_firmware, Exception) else RuntimeError(
+                    "no such provider")
         return Response(PROVIDERS[provider])
 
 
@@ -191,6 +193,15 @@ class TestPoll(SqliteCase):
         self.assertEqual((values["firmware"], values["model"],
                           values["delivery"], values["serial"]),
                          ("IDG.10.5.0.23", "52X", None, "S0"))
+
+    def test_older_firmware_that_refuses_with_an_http_error(self):
+        # An HTTPError is an OSError, but the appliance answered
+        import urllib.error
+        refused = urllib.error.HTTPError("https://dp1:5550/", 500,
+                                         "no such provider", {}, None)
+        values = collector.poll(FakeAppliance("dp1", old_firmware=refused),
+                                now=T0, delay=0)
+        self.assertEqual(values["firmware"], "IDG.10.5.0.23")
 
     def test_an_appliance_that_does_not_answer_is_asked_once(self):
         # A paused appliance: the TLS handshake timed out. Asking for the

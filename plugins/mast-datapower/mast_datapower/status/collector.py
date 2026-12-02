@@ -36,6 +36,7 @@ why the CPU is unknown.
 import contextvars
 import re
 import time
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -166,6 +167,10 @@ class _Poller(object):
     def firmware(self):
         try:
             entry = self.entry("FirmwareVersion3")
+        except urllib.error.HTTPError:
+            # It answered, with an error: older firmware may refuse the
+            # provider, so ask for the older one
+            entry = None
         except OSError:
             # The appliance did not answer (refused, reset, timed out,
             # TLS): asking it again would wait as long again
