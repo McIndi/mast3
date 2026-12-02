@@ -12,6 +12,10 @@ import urllib.request, urllib.error, urllib.parse
 # from .dpSOMALib import nsmap as NSMAP
 
 TIMEOUT = 120
+# The whole of a request (its answer included) may take this many times
+# the timeout, which is for each read: an appliance that sends a little
+# at a time is not waited for without end
+DEADLINE_FACTOR = 10
 NSMAP = {
     'soapenv': 'http://schemas.xmlsoap.org/soap/envelope/',
     'man': 'http://www.datapower.com/schemas/management',
@@ -372,7 +376,8 @@ class Request(object):
         return tls.post(policy, self._url, xml,
                         headers={'Authorization': 'Basic %s' % (creds),
                                  'Content-Type': 'text/xml'},
-                        timeout=self._timeout)
+                        timeout=self._timeout,
+                        deadline=self._timeout * DEADLINE_FACTOR)
 
     ## Magic Methods
 
