@@ -24,8 +24,10 @@ read is not found.
 """
 import contextvars
 import csv
+import functools
 import io
 import json
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timedelta, timezone
@@ -55,6 +57,23 @@ _GRACE = 5
 
 def _now():
     return datetime.now(timezone.utc)
+
+
+def _reported(prog):
+    """For a command that runs here (`queued=False`): a refusal or a
+    mistake of the user is said on standard error, with exit status 1,
+    and not as a traceback."""
+    def decorate(function):
+        @functools.wraps(function)
+        def run(params):
+            from mast.jobs.auth import Forbidden
+            try:
+                return function(params)
+            except (ValueError, Forbidden) as exc:
+                print("{}: {}".format(prog, exc), file=sys.stderr)
+                sys.exit(1)
+        return run
+    return decorate
 
 
 def _error(exc):
@@ -357,6 +376,7 @@ class StatusTable(Table):
 
 @cli.command("list", effect="read", id="list-status", group="status",
              targets=(), queued=False)
+@_reported("mast status")
 def list_status(params: ListStatus):
     """The health of each target whose status you may read: ok, warn,
 critical, unreachable (the last poll failed) or unknown (never polled,
@@ -409,6 +429,7 @@ class StatusText(Text):
 
 @cli.command("show", effect="read", id="show-status", group="status",
              targets=(), queued=False)
+@_reported("mast status")
 def show_status(params: TargetParams):
     """The status of one target: its health and why, its values with
 their thresholds, and its facts."""
@@ -449,6 +470,7 @@ class HistoryTable(Table):
 
 @cli.command("history", effect="read", id="status-history",
              group="status", targets=(), queued=False)
+@_reported("mast status")
 def status_history(params: HistoryParams):
     """The values of a target over time: each poll up to 48 hours, the
 hourly rollups up to 31 days, and the daily ones beyond. OK is 1 for a
@@ -495,6 +517,7 @@ def _when(text):
 
 @cli.command("export", effect="read", id="export-status", group="status",
              targets=(), queued=False)
+@_reported("mast status")
 def export_status(params: ExportParams):
     """Every poll of the targets whose status you may read, from --since,
 as JSON Lines or CSV: the target, when, whether it worked, and each
@@ -610,6 +633,7 @@ class SettingsTable(Table):
 
 @monitoring.command("set", effect="change", id="set-monitoring",
                     group="monitoring", targets=(), queued=False)
+@_reported("mast monitoring")
 def set_monitoring(params: SetMonitoring):
     """Poll a fleet for its status: every N minutes, with a stored
 credential, and with thresholds of its own. MAST keeps the schedule
@@ -628,6 +652,7 @@ Needs w on mast/core/manage-monitoring for the fleet."""
 
 @monitoring.command("list", effect="read", id="list-monitoring",
                     group="monitoring", targets=(), queued=False)
+@_reported("mast monitoring")
 def list_monitoring(params: Params):
     """How each polled fleet is polled, and whether its polling is
 paused (its owner may no longer run it, for example), and why."""
@@ -644,6 +669,7 @@ class FleetParams(Params):
 
 @monitoring.command("remove", effect="change", id="remove-monitoring",
                     group="monitoring", targets=(), queued=False)
+@_reported("mast monitoring")
 def remove_monitoring(params: FleetParams):
     """Stop polling a fleet, and forget how it was polled and its
 schedule. The status and the history of its targets stay."""

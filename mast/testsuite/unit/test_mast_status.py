@@ -12,6 +12,7 @@ monitors of the plugins, `core.collect-status`, what it keeps and sums
 up, the health of a target, which fleet polls it, who may read it, and
 the retention.
 """
+import contextlib
 import csv
 import io
 import json
@@ -378,11 +379,20 @@ class TestWhoReads(StatusCase):
             self.assertEqual([s["target"] for s in found.statuses], ["dev1"])
             commands.show_status(commands.TargetParams(target="dev1"))
             for name in ("dev2", "nothing"):
-                with self.assertRaisesRegex(ValueError, "no target " + name):
-                    commands.show_status(commands.TargetParams(target=name))
-                with self.assertRaisesRegex(ValueError, "no target " + name):
-                    commands.status_history(
-                        commands.HistoryParams(target=name))
+                # Said on standard error, with exit status 1
+                for run in (
+                        lambda: commands.show_status(
+                            commands.TargetParams(target=name)),
+                        lambda: commands.status_history(
+                            commands.HistoryParams(target=name))):
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err), \
+                            self.assertRaises(SystemExit) as exited:
+                        run()
+                    self.assertEqual(exited.exception.code, 1)
+                    self.assertEqual(err.getvalue().strip(),
+                                     "mast status: There is no target {}."
+                                     .format(name))
             lines = commands.export_status(commands.ExportParams(
                 since="2000-01-01")).text().splitlines()
             self.assertEqual({json.loads(x)["target"] for x in lines},

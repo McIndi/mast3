@@ -95,7 +95,9 @@ def _quiet(function, *args):
     return status, err.getvalue()
 
 
-class TestCliAndApiDecideAlike(WebCase):
+class DecideAlikeCase(WebCase):
+    """The users of `SCENARIOS`, and how they ask on the command line
+    and on the API."""
 
     def setUp(self):
         super().setUp()
@@ -165,6 +167,10 @@ class TestCliAndApiDecideAlike(WebCase):
         self.assertIn(answer.status_code, (200, 201, 403),
                       answer.get_json())
         return answer.status_code != 403
+
+
+
+class TestCliAndApiDecideAlike(DecideAlikeCase):
 
     def test_the_commands_of_a_plugin(self):
         for user in SCENARIOS:
@@ -278,6 +284,144 @@ class TestCliAndApiDecideAlike(WebCase):
                     found = answer.get_json()
                     self.assertEqual((found["id"], found["status"]),
                                      (by_api, "cancelled"))
+
+
+# The status (step 15): who reads it, and who sets the polling of a fleet
+STATUS_SCENARIOS = {
+    "nobody": [],
+    "lab-status": [
+        {"path": "mast/core/list-status", "allow": ["r", "x"]},
+        {"path": "mast/core/show-status", "allow": ["r", "x"]},
+        {"path": "mast/core/read-status", "allow": ["r"],
+         "scope": {"fleets": ["lab"]}}],
+    "all-status": [
+        {"path": "mast/core/list-status", "allow": ["r", "x"]},
+        {"path": "mast/core/show-status", "allow": ["r", "x"]},
+        {"path": "mast/core/read-status", "allow": ["r"],
+         "scope": {"all": True}}],
+    # The commands, but no status to read
+    "no-read": [
+        {"path": "mast/core/list-status", "allow": ["r", "x"]},
+        {"path": "mast/core/show-status", "allow": ["r", "x"]}],
+    # The owner of the polling of a fleet must be able to run its polls
+    "lab-monitor": [
+        {"path": "mast/core/set-monitoring", "allow": ["r", "w", "x"]},
+        {"path": "mast/core/collect-status", "allow": ["r", "x"],
+         "scope": {"fleets": ["lab"]}},
+        {"path": "mast/credentials/poller", "allow": ["x"],
+         "scope": {"fleets": ["lab"]}},
+        {"path": "mast/core/manage-monitoring", "allow": ["r", "w"],
+         "scope": {"fleets": ["lab"]}}],
+    # r, not w
+    "monitor-reader": [
+        {"path": "mast/core/set-monitoring", "allow": ["r", "w", "x"]},
+        {"path": "mast/core/manage-monitoring", "allow": ["r"],
+         "scope": {"all": True}}],
+}
+
+
+class TestStatusDecidedAlike(DecideAlikeCase):
+    """The status and the polling of fleets: the command line, the API
+    and the web UI make the same decisions, which are the expected
+    ones."""
+
+    def setUp(self):
+        super().setUp()
+        import tempfile
+        from mast.credentials import store as credentials
+        from mast.status import Reading, store, writer
+        from mast.jobs.auth import SYSTEM
+        key_file = os.path.join(tempfile.mkdtemp(dir=self.tmp), "key")
+        patcher = mock.patch("mast.jobs.config.credentials_key_file",
+                             return_value=key_file)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        registry.fleet_add("other", "device", members=["dp3"])
+        credentials.create("poller", "reader", "right", "collect",
+                           ["lab", "other"], principal=SYSTEM)
+        for name in ("dp1", "dp2", "dp3"):
+            target = registry.by_name(name)
+            _, monitor = store.monitor_for(target)
+            writer.save(target.id, store._now(), monitor,
+                        Reading({"load": 10, "free_mb": 500},
+                                {"version": "1.0"}, {}))
+        for user, rules in STATUS_SCENARIOS.items():
+            if user == "nobody":
+                continue
+            users.add(user, PASSWORD, [])
+            users.set_password(user, PASSWORD, False)
+            permissions.add_set(user, rules)
+            permissions.add_group(user, sets=[user])
+            permissions.add_member(user, user)
+
+    def cli_out(self, user, cli, *argv):
+        _, token = tokens.issue(user, "test")
+        identity.reset()
+        out, err = io.StringIO(), io.StringIO()
+        status = 0
+        with mock.patch.dict(os.environ, {"MAST_TOKEN": token}), \
+                contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            try:
+                cli.run(list(argv))
+            except SystemExit as exc:
+                status = exc.code or 0
+            finally:
+                identity.reset()
+        return status, out.getvalue()
+
+    def test_who_reads_the_status(self):
+        from mast.status.commands import cli
+        readable = {"lab-status": {"dp1", "dp2"},
+                    "all-status": {"dp1", "dp2", "dp3"}}
+        for user in STATUS_SCENARIOS:
+            call = self.api(user)
+            client = self.app.test_client()
+            self.login(user, client=client)
+            expected = readable.get(user, set())
+            for name in ("dp1", "dp2", "dp3"):
+                with self.subTest(user=user, target=name):
+                    by_api = call("GET", "/status/" + name).status_code
+                    by_page = client.get("/status/" + name).status_code
+                    status, _ = self.cli_out(user, cli, "show", "-a", name)
+                    self.assertIn(by_api, (200, 403, 404))
+                    self.assertEqual(by_api == 200, status == 0, "CLI")
+                    self.assertEqual(by_api == 200, by_page == 200, "web")
+                    self.assertEqual(by_api == 200, name in expected)
+            with self.subTest(user=user, listed=True):
+                answer = call("GET", "/status")
+                status, out = self.cli_out(user, cli, "list")
+                if answer.status_code != 200:
+                    self.assertNotEqual(status, 0)
+                    self.assertEqual(expected, set())
+                    continue
+                by_api = {s["target"] for s in answer.get_json()["statuses"]}
+                by_cli = {line.split()[0] for line in out.splitlines()
+                          if line.split() and line.split()[0] in
+                          ("dp1", "dp2", "dp3")}
+                self.assertEqual(by_api, expected)
+                self.assertEqual(by_cli, expected)
+
+    def test_who_sets_the_polling_of_a_fleet(self):
+        from mast.status.commands import monitoring
+        allowed = {("lab-monitor", "lab")}
+        for user in STATUS_SCENARIOS:
+            call = self.api(user)
+            for fleet in ("lab", "other"):
+                with self.subTest(user=user, fleet=fleet):
+                    answer = call("PUT", "/monitoring/" + fleet, {
+                        "every": 5, "credential": "poller"})
+                    by_api = answer.status_code
+                    # 422: the owner may not run the polls, or use the
+                    # credential
+                    self.assertIn(by_api, (200, 403, 422),
+                                  answer.get_json())
+                    status, _ = self.cli_out(
+                        user, monitoring, "set", "-f", fleet, "-e", "10",
+                        "-c", "poller")
+                    self.assertEqual(by_api == 200, status == 0, "CLI")
+                    self.assertEqual(by_api == 200,
+                                     (user, fleet) in allowed)
 
 
 class TestAPluginUninstalled(SqliteCase):
