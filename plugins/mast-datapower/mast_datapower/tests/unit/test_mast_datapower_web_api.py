@@ -113,7 +113,8 @@ class TestApi(ApiCase):
         from mast.web.page import load_pages
         names = [page.name for page in load_pages()]
         self.assertNotIn("appliances", names)
-        for name in ("status", "terminal"):
+        self.assertNotIn("status", names)
+        for name in ("targets", "terminal"):
             self.assertIn(name, names)
         self.login("operator")
         page = self.client.get("/terminal").get_data(as_text=True)
