@@ -405,7 +405,8 @@ class TestNoSecretLeaks(WebCase):
             values["name"] = ["admin"]
         elif rule.startswith("/api/v1/users/"):
             values["name"] = ["admin"]
-        elif rule.startswith("/api/v1/status/"):
+        elif rule.startswith("/api/v1/status/") or \
+                rule.startswith("/status/"):
             values["name"] = ["dp-fake", "dp-changed"]
         elif rule.startswith("/api/v1/appliances-status/"):
             values["name"] = ["dp-fake", "dp-changed"]
