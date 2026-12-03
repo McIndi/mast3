@@ -275,7 +275,10 @@ def _make_fleet(bind, t, polled):
 
 
 def _move_schedule(bind, t, fleet, fleet_id):
-    """Make the polling of the fleet from `status-poll`, and remove it."""
+    """Make the polling of the fleet from `status-poll`, and remove it.
+    The settings of the fleet may be there already (kept by a downgrade
+    of this revision): status-poll, which was used since, says how it is
+    polled, and its thresholds and owner stay."""
     schedules, settings = t["schedules"], t["settings"]
     old = bind.execute(sa.select(schedules).where(
         schedules.c.name == OLD_SCHEDULE)).first()
@@ -283,27 +286,41 @@ def _move_schedule(bind, t, fleet, fleet_id):
         return
     credential = (old.params or {}).get("credential")
     # No appliance was polled: the schedule only goes
-    name = "monitor-" + fleet if fleet is not None else None
-    if fleet is not None and credential and bind.execute(sa.select(
-            schedules.c.id).where(schedules.c.name == name)).first() is None \
-            and bind.execute(sa.select(settings.c.fleet_id).where(
-                settings.c.fleet_id == fleet_id)).first() is None:
+    if fleet is not None and credential:
         every = _every(old.cron)
         owner = old.run_as or old.created_by
         now = _now()
-        bind.execute(settings.insert().values(
-            fleet_id=fleet_id, enabled=bool(old.enabled),
-            every_minutes=every, credential=credential, thresholds={},
-            owner=owner, updated_by=owner, updated_at=now))
-        bind.execute(schedules.insert().values(
-            name=name, command=COMMAND,
-            params={"targets": [fleet], "fleet": fleet,
-                    "credential": credential},
-            cron=_cron(every), enabled=bool(old.enabled),
-            description="The polls of the fleet {} (mast monitoring)"
-                        .format(fleet),
-            created_by=old.created_by, updated_by=old.updated_by,
-            run_as=owner, created_at=old.created_at, updated_at=now))
+        name = "monitor-" + fleet
+        kept = bind.execute(sa.select(settings).where(
+            settings.c.fleet_id == fleet_id)).first()
+        if kept is None:
+            bind.execute(settings.insert().values(
+                fleet_id=fleet_id, enabled=bool(old.enabled),
+                every_minutes=every, credential=credential, thresholds={},
+                owner=owner, updated_by=owner, updated_at=now))
+        else:
+            owner = kept.owner
+            bind.execute(settings.update().where(
+                settings.c.fleet_id == fleet_id).values(
+                enabled=bool(old.enabled), every_minutes=every,
+                credential=credential, updated_at=now))
+        params = {"targets": [fleet], "fleet": fleet,
+                  "credential": credential}
+        there = bind.execute(sa.select(schedules).where(
+            schedules.c.name == name)).first()
+        if there is None:
+            bind.execute(schedules.insert().values(
+                name=name, command=COMMAND, params=params,
+                cron=_cron(every), enabled=bool(old.enabled),
+                description="The polls of the fleet {} (mast monitoring)"
+                            .format(fleet),
+                created_by=old.created_by, updated_by=old.updated_by,
+                run_as=owner, created_at=old.created_at, updated_at=now))
+        elif there.command == COMMAND:
+            bind.execute(schedules.update().where(
+                schedules.c.id == there.id).values(
+                params=params, cron=_cron(every), enabled=bool(old.enabled),
+                updated_at=now))
     bind.execute(schedules.delete().where(schedules.c.id == old.id))
 
 

@@ -262,6 +262,18 @@ class TestCollect(CollectCase):
         self.assertEqual(collector.Collect(appliances=["dp3"]).appliances,
                          ["dp3"])
 
+    def test_xor_encoded_credentials_are_decoded(self):
+        """As for every DataPower command: the output of mast datapower
+        xor works as the credentials of a poll."""
+        from mast.xor import xorencode
+        encoded = xorencode("u:p")
+        if isinstance(encoded, bytes):
+            encoded = encoded.decode("utf-8")
+        self.assertNotIn(":", encoded)
+        result = collector.collect(collector.Collect(
+            appliances=["dp1"], credentials=[encoded]))
+        self.assertEqual(result.outcomes(), [True], result.rows)
+
     def test_a_passive_command_only_reads(self):
         self.assertTrue(collector.cli.commands["collect-status"].passive)
         job_id = jobs.submit("datapower.collect-status",
@@ -499,10 +511,16 @@ class TestRevision0003(MigrationCase):
         if isinstance(polled, str):
             polled = json.loads(polled)
         self.assertIs(polled["poll"], True)
-        # And up again, with no history twice
+        # And up again, with no history twice, and polled again
         schemas.upgrade(db.engine())
         self.assertEqual(self.rows("SELECT count(*) FROM monitor_samples"),
                          [(3,)])
+        self.assertEqual(self.rows(
+            "SELECT command, cron, enabled FROM schedules "
+            "WHERE name = 'monitor-datapower-polled'"),
+            [("core.collect-status", "*/10 * * * *", True)])
+        self.assertEqual(self.rows(
+            "SELECT name FROM schedules WHERE name = 'status-poll'"), [])
 
     def test_a_fleet_of_another_kind_keeps_its_name(self):
         """And the downgrade finds the fleet the upgrade made. The other
