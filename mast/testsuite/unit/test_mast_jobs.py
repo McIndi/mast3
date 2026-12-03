@@ -734,7 +734,9 @@ class TestLease(JobsCase):
         jobs.claim("dead", lease_seconds=1)
         info = jobs.get(job_id)
         self.assertEqual(info.lease_expires_at.tzinfo, timezone.utc)
-        self.assertIs(jobs.reap_if_expired(info), info)
+        # (That a lease that has not expired is not reaped is
+        # test_reap_if_expired, on a clock of the test: here a slow runner
+        # can take more than the second of the lease to get there.)
         time.sleep(1.2)
         out, err = io.StringIO(), io.StringIO()
         began = time.monotonic()
