@@ -1033,6 +1033,15 @@ def monitoring_list():
     from mast import plugins
     from mast.status import monitoring
     jobs_auth.authorize(principal(), "core.list-monitoring")
+    found = plugins.monitors()
+    # The monitor that reads each kind, by its index in "monitors": that
+    # of the kind or of the nearest kind that it extends
+    by_kind = {}
+    for kind in plugins.kinds():
+        effective = plugins.monitor_of(kind)
+        if effective is not None:
+            by_kind[kind] = next(i for i, (provider, m) in enumerate(found)
+                                 if m is effective[1])
     return flask.jsonify({
         "settings": [s.json() for s in monitoring.list_settings()],
         "intervals": list(monitoring.INTERVALS),
@@ -1042,7 +1051,8 @@ def monitoring_list():
                          "warn": x.warn, "critical": x.critical,
                          "lower_is_worse": x.lower_is_worse}
                         for x in m.metrics]}
-            for provider, m in plugins.monitors()]})
+            for provider, m in found],
+        "monitor_of_kind": by_kind})
 
 
 @blueprint.put("/monitoring/<fleet>")
