@@ -6,7 +6,7 @@
 <div data-job-id="{{ job_id }}">
     {% set status %}<span class="badge" data-status></span>{% endset %}
     {% call ui.page_header("Job " ~ job_id[:8], crumbs=[("Jobs", "/jobs")], after_title=status) %}
-        <a class="btn btn-sm btn-outline-primary d-none" data-rerun>Edit and run again</a>
+        <button class="btn btn-sm btn-outline-primary d-none" type="button" data-rerun>Edit and run again</button>
         <button class="btn btn-sm btn-outline-danger d-none" type="button" data-cancel>Cancel</button>
     {% endcall %}
     {{ ui.alerts(notice=false) }}
@@ -37,4 +37,5 @@
         </div>
     </div>
 </div>
+{% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}

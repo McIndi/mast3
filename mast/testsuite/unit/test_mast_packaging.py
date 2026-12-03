@@ -33,7 +33,6 @@ import mast
 EXPECTED_WEB_PAGES = (
     "mast.web.pages.overview:page",
     "mast.web.pages.jobs:page",
-    "mast.web.pages.commands:page",
     "mast.web.pages.targets:page",
     "mast.web.pages.admin:page",
     "mast.crypto.page:page",

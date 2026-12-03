@@ -6,6 +6,7 @@
 {% block content %}
 {% call ui.page_header("Crypto") %}
     <span class="small text-body-secondary" data-updated aria-live="polite"></span>
+    {% if may_submit %}<button class="btn btn-sm btn-outline-primary" type="button" data-run-command="" data-run-category="crypto">Run a command</button>{% endif %}
     <div class="dropdown" data-export>
         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown"
                 aria-expanded="false" data-export-button{% if not exportable %} disabled{% endif %}>Export</button>
@@ -166,4 +167,5 @@
         <button class="btn btn-sm btn-primary" type="submit">Add the exception</button>
     </form>
 </dialog>
+{% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}

@@ -410,7 +410,7 @@ class ScheduleName(Params):
 class ScheduleAdd(ScheduleName):
     command: str = Option(
         short="c", help="The id of the command, for example "
-                        "system.list-domains (see the Commands page).")
+                        "datapower.list-domains (see the CLI Reference).")
     cron: str = Option(
         short="t", help="When it runs: five cron fields in UTC (minute hour "
                         "day-of-month month day-of-week), for example "

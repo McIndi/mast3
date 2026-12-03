@@ -92,9 +92,27 @@ mast-table > .mast-table-wrap { margin-bottom: 0; }
 
 .mast-events { max-height: 22rem; overflow-y: auto; min-height: 3rem; }
 
-.mast-command-list { max-height: calc(100vh - 12rem); overflow-y: auto; }
-@media (max-width: 767.98px) {
-    .mast-command-list { max-height: 30vh; border-bottom: 1px solid var(--bs-border-color); }
+/* The command dialog (command-dialog.js): a list of commands in columns,
+   each with the first line of what it does */
+.mast-command-dialog .modal-title { font-size: 1.1rem; margin: 0; }
+.mast-command-dialog .mast-targetbar { padding: 0.5rem 1rem; }
+.mast-command-search { flex: 1 1 18rem; }
+.mast-command-list { columns: 2 22rem; column-gap: 1.5rem; }
+.mast-command-group {
+    break-after: avoid; font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.03em; color: var(--bs-secondary-color); margin: 0.75rem 0 0.25rem;
+}
+.mast-command-group:first-child { margin-top: 0; }
+.mast-command-item {
+    display: block; width: 100%; text-align: start; break-inside: avoid;
+    padding: 0.3rem 0.5rem; border: 0; border-radius: var(--bs-border-radius);
+    background: none; color: var(--bs-body-color);
+}
+.mast-command-item:hover, .mast-command-item:focus-visible { background-color: var(--bs-tertiary-bg); }
+.mast-command-name { display: block; font-weight: 500; }
+.mast-command-doc {
+    display: block; font-size: 0.8em; color: var(--bs-secondary-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 .mast-help-text { white-space: pre-wrap; }

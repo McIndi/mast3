@@ -159,3 +159,44 @@
     <button type="button" class="btn btn-sm btn-link ms-auto" data-clear-selection>Clear the selection</button>
 </div>
 {%- endmacro %}
+
+{#- The dialog that runs a command (static/js/command-dialog.js): find a
+    command, fill in its form, run it. Its target bar holds the targets and
+    how to log in. A page that has it has no target bar of its own. A
+    button opens it:
+      data-run-command="ID"           with that command (or "" to choose)
+      data-run-targets="dp1 dp2"      with these targets
+      data-run-selection="NAME"       with the rows selected in
+                                      <mast-table name="NAME"> (their data-is-a
+                                      keeps the commands to those that fit)
+      data-run-category="crypto"      the commands of a category first
+      data-run-job="ID"               filled in from a job ("Edit and run
+                                      again")
+    ?run=COMMAND (and ?appliance=, ?from=JOB) opens it when the page loads. -#}
+{% macro command_dialog() -%}
+<div class="modal fade mast-command-dialog" id="mast-command-dialog" tabindex="-1" aria-labelledby="mast-command-title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="btn btn-sm btn-link px-0 me-2 d-none" data-command-back>&larr; Commands</button>
+                <h2 class="modal-title" id="mast-command-title" data-command-title>Run a command</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            {% include "targetbar.html" %}
+            <div class="modal-body">
+                <div class="alert alert-danger d-none" role="alert" data-command-error></div>
+                <div data-command-picker>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <input class="form-control form-control-sm mast-command-search" type="search" placeholder="Find a command: its name or what it does" aria-label="Find a command" data-command-search>
+                        <select class="form-select form-select-sm w-auto" aria-label="Section" data-command-section></select>
+                    </div>
+                    <p class="small text-body-secondary mb-2" data-command-fit></p>
+                    <div class="mast-command-list" data-command-list><p class="small text-body-secondary">Loading…</p></div>
+                </div>
+                <div data-command-form hidden></div>
+            </div>
+        </div>
+    </div>
+</div>
+<script type="module" src="{{ url_for('static', filename='js/command-dialog.js') }}"></script>
+{%- endmacro %}

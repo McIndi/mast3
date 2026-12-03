@@ -68,7 +68,7 @@ def make_cli():
 
 
 # The pages of core (the plugins add their own)
-CORE_PAGES = ("targets", "crypto", "jobs", "commands", "admin")
+CORE_PAGES = ("targets", "crypto", "jobs", "admin")
 
 
 def core_pages(me):
@@ -146,16 +146,14 @@ class TestApiAccess(ApiCase):
         self.assertEqual(me["name"], "operator")
         self.assertIn("conformance-operator", me["groups"])
         self.assertEqual(me["csrf_token"], self.token())
-        self.assertEqual(core_pages(me),
-                         ["targets", "crypto", "jobs", "commands"])
+        self.assertEqual(core_pages(me), ["targets", "crypto", "jobs"])
         self.assertTrue(me["may"]["submit"])
         self.assertFalse(me["may"]["cancel-any"])
 
     def test_the_pages_of_each_role(self):
         expected = {"viewer": ["targets", "crypto", "jobs"],
-                    "operator": ["targets", "crypto", "jobs", "commands"],
-                    "admin": ["targets", "crypto", "jobs", "commands",
-                              "admin"]}
+                    "operator": ["targets", "crypto", "jobs"],
+                    "admin": ["targets", "crypto", "jobs", "admin"]}
         for role, pages in expected.items():
             with self.subTest(role=role):
                 client = self.app.test_client()
@@ -169,7 +167,8 @@ class TestPages(ApiCase):
     def test_the_core_registers_its_pages(self):
         found = {page.name: page for page in load_pages()}
         self.assertEqual(found["jobs"].requires, "own-jobs")
-        self.assertEqual(found["commands"].requires, "submit")
+        # Commands run from a dialog of the pages, not a page of their own
+        self.assertNotIn("commands", found)
         self.assertEqual(found["admin"].requires, "core.list-users")
         self.assertLess(found["jobs"].order, found["admin"].order)
 
@@ -232,9 +231,7 @@ class TestPages(ApiCase):
         self.assertEqual(client.get("/admin/permissions").status_code, 403)
 
     def test_a_page_refuses_a_lower_role(self):
-        cases = (("viewer", "/jobs", 200), ("viewer", "/commands", 403),
-                 ("viewer", "/admin/users", 403),
-                 ("operator", "/commands", 200),
+        cases = (("viewer", "/jobs", 200), ("viewer", "/admin/users", 403),
                  ("operator", "/admin/users", 403),
                  ("admin", "/admin/users", 200))
         for role, path, status in cases:
@@ -267,13 +264,15 @@ class TestPages(ApiCase):
     def test_the_navigation_shows_only_allowed_pages(self):
         self.login("operator")
         page = self.client.get("/jobs").get_data(as_text=True)
-        self.assertIn('href="/commands"', page)
+        self.assertIn('href="/targets"', page)
+        # Commands are run from a dialog, not a page of their own
+        self.assertNotIn('href="/commands"', page)
         self.assertNotIn('href="/admin', page)
 
     def test_every_page_loads_its_scripts_as_modules(self):
         self.login("admin")
         for path, script in (("/jobs", "jobs.js"), ("/jobs/" + "0" * 32, "job.js"),
-                             ("/commands", "commands.js"),
+                             ("/targets", "target-list.js"),
                              ("/admin/users", "admin-users.js")):
             with self.subTest(path=path):
                 page = self.client.get(path).get_data(as_text=True)
@@ -285,9 +284,9 @@ class TestPages(ApiCase):
                 self.assertEqual(
                     self.client.get("/static/js/" + name).status_code, 200)
 
-    def test_the_commands_page_has_the_target_bar(self):
+    def test_the_command_dialog_has_the_target_bar(self):
         self.login("operator")
-        page = self.client.get("/commands").get_data(as_text=True)
+        page = self.client.get("/targets").get_data(as_text=True)
         self.assertIn('id="target-bar"', page)
         self.assertIn("data-target-password", page)
         # Closed, the bar still shows that the TLS check is off
@@ -311,7 +310,7 @@ class TestPages(ApiCase):
 
     def test_the_pages_share_one_header(self):
         self.login("admin")
-        for path, title in (("/jobs", "Jobs"), ("/commands", "Commands"),
+        for path, title in (("/jobs", "Jobs"), ("/targets", "Targets"),
                             ("/admin/users", "Users"),
                             ("/admin/targets", "Targets"),
                             ("/admin/plugins", "Plugins")):
@@ -1014,7 +1013,33 @@ class TestConnectivity(ApiCase):
 
     def test_the_target_bar_has_the_button(self):
         self.login("operator")
-        for path in ("/commands",):
+        # In the command dialog of the Targets page, and on the Terminal
+        for path in ("/targets", "/terminal"):
             with self.subTest(path=path):
                 page = self.client.get(path).get_data(as_text=True)
                 self.assertIn("data-target-test", page)
+
+    def test_commands_run_from_a_dialog(self):
+        self.login("operator")
+        for path in ("/targets", "/crypto", "/jobs/" + "0" * 32):
+            with self.subTest(path=path):
+                page = self.client.get(path).get_data(as_text=True)
+                self.assertIn('id="mast-command-dialog"', page)
+                self.assertIn("js/command-dialog.js", page)
+                # One target bar: the dialog's
+                self.assertEqual(page.count('id="target-bar"'), 1)
+        page = self.client.get("/targets").get_data(as_text=True)
+        self.assertIn('data-run-selection="targets"', page)
+        self.assertIn('data-run-category="crypto"',
+                      self.client.get("/crypto").get_data(as_text=True))
+        # The links of the old Commands page open it
+        answer = self.client.get("/commands?appliance=dp1&from=abc&x=1")
+        self.assertEqual(answer.status_code, 301)
+        self.assertEqual(answer.location,
+                         "/targets?run=&appliance=dp1&from=abc")
+        # A viewer runs nothing: no dialog
+        self.client.get("/logout")
+        self.login("viewer")
+        page = self.client.get("/targets").get_data(as_text=True)
+        self.assertNotIn("mast-command-dialog", page)
+        self.assertNotIn("data-run-command", page)

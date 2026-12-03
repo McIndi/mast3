@@ -13,6 +13,16 @@ are the changes of 3.x that 4.0 also has.
 
 ## Changes that need your attention
 
+* **No Commands page.** A command runs from **Run a command**, a
+dialog of the Targets page (for the selected targets), the page of a
+target, the Crypto page and a job (**Edit and run again**). It lists
+only the commands that take every selected target, finds one by its
+name or what it does, and has the target bar and the form of the
+Commands page. The links of the Commands page (`/commands?appliance=`,
+`?from=JOB`) open it. Fleets are changed on the Targets page too:
+select targets, then add them to a fleet, take them out, or make a new
+fleet with them.
+
 * **The Terminal page is part of core** and works on Linux hosts too.
 A plugin gives the shell of each of its kinds (`Kind.terminal`, a
 `mast.terminal.shell.Shell`); DataPower's logs in to the domain of the

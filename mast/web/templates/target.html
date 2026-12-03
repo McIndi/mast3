@@ -9,7 +9,7 @@
 <div data-target="{{ name }}">
 {% call ui.page_header(name, crumbs=[("Targets", "/targets")], after_title=after) %}
     <a class="btn btn-sm btn-outline-secondary" href="/jobs?appliance={{ name|urlencode }}">Jobs</a>
-    {% if may_submit %}<a class="btn btn-sm btn-outline-primary" href="/commands?appliance={{ name|urlencode }}">Run a command</a>{% endif %}
+    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ name }}" data-run-kinds="{{ (row.is_a if row else [kind])|join(' ') }}">Run a command</button>{% endif %}
     {% if nav_pages|selectattr("name", "equalto", "admin")|list %}<a class="btn btn-sm btn-outline-secondary" href="/admin/targets?targets.q={{ name|urlencode }}">Edit</a>{% endif %}
 {% endcall %}
 </div>
@@ -49,4 +49,5 @@
 {% endif %}
 {% if panel %}<section class="mast-section" aria-label="Detail of the plugin">{{ panel }}</section>{% endif %}
 {% endif %}
+{% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}

@@ -46,7 +46,7 @@ class _InlineCode(html.parser.HTMLParser):
 class TestLogin(WebCase):
 
     def test_without_a_session_every_page_goes_to_the_login(self):
-        for path in ("/", "/account/password", "/jobs", "/commands",
+        for path in ("/", "/account/password", "/jobs", "/targets",
                      "/terminal", "/crypto", "/appliances", "/admin/users"):
             with self.subTest(path=path):
                 answer = self.client.get(path)
@@ -384,7 +384,7 @@ class TestContentSecurityPolicy(AdminCase):
                               client.get(path).headers)
 
     def test_the_pages_have_no_inline_script_or_style(self):
-        for path in ("/jobs", "/jobs/" + "0" * 32, "/commands",
+        for path in ("/jobs", "/jobs/" + "0" * 32, "/targets",
                      "/admin/users", "/account/password", "/appliances",
                      "/crypto", "/terminal"):
             with self.subTest(path=path):

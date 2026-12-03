@@ -729,7 +729,7 @@ the fleets (named groups of targets) are in the job database, the
 *registry*. Manage them with `mast targets` and `mast fleets` on the
 MAST server (it needs no login), or as an admin in the web UI under
 Admin → Targets. Everybody who can log in can see them; the target bar
-of the Commands page suggests their names.
+of the command dialog suggests their names.
 
 A target has a **kind**, which a plugin gives (`mast plugins kinds`):
 a DataPower appliance is a `datapower`. The kind says which settings
@@ -935,8 +935,8 @@ now: once a host takes only SSH keys,
 refuse a password credential on it (its bindings stay), and
 `--any-credential-type` undoes that.
 * The purpose `collect` is for a DataPower user that may only read: it
-is used only by commands whose effect is `read` (the Commands page and
-`--help` say "This command only reads"). Some of these read secrets:
+is used only by commands whose effect is `read` (the command dialog
+and `--help` say that it only reads). Some of these read secrets:
 `get-file` can download the files in `cert:`, and `normal-backup` and
 `export` the configuration. Bind a `collect` credential only to the
 appliances whose files and configuration its users may read. The
@@ -959,8 +959,8 @@ bindings, `update` a new description or purpose, `delete` removes it.
 * `uses -n NAME` lists the jobs that used it, and `audit` every change
 that an admin made. Neither has a secret in it.
 
-In the web UI, the target bar of the Commands page offers the stored
-credentials that can be used on all of its appliances. With one chosen,
+In the web UI, the target bar of the command dialog offers the stored
+credentials that can be used on all of its targets. With one chosen,
 the form sends its name and no password.
 
 The passwords are encrypted in the job database with the keys in
@@ -1062,18 +1062,25 @@ parameters (secrets as `********`), its progress as it runs, its
 result as a table that can be sorted and filtered, its child jobs,
 and its downloads. An operator can cancel their own jobs, an admin
 any job.
-* **Commands** (operator): every command, with a form made from its
-options. The target bar at the top holds the appliances and the
-credentials for the next command. A list of what is configured on the
-appliances (the domains, for example) is asked from them with those
-credentials; with a stored credential, that is a short job of
-`system.list-objects`, which the Jobs page shows like any other. The browser keeps only the names
-of the appliances (in the tab, until it is closed); a password stays
-in the page and is sent only when you run a command. Running a
-command opens its job. **Test** checks the login to each appliance
-(see "Testing the login to the appliances").
-* **Terminal** (operator): the DataPower CLI of the appliances of the
-target bar, side by side (see "The Terminal page").
+* **Run a command** (operator), on the Targets page (for the targets
+that are selected), the page of a target, the Crypto page and a job
+(**Edit and run again**): a dialog that finds a command by its name or
+what it does (only those that take every selected target), with a form
+made from its options. Its target bar holds the targets and the
+credentials. A list of what is configured on the targets (the domains,
+for example) is asked from them with those credentials; with a stored
+credential, that is a short job of `datapower.list-objects`, which the
+Jobs page shows like any other. The browser keeps only the names of
+the targets (in the tab, until it is closed); a password stays in the
+page and is sent only when you run a command. Running a command starts
+its job, and the dialog links to it. **Test** checks the login to each
+target (see "Testing the login to the appliances"). The links of the
+Commands page of rc2 (`/commands?appliance=...`) open the dialog.
+* **Fleets** (on the Targets page): select targets to add them to a
+fleet or take them out, or make a new fleet with them; the Fleets
+drawer adds, changes and removes fleets.
+* **Terminal** (operator): an SSH shell on the targets of the target
+bar, side by side (see "The Terminal page").
 * **Admin → Users** (admin): add a user with a temporary password and
 their groups, change their groups, disable, enable, set a new
 temporary password, and delete. An admin cannot change their own
@@ -1095,18 +1102,16 @@ the same login and the CSRF token, so it is not yet meant for scripts.
 
 1. Log in. Until there is a user, the page says how to add the first
 admin on the MAST server.
-2. As an admin, add or import the appliances (Admin → Targets), pin
-each one, turn on "Collect status", and store a credential for
-collecting (Admin → Credentials). Test it there. Then start the polling
-on the **Appliances** page, which shows the status of each appliance
-from then on. The **Targets** page, the first, shows every target that
-you may see, of any kind: its fleets, when it was last collected (the
-crypto inventory, and the status of its plugin), whether that is fresh
-(within 25 hours) and its errors.
-3. As an operator, open **Commands**. Choose the appliances or an
-environment in the target bar at the top, and a stored credential (or
-type a user name and a password). Find a command by name or by its
-plugin; its form shows its options. **Run** opens its job.
+2. As an admin, add or import the targets (Admin → Targets), pin each
+one, put them in fleets, and store a credential for collecting (Admin →
+Credentials). Test it there. Then poll a fleet (Admin → Monitoring):
+the **Targets** page shows the health of each target from then on,
+worst first, and each target has a page with its charts. The
+**Overview**, the first page, shows what needs a look.
+3. As an operator, select targets on the **Targets** page and **Run a
+command**. Choose a stored credential in the target bar of the dialog
+(or type a user name and a password). Find a command by its name or
+what it does; its form shows its options. **Run** starts its job.
 4. **Jobs** shows the job as it runs, then its result as a table that
 you can sort and filter, and its downloads. The filters find the jobs
 of an appliance, a command, a schedule or your own. **Edit and run
@@ -1174,7 +1179,7 @@ stored credential (`mast datapower ssh -a dp1 --credential NAME`: purpose
 
 ## Testing the login to the appliances
 
-**Test** in the target bar (on the Commands and Terminal pages) asks
+**Test** in the target bar (of the command dialog and the Terminal page) asks
 whether MAST can log in to each appliance of the bar with the typed or
 the stored credential: to its XML management interface (it reads the
 firmware version) and to its SSH (it logs in and out). It changes

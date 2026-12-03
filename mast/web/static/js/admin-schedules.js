@@ -1,5 +1,5 @@
 // Admin -> Schedules: the scheduled jobs (/api/v1/schedules). The parameters
-// of the command come from the same form as on the Commands page; the
+// of the command come from the same form as in the command dialog; the
 // appliances and the stored credential come from the target bar.
 import {api, el, showError, when, time} from "./api.js";
 import {buildForm} from "./forms.js";

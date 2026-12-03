@@ -392,7 +392,7 @@ class TestPanel(CollectCase):
         self.assertIn("<code>0x00b30001</code>", found)
         self.assertIn("mpg", found)
         self.assertIn("Statistics is off", found)
-        self.assertIn('href="/commands?appliance=dp1"', found)
+        self.assertNotIn("/commands", found)
 
     def test_text_is_escaped(self):
         target = registry.by_name("dp1")

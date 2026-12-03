@@ -8,6 +8,7 @@
 {% call ui.page_header("Targets", help=help) %}
     <span class="small text-body-secondary" data-updated aria-live="polite"></span>
     {% if may_list_fleets %}<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#fleet-drawer">Fleets</button>{% endif %}
+    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="">Run a command</button>{% endif %}
     {% if fleets %}
     <select class="form-select form-select-sm" data-fleet aria-label="Fleet">
         <option value="">All fleets</option>
@@ -29,9 +30,10 @@
     {% endif %}{% endfor %}
 </div>
 {% endif %}
-{% set selectable = may_fleets.change or may_fleets.add %}
+{% set selectable = may_fleets.change or may_fleets.add or may_submit %}
 {% if selectable %}
 {% call ui.action_bar("targets") %}
+    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-selection="targets">Run a command…</button>{% endif %}
     {% if may_fleets.change or may_fleets.add %}
     <div class="dropdown">
         <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Add to fleet</button>
@@ -105,4 +107,5 @@
 </div>
 {% endcall %}
 {% endif %}
+{% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}

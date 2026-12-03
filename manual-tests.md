@@ -175,7 +175,7 @@ enough), the web UI in a browser. On Windows, use the `.bat` launchers.
     # unpinned SSH host key with a stored credential: SSH failed, "not
     # pinned". The link opens the job system.test-connectivity.
     # Change the password or the credential: the results go.
-    # One command of each plugin from the Commands page, on the container:
+    # One command of each plugin from Run a command (Targets), on the container:
     # accounts.list-users, backups.list-checkpoints, crypto.cert-file-audit,
     # deployment.get-file, developer.list-probes, network.list-host-aliases,
     # system.get-status; status: the Appliances page; ssh: the Terminal page.

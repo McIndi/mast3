@@ -304,7 +304,7 @@ if some were done. A command of another plugin does the same with
 `mast.cli.results.each_target`.
 
 The new command is on the command line, in both web GUIs and in the
-CLI Reference at once: the Commands page of the web UI makes its form
+CLI Reference at once: the command dialog of the web UI makes its form
 from the model. Add a test for it (see "Tests" below), and, if
 it changes an appliance, an integration test that checks the change on
 the DataPower container.

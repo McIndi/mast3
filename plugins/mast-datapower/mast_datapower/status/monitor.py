@@ -135,7 +135,4 @@ def panel(target, detail):
     else:
         parts.append(Markup('<p class="small">No object that is enabled is '
                             'down.</p>'))
-    parts.append(Markup('<p class="small"><a href="/commands?appliance={}">'
-                        'Run a command on {}</a></p>').format(
-        quote(target.name, safe=""), target.name))
     return Markup("").join(parts)

@@ -34,6 +34,7 @@ sees the targets whose status they may read, and only that.
 JSON.
 """
 from datetime import datetime, timezone
+from urllib.parse import urlencode
 
 import flask
 from sqlalchemy import select
@@ -365,6 +366,22 @@ def _panel(target, monitor, detail):
         return None
     # Only markup that the plugin made safe; text is escaped
     return found if isinstance(found, Markup) else Markup.escape(found)
+
+
+@blueprint.get("/commands")
+def commands_page():
+    """
+    _function_: `mast.web.pages.targets.commands_page()`
+
+    The Commands page of 4.0.0-rc2 is the command dialog of the Targets
+    page now: the old links (`?appliance=`, `?from=JOB#COMMAND`) open it.
+
+    Exposed at: `/commands` via GET
+    """
+    args = [("run", "")] + [(key, value) for key, value in
+                            flask.request.args.items(multi=True)
+                            if key in ("appliance", "from")]
+    return flask.redirect("/targets?" + urlencode(args), 301)
 
 
 @blueprint.get("/targets/<name>")
