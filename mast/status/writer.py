@@ -24,7 +24,7 @@ metric that the monitor does not declare is not kept.
 import math
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from mast.jobs import db
@@ -94,21 +94,27 @@ def save(target_id, now, monitor, reading=None, error=None,
                   for m in monitor.metrics}
     with db.session() as session:
         row = session.get(MonitorLatest, target_id)
-        if row is None:
-            row = MonitorLatest(target_id=target_id)
-            session.add(row)
-        row.collected_at = now
-        row.ok = ok
-        row.error = None if ok else (str(error)[:MAX_ERROR] or "failed")
-        row.credential = credential
-        row.fleet = fleet
-        if ok:
-            row.last_ok_at = now
-            row.values = values
-            row.facts = _facts(reading.facts)
-            row.detail = reading.detail
+        # A poll that ends after a later one (they overlap) is history,
+        # not the latest status
+        if row is None or row.collected_at is None or \
+                row.collected_at <= now:
+            if row is None:
+                row = MonitorLatest(target_id=target_id)
+                session.add(row)
+            row.collected_at = now
+            row.ok = ok
+            row.error = None if ok else (str(error)[:MAX_ERROR] or "failed")
+            row.credential = credential
+            row.fleet = fleet
+            if ok:
+                row.last_ok_at = now
+                row.values = values
+                row.facts = _facts(reading.facts)
+                row.detail = reading.detail
         session.add(MonitorSample(target_id=target_id, collected_at=now,
                                   ok=ok, values=values))
+        session.flush()
+        _redo_late(session, target_id, now)
     roll_up_hours([target_id], now)
 
 
@@ -161,6 +167,83 @@ def _rows(target_id, period, start, by_metric):
     return rows
 
 
+def _roll_up_hour(session, target_id, hour):
+    """Add the hourly rollups of the hour that starts at `hour`, from
+    its samples. Return whether it had any."""
+    found = list(session.scalars(
+        select(MonitorSample).where(
+            MonitorSample.target_id == target_id,
+            MonitorSample.collected_at >= hour,
+            MonitorSample.collected_at < hour + timedelta(hours=1))
+        .order_by(MonitorSample.collected_at, MonitorSample.id)))
+    if not found:
+        return False
+    names = sorted({n for s in found for n in (s.values or {})})
+    by_metric = {}
+    for name in names:
+        points = []
+        for s in found:
+            v = number((s.values or {}).get(name))
+            points.append((v, 1, v, v, v))
+        by_metric[name] = (_summed(points), sum(
+            1 for p in points if p[0] is not None))
+    ratio = sum(1 for s in found if s.ok) / len(found)
+    by_metric[OK_METRIC] = ({"avg": ratio, "min": ratio,
+                             "max": ratio, "last": ratio}, len(found))
+    for row in _rows(target_id, HOUR, hour, by_metric):
+        session.add(row)
+    return True
+
+
+def _roll_up_day(session, target_id, day):
+    """Add the daily rollups of the day that starts at `day`, from its
+    hourly rollups. Return whether it had any."""
+    by_name = {}
+    for hour in session.scalars(
+            select(MonitorRollup).where(
+                MonitorRollup.target_id == target_id,
+                MonitorRollup.period == HOUR,
+                MonitorRollup.start >= day,
+                MonitorRollup.start < day + timedelta(days=1))
+            .order_by(MonitorRollup.start, MonitorRollup.metric)):
+        by_name.setdefault(hour.metric, []).append(hour)
+    if not by_name:
+        return False
+    # Each metric is weighted by the samples that had it
+    by_metric = {name: (_summed([
+        (h.avg, h.samples, h.min, h.max, h.last) for h in found]),
+        sum(h.samples for h in found))
+        for name, found in by_name.items()}
+    for row in _rows(target_id, DAY, day, by_metric):
+        session.add(row)
+    return True
+
+
+def _redo_late(session, target_id, when):
+    """A sample at `when` whose hour was summed up already (a poll that
+    ended after a later one had made the rollups): make that hour again,
+    and its day if it was summed up too."""
+    hour, day = _hour(when), _day(when)
+    if session.scalar(select(MonitorRollup.start).where(
+            MonitorRollup.target_id == target_id,
+            MonitorRollup.period == HOUR,
+            MonitorRollup.start == hour).limit(1)) is None:
+        return
+    session.execute(delete(MonitorRollup).where(
+        MonitorRollup.target_id == target_id,
+        MonitorRollup.period == HOUR, MonitorRollup.start == hour))
+    _roll_up_hour(session, target_id, hour)
+    if session.scalar(select(MonitorRollup.start).where(
+            MonitorRollup.target_id == target_id,
+            MonitorRollup.period == DAY,
+            MonitorRollup.start == day).limit(1)) is not None:
+        session.execute(delete(MonitorRollup).where(
+            MonitorRollup.target_id == target_id,
+            MonitorRollup.period == DAY, MonitorRollup.start == day))
+        session.flush()
+        _roll_up_day(session, target_id, day)
+
+
 def roll_up_hours(target_ids, now=None):
     """
     _function_: `mast.status.writer.roll_up_hours(target_ids, now=None)`
@@ -169,7 +252,8 @@ def roll_up_hours(target_ids, now=None):
     have none yet, up to `MAX_CATCH_UP_HOURS` back. Each keeps the
     average, the minimum, the maximum and the last value; the
     `mast.plugins.Metric.rollup` of a metric says which one a chart
-    shows.
+    shows. (A sample that comes after its hour was summed up makes that
+    hour again when it is kept.)
     """
     now = now or datetime.now(timezone.utc)
     current = _hour(now)
@@ -181,32 +265,13 @@ def roll_up_hours(target_ids, now=None):
             if last is not None else earliest
         if start >= current:
             return 0
-        samples = session.scalars(
-            select(MonitorSample).where(
+        sampled = sorted({_hour(when) for when in session.scalars(
+            select(MonitorSample.collected_at).where(
                 MonitorSample.target_id == target_id,
                 MonitorSample.collected_at >= start,
-                MonitorSample.collected_at < current)
-            .order_by(MonitorSample.collected_at, MonitorSample.id))
-        by_hour = {}
-        for sample in samples:
-            by_hour.setdefault(_hour(sample.collected_at), []).append(sample)
-        for hour, found in sorted(by_hour.items()):
-            names = sorted({n for s in found for n in (s.values or {})})
-            by_metric = {}
-            for name in names:
-                points = []
-                for s in found:
-                    v = number((s.values or {}).get(name))
-                    points.append((v, 1, v, v, v))
-                by_metric[name] = (_summed(points), sum(
-                    1 for p in points if p[0] is not None))
-            ratio = sum(1 for s in found if s.ok) / len(found)
-            by_metric[OK_METRIC] = ({"avg": ratio, "min": ratio,
-                                     "max": ratio, "last": ratio},
-                                    len(found))
-            for row in _rows(target_id, HOUR, hour, by_metric):
-                session.add(row)
-        return len(by_hour)
+                MonitorSample.collected_at < current))})
+        return sum(1 for hour in sampled
+                   if _roll_up_hour(session, target_id, hour))
     return _each(target_ids, hours)
 
 
@@ -235,24 +300,12 @@ def roll_up_days(now=None):
         last = _last_start(session, target_id, DAY)
         start = last + timedelta(days=1) if last is not None \
             else today - timedelta(days=MAX_CATCH_UP_DAYS)
-        hours = session.scalars(
-            select(MonitorRollup).where(
+        found = sorted({_day(when) for when in session.scalars(
+            select(MonitorRollup.start).where(
                 MonitorRollup.target_id == target_id,
                 MonitorRollup.period == HOUR,
                 MonitorRollup.start >= start,
-                MonitorRollup.start < today)
-            .order_by(MonitorRollup.start, MonitorRollup.metric))
-        by_day = {}
-        for hour in hours:
-            by_day.setdefault(_day(hour.start), {}).setdefault(
-                hour.metric, []).append(hour)
-        for day, by_name in sorted(by_day.items()):
-            # Each metric is weighted by the samples that had it
-            by_metric = {name: (_summed([
-                (h.avg, h.samples, h.min, h.max, h.last) for h in found]),
-                sum(h.samples for h in found))
-                for name, found in by_name.items()}
-            for row in _rows(target_id, DAY, day, by_metric):
-                session.add(row)
-        return len(by_day)
+                MonitorRollup.start < today))})
+        return sum(1 for day in found
+                   if _roll_up_day(session, target_id, day))
     return _each(target_ids, days)
