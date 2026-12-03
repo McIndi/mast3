@@ -129,6 +129,24 @@ class TestCollect(StatusCase):
             self.assertEqual(session.scalar(
                 select(func.count()).select_from(MonitorSample)), 3)
 
+    def test_a_read_that_hangs_does_not_hold_the_process(self):
+        """Past its timeout a read is given up, and its thread is a
+        daemon: it does not keep the process from exiting."""
+        import threading
+        release = threading.Event()
+        self.addCleanup(release.set)
+        seen = []
+
+        def hangs(target, login, timeout, previous):
+            seen.append(threading.current_thread())
+            release.wait(60)
+        with mock.patch.object(device_monitor, "read", hangs), \
+                mock.patch.object(commands, "_GRACE", 0):
+            result = self.collect("dev1", timeout=1)
+        self.assertEqual(result.outcomes(), [False])
+        self.assertIn("TimeoutError", result.rows[0][4])
+        self.assertTrue(seen and all(t.daemon for t in seen))
+
     def test_the_error_that_is_kept_has_no_secret(self):
         """A monitor that puts the password in its error: the status,
         which viewers read, has it redacted."""
@@ -317,6 +335,23 @@ class TestRollups(StatusCase):
         self.assertEqual(found[(T0, OK_METRIC)].samples, 2)
         # The samples of a metric are those that had a value of it
         self.assertEqual(found[(T0, "load")].samples, 1)
+
+    def test_a_late_sample_is_in_its_hour_and_day(self):
+        """A poll that ends after a later one made the rollups of its
+        hour: the hour (and its day) are made again with it, and the
+        latest status stays the later poll's."""
+        self.poll(T0, load=10, free_mb=500)
+        self.poll(T0 + timedelta(hours=1), load=50, free_mb=500)
+        writer.roll_up_days(T0 + timedelta(days=1))
+        self.poll(T0 + timedelta(minutes=59), load=30, free_mb=500)
+        hour = self.rollups(HOUR)[(T0, "load")]
+        self.assertEqual((hour.samples, hour.avg, hour.last),
+                         (2, 20.0, 30.0))
+        day = self.rollups(DAY)[(T0.replace(hour=0), "load")]
+        self.assertEqual((day.samples, day.max), (3, 50.0))
+        with db.session(write=False) as session:
+            latest = session.get(MonitorLatest, registry.get("dev1").id)
+        self.assertEqual(latest.values["load"], 50.0)
 
     def test_a_day_weighs_each_metric_by_its_own_samples(self):
         """An hour of 10 and a failed poll, and an hour of 30: the day
