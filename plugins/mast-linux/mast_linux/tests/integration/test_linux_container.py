@@ -245,6 +245,37 @@ class TestTheHost(LinuxHostCase):
         self.assertIn("key", result.data()["rows"][0][5].lower())
 
 
+class TestTheStatus(LinuxHostCase):
+    """The status monitoring of core on a real host (step 15b)."""
+
+    def poll(self, credential=PASSWORD):
+        from mast.status import commands
+        return commands.collect(commands.Collect(
+            targets=["web1"],
+            credentials=["{}:{}".format(USERNAME, credential)]))
+
+    def test_a_poll_reads_every_metric_and_fact(self):
+        from mast.status import store
+        result = self.poll()
+        self.assertEqual(result.outcomes(), [True], result.rows)
+        found = store.statuses()[0]
+        values = {m["name"]: m["value"] for m in found["metrics"]}
+        for name in ("load_per_cpu", "load_1m", "load_5m", "load_15m",
+                     "mem_used_pct", "root_free_pct"):
+            self.assertIsInstance(values[name], float, name)
+        self.assertTrue(0 < values["root_free_pct"] <= 100)
+        self.assertTrue(0 < values["mem_used_pct"] <= 100)
+        self.assertGreaterEqual(found["facts"]["cpus"], 1)
+        self.assertIn("Alpine", found["facts"]["os"])
+        self.assertIn(found["health"], ("ok", "warn", "critical"))
+
+    def test_a_wrong_password_is_unreachable(self):
+        from mast.status import store
+        result = self.poll("not-the-password")
+        self.assertEqual(result.outcomes(), [False])
+        self.assertEqual(store.statuses()[0]["health"], "unreachable")
+
+
 class TestWithoutOpenSSL(LinuxHostCase):
 
     def test_the_keys_are_still_known(self):

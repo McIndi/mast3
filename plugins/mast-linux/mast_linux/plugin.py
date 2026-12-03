@@ -23,14 +23,14 @@ except PackageNotFoundError:
 # its distribution's dependency
 CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
-    COLLECT_CRYPTO, TEST_CREDENTIALS, Attribute, Collector, Endpoint, Group,
-    Kind, Manifest)
+    COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
+    Endpoint, Group, Kind, Manifest, Metric, Monitor)
 
-__all__ = ["manifest", "LINUX", "GROUPS"]
+__all__ = ["manifest", "LINUX", "GROUPS", "MONITOR"]
 
 LINUX = Kind(
     "linux", "Linux host",
-    capabilities=(TEST_CREDENTIALS, COLLECT_CRYPTO),
+    capabilities=(TEST_CREDENTIALS, COLLECT_CRYPTO, COLLECT_STATUS),
     # The scope of an asset of the crypto inventory: its certificate
     # source
     scope="source",
@@ -73,6 +73,26 @@ GROUPS = (
             "scope": {"all": True}},)),
 )
 
+# The status of a host, for the status monitoring of core
+# (mast_linux.monitor reads it)
+MONITOR = Monitor(
+    kinds=("linux",),
+    read="mast_linux.monitor:read",
+    metrics=(
+        Metric("load_per_cpu", "Load per CPU", rollup="avg",
+               warn=1.0, critical=2.0),
+        Metric("load_1m", "Load, 1 minute", rollup="max"),
+        Metric("load_5m", "Load, 5 minutes", rollup="avg"),
+        Metric("load_15m", "Load, 15 minutes", rollup="avg"),
+        Metric("mem_used_pct", "Memory used", unit="%", rollup="avg",
+               warn=85, critical=95),
+        Metric("swap_used_pct", "Swap used", unit="%", rollup="max",
+               warn=50, critical=80),
+        Metric("root_free_pct", "Free on /", unit="%", rollup="min",
+               warn=15, critical=5, lower_is_worse=True),
+    ),
+    facts=("os", "kernel", "uptime_seconds", "cpus"))
+
 manifest = Manifest(
     provider="linux",
     title="Linux",
@@ -85,4 +105,5 @@ manifest = Manifest(
     rule_packs=("mast_linux.rules",),
     tests="mast_linux.tests",
     collectors=(Collector("linux.files", ("linux",), "linux.collect-crypto",
-                          ports="mast_linux.crypto:ports"),))
+                          ports="mast_linux.crypto:ports"),),
+    monitors=(MONITOR,))
