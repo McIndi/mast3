@@ -29,6 +29,7 @@ from mast_datapower.tests.integration.crypto_lab import (
     ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
 from mast_datapower.tests.unit.test_mast_datapower_crypto_inventory import (
     DOMAIN, T0, FakeAppliance)
+from mast.testsuite.unit.test_mast_schemas import downgrade_core
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
 
 
@@ -234,11 +235,11 @@ class TestOlderTables(SqliteCase):
                          "crypto_cert_cache")
         # Core back to 0005: the plugin keeps it (no second table); and
         # core up again does not drop the plugin's table
-        db.downgrade("0005", plain)
+        downgrade_core("0005", plain)
         self.assertTrue(there())
         db.upgrade(plain)
         self.assertTrue(there())
-        db.downgrade("0005", plain)
+        downgrade_core("0005", plain)
         # The plugin back to 0001: core at 0005 had it, but the
         # plugin's downgrade drops it
         db.downgrade("0001", plain, owner="datapower")
@@ -247,7 +248,7 @@ class TestOlderTables(SqliteCase):
         db.upgrade(plain)
         self.assertTrue(there())
         found = schemas.revisions(plain)
-        self.assertEqual((found["core"], found["datapower"]), (schemas.CORE_HEAD, "0002"))
+        self.assertEqual((found["core"], found["datapower"]), (schemas.CORE_HEAD, "0003"))
 
 
 class TestOlderTablesPostgres(PostgresMixin, TestOlderTables):

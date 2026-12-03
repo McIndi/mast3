@@ -140,7 +140,10 @@ class TestPlan(ImportCase):
             ("alice", "groups operator, datapower-operator")])
         self.assertEqual([t[0] for t in found.targets], ["dp1", "dp2"])
         self.assertIn("pinned", found.targets[0][1])
-        self.assertEqual(found.fleets, [("prod", "2 member(s), production")])
+        self.assertEqual(found.fleets, [
+            ("prod", "2 member(s), production"),
+            ("datapower-polled", "1 member(s), the appliances that were "
+                                 "polled")])
         self.assertEqual(found.credentials[0], (
             "collector", "reader for collect, password readable"))
         self.assertIn("NOT importable", found.credentials[1][1])
@@ -201,7 +204,10 @@ class TestApply(ImportCase):
         # The targets, their attributes and their trust
         dp1 = registry.by_name("dp1")
         self.assertEqual((dp1.kind, dp1.address), ("datapower", "10.0.0.1"))
-        self.assertTrue(dp1.attr("poll"))
+        # Polling is a fleet, whose settings an admin makes
+        self.assertNotIn("poll", dp1.attributes)
+        self.assertEqual(registry.fleet_by_name("datapower-polled").members,
+                         ["dp1"])
         self.assertEqual(dp1.trust_for("soma").mode, "pin")
         self.assertTrue(dp1.trust_for("ssh").pin)
         fleet = registry.fleet_by_name("prod")

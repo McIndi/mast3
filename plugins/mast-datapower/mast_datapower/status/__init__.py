@@ -4,12 +4,11 @@
 # MAST is licensed under the Business Source License 1.1. The LICENSE
 # file of its distribution has the terms and the Additional Use Grant.
 #
-# Copyright 2015-2024, McIndi Solutions, All rights reserved.
+# Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-mast status: the status of the appliances. `mast datapower collect-status` keeps
-it in the job database for the Appliances page of the web UI
-(`mast_datapower.status.page`).
+The status of the appliances, for the status monitoring of core
+(`mast.status`): `monitor` reads an appliance with `collector.poll`, and
+`mast datapower collect-status` polls appliances now.
 """
 from .collector import cli  # noqa: F401
 from mast_datapower.plugin import __version__  # noqa: F401
-

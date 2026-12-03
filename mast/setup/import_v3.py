@@ -25,9 +25,11 @@ a 3.x role becomes the 4.0 group of the same name, with the DataPower
 group that has its commands (`datapower-reader` for a viewer,
 `datapower-operator` for an operator or an admin);
 * the appliances, as targets of the kind `datapower`, with their ports,
-SOMA settings, polling, and the trust of SOMA (its mode, its CA bundle,
-its pin) and the pinned host key of SSH;
+SOMA settings, and the trust of SOMA (its mode, its CA bundle, its pin)
+and the pinned host key of SSH;
 * the environments, as fleets, with their production flag;
+* the appliances that were polled, as the fleet `datapower-polled`
+(`POLLED_FLEET`), whose polling an admin sets up (`mast monitoring set`);
 * the stored credentials, with their purpose and bindings: each password
 is decrypted with the keys of the source and stored again with the keys
 of this MAST, in memory only;
@@ -229,6 +231,25 @@ def _missing(cmd, params, known, credentials):
     return None
 
 
+POLLED_FLEET = "datapower-polled"
+
+
+def _polled(rows):
+    """The names of the appliances that 3.x polled."""
+    return [r["name"] for r in rows["appliances"] if r.get("poll")]
+
+
+def _polled_fleet(rows):
+    """The name of the fleet of the polled appliances: one that no
+    environment has."""
+    taken = {r["name"] for r in rows["environments"]}
+    name, number = POLLED_FLEET, 1
+    while name in taken:
+        number += 1
+        name = "{}-{}".format(POLLED_FLEET, number)
+    return name
+
+
 def plan(source):
     """
     _function_: `mast.setup.import_v3.plan(source)`
@@ -260,6 +281,11 @@ def plan(source):
             members.get(row["id"], []), key=lambda m: m["position"])]
         found.fleets.append((row["name"], "{} member(s){}".format(
             len(names), ", production" if row["production"] else "")))
+    polled = _polled(rows)
+    if polled:
+        found.fleets.append((_polled_fleet(rows), "{} member(s), the "
+                             "appliances that were polled".format(
+                                 len(polled))))
     keys = _source_keys(key_file) if rows["credentials"] else []
     for row in rows["credentials"]:
         try:
@@ -356,7 +382,6 @@ def apply(source, principal=None):
         attributes = {k: row[k] for k in (
             "soma_port", "web_port", "ssh_port", "soma_scheme", "soma_uri",
             "soma_spec_file", "retry_interval") if row.get(k) is not None}
-        attributes["poll"] = bool(row["poll"])
         registry.add(row["name"], "datapower", row["address"],
                      attributes=attributes, notes=row.get("notes") or "")
         if row["tls_mode"] in registry.TLS_MODES and row["tls_mode"] != "pin":
@@ -379,6 +404,11 @@ def apply(source, principal=None):
                            description=row.get("description") or "",
                            production=bool(row["production"]),
                            members=names)
+    polled = _polled(rows)
+    if polled:
+        registry.fleet_add(_polled_fleet(rows), "datapower",
+                           description="The appliances that 3.x polled",
+                           members=polled)
     environments = {r["id"]: r["name"] for r in rows["environments"]}
     bindings = {}
     for row in rows["credential_bindings"]:

@@ -27,6 +27,7 @@ from mast.crypto.rules import (
 from mast.crypto import posture
 from mast.crypto.models import CryptoException, CryptoFinding
 from mast.jobs import db
+from mast.testsuite.unit.test_mast_schemas import downgrade_core
 from mast.testsuite.unit.test_mast_crypto_records import SHA, collected
 from mast.testsuite.unit.test_mast_credentials import ADMIN, role_users
 from mast.testsuite.unit.test_mast_jobs import SqliteCase
@@ -294,7 +295,7 @@ class TestMigration(SqliteCase):
             with plain.connect() as connection:
                 return connection.execute(text(
                     "SELECT rule_id FROM crypto_exceptions")).scalar()
-        db.downgrade("0002", plain)
+        downgrade_core("0002", plain)
         self.assertEqual(rule_id(), "cert-expired")
         db.upgrade(plain)
         self.assertEqual(rule_id(), "core.cert-expired")

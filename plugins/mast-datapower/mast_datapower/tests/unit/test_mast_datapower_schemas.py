@@ -21,20 +21,15 @@ class TestTables(SchemaCase):
     def test_the_plugin_declares_its_tables(self):
         from mast_datapower.plugin import manifest
         import mast_datapower.crypto.models  # noqa: F401
-        import mast_datapower.status.models  # noqa: F401
-        from mast.jobs.models import Base
-        self.assertEqual(
-            set(manifest.migrations.tables),
-            {t for t in Base.metadata.tables if t.startswith("status_")}
-            | {"crypto_cert_cache"})
+        self.assertEqual(set(manifest.migrations.tables),
+                         {"crypto_cert_cache"})
         self.assertFalse(set(manifest.migrations.tables) &
                          schemas.CORE_TABLES)
 
     def test_its_version_table(self):
-        self.assertEqual(schemas.revisions(db.engine())["datapower"], "0002")
-        self.assertEqual(schemas.owners(db.engine())["datapower"], [
-            "crypto_cert_cache", "status_latest", "status_rollups",
-            "status_samples"])
+        self.assertEqual(schemas.revisions(db.engine())["datapower"], "0003")
+        self.assertEqual(schemas.owners(db.engine())["datapower"],
+                         ["crypto_cert_cache"])
 
 
 class TestOlderDatabases(SchemaCase):

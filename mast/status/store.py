@@ -34,12 +34,15 @@ from mast.status.models import (
 
 __all__ = ["Owner", "owners", "monitor_for", "health", "statuses",
            "history", "samples", "prune", "HEALTHS", "STALE_INTERVALS",
+           "STALE_UNPOLLED_HOURS",
            "RULES", "SAMPLES_HOURS"]
 
 # The health of a target, from the best to the worst
 HEALTHS = ("ok", "warn", "critical", "unreachable", "unknown")
 # A status older than this many intervals of its fleet is unknown
 STALE_INTERVALS = 3
+# A target that no fleet polls (a poll by hand) is unknown after this
+STALE_UNPOLLED_HOURS = 24
 # The rules of [retention] in jobs.conf that prune the tables
 RULES = ("status_samples_days", "status_hourly_days", "status_daily_days")
 # Up to this many hours, a chart shows the samples; up to 31 days, the
@@ -143,12 +146,15 @@ def health(monitor, latest, owner=None, now=None):
     `(health, reasons)` of a target from its `latest` (a row of
     `monitor_latest`, or None), the thresholds of `monitor` and of the
     fleet that polls it (`owner`). `reasons` says why it is not `ok`.
+    A status is unknown when it is older than `STALE_INTERVALS` intervals
+    of its fleet, or `STALE_UNPOLLED_HOURS` when no fleet polls it.
     """
     now = now or _now()
     if latest is None:
         return "unknown", ["never polled"]
-    if owner is not None and now - latest.collected_at > timedelta(
-            minutes=owner.every_minutes * STALE_INTERVALS):
+    stale = timedelta(minutes=owner.every_minutes * STALE_INTERVALS) \
+        if owner is not None else timedelta(hours=STALE_UNPOLLED_HOURS)
+    if now - latest.collected_at > stale:
         return "unknown", ["not polled since {}".format(
             latest.collected_at.isoformat(timespec="seconds"))]
     if not latest.ok:

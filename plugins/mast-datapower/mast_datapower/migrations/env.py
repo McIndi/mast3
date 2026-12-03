@@ -15,7 +15,6 @@ and raise `head` in the manifest (mast_datapower.plugin).
 from alembic import context
 
 # The models of the plugin, so that autogenerate sees its tables
-import mast_datapower.status.models  # noqa: F401
 import mast_datapower.crypto.models  # noqa: F401
 
 
