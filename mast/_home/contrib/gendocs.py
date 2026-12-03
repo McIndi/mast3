@@ -158,6 +158,7 @@ API_MODULES = (
     "mast.cli", "mast.config", "mast.cron", "mast._daemon",
     "mast_datapower.datapower", "mast.hashes", "mast.home", "mast.jobs",
     "mast.logging", "mast_datapower.plugin_utils", "mast.pprint",
+    "mast.status",
     "mast.timestamp", "mast.xor", "mast_datapower.accounts",
     "mast_datapower.backups", "mast_datapower.crypto",
     "mast_datapower.deployment", "mast_datapower.developer",

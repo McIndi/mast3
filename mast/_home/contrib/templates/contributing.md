@@ -122,8 +122,10 @@ imports nothing else of the plugin) says what the plugin is:
         api=1, core=">=4.0,<5",
         commands="mast_datapower.commands:cli",
         kinds=(Kind("datapower", "IBM DataPower appliance",
-                    capabilities=(COLLECT_CRYPTO, TEST_CREDENTIALS)),),
-        pages=("mast_datapower.status.page:page",))
+                    capabilities=(COLLECT_CRYPTO, TEST_CREDENTIALS,
+                                  COLLECT_STATUS)),),
+        monitors=(MONITOR,),
+        pages=("mast_datapower.ssh.page:page",))
 
 * `provider` is the name of its entry point, a lower-case name that is
 not a root of core (`mast.roots.RESERVED`).
@@ -356,7 +358,9 @@ scripts in its package: give the blueprint a `template_folder` and a
 `static_folder`, list them in `package-data`, and import the core
 modules by their path (`import {api, el} from "/static/js/api.js"`). The
 static files of a page need no login, as those of the app do. The
-Appliances page (`plugins/mast-datapower/mast_datapower/status/page.py`) is an example.
+terminal page of DataPower (`plugins/mast-datapower/mast_datapower/ssh/page.py`) is an
+example. To show the status of a target, give its kind a monitor with a
+panel (see the Plugin Author's Guide) rather than a page.
 
 ## Widgets
 
