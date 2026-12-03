@@ -45,6 +45,7 @@ export const api = {
     get: (path) => call("GET", path),
     post: (path, body) => call("POST", path, body === undefined ? {} : body),
     patch: (path, body) => call("PATCH", path, body),
+    put: (path, body) => call("PUT", path, body),
     del: (path) => call("DELETE", path),
     upload: (file) => {
         const form = new FormData();

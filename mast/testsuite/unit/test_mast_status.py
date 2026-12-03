@@ -476,6 +476,201 @@ class TestAPollAsAJob(StatusCase):
         self.assertNotIn("right", json.dumps(self.raw_params(job_id)))
 
 
+class MonitoringCase(StatusCase):
+    """Fleets polled on a schedule, with a stored credential."""
+
+    def setUp(self):
+        super().setUp()
+        import os
+        import tempfile
+        from mast.credentials import store as credentials
+        from mast.testsuite.unit.test_mast_credentials import ADMIN, role_users
+        role_users(self)
+        key_file = os.path.join(tempfile.mkdtemp(dir=self.tmp), "key")
+        patcher = mock.patch("mast.jobs.config.credentials_key_file",
+                             return_value=key_file)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        registry.fleet_add("prod", "device", members=["dev1", "dev2"])
+        registry.fleet_add("lab", "device", members=["bad1"])
+        credentials.create("poller", "reader", "right", "collect",
+                           ["prod", "lab"], principal=ADMIN)
+        self.admin = ADMIN
+
+    def set(self, fleet="prod", who=None, **kwargs):
+        from mast.status import monitoring
+        kwargs.setdefault("every", 5)
+        kwargs.setdefault("credential", "poller")
+        return monitoring.set_polling(fleet, who or self.admin, **kwargs)
+
+
+class TestMonitoringSettings(MonitoringCase):
+    def test_a_fleet_gets_a_schedule(self):
+        from mast.jobs import schedules
+        found = self.set(thresholds={"load": [50, 70]})
+        self.assertEqual((found.fleet, found.every_minutes, found.credential,
+                          found.owner, found.enabled, found.paused,
+                          found.targets),
+                         ("prod", 5, "poller", "alice", True, None, 2))
+        schedule = schedules.get("monitor-prod")
+        self.assertEqual((schedule.command, schedule.cron, schedule.run_as,
+                          schedule.enabled),
+                         ("core.collect-status", "*/5 * * * *", "alice",
+                          True))
+        self.assertEqual(schedule.params["fleet"], "prod")
+        self.assertEqual(schedule.params["credential"], "poller")
+        self.assertEqual(store.owners()["dev1"].thresholds,
+                         {"load": [50.0, 70.0]})
+
+    def test_a_change_keeps_what_is_not_given(self):
+        from mast.jobs import schedules
+        self.set(thresholds={"load": [50, 70]})
+        found = self.set(every=1, credential=None,
+                         thresholds={"free_mb": [None, 20]})
+        self.assertEqual((found.every_minutes, found.credential),
+                         (1, "poller"))
+        self.assertEqual(found.thresholds, {"load": [50.0, 70.0],
+                                            "free_mb": [None, 20.0]})
+        self.assertEqual(schedules.get("monitor-prod").cron, "* * * * *")
+        found = self.set(every=None, credential=None, enabled=False,
+                         clear_thresholds=True)
+        self.assertEqual((found.enabled, found.thresholds), (False, {}))
+        self.assertFalse(schedules.get("monitor-prod").enabled)
+        self.assertEqual(store.owners(), {})
+
+    def test_what_is_refused(self):
+        from mast.jobs import schedules
+        from mast.status import monitoring
+        for kwargs, said in (
+                ({"every": 7}, "evenly spaced"),
+                ({"every": None}, "Give how often"),
+                ({"thresholds": {"nothing": [1, 2]}}, "no metric nothing"),
+                ({"thresholds": {"load": [1]}}, "[warn, critical]"),
+                ({"thresholds": {"load": ["a", 2]}}, "numbers"),
+                ({"thresholds": {"load": [90, 80]}}, "past its warning"),
+                ({"thresholds": {"free_mb": [10, 100]}}, "past its warning")):
+            with self.subTest(said=said):
+                with self.assertRaisesRegex(monitoring.MonitoringError,
+                                            said.replace("[", "\\[")):
+                    self.set(**kwargs)
+        with self.assertRaisesRegex(monitoring.MonitoringError, "no fleet"):
+            self.set("nothing")
+        registry.fleet_add("hosts", "host")
+        with self.assertRaisesRegex(monitoring.MonitoringError,
+                                    "reads the status of a host"):
+            self.set("hosts")
+        # A credential that is not bound to the fleet's targets
+        registry.fleet_add("other", "device", members=["dev1"])
+        from mast.credentials import store as credentials
+        credentials.create("lab-only", "reader", "right", "collect",
+                           ["lab"], principal=self.admin)
+        with self.assertRaises(Exception):
+            self.set("other", credential="lab-only")
+        with self.assertRaises(schedules.UnknownSchedule):
+            schedules.get("monitor-other")
+        self.assertEqual(monitoring.list_settings(), [])
+
+    def test_the_right_to_manage_a_fleet(self):
+        from mast.jobs.auth import Forbidden, principal_of
+        users.add("lab-admin", "secret-password-1", [])
+        permissions.add_set("lab-monitoring", [
+            {"path": "mast/core/manage-monitoring", "allow": ["w"],
+             "scope": {"fleets": ["lab"]}},
+            {"path": "mast/core/collect-status", "allow": ["x"],
+             "scope": {"fleets": ["lab"]}},
+            {"path": "mast/credentials/poller", "allow": ["x"],
+             "scope": {"fleets": ["lab"]}}])
+        permissions.add_group("lab-monitoring", sets=["lab-monitoring"])
+        permissions.add_member("lab-monitoring", "lab-admin")
+        who = principal_of("lab-admin")
+        with self.assertRaisesRegex(Forbidden, "manage-monitoring"):
+            self.set("prod", who=who)
+        self.assertEqual(self.set("lab", who=who).owner, "lab-admin")
+
+    def test_another_owner_needs_a_delegation(self):
+        from mast.jobs.auth import Forbidden, principal_of
+        self.set()
+        users.add("helper", "secret-password-1", [])
+        permissions.add_set("monitoring-all", [
+            {"path": "mast/core/manage-monitoring", "allow": ["w"],
+             "scope": {"all": True}}])
+        permissions.add_group("monitoring-all", sets=["monitoring-all"])
+        permissions.add_member("monitoring-all", "helper")
+        with self.assertRaises(Forbidden):
+            self.set(who=principal_of("helper"), every=1)
+        self.assertEqual(store.owners()["dev1"].every_minutes, 5)
+
+    def test_a_paused_owner_is_shown_and_a_new_admin_takes_over(self):
+        from mast.jobs import queue, run_next, schedules
+        from mast.jobs.auth import principal_of
+        from mast.status import monitoring
+        self.set()
+        users.disable("alice")
+        _, reason = schedules._fire(schedules.get("monitor-prod"))
+        self.assertIn("Paused", reason)
+        found = monitoring.list_settings()[0]
+        self.assertIn("alice", found.paused)
+        users.add("bob", "secret-password-1", ["admin"])
+        found = self.set(who=principal_of("bob"), every=None,
+                         credential=None)
+        self.assertEqual((found.owner, found.paused), ("bob", None))
+        self.assertEqual(schedules.get("monitor-prod").run_as, "bob")
+        job_id, _ = schedules._fire(schedules.get("monitor-prod"))
+        self.assertEqual(run_next("w1"), job_id)
+        info = queue.get(job_id)
+        self.assertEqual(info.status, "succeeded", info.error)
+        self.assertTrue(info.passive)
+
+    def test_a_scheduled_poll_reads_its_fleet(self):
+        from mast.jobs import queue, run_next, schedules
+        self.set("prod", every=5)
+        self.set("lab", every=1)
+        job_id, _ = schedules._fire(schedules.get("monitor-prod"))
+        self.assertEqual(run_next("w1"), job_id)
+        self.assertEqual(queue.get(job_id).status, "succeeded",
+                         queue.get(job_id).error)
+        self.assertEqual(sorted(c[0] for c in device_monitor.CALLS),
+                         ["dev1", "dev2"])
+        found = {s["target"]: s for s in store.statuses()}
+        self.assertEqual((found["dev1"]["health"],
+                          found["dev1"]["polled_by"]), ("ok", "prod"))
+        self.assertEqual(found["bad1"]["health"], "unknown")
+        # The Jobs page leaves the polls out with the jobs of schedules
+        self.assertEqual(queue.list_jobs(scheduled=False), [])
+
+    def test_remove(self):
+        from mast.jobs import schedules
+        from mast.status import monitoring
+        self.set()
+        monitoring.remove("prod", self.admin)
+        self.assertEqual(monitoring.list_settings(), [])
+        with self.assertRaises(schedules.UnknownSchedule):
+            schedules.get("monitor-prod")
+        with self.assertRaisesRegex(monitoring.MonitoringError, "not polled"):
+            monitoring.remove("prod", self.admin)
+
+    def test_the_commands(self):
+        with mock.patch.object(commands, "current_principal",
+                               return_value=self.admin):
+            commands.set_monitoring(commands.SetMonitoring(
+                fleet="prod", every=10, credential="poller",
+                threshold=["load=60,", "free_mb=,5"]))
+            found = commands.list_monitoring(commands.Params())
+            self.assertEqual(found.rows[0][:6],
+                             ["prod", "device", "on", "10", "poller", "2"])
+            self.assertEqual(found.rows[0][6], "free_mb=,5 load=60,")
+            commands.set_monitoring(commands.SetMonitoring(
+                fleet="prod", disable=True))
+            self.assertEqual(commands.list_monitoring(
+                commands.Params()).rows[0][2], "off")
+            commands.remove_monitoring(commands.FleetParams(fleet="prod"))
+        for bad in (["load"], ["load=1"], ["load=a,b"]):
+            with self.assertRaises(ValueError):
+                commands.SetMonitoring(fleet="prod", threshold=bad)
+        with self.assertRaises(ValueError):
+            commands.SetMonitoring(fleet="prod", enable=True, disable=True)
+
+
 class TestTheApi(WebCase):
     def setUp(self):
         super().setUp()
@@ -524,6 +719,63 @@ class TestTheApi(WebCase):
                      "/api/v1/status/dev1/history?hours=x",
                      "/api/v1/status/dev1/history?metric=nothing"):
             self.assertEqual(self.client.get(path).status_code, 422, path)
+
+    def test_the_settings_of_the_fleets(self):
+        import os
+        import tempfile
+        from mast.credentials import store as credentials
+        from mast.jobs.auth import Principal
+        key_file = os.path.join(tempfile.mkdtemp(dir=self.tmp), "key")
+        patcher = mock.patch("mast.jobs.config.credentials_key_file",
+                             return_value=key_file)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        credentials.create("poller", "reader", "right", "collect", ["lab"],
+                           principal=Principal("admin"))
+        self.login("admin")
+        answer = self.client.put("/api/v1/monitoring/lab", json={
+            "every": 5, "credential": "poller",
+            "thresholds": {"load": [50, 60]}},
+            headers={"X-CSRF-Token": self.token()})
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(answer.get_json()["owner"], "admin")
+        for body, code in (({"every": "5"}, 422), ({"every": 7}, 422),
+                           ({"enabled": "no"}, 422),
+                           ({"thresholds": [1]}, 422)):
+            self.assertEqual(self.client.put(
+                "/api/v1/monitoring/lab", json=body,
+                headers={"X-CSRF-Token": self.token()}).status_code, code,
+                body)
+        self.assertEqual(self.client.put(
+            "/api/v1/monitoring/nothing", json={"every": 5},
+            headers={"X-CSRF-Token": self.token()}).status_code, 404)
+        found = self.client.get("/api/v1/monitoring").get_json()
+        self.assertEqual([s["fleet"] for s in found["settings"]], ["lab"])
+        self.login("viewer")
+        self.assertEqual(self.client.get("/api/v1/monitoring").status_code,
+                         200)
+        self.assertEqual(self.client.put(
+            "/api/v1/monitoring/lab", json={"every": 1},
+            headers={"X-CSRF-Token": self.token()}).status_code, 403)
+        self.login("admin")
+        self.assertEqual(self.client.delete(
+            "/api/v1/monitoring/lab",
+            headers={"X-CSRF-Token": self.token()}).status_code, 204)
+        self.assertEqual(self.client.delete(
+            "/api/v1/monitoring/lab",
+            headers={"X-CSRF-Token": self.token()}).status_code, 404)
+
+    def test_the_admin_page(self):
+        self.login("admin")
+        page = self.client.get("/admin/monitoring")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("admin-monitoring.js", page.get_data(as_text=True))
+        found = self.client.get("/api/v1/monitoring").get_json()
+        self.assertIn(5, found["intervals"])
+        (device,) = [m for m in found["monitors"]
+                     if "device" in m["kinds"]]
+        self.assertEqual([m["name"] for m in device["metrics"]],
+                         ["load", "free_mb"])
 
     def test_without_the_right_to_list(self):
         users.add("nobody", PASSWORD, [])

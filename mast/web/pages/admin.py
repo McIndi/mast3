@@ -283,6 +283,19 @@ def permissions_page():
     return flask.render_template("admin_permissions.html")
 
 
+@blueprint.get("/admin/monitoring")
+def monitoring_page():
+    """
+    _function_: `mast.web.pages.admin.monitoring_page()`
+
+    Admin → Monitoring: how each fleet is polled for its status
+    (`/api/v1/monitoring`, see `mast.status.monitoring`).
+
+    Exposed at: `/admin/monitoring` via GET
+    """
+    return flask.render_template("admin_monitoring.html")
+
+
 @blueprint.get("/admin/schedules")
 def schedules_page():
     """
@@ -363,6 +376,7 @@ page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
                                       ("Permissions", "/admin/permissions"),
                                       ("Credentials", "/admin/credentials"),
                                       ("Schedules", "/admin/schedules"),
+                                      ("Monitoring", "/admin/monitoring"),
                                       ("Plugins", "/admin/plugins")),
             # A viewer may list the plugins, also on the API
             own_checks=("admin.list_plugins",))

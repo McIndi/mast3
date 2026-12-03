@@ -1018,6 +1018,97 @@ def status_history(name):
     return flask.jsonify(dict(found, target=target.name))
 
 
+@blueprint.get("/monitoring")
+def monitoring_list():
+    """
+    _function_: `mast.web.api.monitoring_list()`
+
+    How each polled fleet is polled (see
+    `mast.status.monitoring.list_settings`), and whether it is paused;
+    the intervals that may be set; and the monitors of the plugins with
+    their metrics and default thresholds.
+
+    Exposed at: `/api/v1/monitoring` via GET
+    """
+    from mast import plugins
+    from mast.status import monitoring
+    jobs_auth.authorize(principal(), "core.list-monitoring")
+    return flask.jsonify({
+        "settings": [s.json() for s in monitoring.list_settings()],
+        "intervals": list(monitoring.INTERVALS),
+        "monitors": [{
+            "provider": provider, "kinds": list(m.kinds),
+            "metrics": [{"name": x.name, "title": x.title, "unit": x.unit,
+                         "warn": x.warn, "critical": x.critical,
+                         "lower_is_worse": x.lower_is_worse}
+                        for x in m.metrics]}
+            for provider, m in plugins.monitors()]})
+
+
+@blueprint.put("/monitoring/<fleet>")
+def monitoring_set(fleet):
+    """
+    _function_: `mast.web.api.monitoring_set(fleet)`
+
+    Set how a fleet is polled: `{every, credential, enabled, thresholds,
+    clear_thresholds}`, where what is left out stays as it was (a new
+    setting needs `every` and `credential`) and `thresholds` is
+    `{metric: [warn, critical]}`. Needs `w` on
+    `mast/core/manage-monitoring` for the fleet.
+
+    Exposed at: `/api/v1/monitoring/<fleet>` via PUT
+    """
+    from mast.jobs import schedules
+    from mast.status import monitoring
+    jobs_auth.authorize(principal(), "core.set-monitoring")
+    body = json_object()
+    every = body.get("every")
+    if every is not None and (isinstance(every, bool)
+                              or not isinstance(every, int)):
+        return error(422, "every is a number of minutes.")
+    credential = body.get("credential")
+    if credential is not None and not isinstance(credential, str):
+        return error(422, "credential is the name of a stored credential.")
+    enabled = body.get("enabled")
+    if enabled is not None and not isinstance(enabled, bool):
+        return error(422, "enabled is true or false.")
+    thresholds = body.get("thresholds") or {}
+    if not isinstance(thresholds, dict):
+        return error(422, "thresholds is {metric: [warn, critical]}.")
+    try:
+        found = monitoring.set_polling(
+            fleet, principal(), every=every, credential=credential or None,
+            enabled=enabled, thresholds=thresholds,
+            clear_thresholds=bool(body.get("clear_thresholds")))
+    except monitoring.MonitoringError as exc:
+        if str(exc).startswith("There is no fleet"):
+            return error(404, str(exc))
+        return error(422, str(exc))
+    except schedules.ScheduleError as exc:
+        return error(422, str(exc))
+    _changed("Set the polling of the fleet {}".format(fleet))
+    return flask.jsonify(found.json())
+
+
+@blueprint.delete("/monitoring/<fleet>")
+def monitoring_remove(fleet):
+    """
+    _function_: `mast.web.api.monitoring_remove(fleet)`
+
+    Stop polling a fleet, and forget its settings and its schedule.
+
+    Exposed at: `/api/v1/monitoring/<fleet>` via DELETE
+    """
+    from mast.status import monitoring
+    jobs_auth.authorize(principal(), "core.remove-monitoring")
+    try:
+        monitoring.remove(fleet, principal())
+    except monitoring.MonitoringError as exc:
+        return error(404, str(exc))
+    _changed("Stopped polling the fleet {}".format(fleet))
+    return "", 204
+
+
 def _attributes(body):
     found = body.get("attributes") or {}
     if not isinstance(found, dict):
