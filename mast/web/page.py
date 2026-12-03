@@ -94,6 +94,7 @@ CORE_PAGES = (
     "mast.web.pages.targets:page",
     "mast.web.pages.admin:page",
     "mast.crypto.page:page",
+    "mast.terminal.page:page",
 )
 
 

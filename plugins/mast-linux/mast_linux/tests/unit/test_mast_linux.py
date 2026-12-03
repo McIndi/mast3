@@ -73,6 +73,9 @@ class SSHServer(object):
         self.sent = []
         self.commands = []
         self.logins = []
+        # The terminal types of the shells, and the lines that they got
+        self.terms = []
+        self.lines = []
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("127.0.0.1", 0))
@@ -125,6 +128,16 @@ class SSHServer(object):
             def check_channel_request(self, kind, chanid):
                 return paramiko.OPEN_SUCCEEDED
 
+            def check_channel_pty_request(self, channel, term, *args):
+                server.terms.append(term.decode() if isinstance(
+                    term, bytes) else term)
+                return True
+
+            def check_channel_shell_request(self, channel):
+                threading.Thread(target=server._shell, args=(channel,),
+                                 daemon=True).start()
+                return True
+
             def check_channel_exec_request(self, channel, command):
                 command = command.decode()
                 server.commands.append(command)
@@ -156,6 +169,50 @@ class SSHServer(object):
             pass
         finally:
             transport.close()
+
+
+def _shell_of(server, channel):
+    """An interactive shell, as a terminal sees one: it echoes each line,
+    has a prompt of its own until the terminal sets PS1, asks for a
+    password after `ask`, and gives no prompt after `quiet`."""
+    prompt = "$ "
+    channel.sendall(b"Welcome to web1\r\nLast login: never\r\n" +
+                    prompt.encode())
+    buffer = b""
+    asking = False
+    while not channel.closed:
+        try:
+            data = channel.recv(1024)
+        except Exception:
+            return
+        if not data:
+            return
+        buffer += data
+        while b"\n" in buffer:
+            raw, buffer = buffer.split(b"\n", 1)
+            line = raw.decode()
+            server.lines.append(line)
+            if asking:
+                asking = False
+                channel.sendall(b"\r\nchanged\r\n" + prompt.encode())
+            elif "PS1=" in line:
+                prompt = "ops@web1:~$ "
+                channel.sendall(line.encode() + b"\r\n" + prompt.encode())
+            elif line == "ask":
+                asking = True
+                channel.sendall(b"ask\r\n[sudo] password for ops: ")
+            elif line == "quiet":
+                channel.sendall(b"quiet\r\nworking")
+            elif line == "exit":
+                channel.sendall(b"exit\r\nlogout\r\n")
+                channel.close()
+                return
+            else:
+                channel.sendall(line.encode() + b"\r\nout of " +
+                                line.encode() + b"\r\n" + prompt.encode())
+
+
+SSHServer._shell = _shell_of
 
 
 def public_base64(private_key):
@@ -452,3 +509,80 @@ class TestStoredKeyJobs(LinuxCase):
                                              ["web1"])
         self.assertTrue(all(d.allowed for d in decision))
         self.assertTrue(Principal("olga"))
+
+
+class TestTerminal(LinuxCase):
+    """The shell of a Linux host on the Terminal page (mast_linux.terminal)."""
+
+    def shell(self, login=None):
+        from mast.terminal.shell import Login
+        from mast_linux.terminal import LinuxShell
+        self.pin()
+        shell = LinuxShell(registry.by_name("web1"),
+                           login or Login("ops", "secret"), {})
+        self.addCleanup(shell.close)
+        return shell
+
+    def test_it_logs_in_and_knows_its_prompt(self):
+        shell = self.shell()
+        banner = shell.connect(5)
+        self.assertIn("Welcome to web1", banner)
+        # Its own prompt replaces that of the login
+        self.assertTrue(banner.endswith("ops@web1:~$ "), banner)
+        self.assertNotIn("PS1", banner)
+        self.assertEqual(self.server.terms, ["dumb"])
+        self.assertIn("PS1=", self.server.lines[0])
+        self.assertEqual(shell.run("hostname", 5).replace("\r", ""),
+                         "hostname\nout of hostname\nops@web1:~$ ")
+        self.assertTrue(shell.connected())
+
+    def test_a_password_prompt_and_a_quiet_program(self):
+        from mast.terminal.shell import is_password_prompt
+        shell = self.shell()
+        shell.connect(5)
+        answer = shell.run("ask", 5)
+        self.assertTrue(is_password_prompt(answer), answer)
+        self.assertIn("changed", shell.run("hunter2", 5))
+        # No prompt: the answer ends after the quiet seconds
+        shell.quiet_seconds = 0.3
+        started = time.monotonic()
+        self.assertIn("working", shell.run("quiet", 5))
+        self.assertLess(time.monotonic() - started, 3)
+
+    def test_exit_ends_it(self):
+        shell = self.shell()
+        shell.connect(5)
+        self.assertIn("logout", shell.run("exit", 5))
+        for _ in range(20):
+            if not shell.connected():
+                break
+            time.sleep(0.05)
+        self.assertFalse(shell.connected())
+        with self.assertRaises(ConnectionError):
+            shell.run("hostname", 5)
+
+    def test_with_a_stored_key(self):
+        from mast.terminal.shell import Login
+        shell = self.shell(Login("ops", identity=SSHIdentity("ops", self.key)))
+        self.assertIn("ops@web1", shell.connect(5))
+        self.assertEqual(self.server.logins, ["key"])
+
+    def test_an_unpinned_host_key_with_a_stored_credential(self):
+        from mast.terminal.shell import Login
+        from mast_linux.terminal import LinuxShell
+        shell = LinuxShell(registry.by_name("web1"), Login("ops", "secret"),
+                           {})
+        self.addCleanup(shell.close)
+        with stored_credential(True), self.assertRaises(Exception):
+            shell.connect(5)
+        self.assertEqual(self.server.logins, [])
+
+    def test_the_kind_has_the_shell_and_its_command(self):
+        from mast.jobs import registry as commands_registry
+        from mast.terminal.shell import shell_of
+        from mast_linux.terminal import LinuxShell
+        self.assertIs(shell_of("linux"), LinuxShell)
+        command = commands_registry.resolve("linux.terminal")
+        self.assertEqual(command.effect, "change")
+        with self.assertRaises(RuntimeError):
+            commands.terminal(targets=["web1"])

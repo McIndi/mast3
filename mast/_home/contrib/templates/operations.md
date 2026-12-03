@@ -1116,37 +1116,48 @@ files again.
 5. As an admin, turn a command that you run often into a schedule
 (Admin → Schedules). Its jobs run while a worker runs, without
 anybody logged in.
-6. As an operator, open **Terminal** for the DataPower CLI of the
-appliances of the target bar, side by side (see "The Terminal page").
+6. As an operator, open **Terminal** for an SSH shell on the targets
+of the target bar, side by side (see "The Terminal page").
 
 ## The Terminal page
 
-The **Terminal** page opens an SSH session to the DataPower CLI of each
-appliance of the target bar, in one pane each (a grid on a wide screen,
-tabs on a phone). A line goes to every pane that is ticked, and the
+The **Terminal** page opens an SSH shell on each target of the target
+bar, in one pane each (a grid on a wide screen, tabs on a phone): the
+DataPower CLI on an appliance (logged in to the **Domain** of the page),
+a shell on a Linux host. A session has targets of one kind; open one
+for the appliances and one for the hosts. A line goes to every pane
+that is ticked, and the
 answers come side by side. Up and Down go through the lines sent;
 **Ctrl-C** (or the button) stops a line that is still running. Each
 pane has **Download transcript** and, when it lost its connection,
 **Reconnect**. A reload of the page attaches to its session again.
 
-* **Who:** a terminal can change anything, so it is for operators and
-admins only; a viewer does not see the page. An operator types a user
-name and a password in the target bar. An admin may also choose a
-stored credential of purpose `change`, bound to every appliance and
-only on appliances whose SSH host key is pinned (Admin → Targets).
-* **Each session is a job** (`ssh.terminal`) that the web server runs
-itself: the Jobs page shows each line (`> line`) and each answer, and
+* **Who:** a terminal can change anything, so it needs the command of
+the shell of the kind: `datapower.terminal` for appliances (the group
+`datapower-operator`), `linux.terminal` for Linux hosts (the group
+`linux-operator`); the page is for the users who may run one of them.
+A user types a user name and a password in the target bar. An admin
+may also choose a stored credential of purpose `change` (a password,
+or an SSH key for a Linux host), bound to every target and only on
+targets whose SSH host key is pinned (Admin → Targets).
+* **Each session is a job** (`datapower.terminal`, `linux.terminal`)
+that the web server runs itself: the Jobs page shows each line (`> line`) and each answer, and
 the whole transcript when the session ends. **Cancel** there closes the
 session. The jobs are passive: a terminal does not hold up a
-deployment on the same appliance, and what is typed in it runs
+deployment on the same target, and what is typed in it runs
 alongside the jobs.
 * **Passwords:** the password of the login, and a line typed while an
-appliance asks for a password (the input becomes a password field),
+target asks for a password (the input becomes a password field),
 are `********` in the job, the transcripts and the logs.
+* **Linux:** the shell is the login shell of the user, without colours
+(`TERM=dumb`), with a prompt that MAST sets (`user@host:dir$`) to know
+where an answer ends. A program that asks for something else is
+answered after two quiet seconds; full-screen programs (`top`, `vi`)
+do not work in a pane.
 * **Limits** (`[ssh]` in `ssh.conf`): a session closes after 15
 idle minutes (`idle_minutes`) and after 8 hours (`max_hours`); a user
 has at most 3 open (`max_sessions_per_user`), each of at most 20
-appliances (`max_appliances_per_session`); one line runs at most 120
+targets (`max_targets_per_session`); one line runs at most 120
 seconds (`command_timeout`). It also closes when its user logs out or
 gets a new password, and when the web server stops.
 * The sessions live in the web server process: run one web server for
@@ -1156,7 +1167,7 @@ each MAST home (`mast web`, or `mastd`).
 On the command line, `mast datapower ssh` does the same in one terminal. With a
 stored credential (`mast datapower ssh -a dp1 --credential NAME`: purpose
 `change`, pinned SSH host keys), its session is recorded as an
-`ssh.terminal` job too, with each line and each use of the credential.
+`datapower.terminal` job too, with each line and each use of the credential.
 
     :::bash
     ./mast datapower ssh -a dp1 -a dp2 --credential changer

@@ -1,4 +1,4 @@
-// The Terminal page: the DataPower CLI of the appliances of the target bar,
+// The Terminal page: the SSH shell of the targets of the target bar,
 // one pane each. A line goes to every ticked pane. The output is put in the
 // page as text (textContent), never as HTML. Passwords never stay in the
 // page: a line typed at a password prompt is sent and forgotten, and the
@@ -59,8 +59,8 @@ function addPane(info, transcript) {
     const badge = el("span", {className: "badge"});
     const reconnect = el("button", {type: "button", className: "btn btn-sm btn-outline-secondary py-0 d-none"}, "Reconnect");
     const download = el("a", {className: "btn btn-sm btn-outline-secondary py-0",
-                              href: "/api/v1/ssh/sessions/" + encodeURIComponent(session.id) +
-                                    "/transcript?appliance=" + encodeURIComponent(info.name)}, "Download transcript");
+                              href: "/api/v1/terminal/sessions/" + encodeURIComponent(session.id) +
+                                    "/transcript?target=" + encodeURIComponent(info.name)}, "Download transcript");
     const output = el("pre", {className: "mast-term-output font-monospace", tabIndex: 0,
                               "aria-label": "Output of " + info.name, "aria-live": "polite"});
     const card = el("div", {className: "card mast-term-pane"},
@@ -84,13 +84,13 @@ function addPane(info, transcript) {
 }
 
 function passwordMode() {
-    // A ticked appliance that asks for a password: the next line is one
+    // A ticked target that asks for a password: the next line is one
     const asking = [...panes.values()].some((p) => p.check.checked && p.info.password_prompt);
     const input = q("[data-line]");
     input.type = asking ? "password" : "text";
     q("[data-line-help]").textContent = asking
-        ? "An appliance asks for a password: what you type is sent, not shown, and kept nowhere."
-        : "Enter sends the line to the ticked appliances. Up and Down go through the lines sent. Ctrl-C stops a line that is still running.";
+        ? "A target asks for a password: what you type is sent, not shown, and kept nowhere."
+        : "Enter sends the line to the ticked targets. Up and Down go through the lines sent. Ctrl-C stops a line that is still running.";
     return asking;
 }
 
@@ -99,15 +99,15 @@ function showSession(answer, transcripts) {
     panes.clear();
     q("[data-panes]").replaceChildren();
     q("[data-tabs]").replaceChildren();
-    for (const info of answer.appliances) addPane(info, transcripts ? transcripts[info.name] : info.banner);
+    for (const info of answer.targets) addPane(info, transcripts ? transcripts[info.name] : info.banner);
     q("[data-start]").classList.add("d-none");
     q("[data-session]").classList.remove("d-none");
-    q("[data-session-text]").replaceChildren("Session of " + answer.appliances.length + " appliance(s), recorded as the job ",
+    q("[data-session-text]").replaceChildren("Session of " + answer.targets.length + " target(s), recorded as the job ",
         el("a", {href: "/jobs/" + encodeURIComponent(answer.job_id)}, answer.job_id.slice(0, 8)), ".");
-    q("[data-download-all]").href = "/api/v1/ssh/sessions/" + encodeURIComponent(answer.id) + "/transcript";
-    showPane(answer.appliances[0].name);
+    q("[data-download-all]").href = "/api/v1/terminal/sessions/" + encodeURIComponent(answer.id) + "/transcript";
+    showPane(answer.targets[0].name);
     passwordMode();
-    setState("Connected to " + answer.appliances.filter((a) => a.connected).length + " of " + answer.appliances.length);
+    setState("Connected to " + answer.targets.filter((a) => a.connected).length + " of " + answer.targets.length);
     q("[data-line]").focus();
 }
 
@@ -126,7 +126,7 @@ function ended(text) {
 async function loadSessions() {
     let answer;
     try {
-        answer = await api.get("/ssh/sessions");
+        answer = await api.get("/terminal/sessions");
     } catch (error) {
         failed(error);
         return;
@@ -134,7 +134,7 @@ async function loadSessions() {
     const select = q("[data-attach]");
     select.replaceChildren(el("option", {value: ""}, "Attach to an open session…"),
         ...answer.sessions.map((s) => el("option", {value: s.id},
-            s.appliances.map((a) => a.name).join(", ") + " (" + new Date(s.opened_at).toLocaleTimeString() + ")")));
+            s.targets.map((a) => a.name).join(", ") + " (" + new Date(s.opened_at).toLocaleTimeString() + ")")));
     select.classList.toggle("d-none", !answer.sessions.length);
     // A reload attaches to the session of this tab again, if it is open
     const mine = sessionStorage.getItem("mast.terminal");
@@ -145,10 +145,10 @@ async function loadSessions() {
 
 async function attach(id) {
     try {
-        const answer = await api.get("/ssh/sessions/" + encodeURIComponent(id));
+        const answer = await api.get("/terminal/sessions/" + encodeURIComponent(id));
         sessionStorage.setItem("mast.terminal", answer.id);
         showError(errorBox, null);
-        showSession(answer, Object.fromEntries(answer.appliances.map((a) => [a.name, a.transcript])));
+        showSession(answer, Object.fromEntries(answer.targets.map((a) => [a.name, a.transcript])));
     } catch (error) {
         failed(error);
     }
@@ -162,18 +162,18 @@ q("[data-open-form]").addEventListener("submit", async (event) => {
     event.preventDefault();
     const names = targets.appliances();
     if (!names.length) {
-        failed(new Error("Add the appliances to the target bar first."));
+        failed(new Error("Add the targets to the target bar first."));
         return;
     }
-    const body = {appliances: names, domain: event.target.elements.domain.value};
+    const body = {targets: names, options: shellOptions()};
     const stored = targets.storedCredential();
     if (stored) body.credential = stored;
     else body.credentials = targets.credentials();
     const button = q("[data-open]");
     button.disabled = true;
-    setState("Connecting to " + names.length + " appliance(s)…");
+    setState("Connecting to " + names.length + " target(s)…");
     try {
-        const answer = await api.post("/ssh/sessions", body);
+        const answer = await api.post("/terminal/sessions", body);
         sessionStorage.setItem("mast.terminal", answer.id);
         showError(errorBox, null);
         showSession(answer, null);
@@ -189,7 +189,7 @@ q("[data-disconnect]").addEventListener("click", async () => {
     if (!session) return;
     const job = session.job_id;
     try {
-        await api.del("/ssh/sessions/" + encodeURIComponent(session.id));
+        await api.del("/terminal/sessions/" + encodeURIComponent(session.id));
     } catch (error) {
         if (error.status !== 404) {
             failed(error);
@@ -201,11 +201,10 @@ q("[data-disconnect]").addEventListener("click", async () => {
 });
 
 async function doReconnect(pane) {
-    const body = {appliance: pane.info.name, credentials: targets.credentials(),
-                  domain: q("#t-domain").value};
+    const body = {target: pane.info.name, credentials: targets.credentials()};
     pane.reconnect.disabled = true;
     try {
-        const answer = await api.post("/ssh/sessions/" + encodeURIComponent(session.id) + "/reconnect", body);
+        const answer = await api.post("/terminal/sessions/" + encodeURIComponent(session.id) + "/reconnect", body);
         pane.info = answer;
         append(pane, answer.error ? "[" + answer.error + "]" : answer.banner);
         pane.check.checked = answer.connected;
@@ -238,12 +237,12 @@ function showResults(line) {
 }
 
 async function follow(line) {
-    // A 202: ask again until every appliance has answered
+    // A 202: ask again until every target has answered
     while (session && !line.finished) {
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
         if (!session) return;
         try {
-            line = await api.get("/ssh/sessions/" + encodeURIComponent(session.id) + "/lines/" + line.number);
+            line = await api.get("/terminal/sessions/" + encodeURIComponent(session.id) + "/lines/" + line.number);
         } catch (error) {
             if (error.status === 404) ended("The session was closed (idle, too old, or cancelled).");
             else failed(error);
@@ -260,7 +259,7 @@ q("[data-line-form]").addEventListener("submit", async (event) => {
     const text = input.value;
     const chosen = [...panes.values()].filter((p) => p.check.checked && p.info.connected);
     if (!chosen.length) {
-        failed(new Error("Tick at least one connected appliance."));
+        failed(new Error("Tick at least one connected target."));
         return;
     }
     const secret = passwordMode();
@@ -274,8 +273,8 @@ q("[data-line-form]").addEventListener("submit", async (event) => {
     }
     running += 1;
     try {
-        const line = await api.post("/ssh/sessions/" + encodeURIComponent(session.id) + "/lines",
-                                    {line: text, appliances: chosen.map((p) => p.info.name)});
+        const line = await api.post("/terminal/sessions/" + encodeURIComponent(session.id) + "/lines",
+                                    {line: text, targets: chosen.map((p) => p.info.name)});
         showResults(line);
         await follow(line);
     } catch (error) {
@@ -293,7 +292,7 @@ async function interrupt() {
     const names = [...panes.values()].filter((p) => p.busy).map((p) => p.info.name);
     if (!names.length) return;
     try {
-        await api.post("/ssh/sessions/" + encodeURIComponent(session.id) + "/interrupt", {appliances: names});
+        await api.post("/terminal/sessions/" + encodeURIComponent(session.id) + "/interrupt", {targets: names});
     } catch (error) {
         failed(error);
     }

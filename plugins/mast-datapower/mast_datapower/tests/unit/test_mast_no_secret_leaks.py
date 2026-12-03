@@ -306,10 +306,9 @@ class TestNoSecretLeaks(WebCase):
         return job_ids
 
     def use_a_terminal(self, operator):
-        from mast_datapower.ssh import page as terminal_page
-        from mast_datapower.ssh import sessions
-        from mast_datapower.tests.unit.test_mast_datapower_ssh_terminal import (
-            FakeShell)
+        from mast.terminal import page as terminal_page
+        from mast.terminal import sessions
+        from mast.testsuite.unit.test_mast_terminal import FakeShell
         manager = sessions.SessionManager(
             shell_factory=FakeShell,
             settings_=sessions.Settings(connect_timeout=2),
@@ -318,19 +317,19 @@ class TestNoSecretLeaks(WebCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(manager.close_all)
-        answer = self.call("POST", "/ssh/sessions", {
-            "appliances": ["dp-fake"],
+        answer = self.call("POST", "/terminal/sessions", {
+            "targets": ["dp-fake"],
             "credentials": [USERNAME + ":" + self.markers[1]]},
             client=operator, status=201)
         session = answer.get_json()
-        base = "/ssh/sessions/" + session["id"]
+        base = "/terminal/sessions/" + session["id"]
         for line in ("show clock", "ask", self.markers[0]):
             self.call("POST", base + "/lines", {"line": line},
                       client=operator, status=200)
         self.call("GET", base, client=operator, status=200)
-        self.call("GET", "/ssh/sessions", client=operator, status=200)
+        self.call("GET", "/terminal/sessions", client=operator, status=200)
         self.call("GET", base + "/lines/3", client=operator, status=200)
-        for query in ("", "?appliance=dp-fake"):
+        for query in ("", "?target=dp-fake"):
             self.call("GET", base + "/transcript" + query, client=operator,
                       status=200)
         self.terminal_id = session["id"]

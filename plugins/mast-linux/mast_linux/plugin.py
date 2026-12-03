@@ -63,13 +63,20 @@ LINUX = Kind(
                        "one (web1.example.com:443 shop.example.com). "
                        "MAST connects to each, as a client."),
     ),
-    endpoints=(Endpoint("ssh", "ssh", "ssh_port", "SSH"),))
+    endpoints=(Endpoint("ssh", "ssh", "ssh_port", "SSH"),),
+    terminal="mast_linux.terminal:LinuxShell")
 
-# Every command of the plugin only reads
+# Every command of the plugin only reads, but the terminal (a change: it
+# needs w)
 GROUPS = (
     Group("linux-reader",
-          "Run the Linux commands (they all only read), on every host.",
+          "Run the Linux commands that only read, on every host.",
           ({"path": "mast/linux/*", "allow": ["r", "x"],
+            "scope": {"all": True}},)),
+    Group("linux-operator",
+          "Open a terminal on every host (the Terminal page): a shell "
+          "that can change anything.",
+          ({"path": "mast/linux/terminal", "allow": ["r", "w", "x"],
             "scope": {"all": True}},)),
 )
 

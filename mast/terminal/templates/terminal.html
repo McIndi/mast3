@@ -5,21 +5,24 @@
 <script type="module" src="{{ url_for('terminal_page.static', filename='terminal.js') }}"></script>{% endblock %}
 {% block targetbar %}{% include "targetbar.html" %}{% endblock %}
 {% block content %}
-{% set help %}The DataPower CLI of the appliances of the target bar, side by side: each line goes to every appliance that is ticked.
-    {% if may_store %}Log in with the user name and password of the target bar, or a stored credential of purpose change (its appliances need a pinned SSH host key).{% else %}Log in with the user name and password of the target bar.{% endif %}
+{% set help %}An SSH shell on each target of the target bar, side by side: each line goes to every target that is ticked. A session has targets of one kind{% if shells %} ({{ shells|map(attribute="title")|join(", ") }}){% endif %}.
+    {% if may_store %}Log in with the user name and password of the target bar, or a stored credential of purpose change (its targets need a pinned SSH host key).{% else %}Log in with the user name and password of the target bar.{% endif %}
     Each session is a job: its lines and answers are on the Jobs page, without passwords.{% endset %}
 {% call ui.page_header("Terminal", help=help) %}
     <span class="small text-body-secondary" data-state aria-live="polite"></span>
 {% endcall %}
 {{ ui.alerts(notice=false) }}
 
-<section data-start>
+{% if not shells %}<p class="text-body-secondary">No kind of target that you may open a terminal on has one. The plugins give the terminals of their kinds (DataPower appliances, Linux hosts).</p>{% endif %}
+<section data-start{% if not shells %} hidden{% endif %}>
     <form class="row g-2 align-items-end" data-open-form>
+        {% for shell in shells %}{% for option in shell.options %}
         <div class="col-6 col-sm-4 col-lg-3">
-            <label class="form-label small mb-0" for="t-domain">Domain</label>
-            <input class="form-control form-control-sm" id="t-domain" name="domain" value="default" autocomplete="off">
+            <label class="form-label small mb-0" for="t-{{ shell.kind }}-{{ option.name }}">{{ option.label }} <span class="text-body-secondary">({{ shell.title }})</span></label>
+            <input class="form-control form-control-sm" id="t-{{ shell.kind }}-{{ option.name }}" data-shell-option="{{ option.name }}" value="{{ option.default }}" autocomplete="off"{% if option.help %} title="{{ option.help }}"{% endif %}>
         </div>
-        <div class="col-6 col-sm-8 col-lg-9 d-flex flex-wrap gap-2">
+        {% endfor %}{% endfor %}
+        <div class="col d-flex flex-wrap gap-2">
             <button class="btn btn-sm btn-primary" type="submit" data-open>Open session</button>
             <select class="form-select form-select-sm w-auto d-none" aria-label="Open sessions" data-attach></select>
         </div>
@@ -39,9 +42,9 @@
             <span class="input-group-text font-monospace" aria-hidden="true">&gt;</span>
             <input class="form-control font-monospace" name="line" data-line aria-label="Command line" aria-describedby="t-line-help" spellcheck="false" autocapitalize="off">
             <button class="btn btn-primary" type="submit" data-send>Send</button>
-            <button class="btn btn-outline-secondary" type="button" data-interrupt title="Send Ctrl-C to the appliances that are still running">Ctrl-C</button>
+            <button class="btn btn-outline-secondary" type="button" data-interrupt title="Send Ctrl-C to the targets that are still running">Ctrl-C</button>
         </div>
-        <div class="form-text" id="t-line-help" data-line-help>Enter sends the line to the ticked appliances. Up and Down go through the lines sent. Ctrl-C stops a line that is still running.</div>
+        <div class="form-text" id="t-line-help" data-line-help>Enter sends the line to the ticked targets. Up and Down go through the lines sent. Ctrl-C stops a line that is still running.</div>
     </form>
 </section>
 {% endblock %}

@@ -197,7 +197,7 @@ address and ports), with SSH on. Pin both (`mast targets pin -n NAME`).
     # Up and Down: the lines sent (not the password).
     # Reload the page: it attaches to the session, with its output.
     # Download transcript: no password in it.
-    # Jobs page: the ssh.terminal job, running, with "> show clock" and
+    # Jobs page: the datapower.terminal job, running, with "> show clock" and
     # each answer. Disconnect: the job succeeded, with the transcript.
     # Open three sessions (three tabs); the fourth is refused.
     # Leave one idle for 15 minutes: it closes (its job says why).
@@ -205,9 +205,14 @@ address and ports), with SSH on. Pin both (`mast targets pin -n NAME`).
     # As an admin, choose a stored credential of purpose change: it
     # opens only when both host keys are pinned; a collect credential
     # is refused. An operator does not see the stored credentials there.
-    # mast datapower ssh -a dp-a --credential NAME: a job ssh.terminal with each
+    # mast datapower ssh -a dp-a --credential NAME: a job datapower.terminal with each
     # line; the credential's Uses list it.
     # Phone width, dark theme: tabs, one pane at a time.
+    # Linux: two hosts in the target bar (a user in linux-operator), Open
+    # session: two panes with the prompt user@host:~$. "uname -a" goes to
+    # both; "sudo -k; sudo true" asks for a password (a password field,
+    # ******** in the job). A dp and a Linux host together: refused (one
+    # kind per session). The job is linux.terminal.
 
 # Phase C: the crypto inventory
 

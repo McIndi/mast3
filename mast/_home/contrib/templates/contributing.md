@@ -123,9 +123,9 @@ imports nothing else of the plugin) says what the plugin is:
         commands="mast_datapower.commands:cli",
         kinds=(Kind("datapower", "IBM DataPower appliance",
                     capabilities=(COLLECT_CRYPTO, TEST_CREDENTIALS,
-                                  COLLECT_STATUS)),),
-        monitors=(MONITOR,),
-        pages=("mast_datapower.ssh.page:page",))
+                                  COLLECT_STATUS),
+                    terminal="mast_datapower.ssh.shell:DataPowerShell"),),
+        monitors=(MONITOR,))
 
 * `provider` is the name of its entry point, a lower-case name that is
 not a root of core (`mast.roots.RESERVED`).
@@ -352,15 +352,18 @@ are plain ES modules (`static/js`): there is no build step, and
 Bootstrap 5.3 is vendored in `static/vendor`. Use `api.js` to call the
 API (it sends the CSRF token) and `el()` to make elements: text from
 the server goes in as text, never as HTML.
-* The core pages are Jobs, Commands and Admin (`mast/web/pages`). A
-DataPower page belongs in `plugins/mast-datapower/mast_datapower`, with its templates and
-scripts in its package: give the blueprint a `template_folder` and a
-`static_folder`, list them in `package-data`, and import the core
-modules by their path (`import {api, el} from "/static/js/api.js"`). The
-static files of a page need no login, as those of the app do. The
-terminal page of DataPower (`plugins/mast-datapower/mast_datapower/ssh/page.py`) is an
-example. To show the status of a target, give its kind a monitor with a
-panel (see the Plugin Author's Guide) rather than a page.
+* The core pages are in `mast/web/pages`, `mast/crypto` and
+`mast/terminal`. A page of a plugin belongs in its package, with its
+templates and scripts: give the blueprint a `template_folder` and a
+`static_folder`, list them in `package-data`, build it with the shared
+pieces (`mast.web.page` says how), and import the core modules by their
+path (`import {api, el} from "/static/js/api.js"`). The static files of
+a page need no login, as those of the app do. The Crypto page
+(`mast/crypto/page.py`) is an example. Before a page, look for a
+contract of core: to show the status of a target, give its kind a
+monitor with a panel (see the Plugin Author's Guide); for a terminal on
+its targets, give its kind a shell (`Kind.terminal`, see
+`mast.terminal.shell`).
 
 ## Widgets
 

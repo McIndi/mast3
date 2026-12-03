@@ -6,8 +6,9 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the Terminal page (`mast_datapower.ssh.sessions` and
-`mast_datapower.ssh.page`), with a fake shell in place of SSH.
+Unit tests for the Terminal page (`mast.terminal`), with a fake shell
+in place of SSH, on DataPower appliances (the shell of a session is the
+DataPower one, `mast_datapower.ssh.shell`, but for its SSH).
 """
 import os
 import tempfile
@@ -18,8 +19,10 @@ from unittest import mock
 from mast import jobs, registry
 from mast.auth import users
 from mast.credentials import store as credentials
-from mast_datapower.ssh import page as terminal_page
-from mast_datapower.ssh import sessions
+from mast.terminal import page as terminal_page
+from mast.terminal import sessions
+from mast.terminal.shell import is_password_prompt
+from mast_datapower.ssh.shell import DataPowerShell
 from mast.jobs.auth import Principal
 from mast.testsuite.unit.test_mast_credentials import ADMIN, role_users
 from mast.testsuite.unit.registry_helpers import register
@@ -38,10 +41,11 @@ class FakeShell(object):
     delays = {}
     made = []
 
-    def __init__(self, name, username, password):
+    def __init__(self, target, login, options):
         from mast.cli.results import using_stored_credential
-        self.name = name
-        self.password = password
+        self.name = target.name
+        self.password = login.password
+        self.options = options
         self.stored = using_stored_credential()
         self.closed = False
         self.asking = False
@@ -53,7 +57,7 @@ class FakeShell(object):
     def prompt(self):
         return "{}# ".format(self.name)
 
-    def connect(self, domain, timeout):
+    def connect(self, timeout):
         if self.name.startswith("down"):
             raise ConnectionRefusedError("refused")
         return "Welcome to {}\r\nlogin: admin\r\nPassword: {}\r\n{}".format(
@@ -115,9 +119,10 @@ class TerminalCase(WebCase):
         kw.setdefault("credentials", ["admin:" + PASSWORD])
         # A session is a job, and jobs run only on registered targets
         register(*names)
+        targets = [registry.by_name(name) for name in names]
         return self.manager.open(user or self.operator,
-                                 principal or self.as_operator, list(names),
-                                 **kw)
+                                 principal or self.as_operator,
+                                 DataPowerShell, targets, **kw)
 
     def everything(self, session):
         """Every place a session leaves text: its events, its result,
@@ -385,17 +390,17 @@ class TestTerminalPage(WebCase):
                            headers={"X-CSRF-Token": self.token(client)})
 
     def open(self, client, **body):
-        body.setdefault("appliances", ["dp1", "dp2"])
+        body.setdefault("targets", ["dp1", "dp2"])
         # A session is a job, and jobs run only on registered targets
-        register(*body["appliances"])
+        register(*[n for n in body["targets"] if n[0].isalpha()])
         if "credential" not in body:
             body.setdefault("credentials", ["admin:" + PASSWORD])
-        return self.call(client, "POST", "/ssh/sessions", body)
+        return self.call(client, "POST", "/terminal/sessions", body)
 
     def test_a_viewer_has_no_terminal(self):
         viewer = self.client_as("viewer")
         self.assertEqual(viewer.get("/terminal").status_code, 403)
-        self.assertEqual(self.call(viewer, "GET", "/ssh/sessions")
+        self.assertEqual(self.call(viewer, "GET", "/terminal/sessions")
                          .status_code, 403)
         self.assertEqual(self.open(viewer).status_code, 403)
         page = viewer.get("/crypto").get_data(as_text=True)
@@ -426,7 +431,7 @@ class TestTerminalPage(WebCase):
         answer = self.open(operator)
         self.assertEqual(answer.status_code, 201, answer.get_json())
         found = answer.get_json()
-        self.assertEqual([a["connected"] for a in found["appliances"]],
+        self.assertEqual([a["connected"] for a in found["targets"]],
                          [True, True])
         self.assertNotIn(PASSWORD, answer.get_data(as_text=True))
         # A stored credential is for whom a set lets use it
@@ -436,7 +441,7 @@ class TestTerminalPage(WebCase):
                       answer.get_json()["error"])
         # Without credentials
         self.assertEqual(self.open(operator, credentials=[]).status_code, 422)
-        self.assertEqual(self.open(operator, appliances=[]).status_code, 422)
+        self.assertEqual(self.open(operator, targets=[]).status_code, 422)
 
     def test_an_admin_with_a_stored_credential(self):
         admin = self.client_as("admin")
@@ -458,13 +463,13 @@ class TestTerminalPage(WebCase):
         # Not bound to dp3
         registry.add("dp3", "datapower", "10.0.0.3")
         answer = self.open(admin, credential="changer",
-                           appliances=["dp1", "dp3"])
+                           targets=["dp1", "dp3"])
         self.assertEqual(answer.status_code, 403)
 
     def test_lines_transcripts_and_closing(self):
         operator = self.client_as("operator")
         session = self.open(operator).get_json()
-        base = "/ssh/sessions/" + session["id"]
+        base = "/terminal/sessions/" + session["id"]
         answer = self.call(operator, "POST", base + "/lines",
                            {"line": "show clock"})
         self.assertEqual(answer.status_code, 200)
@@ -473,23 +478,23 @@ class TestTerminalPage(WebCase):
         self.assertTrue(line["finished"])
         self.assertEqual(line["results"]["dp2"]["output"],
                          "show clock\nout of dp2\ndp2# ")
-        self.assertEqual(self.call(operator, "GET", base + "/lines/1?appliance=dp1")
+        self.assertEqual(self.call(operator, "GET", base + "/lines/1?target=dp1")
                          .get_json()["results"].keys(), {"dp1"})
         self.assertEqual(self.call(operator, "GET", base + "/lines/9")
                          .status_code, 404)
         self.assertEqual(self.call(operator, "POST", base + "/lines",
                                    {"line": "a\nb"}).status_code, 422)
         self.assertEqual(self.call(operator, "POST", base + "/lines",
-                                   {"line": "x", "appliances": ["dp9"]})
+                                   {"line": "x", "targets": ["dp9"]})
                          .status_code, 422)
         # A reload finds it, with what it showed
-        listed = self.call(operator, "GET", "/ssh/sessions").get_json()
+        listed = self.call(operator, "GET", "/terminal/sessions").get_json()
         self.assertEqual([s["id"] for s in listed["sessions"]],
                          [session["id"]])
         again = self.call(operator, "GET", base).get_json()
-        self.assertIn("out of dp1", again["appliances"][0]["transcript"])
+        self.assertIn("out of dp1", again["targets"][0]["transcript"])
         # The transcript as a file, without the password
-        answer = operator.get("/api/v1" + base + "/transcript?appliance=dp1")
+        answer = operator.get("/api/v1" + base + "/transcript?target=dp1")
         self.assertEqual(answer.status_code, 200)
         self.assertIn("attachment", answer.headers["Content-Disposition"])
         self.assertIn("-dp1.txt", answer.headers["Content-Disposition"])
@@ -516,7 +521,7 @@ class TestTerminalPage(WebCase):
         FakeShell.delays = {"dp2": 30}
         operator = self.client_as("operator")
         session = self.open(operator).get_json()
-        base = "/ssh/sessions/" + session["id"]
+        base = "/terminal/sessions/" + session["id"]
         with mock.patch.object(sessions, "WAIT_SECONDS", 0.3):
             answer = self.call(operator, "POST", base + "/lines",
                                {"line": "show clock"})
@@ -532,14 +537,47 @@ class TestTerminalPage(WebCase):
         self.assertEqual(answer.status_code, 200)
         self.assertIn("^C", answer.get_json()["results"]["dp2"]["output"])
 
-    def test_the_most_appliances_in_a_session(self):
+    def test_the_most_targets_in_a_session(self):
         self.manager._settings = sessions.Settings(
-            connect_timeout=2, max_appliances_per_session=2)
+            connect_timeout=2, max_targets_per_session=2)
         operator = self.client_as("operator")
-        answer = self.open(operator, appliances=["dp1", "dp2", "10.0.0.9"])
+        register("dp3")
+        answer = self.open(operator, targets=["dp1", "dp2", "dp3"])
         self.assertEqual(answer.status_code, 422)
-        self.assertIn("at most 2 appliances", answer.get_json()["error"])
+        self.assertIn("at most 2 targets", answer.get_json()["error"])
         self.assertEqual(self.open(operator).status_code, 201)
+
+    def test_a_session_has_targets_of_one_kind(self):
+        admin = self.client_as("admin")
+        registry.add("lx1", "linux", "10.0.0.7")
+        answer = self.open(admin, targets=["dp1", "lx1"])
+        self.assertEqual(answer.status_code, 422)
+        self.assertIn("one session for each: dp1; lx1",
+                      answer.get_json()["error"])
+        # A kind without a shell
+        registry.add("port1", "endpoint", "10.0.0.8",
+                     attributes={"port": 443})
+        answer = self.open(admin, targets=["port1"])
+        self.assertEqual(answer.status_code, 422)
+        self.assertIn("endpoint has no terminal", answer.get_json()["error"])
+
+    def test_the_options_of_the_shell(self):
+        operator = self.client_as("operator")
+        page = operator.get("/terminal").get_data(as_text=True)
+        # The domain of the DataPower shell, with the title of the kind
+        self.assertIn('data-shell-option="domain"', page)
+        self.assertIn("(IBM DataPower", page)
+        answer = self.open(operator, targets=["dp1"],
+                           options={"domain": "prod", "other": "x"})
+        self.assertEqual(answer.status_code, 201, answer.get_json())
+        self.assertEqual(FakeShell.made[-1].options, {"domain": "prod"})
+        # A value with a line break would type a second line: the default
+        answer = self.open(operator, targets=["dp1"],
+                           options={"domain": "a\nb"})
+        self.assertEqual(FakeShell.made[-1].options, {"domain": "default"})
+        job = jobs.get(answer.get_json()["job_id"])
+        self.assertEqual((job.command, job.params["appliances"]),
+                         ("datapower.terminal", ["dp1"]))
 
     def test_four_sessions_are_too_many(self):
         operator = self.client_as("operator")
@@ -576,178 +614,26 @@ class TestHelpers(TerminalCase):
         for prompt in ("Password: ", "Enter password", "login\nPassword:",
                        "Please enter new password: ",
                        "Please re-enter new password to confirm: "):
-            self.assertTrue(sessions.is_password_prompt(prompt), prompt)
+            self.assertTrue(is_password_prompt(prompt), prompt)
         for prompt in ("dp1# ", "show password-map\ndp1# ", ""):
-            self.assertFalse(sessions.is_password_prompt(prompt), prompt)
+            self.assertFalse(is_password_prompt(prompt), prompt)
 
     def test_settings_from_ssh_conf(self):
         found = sessions.settings()
         self.assertEqual((found.idle_minutes, found.max_hours,
                           found.max_sessions_per_user,
-                          found.max_appliances_per_session,
+                          found.max_targets_per_session,
                           found.command_timeout),
                          (15, 8, 3, 20, 120))
+        # The name of 4.0.0-rc2, in a local ssh.conf, wins over the
+        # default of the new name
+        import configparser
+        parsed = configparser.ConfigParser()
+        parsed.read_string("[ssh]\nmax_targets_per_session = 20\n"
+                           "max_appliances_per_session = 5\n")
+        with mock.patch("mast.config.get_config", return_value=parsed):
+            self.assertEqual(sessions.settings().max_targets_per_session, 5)
 
 
 class TestSessionsPostgres(PostgresMixin, TestSessions):
     pass
-
-
-class TestMastSsh(TerminalCase):
-    """mast datapower ssh on the command line: --credential, and a line typed at
-    a password prompt."""
-
-    def setUp(self):
-        super().setUp()
-        role_users(self)
-        key_file = os.path.join(tempfile.mkdtemp(dir=self.tmp), "k")
-        patcher = mock.patch("mast.jobs.config.credentials_key_file",
-                             return_value=key_file)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        registry.add("dp1", "datapower", "10.0.0.1")
-        credentials.create("changer", "admin", PASSWORD, "change", ["dp1"],
-                           principal=ADMIN)
-        credentials.create("collector", "reader", PASSWORD, "collect",
-                           ["dp1"], principal=ADMIN)
-
-    def recorder(self, name):
-        from mast_datapower.ssh.interactive import _Recorder
-        return _Recorder(name, ["dp1"])
-
-    def test_a_stored_credential_needs_change_and_a_pinned_host_key(self):
-        with self.assertRaises(jobs.Forbidden) as caught:
-            self.recorder("changer")
-        self.assertIn("not pinned: dp1", str(caught.exception))
-        registry.pin("dp1", "ssh", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKq0nO"
-                         "D5u6bKLmP8nkdLqyKKUvG9SkGKDYS2Hh6S1hHi", "admin")
-        with self.assertRaises(jobs.Forbidden):
-            self.recorder("collector")
-        recorder = self.recorder("changer")
-        self.assertEqual(recorder.credentials, ["admin:" + PASSWORD])
-        self.assertEqual([u.job_id for u in credentials.uses("changer")],
-                         [recorder.job_id])
-        recorder.line("show clock\n")
-        recorder.line("Typed-secret\n", secret=True)
-        recorder.line("echo {}\n".format(PASSWORD))
-        recorder.finish()
-        job = jobs.get(recorder.job_id)
-        self.assertEqual((job.command, job.status),
-                         ("datapower.terminal", jobs.SUCCEEDED))
-        events = [e.message for e in jobs.events(recorder.job_id)]
-        self.assertIn("> show clock", events)
-        self.assertIn("> ********", events)
-        self.assertIn("> echo ********", events)
-        self.assertNotIn("Typed-secret", "\n".join(events))
-
-    def test_a_secret_line_is_not_logged(self):
-        import logging
-        from mast_datapower.datapower import DataPower
-
-        class Channel(object):
-            def __init__(self):
-                self.sent = []
-                self.answer = []
-
-            def sendall(self, text):
-                self.sent.append(text)
-                self.answer = [b"\r\nxi52# "]
-
-            def recv_ready(self):
-                return bool(self.answer)
-
-            def recv(self, size):
-                return self.answer.pop(0)
-
-        appliance = DataPower("dp1", "admin:" + PASSWORD)
-        appliance._ssh_conn = Channel()
-        records = []
-        handler = logging.Handler()
-        handler.emit = records.append
-        loggers = [logging.getLogger(n) for n in
-                   ("audit", "DataPower.dp1", "DataPower.10.0.0.1")]
-        for logger in loggers:
-            logger.addHandler(handler)
-            self.addCleanup(logger.removeHandler, handler)
-        with mock.patch.object(DataPower, "ssh_is_connected",
-                               return_value=True):
-            appliance.ssh_issue_command("Typed-secret", secret=True)
-        self.assertEqual(appliance._ssh_conn.sent, ["Typed-secret\n"])
-        logged = "\n".join(r.getMessage() for r in records)
-        self.assertIn("********", logged)
-        self.assertNotIn("Typed-secret", logged)
-
-    def test_a_login_prompt_that_comes_late(self):
-        # The banner comes first and "login:" 0.3 s later. The username
-        # is sent only after the prompt, so each answer of the login is
-        # read with its own line, and the welcome is not in the answer
-        # of the first command.
-        import sys
-        from mast_datapower.datapower import DataPower
-        module = sys.modules["mast_datapower.datapower.DataPower"]
-
-        class Channel(object):
-            def __init__(self):
-                self.sent = []
-                now = time.monotonic()
-                self.chunks = [(now, b"Unauthorized access prohibited.\r\n"),
-                               (now + 0.3, b"login: ")]
-
-            def _due(self):
-                return bool(self.chunks) and \
-                    self.chunks[0][0] <= time.monotonic()
-
-            def recv_ready(self):
-                return self._due()
-
-            def recv(self, size):
-                if not self.chunks:
-                    raise AssertionError("read with nothing to come")
-                while not self._due():
-                    time.sleep(0.01)
-                return self.chunks.pop(0)[1]
-
-            def sendall(self, text):
-                self.sent.append(text)
-                answers = {
-                    "admin\n": [b"admin\r\n", b"Password: "],
-                    PASSWORD + "\n": [
-                        b"\r\n", b"Welcome to IBM DataPower Gateway "
-                        b"console configuration.\r\n\r\nidg# "],
-                }.get(text, [text.encode() + b"\r\n10:00:00\r\nidg# "])
-                # It answers after what it still has to send, as the
-                # appliance reads a line only at its prompt, and slower
-                # than ssh_issue_command looks (every 0.25 s)
-                start = max([time.monotonic()] +
-                            [due for due, _ in self.chunks])
-                self.chunks += [(start + 0.3 * (i + 1), answer)
-                                for i, answer in enumerate(answers)]
-
-        class Client(object):
-            def set_missing_host_key_policy(self, policy):
-                pass
-
-            def connect(self, *args, **kwargs):
-                pass
-
-            def get_transport(self):
-                return mock.Mock()
-
-            def invoke_shell(self):
-                # The clock of the banner starts here, not before the
-                # configuration is read
-                return Channel()
-
-        appliance = DataPower("dp1", "admin:" + PASSWORD)
-        with mock.patch.object(module.paramiko, "SSHClient", Client), \
-                mock.patch.object(DataPower, "ssh_is_connected",
-                                  return_value=True):
-            banner = appliance.ssh_connect(timeout=10)
-            clock = appliance.ssh_issue_command("show clock")
-        self.assertEqual(appliance._ssh_conn.sent,
-                         ["admin\n", PASSWORD + "\n", "show clock\n"])
-        self.assertIn("Welcome", banner)
-        self.assertTrue(banner.strip().endswith("idg#"), banner)
-        self.assertFalse(sessions.is_password_prompt(banner))
-        self.assertNotIn("Welcome", clock)
-        self.assertIn("10:00:00", clock)

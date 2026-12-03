@@ -1,0 +1,183 @@
+# This file is part of McIndi's Automated Solutions Tool (MAST).
+#
+# SPDX-License-Identifier: BUSL-1.1
+# MAST is licensed under the Business Source License 1.1. The LICENSE
+# file of its distribution has the terms and the Additional Use Grant.
+#
+# Copyright 2015-2026, McIndi Solutions, All rights reserved.
+"""
+Unit tests for `mast datapower ssh` (`mast_datapower.ssh.interactive`)
+and the SSH login of `DataPower`.
+"""
+import os
+import tempfile
+import time
+from unittest import mock
+
+from mast import jobs, registry
+from mast.credentials import store as credentials
+from mast.terminal.shell import is_password_prompt
+from mast.testsuite.unit.test_mast_credentials import ADMIN, role_users
+from mast.testsuite.unit.web_helpers import WebCase
+
+PASSWORD = "Pw-of-the-login-7"
+
+
+class TestMastSsh(WebCase):
+    """mast datapower ssh on the command line: --credential, and a line typed at
+    a password prompt."""
+
+    def setUp(self):
+        super().setUp()
+        role_users(self)
+        key_file = os.path.join(tempfile.mkdtemp(dir=self.tmp), "k")
+        patcher = mock.patch("mast.jobs.config.credentials_key_file",
+                             return_value=key_file)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        registry.add("dp1", "datapower", "10.0.0.1")
+        credentials.create("changer", "admin", PASSWORD, "change", ["dp1"],
+                           principal=ADMIN)
+        credentials.create("collector", "reader", PASSWORD, "collect",
+                           ["dp1"], principal=ADMIN)
+
+    def recorder(self, name):
+        from mast_datapower.ssh.interactive import _Recorder
+        return _Recorder(name, ["dp1"])
+
+    def test_a_stored_credential_needs_change_and_a_pinned_host_key(self):
+        with self.assertRaises(jobs.Forbidden) as caught:
+            self.recorder("changer")
+        self.assertIn("not pinned: dp1", str(caught.exception))
+        registry.pin("dp1", "ssh", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKq0nO"
+                         "D5u6bKLmP8nkdLqyKKUvG9SkGKDYS2Hh6S1hHi", "admin")
+        with self.assertRaises(jobs.Forbidden):
+            self.recorder("collector")
+        recorder = self.recorder("changer")
+        self.assertEqual(recorder.credentials, ["admin:" + PASSWORD])
+        self.assertEqual([u.job_id for u in credentials.uses("changer")],
+                         [recorder.job_id])
+        recorder.line("show clock\n")
+        recorder.line("Typed-secret\n", secret=True)
+        recorder.line("echo {}\n".format(PASSWORD))
+        recorder.finish()
+        job = jobs.get(recorder.job_id)
+        self.assertEqual((job.command, job.status),
+                         ("datapower.terminal", jobs.SUCCEEDED))
+        events = [e.message for e in jobs.events(recorder.job_id)]
+        self.assertIn("> show clock", events)
+        self.assertIn("> ********", events)
+        self.assertIn("> echo ********", events)
+        self.assertNotIn("Typed-secret", "\n".join(events))
+
+    def test_a_secret_line_is_not_logged(self):
+        import logging
+        from mast_datapower.datapower import DataPower
+
+        class Channel(object):
+            def __init__(self):
+                self.sent = []
+                self.answer = []
+
+            def sendall(self, text):
+                self.sent.append(text)
+                self.answer = [b"\r\nxi52# "]
+
+            def recv_ready(self):
+                return bool(self.answer)
+
+            def recv(self, size):
+                return self.answer.pop(0)
+
+        appliance = DataPower("dp1", "admin:" + PASSWORD)
+        appliance._ssh_conn = Channel()
+        records = []
+        handler = logging.Handler()
+        handler.emit = records.append
+        loggers = [logging.getLogger(n) for n in
+                   ("audit", "DataPower.dp1", "DataPower.10.0.0.1")]
+        for logger in loggers:
+            logger.addHandler(handler)
+            self.addCleanup(logger.removeHandler, handler)
+        with mock.patch.object(DataPower, "ssh_is_connected",
+                               return_value=True):
+            appliance.ssh_issue_command("Typed-secret", secret=True)
+        self.assertEqual(appliance._ssh_conn.sent, ["Typed-secret\n"])
+        logged = "\n".join(r.getMessage() for r in records)
+        self.assertIn("********", logged)
+        self.assertNotIn("Typed-secret", logged)
+
+    def test_a_login_prompt_that_comes_late(self):
+        # The banner comes first and "login:" 0.3 s later. The username
+        # is sent only after the prompt, so each answer of the login is
+        # read with its own line, and the welcome is not in the answer
+        # of the first command.
+        import sys
+        from mast_datapower.datapower import DataPower
+        module = sys.modules["mast_datapower.datapower.DataPower"]
+
+        class Channel(object):
+            def __init__(self):
+                self.sent = []
+                now = time.monotonic()
+                self.chunks = [(now, b"Unauthorized access prohibited.\r\n"),
+                               (now + 0.3, b"login: ")]
+
+            def _due(self):
+                return bool(self.chunks) and \
+                    self.chunks[0][0] <= time.monotonic()
+
+            def recv_ready(self):
+                return self._due()
+
+            def recv(self, size):
+                if not self.chunks:
+                    raise AssertionError("read with nothing to come")
+                while not self._due():
+                    time.sleep(0.01)
+                return self.chunks.pop(0)[1]
+
+            def sendall(self, text):
+                self.sent.append(text)
+                answers = {
+                    "admin\n": [b"admin\r\n", b"Password: "],
+                    PASSWORD + "\n": [
+                        b"\r\n", b"Welcome to IBM DataPower Gateway "
+                        b"console configuration.\r\n\r\nidg# "],
+                }.get(text, [text.encode() + b"\r\n10:00:00\r\nidg# "])
+                # It answers after what it still has to send, as the
+                # appliance reads a line only at its prompt, and slower
+                # than ssh_issue_command looks (every 0.25 s)
+                start = max([time.monotonic()] +
+                            [due for due, _ in self.chunks])
+                self.chunks += [(start + 0.3 * (i + 1), answer)
+                                for i, answer in enumerate(answers)]
+
+        class Client(object):
+            def set_missing_host_key_policy(self, policy):
+                pass
+
+            def connect(self, *args, **kwargs):
+                pass
+
+            def get_transport(self):
+                return mock.Mock()
+
+            def invoke_shell(self):
+                # The clock of the banner starts here, not before the
+                # configuration is read
+                return Channel()
+
+        appliance = DataPower("dp1", "admin:" + PASSWORD)
+        with mock.patch.object(module.paramiko, "SSHClient", Client), \
+                mock.patch.object(DataPower, "ssh_is_connected",
+                                  return_value=True):
+            banner = appliance.ssh_connect(timeout=10)
+            clock = appliance.ssh_issue_command("show clock")
+        self.assertEqual(appliance._ssh_conn.sent,
+                         ["admin\n", PASSWORD + "\n", "show clock\n"])
+        self.assertIn("Welcome", banner)
+        self.assertTrue(banner.strip().endswith("idg#"), banner)
+        self.assertFalse(is_password_prompt(banner))
+        self.assertNotIn("Welcome", clock)
+        self.assertIn("10:00:00", clock)

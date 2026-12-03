@@ -141,6 +141,7 @@ include-package-data = false
 # The files that core gives a home (mast setup install)
 "mast" = ["_home/**/*", "_home/**/.*"]
 "mast.crypto" = ["templates/*", "static/*"]
+"mast.terminal" = ["templates/*", "static/*"]
 # The CycloneDX schemas, for the tests
 "mast.testsuite" = ["data/*/*"]
 # The file that the conformance plugin of the tests gives a home

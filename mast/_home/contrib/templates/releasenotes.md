@@ -13,6 +13,19 @@ are the changes of 3.x that 4.0 also has.
 
 ## Changes that need your attention
 
+* **The Terminal page is part of core** and works on Linux hosts too.
+A plugin gives the shell of each of its kinds (`Kind.terminal`, a
+`mast.terminal.shell.Shell`); DataPower's logs in to the domain of the
+page, Linux's opens the login shell of the user. A session has targets
+of one kind. Its routes are `/api/v1/terminal/sessions` (not
+`/api/v1/ssh/...`), and take `targets`, `target` and `options` (not
+`appliances`, `appliance` and `domain`). On Linux hosts it needs the
+new command `linux.terminal` (its effect is change): give it with the
+new group `linux-operator`. In `ssh.conf`,
+`max_appliances_per_session` is now `max_targets_per_session` (the old
+name is still read). The job of a DataPower session was always
+`datapower.terminal`.
+
 * **A new license.** MAST 4.0.0 and later, and its DataPower and Linux
 plugins, are licensed under the Business Source License 1.1, not the
 GPLv3. Evaluation and personal use are free, and so is production use
