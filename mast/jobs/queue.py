@@ -433,7 +433,7 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
     passive = passive or (getattr(cmd, "passive", False) and not exclusive)
     if passive and (exclusive or getattr(cmd, "exclusive", True)):
         raise NotPassive(
-            "{} can change the appliances, so its jobs cannot be "
+            "{} can change its targets, so its jobs cannot be "
             "passive".format(command))
     locked = targets + [(name, None) for name in _locks(cmd, params)]
     now = _now()

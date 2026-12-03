@@ -19,6 +19,18 @@ let active = null;
 
 function failed(error) { showError(errorBox, error); }
 
+// The options of the shells ({name: value}), from their fields. The server
+// takes those of the kind of the session, and the default for one left
+// empty
+function shellOptions() {
+    const options = {};
+    for (const field of document.querySelectorAll("[data-shell-option]")) {
+        const value = field.value.trim();
+        if (value) options[field.dataset.shellOption] = value;
+    }
+    return options;
+}
+
 function setState(text) { q("[data-state]").textContent = text; }
 
 // The panes
