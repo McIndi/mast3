@@ -308,20 +308,27 @@ poll of a fleet whose last poll still runs does nothing."""
 
 
 def _wait(future, seconds):
-    """The result of `future`, waiting up to `seconds`, and looking for a
-    cancel of the job (`mast.cli.results.checkpoint`) twice a second
-    meanwhile: a read that does not look for it itself still lets the
-    poll be cancelled."""
+    """The result of `future` (of `_in_threads`), up to `seconds` after
+    its read started (the reads run at the same time: the time of one is
+    not counted from when this waits for it), looking for a cancel of the
+    job (`mast.cli.results.checkpoint`) twice a second meanwhile: a read
+    that does not look for it itself still lets the poll be cancelled.
+    Raises `TimeoutError` (of `concurrent.futures`) when its time is
+    up. A read that has not started (every thread is busy with reads that
+    hang) is counted from when this began to wait for it."""
     import time
-    limit = time.monotonic() + seconds
+    began = time.monotonic()
     while True:
         checkpoint()
-        left = limit - time.monotonic()
+        started = getattr(future, "started", None)
+        left = (began if started is None else started) + seconds \
+            - time.monotonic()
+        if left <= 0 and not future.done():
+            raise FutureTimeout()
         try:
             return future.result(timeout=max(0, min(0.5, left)))
         except FutureTimeout:
-            if left <= 0.5:
-                raise
+            continue
 
 
 def _in_threads(fn, work, workers):
@@ -333,6 +340,7 @@ def _in_threads(fn, work, workers):
     future that was cancelled before its call started is skipped."""
     import queue
     import threading
+    import time
     futures = [Future() for _ in work]
     todo = queue.SimpleQueue()
     for index, item in enumerate(work):
@@ -347,6 +355,7 @@ def _in_threads(fn, work, workers):
             future = futures[index]
             if not future.set_running_or_notify_cancel():
                 continue
+            future.started = time.monotonic()
             try:
                 future.set_result(context.run(fn, *item))
             except BaseException as exc:
