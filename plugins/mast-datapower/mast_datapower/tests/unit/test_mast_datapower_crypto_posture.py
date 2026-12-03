@@ -1147,3 +1147,38 @@ class TestCryptoPage(WebCase):
             "GET", "/crypto/probes", client=operator).get_json()["schedules"]],
             ["crypto-probe"])
 
+    def test_the_status_shows_the_posture(self):
+        """The Status page shows the posture next to the health, as the
+        Appliances page did, to the users who may read the crypto
+        inventory of the target."""
+        self.login("viewer")
+        rows = {s["target"]: s for s in self.client.get(
+            "/api/v1/status").get_json()["statuses"]}
+        self.assertIsNone(rows["dp2"]["crypto"])
+        self.assertEqual(rows["dp1"]["crypto"]["score"], 29)
+        self.assertEqual(rows["dp1"]["crypto"]["nearest_expiry"]["name"],
+                         "old")
+        one = self.client.get("/api/v1/status/dp1").get_json()
+        self.assertEqual(one["crypto"]["score"], 29)
+        page = self.client.get("/status/dp1").get_data(as_text=True)
+        self.assertIn("Crypto posture:", page)
+        # The status, but not the crypto inventory
+        from mast import permissions
+        from mast.auth import users
+        from mast.testsuite.unit.web_helpers import PASSWORD
+        users.add("status-only", PASSWORD, [])
+        users.set_password("status-only", PASSWORD, False)
+        permissions.add_set("status-only", [
+            {"path": "mast/core/list-status", "allow": ["r", "x"]},
+            {"path": "mast/core/show-status", "allow": ["r", "x"]},
+            {"path": "mast/core/read-status", "allow": ["r"],
+             "scope": {"all": True}}])
+        permissions.add_group("status-only", sets=["status-only"])
+        permissions.add_member("status-only", "status-only")
+        self.login("status-only")
+        rows = {s["target"]: s for s in self.client.get(
+            "/api/v1/status").get_json()["statuses"]}
+        self.assertIsNone(rows["dp1"]["crypto"])
+        page = self.client.get("/status/dp1").get_data(as_text=True)
+        self.assertNotIn("Crypto posture:", page)
+

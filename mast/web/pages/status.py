@@ -71,13 +71,13 @@ def target_page(name):
     """
     from mast.jobs import auth as jobs_auth
     from mast.status import store
-    from mast.web.api import _status_target
+    from mast.web.api import _status_target, with_crypto
     from mast.web.auth import principal
     jobs_auth.authorize(principal(), "core.show-status")
     target = _status_target(name)
     if target is None:
         flask.abort(404)
-    status = store.statuses({target.id})[0]
+    status = with_crypto(store.statuses({target.id}), principal())[0]
     _, monitor = store.monitor_for(target)
     return flask.render_template(
         "status_target.html", status=status,

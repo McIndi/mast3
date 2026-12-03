@@ -439,9 +439,10 @@ poll.
     ./mast status export --format csv --since 2026-12-01 > status.csv
 
 The web UI has the **Status** page: the health of each target by fleet,
-with a chart of the last day, and a page for each target with the
-charts of its metrics from an hour to 400 days and the detail of its
-plugin. The Targets page shows the health too. The API has
+with a chart of the last day and its crypto posture (the score and the
+certificate that expires first, for the users who may read its crypto
+inventory), and a page for each target with the charts of its metrics
+from an hour to 400 days and the detail of its plugin. The Targets page shows the health too. The API has
 `GET /api/v1/status`, `GET /api/v1/status/<target>` and
 `GET /api/v1/status/<target>/history?hours=N&metric=NAME`, and for the
 settings `GET /api/v1/monitoring`, `PUT /api/v1/monitoring/<fleet>` and

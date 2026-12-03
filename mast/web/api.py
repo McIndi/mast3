@@ -945,6 +945,42 @@ def _status_target(name):
     return target
 
 
+def with_crypto(statuses, who):
+    """
+    _function_: `mast.web.api.with_crypto(statuses, who)`
+
+    Add to each status (of `mast.status.store.statuses`) `crypto`: the
+    posture score, the open findings by severity and the certificate that
+    expires first, from the newest crypto inventory of the target
+    (`mast.crypto.posture.summary`). None for a target with no inventory,
+    or whose crypto inventory `who` may not read (`r` on
+    `mast/core/crypto-inventory`). If the inventory cannot be read, the
+    statuses still come, each with None.
+    """
+    from mast import registry
+    from mast.crypto import posture
+    try:
+        found = posture.summary()
+        readable = posture.readable_targets(who)
+        ids = {t.name: t.id for t in registry.list_targets()}
+    except Exception:
+        from mast.logging import make_logger
+        make_logger("gui").exception("The crypto posture could not be read")
+        found, readable, ids = {}, set(), {}
+    for status in statuses:
+        target_id = ids.get(status["target"])
+        crypto = found.get(target_id)
+        if crypto is None or (readable is not None
+                              and target_id not in readable):
+            status["crypto"] = None
+        else:
+            status["crypto"] = {
+                "score": crypto["score"], "counts": crypto["counts"],
+                "nearest_expiry": crypto["nearest_expiry"],
+                "collected_at": crypto["collected_at"]}
+    return statuses
+
+
 @blueprint.get("/status")
 def status_list():
     """
@@ -952,8 +988,9 @@ def status_list():
 
     The status of each target whose status the user may read: its
     health and why, its values with their thresholds, and its facts
-    (see `mast.status.store.statuses`). `?fleet=`, `?kind=` and
-    `?health=` keep some of them.
+    (see `mast.status.store.statuses`), with its crypto posture
+    (`with_crypto`). `?fleet=`, `?kind=` and `?health=` keep some of
+    them.
 
     Exposed at: `/api/v1/status` via GET
     """
@@ -964,9 +1001,9 @@ def status_list():
     if wanted is not None and wanted not in store.HEALTHS:
         return error(422, "health must be one of {}.".format(
             ", ".join(store.HEALTHS)))
-    return flask.jsonify({"statuses": store.statuses(
+    return flask.jsonify({"statuses": with_crypto(store.statuses(
         readable_targets(principal()), fleet=args.get("fleet") or None,
-        kind=args.get("kind") or None, wanted=wanted)})
+        kind=args.get("kind") or None, wanted=wanted), principal())})
 
 
 @blueprint.get("/status/<name>")
@@ -984,7 +1021,8 @@ def status_show(name):
     target = _status_target(name)
     if target is None:
         return error(404, "There is no status of {}.".format(name))
-    return flask.jsonify(store.statuses({target.id})[0])
+    return flask.jsonify(with_crypto(store.statuses({target.id}),
+                                     principal())[0])
 
 
 @blueprint.get("/status/<name>/history")
