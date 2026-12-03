@@ -338,6 +338,63 @@ import it.
 `mast_web_page` is gone: the pages of core are listed in
 `mast/web/page.py`, and a plugin names its pages in its manifest.
 
+* **DataPower commands that act in a domain need `-D`** (the audit,
+4.0.0-rc2). 18 commands sent an empty domain to the appliance when `-D`
+was left out; they now stop with their usage (exit status 2). Scripts
+that relied on that must give `-D`.
+
+* **Who may probe which hosts** (rc2). `mast crypto probe -t host:port`
+for a host that is not a registered target is allowed only if each of
+its addresses is in `[probe] allow` of `crypto.conf` (CIDRs, each with an
+optional `:port`), or for a user with `mast/core/crypto-probe-any-host`
+(the admin set). Loopback, link-local, multicast and unspecified
+addresses need the list even then. A probe where no port answered now
+fails, and one where some did not is partial.
+
+* **Running another user's schedule is a delegation** (rc2). Setting the
+cron, enabling or running now a schedule that runs as someone else
+needs the right to delegate to them, as changing its parameters did.
+Pausing it and changing its description do not.
+
+* **The crypto data of a target needs `r` for it** (rc2). The pages of
+the crypto inventory, `mast crypto posture` and `mast crypto export`
+show only the targets for which the user has `r` on
+`mast/core/crypto-inventory`. The viewer and admin sets have it for
+every target; a set of your own may need it.
+
+* **A fleet backup goes on after a failure** (rc2). `mast datapower
+normal-backup` still backs up one appliance at a time, but an appliance
+that fails no longer stops the others: its row says why, and the job is
+partial. `-s` (`--stop-on-failure`) stops at the first failure, as
+before.
+
+* **Files of MAST are not readable by other users** (rc2). `mast` adds
+007 to the umask, and `mastd` uses 027. Files that exist keep their
+modes: `chmod -R o-rwx var` fixes those of an existing home.
+
+* **A new password ends the API tokens** (rc2) of that person (`mast
+login`), and a bearer token gets 403 while its user must choose a new
+password.
+
+* **Logs: a folder for each day** (rc2), `var/log/<user>/<YYYYMMDD>/`,
+not one for each run of the command line.
+
+* **`mast setup install` does not replace a recorded home** (rc2) that
+still exists: give `--replace-record`, or `--no-record` for a home that
+the environment does not use.
+
+* **SOMA responses have a deadline** (rc2) of 10 times the timeout for
+the whole response, so that a reply that drips cannot hold a worker for
+hours. The timeout still bounds each read.
+
+* **Linux hosts** (rc2): the crypto inventory needs GNU `find` and a
+`realpath` on the host, and does not read a link whose real path is
+outside the permitted roots and the trust stores; such a link is a
+problem of the snapshot.
+
+* **`mast --as NAME`** (rc2) takes a user name only; anything else exits
+with status 2.
+
 ## New
 
 * **A crypto inventory of any kind of target** (step 8a). Each snapshot
@@ -463,6 +520,17 @@ each 3.x command, made from `mast.v3`), the Plugin Author's Guide,
 Licensing, examples of permission sets, and "Recovery" and "Going back"
 in the Operator's Guide.
 
+* **Your own jobs** (rc2): a user always reads and follows the jobs
+that they submitted. `core.list-jobs` decides who reads the jobs of
+others. The Jobs page is open to anyone who may run a command.
+* **`mast users unlock`** (rc2), and an Unlock button on Admin -> Users,
+for a user that wrong passwords locked.
+* **Without TLS, `localhost` is allowed** (rc2) as the host of the web
+server, and any name whose addresses are all loopback.
+* **The web server keeps threads free** (rc2): at most 4 requests at once
+wait for appliances (choices of a widget, connectivity); one more gets
+503. No request waits more than 300 s for its job.
+
 ## Fixed
 
 * `contrib/gendocs.py` failed on a guide with a brace in it (the JSON of
@@ -477,6 +545,18 @@ could fail with "Incorrect function": Windows refused its first message
 to the event log ("Access is denied"), before the service was made. The
 messages of the service to the event log are now best effort; one that
 fails goes to the log of mastd, and the service starts.
+* An audit with fuzzing, chaos tests and an outside review (rc2) fixed:
+requests of the wrong shape that got a 500 (13 kinds, some open to a
+viewer); cron steps below 1 and Sunday as 7, and a slow preview of a
+schedule that is never due; a job that went on after its lease ended;
+a SOMA response over 10 MB; an appliance that did not answer being
+waited for twice; a configuration error read as an empty domain; line
+breaks in the SSH login fields; certificates with odd digits and damaged
+backup zips; a job's `out.zip` built in memory and following links;
+a crypto export that failed on a certificate with no file name; and
+three `contrib` scripts that could not run.
+* A Ctrl-C that comes as a command ends exits with 130 (rc2), not a
+traceback.
 
 # Next Release
 
