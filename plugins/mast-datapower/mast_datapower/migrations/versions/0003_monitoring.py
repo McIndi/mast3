@@ -219,14 +219,26 @@ def _batches(bind, query):
         yield rows
 
 
-def _fleet_name(bind, fleets):
+def _fleet_name(bind, fleets, members, polled):
     """The fleet of the polled appliances: `datapower-polled`, or the
-    first free `datapower-polled-N` if a fleet of another kind has it.
-    Returns `(name, id or None)`."""
+    first free `datapower-polled-N` if a fleet has the name that is not
+    of DataPower, or has appliances that were not polled (it would poll
+    them). `polled` is the ids of the polled appliances. Returns
+    `(name, id or None)`."""
     taken = {row.name: row for row in bind.execute(
         sa.select(fleets.c.name, fleets.c.id, fleets.c.kind))}
+    polled = set(polled)
+
+    def fits(row):
+        if row.kind != "datapower":
+            return False
+        inside = {r.target_id for r in bind.execute(
+            sa.select(members.c.target_id).where(
+                members.c.fleet_id == row.id))}
+        return inside <= polled
+
     name, number = FLEET, 1
-    while name in taken and taken[name].kind != "datapower":
+    while name in taken and not fits(taken[name]):
         number += 1
         name = "{}-{}".format(FLEET, number)
     return name, taken[name].id if name in taken else None
@@ -254,7 +266,7 @@ def _polled(bind, t):
 def _make_fleet(bind, t, polled):
     """Put the polled appliances in the fleet; return its name and id."""
     fleets, members = t["fleets"], t["members"]
-    name, fleet_id = _fleet_name(bind, fleets)
+    name, fleet_id = _fleet_name(bind, fleets, members, polled)
     if fleet_id is None:
         bind.execute(fleets.insert().values(
             name=name, kind="datapower", production=False,

@@ -15,7 +15,10 @@ memory, load, file systems, domains and the objects that are down, with
 (`mast_datapower.plugin.MONITOR`). `panel` shows the domains and the
 objects that are down on the page of the appliance on the Status page.
 """
-__all__ = ["read", "panel", "REQUEST_DELAY", "OBJECT_STATUS_MINUTES"]
+import contextvars
+
+__all__ = ["read", "panel", "REQUEST_DELAY", "OBJECT_STATUS_MINUTES",
+           "CHECK_HOSTNAME"]
 
 # The seconds between two requests to one appliance
 REQUEST_DELAY = 0.1
@@ -44,23 +47,45 @@ def reading_of(values):
                    detail=detail)
 
 
+# False while datapower.collect-status runs with --no-check-hostname:
+# the reads of that poll do not check the certificates (its validator
+# refuses the option with a stored credential)
+CHECK_HOSTNAME = contextvars.ContextVar("mast_datapower_status_check_hostname",
+                                        default=True)
+
+
 def read(target, login, timeout, previous):
     """
     _function_: `mast_datapower.status.monitor.read(target, login,
     timeout, previous)`
 
     Read the status of the appliance `target` (a `mast.registry.Target`)
-    with `login` (a `mast.status.Login`, a password), each request within
-    `timeout` seconds, and return a `mast.status.Reading`. `previous` is
-    the detail of the last poll. Raises what the appliance raises.
+    with `login` (a `mast.status.Login`, a password), all its requests
+    within `timeout` seconds, and return a `mast.status.Reading`. Each
+    request gets what is left of the time. `previous` is the detail of
+    the last poll. Raises what the appliance raises, or `TimeoutError`
+    when the time is up.
     """
+    import math
+    import time
     from mast_datapower.datapower import DataPower
     from mast_datapower.status.collector import poll
     if login.password is None:
         raise ValueError("DataPower needs a user name and a password.")
     appliance = DataPower(target.name,
-                          "{}:{}".format(login.username, login.password))
-    appliance.request.set_timeout(timeout)
+                          "{}:{}".format(login.username, login.password),
+                          check_hostname=CHECK_HOSTNAME.get())
+    deadline = time.monotonic() + timeout
+    send = appliance.request.send
+
+    def within(*args, **kwargs):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("no status in {} seconds".format(timeout))
+        appliance.request.set_timeout(max(1, min(timeout, math.ceil(left))))
+        return send(*args, **kwargs)
+
+    appliance.request.send = within
     return reading_of(poll(appliance, previous=previous,
                            delay=REQUEST_DELAY,
                            object_status_minutes=OBJECT_STATUS_MINUTES))
