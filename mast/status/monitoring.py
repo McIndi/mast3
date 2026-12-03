@@ -26,6 +26,7 @@ Changing the settings needs `w` on `mast/core/manage-monitoring` for the
 fleet, and changing those of a fleet that another admin owns needs the
 right to delegate to them, as for any schedule.
 """
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -177,9 +178,10 @@ def _thresholds(kind, given):
             if limit is None:
                 values.append(None)
                 continue
-            if isinstance(limit, bool) or not isinstance(limit, (int, float)):
-                raise MonitoringError("The thresholds of {} are numbers or "
-                                      "null".format(name))
+            if isinstance(limit, bool) or not isinstance(
+                    limit, (int, float)) or not math.isfinite(limit):
+                raise MonitoringError("The thresholds of {} are finite "
+                                      "numbers or null".format(name))
             values.append(float(limit))
         warn, critical = values
         if warn is not None and critical is not None and (
@@ -248,6 +250,13 @@ def set_polling(fleet, principal, every=None, credential=None,
                       description="The polls of the fleet {} (mast "
                                   "monitoring)".format(found.name))
         owner = who
+    elif not enabled and current is not None and \
+            credential == current.credential and every == current.every_minutes:
+        # Only stopping it: the credential and the owner are not checked
+        # again, so that polling with a credential that was removed (or
+        # an owner who lost the right) can still be stopped
+        schedules.update(name, principal=SYSTEM, enabled=False)
+        owner = current.owner
     else:
         run_as = schedules.run_as_of(existing)
         # An owner who may no longer run it: the admin who sets it up
