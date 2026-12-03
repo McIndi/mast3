@@ -129,6 +129,20 @@ class TestCollect(StatusCase):
             self.assertEqual(session.scalar(
                 select(func.count()).select_from(MonitorSample)), 3)
 
+    def test_the_error_that_is_kept_has_no_secret(self):
+        """A monitor that puts the password in its error: the status,
+        which viewers read, has it redacted."""
+        def leaky(target, login, timeout, previous):
+            raise RuntimeError("login {}:{} refused".format(
+                login.username, login.password))
+        with mock.patch.object(device_monitor, "read", leaky):
+            result = self.collect("dev1", credentials=["admin:s3cret-pw"])
+        self.assertNotIn("s3cret-pw", repr(result.rows))
+        with db.session(write=False) as session:
+            latest = session.get(MonitorLatest, registry.get("dev1").id)
+        self.assertNotIn("s3cret-pw", latest.error)
+        self.assertIn("RuntimeError: login ", latest.error)
+
     def test_the_read_gets_a_login_a_timeout_and_the_last_detail(self):
         self.collect("dev1", timeout=7)
         self.collect("dev1", timeout=7)
@@ -294,7 +308,34 @@ class TestRollups(StatusCase):
         self.poll(T0 + timedelta(hours=1), load=10, free_mb=500)
         found = self.rollups(HOUR)
         self.assertEqual(found[(T0, OK_METRIC)].avg, 0.5)
-        self.assertEqual(found[(T0, "load")].samples, 2)
+        self.assertEqual(found[(T0, OK_METRIC)].samples, 2)
+        # The samples of a metric are those that had a value of it
+        self.assertEqual(found[(T0, "load")].samples, 1)
+
+    def test_a_day_weighs_each_metric_by_its_own_samples(self):
+        """An hour of 10 and a failed poll, and an hour of 30: the day
+        is 20, not 16.67."""
+        self.poll(T0, load=10, free_mb=500)
+        with mock.patch.object(commands, "_now",
+                               return_value=T0 + timedelta(minutes=5)):
+            self.collect("dev1", credentials=["admin:wrong"])
+        self.poll(T0 + timedelta(hours=1), load=30, free_mb=500)
+        writer.roll_up_days(T0 + timedelta(days=1))
+        day = self.rollups(DAY)[(T0.replace(hour=0), "load")]
+        self.assertEqual((day.avg, day.samples), (20.0, 2))
+        self.assertEqual(
+            self.rollups(DAY)[(T0.replace(hour=0), OK_METRIC)].samples, 3)
+
+    def test_a_day_has_its_last_hour_when_polling_stopped(self):
+        """The last hour of a day has no rollup when no poll came after
+        it: the daily rollup sums it up first, and is complete."""
+        late = T0.replace(hour=23, minute=10)
+        self.poll(T0, load=10, free_mb=500)
+        self.poll(late, load=50, free_mb=500)
+        writer.roll_up_days(T0 + timedelta(days=1, hours=3, minutes=30))
+        self.assertIn((late.replace(minute=0), "load"), self.rollups(HOUR))
+        day = self.rollups(DAY)[(T0.replace(hour=0), "load")]
+        self.assertEqual((day.max, day.samples), (50.0, 2))
 
     def test_the_days_and_the_history(self):
         for hour in range(0, 26):
