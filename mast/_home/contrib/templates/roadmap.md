@@ -18,61 +18,99 @@ you need on the
 MAST does work that must be done the same way every time, on many
 systems at once, with an audit trail of who did what and how it went.
 IBM DataPower is the first kind of system that MAST manages, and it
-will stay the one that we know best. The next steps make room for
-others:
+will stay the one that we know best.
 
-* MAST will be installable with `pip`, as `mcindi-mast` for the core
-and `mcindi-mast[datapower]` with the DataPower plugin, as well as
-with the self-contained installer that we ship today.
-* MAST will work as a shared service for a team: with users,
-permissions, and appliance credentials that MAST stores, so that
-scheduled and long-running work does not need a person to type them.
+MAST 4.0 is a core and plugins, installable with `pip` or with the
+self-contained installers, and a shared service for a team: users,
+permissions, and appliance credentials that MAST stores. The next steps
+fit MAST into the systems that an organization already has: its
+identity provider, its secrets store and its audit tools. They also
+open MAST to plugins written by others.
 
 # Next Steps
 
-1. **The core and DataPower apart, on PyPI**
-    * Two packages: `mcindi-mast` (the command line, the job queue,
-    the workers, the scheduler, the web GUI and the plugin system) and
-    `mcindi-mast-datapower` (appliances, environments, the DataPower
-    commands and the SOMA specs).
-    `pip install mcindi-mast[datapower]` installs both. The commands
-    keep their names.
-    * `mast-setup install PATH` makes a MAST home from the installed
-    packages, and updates it after an upgrade without touching your
-    configuration (`etc/local`) or your data (`var`).
-    * Each release is published on PyPI and on GitHub, next to the
-    self-contained installers.
-2. **Crypto inventory** (needs step 1)
-    * A map of the cryptography across your DataPower domains, not
-    only the certificates: every certificate and key (expiry, issuer,
-    key type, key size), the credentials that group them, and the TLS
-    profiles that use them, with their protocol versions and cipher
-    suites. Legacy crypto profiles and unused files are flagged.
-    * It runs as one job per appliance, so a large estate is read in
-    parallel, and you see the progress and the results of each
-    appliance as they come in. Cancelling the inventory cancels the
-    jobs of its appliances: those that wait at once, those that run
-    within about a second.
-    * Ready for public TLS certificates of at most 100 days from March
-    15, 2027, and for post-quantum readiness work.
-3. **A shared service** (needs step 1)
-    * Users and permissions: who may run which commands on which
-    appliances, and who may see and cancel which jobs.
-    * Appliance credentials stored by MAST, separate from the
-    identities of its users.
-    * A page for the job queue (jobs, their progress and results,
-    cancel, workers), the first page of a redesigned web GUI.
-4. **Work that runs without a person** (needs step 3)
-    * An MCP server, so that an assistant can use MAST. It starts
-    local and read-only. Appliance credentials stay in MAST and are
-    never given to the assistant.
-    * The history of the status of your appliances, collected on a
-    schedule through the job queue.
-    * Scheduled crypto inventories.
+1. **MAST 4.0.0**
+    * A second release candidate (4.0.0-rc2) with the fixes from the
+    review of the first.
+    * A third (4.0.0-rc3) with status monitoring.
+    * Status monitoring for every kind of target, in core: Linux hosts
+    and DataPower appliances, and the kinds of other plugins. Each
+    fleet is polled as often as you set in the web GUI (every minute in
+    production and every 5 in development, or the other way around),
+    with thresholds of its own. The history is kept and charted for up
+    to 400 days, and the history that DataPower kept before comes with
+    it.
+    * You see the status of only the targets that you are allowed to
+    see, on the web GUI, the command line and the API, which are
+    documented.
+    * Commands whose result is a download report a failure in their exit
+    status.
+2. **An audit trail of the service** (needs step 1)
+    * MAST records logins, failed logins, locks and unlocks, API
+    tokens, and the changes to users, groups and permissions, next to
+    the jobs and the uses of stored credentials that it records today.
+    * One export of all of these events, from the command line and the
+    API, as JSON Lines or CSV, for your audit and SIEM tools.
+    * The events as they happen, to syslog (RFC 5424, over UDP, TCP or
+    TLS) and to webhooks (HTTPS, signed, retried when the receiver
+    cannot be reached).
+3. **Single sign-on with OpenID Connect** (needs step 2)
+    * Log in to the web GUI with your identity provider (for example
+    Microsoft Entra ID, Okta or Keycloak). The groups of the provider
+    map to the groups of MAST, and so to their permissions.
+    * A local admin can still log in when the provider cannot be
+    reached.
+    * Each login through the provider is in the audit trail.
+    * You see only the targets and fleets that you are allowed to see,
+    in every list, and the targets that you may work on are always
+    among them.
+4. **Alerts on the health of your targets** (needs step 2)
+    * When a target turns to warning, critical or unreachable, or
+    back, MAST sends an alert through the syslog and the webhooks of the
+    audit trail, with what changed and its value.
+    * Each fleet says which changes send an alert, and how long a
+    change must last first, so that one slow poll does not alert.
+5. **Later**, in an order that we decide from what you ask for:
+    * The keys of the credential store in HashiCorp Vault (a `vault`
+    key provider), then appliance credentials kept in Vault and read
+    just before a command runs.
+    * Tools to write a plugin (`mast plugins new`, a test harness, and
+    the list of the core modules that a plugin may use), as a public
+    preview. Plugin API 1 stays for all of 4.x: a plugin made for 4.0
+    loads on every 4.x release.
+    * Sharing a fleet or a target with a group in one step: to view it,
+    to operate it, or to manage it.
+    * Single sign-on with SAML 2.0, for identity providers that speak
+    only SAML.
+    * An MCP server, so that an assistant can use MAST. It starts local
+    and read-only. Appliance credentials stay in MAST and are never
+    given to the assistant.
+
+# MAST 5.0: A New Plugin Framework
+
+MAST 5.0 will have a new plugin framework, designed from what we learn
+with Plugin API 1 in 4.x: from the plugins of MAST, from the preview of
+the tools to write a plugin, and from you.
+
+We want to hear how you would like it designed before we write it:
+
+* What do you want to manage with MAST, besides IBM DataPower?
+* What was hard when you wrote or changed a plugin, and what was
+missing?
+* How should a plugin declare its commands, its kinds of target, its
+pages and its data?
+* How should plugins be tested, packaged, shared and upgraded?
+
+Tell us on the
+[issue tracker](https://github.com/McIndi/mast3/issues). We will
+publish the design for comments before 5.0, and 4.x keeps Plugin API 1
+until then, so you will have notice and time to move your plugins.
 
 # Under Consideration
 
 * Plugins for systems other than IBM DataPower.
+* Reading the keys on a Linux host (only their public part leaves the
+host), which needs `sudo`.
 
 # Known Issues
 
@@ -122,6 +160,16 @@ only the people who use it can reach it.
     * Python 3.13 and newer, a check of the dependencies for known
     vulnerabilities, and a software bill of materials with each release.
     * Tests of the installed product, and an Operator's Guide.
+* Version 4.0 - Release candidate
+    * A core (`mcindi-mast`) and plugins for DataPower and Linux, on
+    PyPI and in the installers and images, with Plugin API 1.
+    * One command, `mast`, and targets and fleets of any kind.
+    * Users, permission sets and groups, and appliance credentials
+    stored by MAST.
+    * A crypto inventory and probe of any kind of target that has a
+    collector.
+    * `mast setup import-v3` brings a 3.x installation into 4.0.
+    * The Business Source License 1.1.
 
 # Conclusion
 
