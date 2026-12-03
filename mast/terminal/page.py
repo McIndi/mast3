@@ -399,16 +399,18 @@ def close(session_id):
 
 def page():
     """The Terminal page: for the users who may run the command of one
-    of the shells. In a home where no kind has a shell, it is for those
-    who may run every command of core (an admin), and says so."""
+    of the shells. In a home where no kind has a shell, it is for the
+    admins (`core.list-users`), and says that there is none."""
     global _PAGE
+    commands = tuple(sorted({shell.command for shell in shells().values()}))
+    requires = commands or ("core.list-users",)
     # Made once: a Page adds its guard to the blueprint, which can be
-    # changed only before the first app registers it
+    # changed only before the first app registers it. What it requires is
+    # read again for each app, from the plugins that it has then
     if _PAGE is None:
-        commands = sorted({shell.command for shell in shells().values()})
         _PAGE = Page(name="terminal", title="Terminal", order=70,
-                     requires=tuple(commands) or ("core.terminal",),
-                     blueprint=blueprint)
+                     requires=requires, blueprint=blueprint)
+    _PAGE.requires = requires
     return _PAGE
 
 

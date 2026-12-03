@@ -7,8 +7,9 @@
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
 Unit tests for the Terminal page (`mast.terminal`), with a fake shell
-in place of SSH, on DataPower appliances (the shell of a session is the
-DataPower one, `mast_datapower.ssh.shell`, but for its SSH).
+in place of SSH, on the devices of the conformance plugin (the shell of
+a session is `mast.testsuite.conformance.terminal.DeviceShell`, but for
+its SSH). The shells of DataPower and Linux are tested in their plugins.
 """
 import os
 import tempfile
@@ -22,7 +23,7 @@ from mast.credentials import store as credentials
 from mast.terminal import page as terminal_page
 from mast.terminal import sessions
 from mast.terminal.shell import is_password_prompt
-from mast_datapower.ssh.shell import DataPowerShell
+from mast.testsuite.conformance.terminal import DeviceShell
 from mast.jobs.auth import Principal
 from mast.testsuite.unit.test_mast_credentials import ADMIN, role_users
 from mast.testsuite.unit.registry_helpers import register
@@ -34,7 +35,7 @@ TYPED = "Typed-at-the-prompt-9"
 
 
 class FakeShell(object):
-    """The DataPower CLI of one appliance, as `DataPowerShell` gives it.
+    """The shell of one device, as `DeviceShell` would give it.
     Its banner shows the password of the login (a careless appliance),
     so that the redaction is tested. `delays` makes an appliance slow;
     `ask` asks for a password, and the answer to it is echoed."""
@@ -118,11 +119,11 @@ class TerminalCase(WebCase):
     def open(self, names=("dp1", "dp2"), user=None, principal=None, **kw):
         kw.setdefault("credentials", ["admin:" + PASSWORD])
         # A session is a job, and jobs run only on registered targets
-        register(*names)
+        register(*names, kind="device")
         targets = [registry.by_name(name) for name in names]
         return self.manager.open(user or self.operator,
                                  principal or self.as_operator,
-                                 DataPowerShell, targets, **kw)
+                                 DeviceShell, targets, **kw)
 
     def everything(self, session):
         """Every place a session leaves text: its events, its result,
@@ -144,7 +145,7 @@ class TestSessions(TerminalCase):
                          [True, True])
         job = jobs.get(session.job_id)
         self.assertEqual((job.command, job.status, job.submitted_by),
-                         ("datapower.terminal", jobs.RUNNING, "operator"))
+                         ("conformance.terminal", jobs.RUNNING, "operator"))
         self.assertTrue(job.passive)
         line = self.manager.send(session.id, self.operator, "show clock")
         self.assertTrue(line.finished())
@@ -331,7 +332,7 @@ class TestStoredCredential(TerminalCase):
                              return_value=key_file)
         patcher.start()
         self.addCleanup(patcher.stop)
-        registry.add("dp1", "datapower", "10.0.0.1")
+        registry.add("dp1", "device", "10.0.0.1")
         credentials.create("changer", "admin", PASSWORD, "change", ["dp1"],
                            principal=ADMIN)
 
@@ -373,8 +374,8 @@ class TestTerminalPage(WebCase):
         self.addCleanup(patcher.stop)
         self.addCleanup(manager.close_all)
         self.manager = manager
-        registry.add("dp1", "datapower", "10.0.0.1")
-        registry.add("dp2", "datapower", "10.0.0.2")
+        registry.add("dp1", "device", "10.0.0.1")
+        registry.add("dp2", "device", "10.0.0.2")
         credentials.create("collector", "reader", PASSWORD, "collect",
                            ["dp1", "dp2"], principal=ADMIN)
         credentials.create("changer", "admin", PASSWORD, "change",
@@ -392,7 +393,8 @@ class TestTerminalPage(WebCase):
     def open(self, client, **body):
         body.setdefault("targets", ["dp1", "dp2"])
         # A session is a job, and jobs run only on registered targets
-        register(*[n for n in body["targets"] if n[0].isalpha()])
+        register(*[n for n in body["targets"] if n[0].isalpha()],
+                 kind="device")
         if "credential" not in body:
             body.setdefault("credentials", ["admin:" + PASSWORD])
         return self.call(client, "POST", "/terminal/sessions", body)
@@ -461,7 +463,7 @@ class TestTerminalPage(WebCase):
         self.assertEqual(answer.status_code, 201, answer.get_json())
         self.assertEqual(len(credentials.uses("changer")), 2)
         # Not bound to dp3
-        registry.add("dp3", "datapower", "10.0.0.3")
+        registry.add("dp3", "device", "10.0.0.3")
         answer = self.open(admin, credential="changer",
                            targets=["dp1", "dp3"])
         self.assertEqual(answer.status_code, 403)
@@ -541,7 +543,7 @@ class TestTerminalPage(WebCase):
         self.manager._settings = sessions.Settings(
             connect_timeout=2, max_targets_per_session=2)
         operator = self.client_as("operator")
-        register("dp3")
+        register("dp3", kind="device")
         answer = self.open(operator, targets=["dp1", "dp2", "dp3"])
         self.assertEqual(answer.status_code, 422)
         self.assertIn("at most 2 targets", answer.get_json()["error"])
@@ -549,7 +551,7 @@ class TestTerminalPage(WebCase):
 
     def test_a_session_has_targets_of_one_kind(self):
         admin = self.client_as("admin")
-        registry.add("lx1", "linux", "10.0.0.7")
+        registry.add("lx1", "host", "10.0.0.7")
         answer = self.open(admin, targets=["dp1", "lx1"])
         self.assertEqual(answer.status_code, 422)
         self.assertIn("one session for each: dp1; lx1",
@@ -564,20 +566,20 @@ class TestTerminalPage(WebCase):
     def test_the_options_of_the_shell(self):
         operator = self.client_as("operator")
         page = operator.get("/terminal").get_data(as_text=True)
-        # The domain of the DataPower shell, with the title of the kind
-        self.assertIn('data-shell-option="domain"', page)
-        self.assertIn("(IBM DataPower", page)
+        # The partition of the device's shell, with the title of the kind
+        self.assertIn('data-shell-option="partition"', page)
+        self.assertIn("(Conformance test device", page)
         answer = self.open(operator, targets=["dp1"],
-                           options={"domain": "prod", "other": "x"})
+                           options={"partition": "prod", "other": "x"})
         self.assertEqual(answer.status_code, 201, answer.get_json())
-        self.assertEqual(FakeShell.made[-1].options, {"domain": "prod"})
+        self.assertEqual(FakeShell.made[-1].options, {"partition": "prod"})
         # A value with a line break would type a second line: the default
         answer = self.open(operator, targets=["dp1"],
-                           options={"domain": "a\nb"})
-        self.assertEqual(FakeShell.made[-1].options, {"domain": "default"})
+                           options={"partition": "a\nb"})
+        self.assertEqual(FakeShell.made[-1].options, {"partition": "main"})
         job = jobs.get(answer.get_json()["job_id"])
-        self.assertEqual((job.command, job.params["appliances"]),
-                         ("datapower.terminal", ["dp1"]))
+        self.assertEqual((job.command, job.params["targets"]),
+                         ("conformance.terminal", ["dp1"]))
 
     def test_four_sessions_are_too_many(self):
         operator = self.client_as("operator")
@@ -590,21 +592,39 @@ class TestTerminalPage(WebCase):
         ids = [c["id"] for c in self.call(admin, "GET", "/commands")
                .get_json()["commands"]]
         self.assertIn("core.crypto-probe", ids)
-        self.assertNotIn("datapower.terminal", ids)
-        self.assertEqual(self.call(admin, "GET", "/commands/datapower.terminal")
+        self.assertNotIn("conformance.terminal", ids)
+        self.assertEqual(self.call(admin, "GET",
+                                   "/commands/conformance.terminal")
                          .status_code, 404)
         self.assertEqual(self.call(admin, "POST", "/jobs", {
-            "command": "datapower.terminal",
-            "params": {"appliances": ["dp1"]}}).status_code, 404)
+            "command": "conformance.terminal",
+            "params": {"targets": ["dp1"]}}).status_code, 404)
         from mast.jobs import schedules
         with self.assertRaises(schedules.ScheduleError):
-            schedules.add("t", "datapower.terminal", {"appliances": ["dp1"],
-                                                "credential": "changer"},
+            schedules.add("t", "conformance.terminal",
+                          {"targets": ["dp1"], "credential": "changer"},
                           "0 3 * * *", principal=ADMIN)
         # A worker that took it anyway would refuse to run it
-        from mast_datapower.ssh.terminal import terminal
+        from mast.testsuite.conformance.commands import terminal
         with self.assertRaises(RuntimeError):
-            terminal(appliances=["dp1"])
+            terminal(targets=["dp1"])
+
+
+class TestThePage(TerminalCase):
+
+    def test_what_it_requires_follows_the_plugins_of_each_app(self):
+        # Made once, but an app without shells must not leave the page
+        # needing a command that does not exist (every page would fail)
+        with mock.patch.object(terminal_page, "shells", return_value={}):
+            self.assertEqual(terminal_page.page().actions,
+                             ("core.list-users",))
+        # The commands of the shells of the plugins installed (here,
+        # at least the conformance plugin's)
+        commands = {shell.command
+                    for shell in terminal_page.shells().values()}
+        self.assertIn("conformance.terminal", commands)
+        self.assertEqual(terminal_page.page().actions,
+                         tuple(sorted(commands)))
 
 
 class TestHelpers(TerminalCase):

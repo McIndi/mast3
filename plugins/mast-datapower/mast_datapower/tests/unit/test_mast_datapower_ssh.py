@@ -181,3 +181,26 @@ class TestMastSsh(WebCase):
         self.assertFalse(is_password_prompt(banner))
         self.assertNotIn("Welcome", clock)
         self.assertIn("10:00:00", clock)
+
+
+class TestTerminalShell(WebCase):
+    """The shell of an appliance on the Terminal page of core: its kind
+    names it, it logs in to a domain, and its command is only a record."""
+
+    def test_the_shell_of_an_appliance(self):
+        from mast.terminal.shell import shell_of
+        from mast_datapower.ssh.shell import DataPowerShell
+        self.assertIs(shell_of("datapower"), DataPowerShell)
+        self.assertEqual((DataPowerShell.command,
+                          DataPowerShell.targets_param),
+                         ("datapower.terminal", "appliances"))
+        self.assertEqual([(o.name, o.default)
+                          for o in DataPowerShell.options],
+                         [("domain", "default")])
+
+    def test_the_command_cannot_be_run(self):
+        from mast.jobs import registry as commands
+        self.assertTrue(commands.resolve("datapower.terminal").internal)
+        from mast_datapower.ssh.terminal import terminal
+        with self.assertRaises(RuntimeError):
+            terminal(appliances=["dp1"])
