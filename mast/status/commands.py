@@ -26,7 +26,7 @@ import contextvars
 import csv
 import io
 import json
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timedelta, timezone
 
@@ -276,12 +276,8 @@ poll of a fleet whose last poll still runs does nothing."""
     # Each read runs in a copy of this context, so that it has what the
     # job set: the checks of a stored credential, the progress and the
     # cancel checks
-    pool = ThreadPoolExecutor(
-        max_workers=min(params.workers, max(len(work), 1)),
-        thread_name_prefix="mast-status")
+    futures = _in_threads(one, work, min(params.workers, max(len(work), 1)))
     try:
-        futures = [pool.submit(contextvars.copy_context().run, one, *item)
-                   for item in work]
         for (target, monitor, _), future in zip(work, futures):
             reading, error = None, None
             try:
@@ -302,8 +298,43 @@ poll of a fleet whose last poll still runs does nothing."""
                          error or ""])
             oks.append(error is None)
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        for future in futures:
+            future.cancel()
     return Collected(rows, oks)
+
+
+def _in_threads(fn, work, workers):
+    """Call `fn(*item)` for each item of `work` in `workers` daemon
+    threads, each call in a copy of this context, and return a `Future`
+    for each. The threads are daemons so that a read that never ends
+    (past its timeout, which the monitor should keep) does not keep the
+    process from exiting, as the threads of a ThreadPoolExecutor would. A
+    future that was cancelled before its call started is skipped."""
+    import queue
+    import threading
+    futures = [Future() for _ in work]
+    todo = queue.SimpleQueue()
+    for index, item in enumerate(work):
+        todo.put((index, item, contextvars.copy_context()))
+
+    def run():
+        while True:
+            try:
+                index, item, context = todo.get_nowait()
+            except queue.Empty:
+                return
+            future = futures[index]
+            if not future.set_running_or_notify_cancel():
+                continue
+            try:
+                future.set_result(context.run(fn, *item))
+            except BaseException as exc:
+                future.set_exception(exc)
+
+    for number in range(workers):
+        threading.Thread(target=run, daemon=True,
+                         name="mast-status-{}".format(number)).start()
+    return futures
 
 
 def _readable():
