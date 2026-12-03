@@ -270,7 +270,14 @@ polled."""
     credentials = [
         c if ":" in c else (secrets._xor_decoded(c) or c)
         for c in params.credentials or []]
-    return commands.collect(commands.Collect(
-        targets=params.appliances, credentials=credentials,
-        credential=params.credential, timeout=params.timeout,
-        workers=params.workers))
+    from mast_datapower.status import monitor
+    # --no-check-hostname, as for every DataPower command (never with a
+    # stored credential: the validator refuses it)
+    token = monitor.CHECK_HOSTNAME.set(not params.no_check_hostname)
+    try:
+        return commands.collect(commands.Collect(
+            targets=params.appliances, credentials=credentials,
+            credential=params.credential, timeout=params.timeout,
+            workers=params.workers))
+    finally:
+        monitor.CHECK_HOSTNAME.reset(token)
