@@ -6,7 +6,7 @@
 {% set help %}MAST polls the status of the targets of each fleet that you set here, as often as you say, with a stored credential that is bound to its targets. A target in several polled fleets is polled by the one with the shortest interval, with that fleet's credential and thresholds. Each fleet has a schedule, <code>monitor-FLEET</code>, whose jobs run as its owner; when the owner may no longer run them (a user who was disabled), its polling is paused, and setting it again makes you its owner. Changing a fleet needs <code>w</code> on <code>mast/core/manage-monitoring</code> for it. The Status page shows what the polls find.{% endset %}
 {{ ui.page_header("Monitoring", crumbs=[("Admin", "/admin")], help=help) }}
 {{ ui.alerts() }}
-{{ ui.table(["Fleet", "Kind", "Polling", "Every", "Credential", "Targets", "Thresholds", "Owner", "Last poll", ""], body="data-setting-rows") }}
+{{ ui.table(["Fleet", "Kind", "Polling", "Every", "Credential", "Targets", "Thresholds", "Owner", "Last poll", ""], body="data-setting-rows", name="fleets") }}
 
 <h2 class="h6 mast-section-title" data-editor-title>Poll a fleet</h2>
 <form class="row g-2" data-setting-form autocomplete="off" novalidate>

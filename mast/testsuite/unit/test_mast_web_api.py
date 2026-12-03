@@ -315,6 +315,15 @@ class TestPages(ApiCase):
                 '{{ ui.time("2026-12-03T10:00:00+00:00") }}{{ ui.time(none) }}'
                 '{{ ui.health("warn") }}')
         self.assertIn('<tbody data-rows><tr><td colspan="2"', html)
+        # It sorts (and with a name keeps its sort in the URL) by default
+        self.assertIn("<mast-table>", html)
+        with self.app.test_request_context():
+            options = flask.render_template_string(
+                '{% import "_components.html" as ui %}'
+                '{{ ui.table(["A"], name="jobs", filter=true) }}'
+                '{{ ui.table(["B"], sortable=false) }}')
+        self.assertIn('<mast-table name="jobs" filter>', options)
+        self.assertEqual(options.count("<mast-table"), 1)
         self.assertIn('<mast-time datetime="2026-12-03T10:00:00+00:00">', html)
         self.assertIn(">never</span>", html)
         self.assertIn('class="badge mast-health-warn"', html)

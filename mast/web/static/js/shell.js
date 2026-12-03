@@ -1,4 +1,7 @@
-// What every page of the web UI does: the theme menu.
+// What every page of the web UI does: the theme menu, and the shared
+// custom elements (components.js), for the pages without a script.
+import "./components.js";
+
 const ORDER = ["auto", "light", "dark"];
 
 function apply(choice) {

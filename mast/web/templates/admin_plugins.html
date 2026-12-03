@@ -15,7 +15,7 @@
         {% endfor %}
 {% endcall %}
 {% endif %}
-{% call ui.table(["Provider", "Title", "Version", "Distribution", "Plugin API", "MAST", "Kinds", "Commands"], body="data-plugin-rows") %}
+{% call ui.table(["Provider", "Title", "Version", "Distribution", "Plugin API", "MAST", "Kinds", "Commands"], body="data-plugin-rows", sortable=false) %}
         {% for item in plugins %}
             <tr><td class="font-monospace">{{ item.provider }}</td><td>{{ item.title }}</td><td>{{ item.version }}</td><td>{{ item.distribution or "—" }}</td><td>{{ item.api }}</td><td class="font-monospace">{{ item.core }}</td><td>{{ item.kinds|join(", ") or "—" }}</td><td>{{ item.commands }}</td></tr>
             {% for command in item.unavailable %}
@@ -27,7 +27,7 @@
 {% endcall %}
 <h2 class="h6 mast-section-title">Kinds of target</h2>
 <p class="small text-body-secondary">A target has one base kind and any number of extensions. An extension extends another kind, of its own plugin or another one, and has that kind's capabilities as well as its own. A command that accepts a kind accepts every kind that extends it. <code>mast plugins kinds</code> shows the same.</p>
-{% call ui.table(["Kind", "Title", "Plugin", "Extends", "Capabilities", "Inherited"], body="data-kind-rows") %}
+{% call ui.table(["Kind", "Title", "Plugin", "Extends", "Capabilities", "Inherited"], body="data-kind-rows", name="kinds") %}
         {% for kind in kinds %}
             <tr><td class="font-monospace">{{ kind.name }}</td><td>{{ kind.title }}</td><td>{{ kind.provider }}</td><td class="font-monospace">{{ kind.extends or "base kind" }}</td><td class="small">{{ kind.capabilities|join(", ") or "—" }}</td><td class="small">{{ kind.inherited|join(", ") or "—" }}</td></tr>
         {% endfor %}

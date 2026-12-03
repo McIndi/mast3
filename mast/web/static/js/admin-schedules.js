@@ -179,7 +179,7 @@ async function refresh() {
         schedules = (await api.get("/schedules")).schedules;
         rows.replaceChildren(...schedules.map(scheduleRow));
         if (!schedules.length) {
-            rows.append(el("tr", {}, el("td", {colSpan: 7, className: "text-body-secondary"},
+            rows.append(el("tr", {}, el("td", {colSpan: 8, className: "text-body-secondary"},
                 "No schedules yet. Add one below, or with mast schedules add.")));
         }
     } catch (error) {

@@ -428,7 +428,8 @@ async function refresh() {
             rows.append(el("tr", {}, el("td", {colSpan: 6, className: "text-body-secondary"},
                 "No targets yet. Add one below, or import hosts.conf and environments.conf with mast targets import.")));
         }
-        fleetRows.replaceChildren(...fleets.map(fleetRow));
+        fleetRows.replaceChildren(...(fleets.length ? fleets.map(fleetRow)
+            : [el("tr", {}, el("td", {colSpan: 6, className: "text-body-secondary"}, "No fleets yet."))]));
         if (editing) showExtensions();
     } catch (error) {
         showError(errorBox, error);

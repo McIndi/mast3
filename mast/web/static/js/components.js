@@ -78,3 +78,162 @@ export function time(iso, empty = "never") {
     node.setAttribute("empty", empty);
     return node;
 }
+
+// <mast-table name="jobs" filter>: the table inside it (from the table
+// macro, or made by a script) sorts by a click on a header, shows only the
+// rows that hold the text of its filter box (with `filter`), and counts
+// its rows. A page script may redraw the rows at any time: the sort and
+// the filter are applied again. With a name, the sort and the filter are
+// kept in the URL (?jobs.sort=Status&jobs.q=dp1), so that a link or a
+// reload shows the same rows.
+//
+// A cell sorts by its data-sort attribute, else by the time of a
+// <mast-time> in it, else by its text. A row of one cell that spans the
+// table ("Loading…", "No jobs.") is never sorted or hidden.
+
+const collator = new Intl.Collator(undefined, {numeric: true, sensitivity: "base"});
+
+function sortKey(cell) {
+    if (!cell) return "";
+    if (cell.dataset.sort !== undefined) return cell.dataset.sort;
+    const when = cell.querySelector("mast-time[datetime]");
+    if (when) return when.getAttribute("datetime");
+    return cell.textContent.trim();
+}
+
+class MastTable extends HTMLElement {
+    connectedCallback() {
+        if (this.ready) return;
+        this.table = this.querySelector("table");
+        if (!this.table) return;
+        this.ready = true;
+        this.tbody = this.table.tBodies[0];
+        this.sorted = {index: -1, ascending: true};
+        this.headers = [...this.table.tHead.rows[0].cells];
+        this.headers.forEach((th, index) => {
+            const label = th.textContent.trim();
+            if (!label || th.hasAttribute("data-nosort")) return;
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "mast-sort";
+            button.textContent = label;
+            button.addEventListener("click", () => {
+                const ascending = this.sorted.index === index ? !this.sorted.ascending : true;
+                this.sortBy(index, ascending);
+                this.remember();
+            });
+            th.replaceChildren(button);
+        });
+        if (this.hasAttribute("filter")) {
+            this.box = document.createElement("input");
+            this.box.type = "search";
+            this.box.className = "form-control form-control-sm mast-table-filter";
+            this.box.placeholder = "Filter";
+            this.box.setAttribute("aria-label", "Filter the rows");
+            this.box.addEventListener("input", () => { this.apply(); this.remember(); });
+            this.prepend(this.box);
+        }
+        this.count = document.createElement("div");
+        this.count.className = "mast-table-count";
+        this.append(this.count);
+        // Apply again whenever a script redraws the rows
+        this.observer = new MutationObserver(() => this.apply());
+        this.restore();
+        this.apply();
+    }
+
+    disconnectedCallback() {
+        if (this.observer) this.observer.disconnect();
+    }
+
+    observe() {
+        this.observer.observe(this.tbody, {childList: true});
+    }
+
+    dataRows() {
+        return [...this.tbody.rows].filter((row) => !(row.cells.length === 1 && row.cells[0].colSpan > 1));
+    }
+
+    sortBy(index, ascending) {
+        this.sorted = {index, ascending};
+        this.headers.forEach((th, n) => {
+            if (n === index) th.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+            else th.removeAttribute("aria-sort");
+        });
+        this.apply();
+    }
+
+    apply() {
+        // Our own moves of rows must not call us again
+        this.observer.disconnect();
+        const rows = this.dataRows();
+        if (this.sorted.index >= 0) {
+            const {index, ascending} = this.sorted;
+            rows.slice().sort((a, b) => collator.compare(sortKey(a.cells[index]), sortKey(b.cells[index])) * (ascending ? 1 : -1))
+                .forEach((row) => this.tbody.append(row));
+        }
+        const needle = this.box ? this.box.value.trim().toLowerCase() : "";
+        let shown = 0;
+        for (const row of rows) {
+            const hide = !!needle && !row.textContent.toLowerCase().includes(needle);
+            row.hidden = hide;
+            if (!hide) shown += 1;
+        }
+        this.count.textContent = !rows.length ? "" : shown === rows.length
+            ? rows.length + (rows.length === 1 ? " row" : " rows") : shown + " of " + rows.length + " rows";
+        this.observe();
+    }
+
+    restore() {
+        const name = this.getAttribute("name");
+        if (!name) return;
+        const params = new URLSearchParams(window.location.search);
+        const sort = params.get(name + ".sort");
+        if (sort) {
+            const descending = sort.startsWith("-");
+            const label = descending ? sort.slice(1) : sort;
+            const index = this.headers.findIndex((th) => th.textContent.trim() === label);
+            if (index >= 0) this.sortBy(index, !descending);
+        }
+        if (this.box) this.box.value = params.get(name + ".q") || "";
+    }
+
+    remember() {
+        const name = this.getAttribute("name");
+        if (!name) return;
+        const url = new URL(window.location.href);
+        const {index, ascending} = this.sorted;
+        if (index >= 0) url.searchParams.set(name + ".sort", (ascending ? "" : "-") + this.headers[index].textContent.trim());
+        else url.searchParams.delete(name + ".sort");
+        if (this.box && this.box.value.trim()) url.searchParams.set(name + ".q", this.box.value.trim());
+        else url.searchParams.delete(name + ".q");
+        history.replaceState(history.state, "", url);
+    }
+}
+
+if (!customElements.get("mast-table")) customElements.define("mast-table", MastTable);
+
+// A table for a script, the same as the table macro makes: headers (text;
+// "" for a column of buttons), and the options of <mast-table>. Fill its
+// tbody (table.tBodies[0]) before or after it is on the page.
+export function dataTable(headers, {name = "", filter = false, scroll = false, rows = []} = {}) {
+    const wrap = document.createElement("mast-table");
+    if (name) wrap.setAttribute("name", name);
+    if (filter) wrap.setAttribute("filter", "");
+    const box = document.createElement("div");
+    box.className = "mast-table-wrap" + (scroll ? " mast-scroll" : "");
+    const table = document.createElement("table");
+    table.className = "table table-sm table-hover align-middle mast-table";
+    const head = table.createTHead().insertRow();
+    for (const header of headers) {
+        const th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = header;
+        head.append(th);
+    }
+    const body = table.createTBody();
+    for (const row of rows) body.append(row);
+    box.append(table);
+    wrap.append(box);
+    return wrap;
+}

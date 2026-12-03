@@ -44,8 +44,12 @@
 {#- A table. `body` is the attribute of its tbody that a script fills
     (data-user-rows); until then it shows `empty`. Rows can also come from
     the call block. scroll: the table scrolls inside the page, under a
-    header that stays. -#}
-{% macro table(headers, body=none, empty="Loading…", scroll=false, classes="") -%}
+    header that stays. It sorts by a click on a header (<mast-table>, in
+    components.js), unless sortable is false (rows that belong together);
+    filter adds a filter box; name keeps the sort and the filter in the
+    URL. A header "" is a column of buttons. -#}
+{% macro table(headers, body=none, empty="Loading…", scroll=false, classes="", name=none, filter=false, sortable=true) -%}
+{% if sortable %}<mast-table{% if name %} name="{{ name }}"{% endif %}{% if filter %} filter{% endif %}>{% endif %}
 <div class="mast-table-wrap{% if scroll %} mast-scroll{% endif %}">
     <table class="table table-sm table-hover align-middle mast-table {{ classes }}">
         <thead><tr>{% for header in headers %}<th scope="col">{{ header }}</th>{% endfor %}</tr></thead>
@@ -54,6 +58,7 @@
         </tbody>
     </table>
 </div>
+{% if sortable %}</mast-table>{% endif %}
 {%- endmacro %}
 
 {#- A time: relative ("5 min ago"), with the exact time on hover -#}

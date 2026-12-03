@@ -64,6 +64,11 @@
 }
 .mast-table > tbody > tr:last-child > td { border-bottom-width: 0; }
 mast-time { white-space: nowrap; }
+mast-table { display: block; margin-bottom: var(--mast-gap); }
+mast-table > .mast-table-wrap { margin-bottom: 0; }
+.mast-table-filter { max-width: 18rem; margin-bottom: 0.5rem; }
+.mast-table-count { font-size: 0.75rem; color: var(--bs-secondary-color); margin-top: 0.2rem; }
+.mast-table-count:empty { display: none; }
 
 /* The target bar: one line until it is opened */
 .mast-targetbar > summary { list-style: none; cursor: pointer; padding: 0.3rem 1.25rem; font-size: 0.8125rem; }
@@ -104,8 +109,8 @@ mast-time { white-space: nowrap; }
 .mast-result pre { white-space: pre-wrap; word-break: break-word; }
 
 .mast-sort { background: none; border: 0; padding: 0; font-weight: 600; color: inherit; }
-.mast-sort[aria-sort="ascending"]::after { content: " \25B2"; font-size: 0.7em; }
-.mast-sort[aria-sort="descending"]::after { content: " \25BC"; font-size: 0.7em; }
+th[aria-sort="ascending"] > .mast-sort::after { content: " \25B2"; font-size: 0.7em; }
+th[aria-sort="descending"] > .mast-sort::after { content: " \25BC"; font-size: 0.7em; }
 .mast-cell { white-space: pre-wrap; word-break: break-word; }
 
 /* Health, on the Status pages and wherever a target is shown */

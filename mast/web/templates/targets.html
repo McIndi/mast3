@@ -7,7 +7,7 @@
 {% if not rows %}
 <p class="text-body-secondary" data-no-targets>There are no targets that you may see.</p>
 {% else %}
-{% call ui.table(["Target", "Kind", "Address", "Fleets", "Last collection", "Crypto inventory", "Status", "Errors"], body="data-target-rows") %}
+{% call ui.table(["Target", "Kind", "Address", "Fleets", "Last collection", "Crypto inventory", "Status", "Errors"], body="data-target-rows", name="targets", filter=true) %}
         {% for row in rows %}
             <tr data-target="{{ row.name }}">
                 <td class="font-monospace">{{ row.name }}</td>

@@ -33,7 +33,7 @@
 <div class="mt-2" data-check-answer aria-live="polite"></div>
 
 <h2 class="h6 mast-section-title">Groups</h2>
-{{ ui.table(["Group", "Description", "Permission sets", "Members", ""], body="data-group-rows") }}
+{{ ui.table(["Group", "Description", "Permission sets", "Members", ""], body="data-group-rows", name="groups", filter=true) }}
 <form class="row g-2 align-items-end" data-group-form autocomplete="off" novalidate>
     <input type="hidden" name="original">
     <div class="col-12 col-sm-6 col-lg-2">
@@ -59,7 +59,7 @@
 </form>
 
 <h2 class="h6 mast-section-title">Permission sets</h2>
-{{ ui.table(["Set", "Description", "Rules", "Groups", ""], body="data-set-rows") }}
+{{ ui.table(["Set", "Description", "Rules", "Groups", ""], body="data-set-rows", name="sets", filter=true) }}
 <form class="row g-2" data-set-form autocomplete="off" novalidate>
     <input type="hidden" name="original">
     <div class="col-12 col-sm-6 col-lg-3">

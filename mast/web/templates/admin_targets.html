@@ -6,7 +6,7 @@
 {% set help %}A target has a base kind (see Admin → Plugins), the attributes of that kind, and extensions of other kinds. Each endpoint (a port that MAST connects to) is checked by a certificate authority, a pinned certificate or host key, or not at all. When the address or a port changes, a pin must be reviewed before MAST connects again. <code>mast targets</code> does the same.{% endset %}
 {{ ui.page_header("Targets", crumbs=[("Admin", "/admin")], help=help) }}
 {{ ui.alerts() }}
-{{ ui.table(["Name", "Kind", "Address", "Trust", "Fleets", ""], body="data-target-rows") }}
+{{ ui.table(["Name", "Kind", "Address", "Trust", "Fleets", ""], body="data-target-rows", name="targets", filter=true) }}
 
 <section class="d-none mt-3" data-trust-panel aria-live="polite">
     <h2 class="h6" data-trust-title>Trust</h2>
@@ -70,7 +70,7 @@
 </section>
 
 <h2 class="h6 mast-section-title">Fleets</h2>
-{{ ui.table(["Name", "Kind", "Production", "Targets", "Description", ""], body="data-fleet-rows") }}
+{{ ui.table(["Name", "Kind", "Production", "Targets", "Description", ""], body="data-fleet-rows", name="fleets") }}
 <form class="row g-2 align-items-end" data-fleet-form autocomplete="off">
     <div class="col-12 col-sm-4 col-lg-3">
         <label class="form-label small" for="f-name">New fleet</label>
