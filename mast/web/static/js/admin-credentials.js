@@ -1,7 +1,7 @@
 // Admin -> Credentials: the credential store (/api/v1/credentials). The
 // password field is write-only: no answer of the API has a password, so
 // there is nothing to show.
-import {api, el, showError, when, time} from "./api.js";
+import {api, el, showError, when, time, conceal, reveal} from "./api.js";
 
 const rows = document.querySelector("[data-credential-rows]");
 const form = document.querySelector("[data-credential-form]");
@@ -93,7 +93,7 @@ function edit(credential) {
     title.textContent = credential ? "Change " + credential.name : "Add a credential";
     saveButton.textContent = credential ? "Save" : "Add";
     cancelEdit.classList.toggle("d-none", !credential);
-    if (credential) form.scrollIntoView({behavior: "smooth"});
+    if (credential) reveal(form);
 }
 
 form.addEventListener("submit", async (event) => {
@@ -131,9 +131,13 @@ form.addEventListener("submit", async (event) => {
         done = await act(api.post("/credentials", data), "Stored " + data.name + ".");
     }
     for (const name of ["password", "private_key", "passphrase"]) form.elements[name].value = "";
-    if (done) edit(null);
+    if (done) {
+        edit(null);
+        conceal(form);
+    }
 });
-cancelEdit.addEventListener("click", () => edit(null));
+cancelEdit.addEventListener("click", () => { edit(null); conceal(form); });
+document.querySelector("[data-drawer-add]").addEventListener("click", () => { edit(null); reveal(form); });
 
 // The appliances that a credential can be tested on: those it is bound to,
 // directly or through an environment
@@ -156,7 +160,7 @@ function openTest(credential) {
     select.replaceChildren(...testTargets(credential).map((name) => el("option", {value: name}, name)));
     testStatus.textContent = select.options.length ? "" : "Bind it to an appliance first.";
     testPanel.classList.remove("d-none");
-    testPanel.scrollIntoView({behavior: "smooth"});
+    reveal(testPanel);
 }
 
 async function waitFor(jobId) {
@@ -193,7 +197,7 @@ testForm.addEventListener("submit", async (event) => {
     }
     await refresh();
 });
-testPanel.querySelector("[data-test-close]").addEventListener("click", () => testPanel.classList.add("d-none"));
+testPanel.querySelector("[data-test-close]").addEventListener("click", () => { testPanel.classList.add("d-none"); conceal(testPanel); });
 
 async function openUses(credential) {
     testPanel.classList.add("d-none");
@@ -201,6 +205,7 @@ async function openUses(credential) {
     const body = usesPanel.querySelector("[data-use-rows]");
     body.replaceChildren();
     usesPanel.classList.remove("d-none");
+    reveal(usesPanel);
     try {
         const uses = (await api.get("/credentials/" + encodeURIComponent(credential.name) + "/uses")).uses;
         body.replaceChildren(...uses.map((use) => el("tr", {},
@@ -213,7 +218,7 @@ async function openUses(credential) {
         showError(errorBox, error);
     }
 }
-usesPanel.querySelector("[data-uses-close]").addEventListener("click", () => usesPanel.classList.add("d-none"));
+usesPanel.querySelector("[data-uses-close]").addEventListener("click", () => { usesPanel.classList.add("d-none"); conceal(usesPanel); });
 
 function lastTest(credential) {
     if (!credential.last_tested_at) return "";

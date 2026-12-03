@@ -1,6 +1,6 @@
 // Admin -> Users: list, add with a temporary password, choose the groups,
 // disable and enable, a new temporary password, delete.
-import {api, el, showError, time} from "./api.js";
+import {api, el, showError, time, conceal} from "./api.js";
 
 const rows = document.querySelector("[data-user-rows]");
 const errorBox = document.querySelector("[data-error]");
@@ -111,7 +111,10 @@ addForm.addEventListener("submit", async (event) => {
     const form = new FormData(addForm);
     const data = {name: form.get("name"), password: form.get("password"), groups: form.getAll("groups")};
     await act(api.post("/users", data), "Added " + data.name + ". They choose their own password at the first login.");
-    if (errorBox.classList.contains("d-none")) addForm.reset();
+    if (errorBox.classList.contains("d-none")) {
+        addForm.reset();
+        conceal(addForm);
+    }
 });
 
 (async () => {

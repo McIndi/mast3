@@ -123,3 +123,17 @@ th[aria-sort="descending"] > .mast-sort::after { content: " \25BC"; font-size: 0
 .mast-chart { width: 320px; height: 120px; display: block; }
 .mast-chart text { font-size: 9px; fill: currentColor; opacity: 0.7; }
 .mast-section-title { margin-top: 1.5rem; font-weight: 600; }
+
+/* A drawer (the drawer macro): the editor of a row, next to its table.
+   Its form fields take half of its width, or all of it. */
+.mast-drawer.offcanvas-end { --bs-offcanvas-width: min(46rem, 100vw); }
+.mast-drawer .offcanvas-title { font-size: 1.1rem; font-weight: 600; }
+.mast-drawer .row > * { width: 100%; }
+@media (min-width: 576px) {
+    .mast-drawer .row > [class*="col-sm-"], .mast-drawer .row > [class*="col-lg-"], .mast-drawer .row > .col-6 { width: 50%; }
+}
+.mast-drawer .mast-section-title:first-child, .mast-drawer h3:first-child { margin-top: 0; }
+
+/* The alerts of a page (the alerts macro), above the drawers */
+.mast-alerts { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); z-index: 1060; width: min(40rem, calc(100vw - 2rem)); }
+.mast-alerts .alert { margin-bottom: 0.5rem; box-shadow: var(--bs-box-shadow); }

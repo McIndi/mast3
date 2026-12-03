@@ -28,9 +28,14 @@
 {%- endmacro %}
 
 {#- The boxes where a page's script shows an error and a notice -#}
+{#- They float at the bottom of the window, above a drawer, so that the
+    answer to a form in a drawer is seen; a notice goes after a few
+    seconds. -#}
 {% macro alerts(notice=true) -%}
+<div class="mast-alerts">
 <div class="alert alert-danger d-none" role="alert" data-error></div>
 {% if notice %}<div class="alert alert-success d-none" role="status" data-notice></div>{% endif %}
+</div>
 {%- endmacro %}
 
 {#- A part of a page, with its heading; the call block is its body -#}
@@ -79,4 +84,23 @@
         {{ caller() }}
     </div>
 </section>
+{%- endmacro %}
+
+{#- A drawer that slides in from the right, next to the table that it
+    edits: the editor of a row, or a panel about it (Test, Trust, Uses).
+    The call block is its body. A script opens it with reveal(node) and
+    closes it with conceal(node) (components.js), where node is anything
+    inside it; a button opens it with data-bs-toggle="offcanvas"
+    data-bs-target="#ID". -#}
+{% macro drawer(id, title, title_attr="") -%}
+<aside class="offcanvas offcanvas-end mast-drawer" id="{{ id }}" tabindex="-1" aria-labelledby="{{ id }}-title"
+       data-bs-backdrop="false" data-bs-scroll="true">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title" id="{{ id }}-title" {{ title_attr }}>{{ title }}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+        {{ caller() }}
+    </div>
+</aside>
 {%- endmacro %}

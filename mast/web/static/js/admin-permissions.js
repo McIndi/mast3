@@ -2,7 +2,7 @@
 // (/api/v1/groups, /api/v1/permission-sets), and why a user may or may
 // not do something (/api/v1/permissions/check), with the rules that
 // decide.
-import {api, el, showError} from "./api.js";
+import {api, el, showError, conceal, reveal} from "./api.js";
 
 const errorBox = document.querySelector("[data-error]");
 const notice = document.querySelector("[data-notice]");
@@ -68,6 +68,7 @@ function drawGroups(groups) {
                groupForm.elements.sets.value = group.sets.join(", ");
                groupForm.elements.members.value = group.members.join(", ");
                groupForm.querySelector("[data-group-save]").textContent = "Save";
+               reveal(groupForm);
            }), " ",
            button("Delete", () => {
                if (window.confirm("Delete the group " + group.name + "? Its members lose what it gives them.")) {
@@ -90,6 +91,7 @@ function drawSets(sets) {
                setForm.elements.description.value = set.description || "";
                setForm.elements.rules.value = JSON.stringify(set.rules, null, 2);
                setForm.querySelector("[data-set-save]").textContent = "Save";
+               reveal(setForm);
            }), " ",
            button("Delete", () => {
                if (window.confirm("Delete the permission set " + set.name + "?")) {
@@ -115,6 +117,8 @@ function resetForm(form, save) {
 }
 
 groupForm.addEventListener("reset", () => resetForm(groupForm, "[data-group-save]"));
+document.querySelector("[data-group-add]").addEventListener("click", () => { groupForm.reset(); reveal(groupForm); });
+document.querySelector("[data-set-add]").addEventListener("click", () => { setForm.reset(); reveal(setForm); });
 setForm.addEventListener("reset", () => resetForm(setForm, "[data-set-save]"));
 
 groupForm.addEventListener("submit", async (event) => {
@@ -125,7 +129,10 @@ groupForm.addEventListener("submit", async (event) => {
     const done = original
         ? await act(api.patch("/groups/" + encodeURIComponent(original), body), "The group " + original + " was saved.")
         : await act(api.post("/groups", Object.assign({name: f.name.value.trim()}, body)), "The group " + f.name.value.trim() + " was added.");
-    if (done) groupForm.reset();
+    if (done) {
+        groupForm.reset();
+        conceal(groupForm);
+    }
 });
 
 setForm.addEventListener("submit", async (event) => {
@@ -143,7 +150,10 @@ setForm.addEventListener("submit", async (event) => {
     const done = original
         ? await act(api.patch("/permission-sets/" + encodeURIComponent(original), body), "The permission set " + original + " was saved.")
         : await act(api.post("/permission-sets", Object.assign({name: f.name.value.trim()}, body)), "The permission set " + f.name.value.trim() + " was added.");
-    if (done) setForm.reset();
+    if (done) {
+        setForm.reset();
+        conceal(setForm);
+    }
 });
 
 checkForm.addEventListener("submit", async (event) => {

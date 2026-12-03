@@ -237,3 +237,39 @@ export function dataTable(headers, {name = "", filter = false, scroll = false, r
     wrap.append(box);
     return wrap;
 }
+
+// The drawers of the drawer macro (Bootstrap offcanvas). reveal(node)
+// opens the drawer that holds node (or scrolls to node when it is in no
+// drawer); conceal(node) closes it.
+function drawerOf(node) {
+    const drawer = node && node.closest(".mast-drawer");
+    return drawer && window.bootstrap ? window.bootstrap.Offcanvas.getOrCreateInstance(drawer) : null;
+}
+
+export function reveal(node) {
+    const drawer = drawerOf(node);
+    if (drawer) drawer.show();
+    else if (node) node.scrollIntoView({behavior: "smooth"});
+}
+
+export function conceal(node) {
+    const drawer = drawerOf(node);
+    if (drawer) drawer.hide();
+}
+
+// A notice of the alerts macro goes a few seconds after it is shown; an
+// error stays until the next answer (showError) or a click on it.
+const NOTICE_SECONDS = 6;
+for (const box of document.querySelectorAll(".mast-alerts [data-notice]")) {
+    let timer = null;
+    new MutationObserver(() => {
+        clearTimeout(timer);
+        if (!box.classList.contains("d-none")) {
+            timer = setTimeout(() => box.classList.add("d-none"), NOTICE_SECONDS * 1000);
+        }
+    }).observe(box, {attributes: true, attributeFilter: ["class"], childList: true, characterData: true, subtree: true});
+}
+for (const box of document.querySelectorAll(".mast-alerts [data-error]")) {
+    box.title = "Click to close";
+    box.addEventListener("click", () => box.classList.add("d-none"));
+}
