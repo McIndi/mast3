@@ -151,3 +151,28 @@ th[aria-sort="descending"] > .mast-sort::after { content: " \25BC"; font-size: 0
 .mast-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
 .mast-charts figure { margin: 0; }
 .mast-charts .mast-chart { width: 100%; height: auto; }
+
+/* A dashboard (the Overview page): tiles of counts, then cards */
+.mast-stats { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: var(--mast-gap); }
+.mast-stat {
+    display: flex; flex-direction: column; min-width: 7.5rem; padding: 0.5rem 0.85rem;
+    border: 1px solid var(--bs-border-color); border-left-width: 4px; border-radius: var(--bs-border-radius);
+    color: var(--bs-body-color); text-decoration: none; background-color: var(--bs-body-bg);
+}
+a.mast-stat:hover { background-color: var(--bs-tertiary-bg); }
+.mast-stat-value { font-size: 1.5rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.mast-stat-label { font-size: 0.75rem; color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: 0.03em; }
+.mast-stat-ok { border-left-color: var(--bs-success); }
+.mast-stat-warn { border-left-color: var(--bs-warning); }
+.mast-stat-critical { border-left-color: var(--bs-danger); }
+.mast-stat-unreachable { border-left-color: var(--bs-dark); }
+.mast-stat-unknown { border-left-color: var(--bs-secondary); }
+.mast-stat-zero { opacity: 0.55; }
+.mast-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: var(--mast-gap); align-items: start; }
+@media (max-width: 575.98px) { .mast-grid { grid-template-columns: 1fr; } }
+.mast-card .card-header { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; }
+.mast-card .card-header h2 { font-size: 0.95rem; font-weight: 600; margin: 0; }
+.mast-card .card-header h2 a { color: inherit; text-decoration: none; }
+.mast-card .card-header h2 a:hover { text-decoration: underline; }
+.mast-card .card-body { padding: 0.5rem 0.75rem; }
+.mast-card .mast-table-wrap { border: 0; margin-bottom: 0; }

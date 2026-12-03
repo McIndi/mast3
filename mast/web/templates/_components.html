@@ -127,3 +127,23 @@
 {% macro auto_refresh(seconds=60) -%}
 <mast-refresh every="{{ seconds }}"></mast-refresh>
 {%- endmacro %}
+
+{#- A card of a dashboard: its title (a link with href), and the call
+    block as its body -#}
+{% macro card(title, href=none, count=none) -%}
+<section class="card mast-card">
+    <div class="card-header">
+        <h2>{% if href %}<a href="{{ href }}">{{ title }}</a>{% else %}{{ title }}{% endif %}</h2>
+        {% if count is not none %}<span class="badge text-bg-secondary">{{ count }}</span>{% endif %}
+    </div>
+    <div class="card-body">{{ caller() }}</div>
+</section>
+{%- endmacro %}
+
+{#- A number with its label, as a link: a tile of a dashboard -#}
+{% macro stat(label, value, href=none, tone="") -%}
+<a class="mast-stat {{ tone }}"{% if href %} href="{{ href }}"{% endif %}>
+    <span class="mast-stat-value">{{ value }}</span>
+    <span class="mast-stat-label">{{ label }}</span>
+</a>
+{%- endmacro %}

@@ -1006,6 +1006,10 @@ class TestTheApi(WebCase):
         self.assertIn("<p>Polled 1 times</p>", text)
         self.assertIn("<dt>version</dt><dd>1.0</dd>", text)
         self.assertEqual(self.client.get("/targets/nothing").status_code, 404)
+        # The Overview counts the health, and links to the targets of each
+        text = self.client.get("/overview").get_data(as_text=True)
+        self.assertIn('href="/targets?health=ok"', text)
+        self.assertIn("every target is ok", text)
         # The old addresses lead to the new pages
         self.assertEqual(self.client.get("/status").location, "/targets")
         self.assertEqual(self.client.get("/status/dev2").location,
@@ -1020,6 +1024,21 @@ class TestTheApi(WebCase):
         self.assertNotIn('data-target="dev2"', text)
         self.assertEqual(self.client.get("/targets/dev2").status_code, 404)
         self.assertEqual(self.client.get("/targets/dev1").status_code, 200)
+
+    def test_the_overview_lists_the_certificates_that_expire(self):
+        from datetime import datetime, timezone
+        from mast.web.pages.overview import _expiring
+        now = datetime(2026, 12, 3, tzinfo=timezone.utc)
+        rows = [{"name": name, "crypto": {"nearest_expiry": {
+            "name": name + "-cert", "not_after": when}}}
+            for name, when in (("soon", "2026-12-20T00:00:00+00:00"),
+                               ("later", "2027-06-01T00:00:00+00:00"),
+                               ("gone", "2026-11-01T00:00:00+00:00"))]
+        rows.append({"name": "none", "crypto": None})
+        found = _expiring(rows, now)
+        self.assertEqual([item["target"] for item in found], ["gone", "soon"])
+        self.assertTrue(found[0]["expired"])
+        self.assertFalse(found[1]["expired"])
 
     def test_a_panel_that_fails_is_left_out(self):
         self.login("viewer")

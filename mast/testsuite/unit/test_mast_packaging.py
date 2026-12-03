@@ -31,6 +31,7 @@ import mast
 
 # The pages of the web UI of core (a plugin's manifest names its own)
 EXPECTED_WEB_PAGES = (
+    "mast.web.pages.overview:page",
     "mast.web.pages.jobs:page",
     "mast.web.pages.commands:page",
     "mast.web.pages.targets:page",

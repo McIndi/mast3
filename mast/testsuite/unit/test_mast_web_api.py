@@ -245,8 +245,24 @@ class TestPages(ApiCase):
 
     def test_home_goes_to_the_first_page(self):
         self.login("viewer")
-        # The Targets page of core comes first: it needs no plugin
-        self.assertEqual(self.client.get("/").location, "/targets")
+        # The Overview page of core comes first: it needs no plugin
+        self.assertEqual(self.client.get("/").location, "/overview")
+
+    def test_the_overview_shows_what_needs_a_look(self):
+        self.login("admin")
+        page = self.client.get("/overview")
+        self.assertEqual(page.status_code, 200)
+        text = page.get_data(as_text=True)
+        self.assertIn("<h1>Overview</h1>", text)
+        self.assertIn("Running and waiting", text)
+        self.assertIn("Failed lately", text)
+        self.assertIn("<mast-refresh", text)
+        # A user without a group sees no page, and not this one
+        from mast.auth import users
+        users.add("no-groups", PASSWORD, [])
+        users.set_password("no-groups", PASSWORD)
+        self.login("no-groups")
+        self.assertEqual(self.client.get("/overview").status_code, 403)
 
     def test_the_navigation_shows_only_allowed_pages(self):
         self.login("operator")
