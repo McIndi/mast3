@@ -9,18 +9,24 @@ const charts = document.querySelector("[data-charts]");
 const errorBox = document.querySelector("[data-error]");
 const hoursSelect = document.querySelector("[data-hours]");
 let metrics = [];
+// Each draw has a number: an answer that a later draw superseded (the
+// range changed while it was asked for) is dropped, so that the charts
+// are those of the range that is chosen
+let latest = 0;
 
 async function draw() {
     const hours = Number(hoursSelect.value);
+    const mine = ++latest;
     let answer;
     try {
         if (!metrics.length) {
             metrics = (await api.get("/status/" + encodeURIComponent(target))).metrics;
         }
         answer = await api.get("/status/" + encodeURIComponent(target) + "/history?hours=" + hours);
+        if (mine !== latest) return;
         showError(errorBox, null);
     } catch (error) {
-        showError(errorBox, error);
+        if (mine === latest) showError(errorBox, error);
         return;
     }
     const by = answer.period === "sample" ? "each poll" : answer.period === "hour" ? "by hour" : "by day";
