@@ -11,6 +11,7 @@ monitor of DataPower on core's status monitoring (`mast status collect`
 and `mast datapower collect-status` with fake appliances), its panel,
 and DataPower's revision 0003, which moves the history into core.
 """
+import json
 import threading
 from datetime import datetime, timedelta, timezone
 from unittest import mock
@@ -365,6 +366,16 @@ class TestPanel(CollectCase):
 T1 = datetime(2026, 11, 20, tzinfo=UTC)
 
 
+def _timed(sql):
+    """`text(sql)`, whose times are bound as MAST binds them."""
+    from sqlalchemy import bindparam
+    from mast.jobs.models import UTCDateTime
+    found = text(sql)
+    if ":t" in sql:
+        found = found.bindparams(bindparam("t", type_=UTCDateTime))
+    return found
+
+
 class MigrationCase(SqliteCase):
     """DataPower at 0002, with the status of an rc2 database: dp1 and
     dp2 polled, dp3 not, and the schedule status-poll."""
@@ -380,11 +391,11 @@ class MigrationCase(SqliteCase):
         self.addCleanup(schemas.upgrade, db.engine())
         with db.engine().begin() as connection:
             for name, on in (("dp1", True), ("dp2", True), ("dp3", False)):
-                connection.execute(text(
+                connection.execute(_timed(
                     "UPDATE targets SET attributes = :a WHERE id = :i"),
                     {"a": '{"poll": %s}' % ("true" if on else "false"),
                      "i": self.ids[name]})
-            connection.execute(text(
+            connection.execute(_timed(
                 "INSERT INTO status_latest (appliance_id, collected_at, ok, "
                 "last_ok_at, credential, firmware, model, uptime_seconds, "
                 "cpu_1m, mem_used_pct, load_pct, fs_free_temporary_mb, "
@@ -394,7 +405,7 @@ class MigrationCase(SqliteCase):
                 {"i": self.ids["dp1"], "t": T1, "ok": True,
                  "d": '{"domains": [], "objects_down": []}'})
             for minute in range(3):
-                connection.execute(text(
+                connection.execute(_timed(
                     "INSERT INTO status_samples (appliance_id, collected_at, "
                     "ok, cpu_1m, mem_used_pct, load_pct, "
                     "fs_free_temporary_mb, objects_down) VALUES (:i, :t, :ok, "
@@ -402,12 +413,12 @@ class MigrationCase(SqliteCase):
                     {"i": self.ids["dp1"], "ok": minute != 1,
                      "t": T1 + timedelta(minutes=minute),
                      "c": None if minute == 1 else 10.0 + minute})
-            connection.execute(text(
+            connection.execute(_timed(
                 "INSERT INTO status_rollups (appliance_id, period, start, "
                 "samples, ok_ratio, cpu_avg, cpu_max, mem_avg, mem_max, "
                 "load_avg, objects_down_max) VALUES (:i, 'hour', :t, 12, 0.5, "
                 "10, 20, 40, 45, 3, 2)"), {"i": self.ids["dp1"], "t": T1})
-            connection.execute(text(
+            connection.execute(_timed(
                 "INSERT INTO schedules (name, command, params, cron, enabled, "
                 "description, created_by, run_as, created_at, updated_at) "
                 "VALUES ('status-poll', 'datapower.collect-status', "
@@ -484,7 +495,10 @@ class TestRevision0003(MigrationCase):
             "SELECT name FROM schedules WHERE name LIKE 'monitor-%'"), [])
         polled = self.rows("SELECT attributes FROM targets WHERE id = :i",
                            i=self.ids["dp1"])[0][0]
-        self.assertIn('"poll": true', polled)
+        # Text on SQLite, a dict on PostgreSQL
+        if isinstance(polled, str):
+            polled = json.loads(polled)
+        self.assertIs(polled["poll"], True)
         # And up again, with no history twice
         schemas.upgrade(db.engine())
         self.assertEqual(self.rows("SELECT count(*) FROM monitor_samples"),
