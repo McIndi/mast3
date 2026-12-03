@@ -34,8 +34,11 @@ function show(value) {
     return value === null || value === undefined ? "" : String(value);
 }
 
+// The metrics of the monitor that reads a kind: the server resolves a
+// kind that extends another (monitor_of_kind), as the polls do
 function metricsOf(kind) {
-    const found = state.monitors.find((m) => m.kinds.includes(kind));
+    const index = (state.monitor_of_kind || {})[kind];
+    const found = index === undefined ? null : state.monitors[index];
     return found ? found.metrics : [];
 }
 
