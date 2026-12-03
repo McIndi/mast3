@@ -12,8 +12,8 @@ The manifest of the conformance plugin (see `mast.testsuite.conformance`).
 It imports nothing else of the plugin.
 """
 from mast.plugins import (
-    COLLECT_CRYPTO, TEST_CREDENTIALS, Attribute, Collector, Endpoint, Group,
-    Kind, Manifest, Migrations)
+    COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
+    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor)
 
 __all__ = ["manifest", "DEVICE", "HOST", "GROUPS", "READ_COMMANDS",
            "PROVIDER"]
@@ -22,7 +22,7 @@ PROVIDER = "conformance"
 
 DEVICE = Kind(
     "device", "Conformance test device",
-    capabilities=(COLLECT_CRYPTO, TEST_CREDENTIALS),
+    capabilities=(COLLECT_CRYPTO, TEST_CREDENTIALS, COLLECT_STATUS),
     credential_types=("password",),
     credential_test="conformance.check-credentials",
     connectivity_test="conformance.test-connectivity",
@@ -94,4 +94,12 @@ manifest = Manifest(
     home="mast.testsuite.conformance",
     collectors=(Collector(
         "conformance.config", ("device", "host"),
-        "conformance.collect-crypto"),))
+        "conformance.collect-crypto"),),
+    # The status of a device: its load and its free space
+    monitors=(Monitor(
+        ("device",), "mast.testsuite.conformance.monitor:read",
+        metrics=(Metric("load", "Load", unit="%", warn=80, critical=95),
+                 Metric("free_mb", "Free space", unit="MB", rollup="min",
+                        warn=100, critical=10, lower_is_worse=True)),
+        facts=("version",),
+        panel="mast.testsuite.conformance.monitor:panel"),))

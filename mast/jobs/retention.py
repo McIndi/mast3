@@ -177,6 +177,16 @@ def _prune_plugins(now, dry_run, counts):
         counts.update(found or {})
 
 
+def _prune_status(now, dry_run, counts):
+    """The tables of status monitoring (`mast.status.store.prune`). A
+    plugin may have kept its own status under the same rules: the counts
+    are added."""
+    from mast.status import store
+    found = store.prune(now, dry_run, lambda rule: _cutoff(now, rule), BATCH)
+    for rule, n in found.items():
+        counts[rule] = counts.get(rule, 0) + (n or 0)
+
+
 def _prune_crypto(now, dry_run, counts):
     cutoff = _cutoff(now, "crypto_snapshots_days")
     if cutoff is None:
@@ -325,6 +335,7 @@ def prune(now=None, dry_run=False, root=None):
     _prune_jobs(now, dry_run, counts)
     _prune_rows(now, dry_run, counts)
     _prune_plugins(now, dry_run, counts)
+    _prune_status(now, dry_run, counts)
     _prune_crypto(now, dry_run, counts)
     _prune_uploads(now, dry_run, counts, root)
     _prune_logs(now, dry_run, counts, root)

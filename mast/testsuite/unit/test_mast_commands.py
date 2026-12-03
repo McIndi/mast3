@@ -152,8 +152,9 @@ class TestIdentity(unittest.TestCase):
                 root = command.invocation.split()[1]
                 self.assertIn(root, roots.ROOTS)
                 self.assertFalse(roots.ROOTS[root].program)
-                # The management commands of core run directly
-                if root != "crypto":
+                # The management commands of core run directly; those
+                # that talk to targets are jobs
+                if root != "crypto" and command.id != "core.collect-status":
                     self.assertFalse(command.queued)
 
     def test_the_queue_refuses_a_command_that_is_not_a_job(self):
@@ -535,6 +536,7 @@ class TestKinds(PluginsCase):
         # It has the capabilities of a device as well as its own
         self.assertEqual(plugins.capabilities("apic-gateway"), {
             "apic-gateway-service", plugins.COLLECT_CRYPTO,
+            plugins.COLLECT_STATUS,
             plugins.TEST_CREDENTIALS})
         # The commands of devices take it; its own commands take only it
         self.assertEqual(
@@ -709,7 +711,8 @@ class TestKinds(PluginsCase):
         self.assertEqual(code, 0)
         self.assertRegex(out, r"(?m)^apic-gateway +API Connect gateway +apic "
                               r"+device +apic-gateway-service +"
-                              r"collect-crypto, test-credentials")
+                              r"collect-crypto, collect-status, "
+                              r"test-credentials")
         self.assertRegex(out, r"(?m)^device .*\(base kind\)")
         self.assertRegex(out, r"(?m)^endpoint .*core")
 
@@ -728,7 +731,8 @@ class TestDeclarations(unittest.TestCase):
             with self.subTest(command=command.id):
                 self.assertEqual(command.targets, ())
                 self.assertTrue(set(command.needs) <= {
-                    plugins.COLLECT_CRYPTO, plugins.TEST_CREDENTIALS})
+                    plugins.COLLECT_CRYPTO, plugins.TEST_CREDENTIALS,
+                    plugins.COLLECT_STATUS})
 
     def test_secret_parameters(self):
         command = registry.resolve("conformance.get-status")

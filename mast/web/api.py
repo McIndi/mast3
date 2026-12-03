@@ -928,6 +928,96 @@ def targets():
             flask.request.args.get("kind") or None)]})
 
 
+def _status_target(name):
+    """The `mast.registry.Target` named `name` whose status the user may
+    read, or None (one that the user may not read is not found)."""
+    from mast import registry
+    from mast.status import readable_targets, store
+    readable = readable_targets(principal())
+    try:
+        target = registry.get(name)
+    except registry.UnknownName:
+        return None
+    if readable is not None and target.id not in readable:
+        return None
+    if store.monitor_for(target) is None:
+        return None
+    return target
+
+
+@blueprint.get("/status")
+def status_list():
+    """
+    _function_: `mast.web.api.status_list()`
+
+    The status of each target whose status the user may read: its
+    health and why, its values with their thresholds, and its facts
+    (see `mast.status.store.statuses`). `?fleet=`, `?kind=` and
+    `?health=` keep some of them.
+
+    Exposed at: `/api/v1/status` via GET
+    """
+    from mast.status import readable_targets, store
+    jobs_auth.authorize(principal(), "core.list-status")
+    args = flask.request.args
+    wanted = args.get("health") or None
+    if wanted is not None and wanted not in store.HEALTHS:
+        return error(422, "health must be one of {}.".format(
+            ", ".join(store.HEALTHS)))
+    return flask.jsonify({"statuses": store.statuses(
+        readable_targets(principal()), fleet=args.get("fleet") or None,
+        kind=args.get("kind") or None, wanted=wanted)})
+
+
+@blueprint.get("/status/<name>")
+def status_show(name):
+    """
+    _function_: `mast.web.api.status_show(name)`
+
+    The status of one target. 404 for a target that the user may not
+    read.
+
+    Exposed at: `/api/v1/status/<name>` via GET
+    """
+    from mast.status import store
+    jobs_auth.authorize(principal(), "core.show-status")
+    target = _status_target(name)
+    if target is None:
+        return error(404, "There is no status of {}.".format(name))
+    return flask.jsonify(store.statuses({target.id})[0])
+
+
+@blueprint.get("/status/<name>/history")
+def status_history(name):
+    """
+    _function_: `mast.web.api.status_history(name)`
+
+    The points of the charts of one target for the last `?hours=` (1 to
+    9600, 24 by default), with `?metric=` for one metric (see
+    `mast.status.store.history`). 404 for a target that the user may
+    not read.
+
+    Exposed at: `/api/v1/status/<name>/history` via GET
+    """
+    from mast.status import store
+    jobs_auth.authorize(principal(), "core.status-history")
+    target = _status_target(name)
+    if target is None:
+        return error(404, "There is no status of {}.".format(name))
+    try:
+        hours = int(flask.request.args.get("hours", 24))
+    except ValueError:
+        return error(422, "hours must be a number.")
+    if not 1 <= hours <= 9600:
+        return error(422, "hours must be from 1 to 9600.")
+    try:
+        found = store.history(target, hours,
+                              flask.request.args.get("metric") or None)
+    except ValueError as exc:
+        return error(422, str(exc))
+    return flask.jsonify(dict(found, target=target.name))
+
+
 def _attributes(body):
     found = body.get("attributes") or {}
     if not isinstance(found, dict):

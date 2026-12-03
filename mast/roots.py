@@ -50,6 +50,9 @@ ROOTS = {
     "crypto": Root(
         "mast.crypto.commands:cli",
         "The crypto inventory: collect, assess, export, probe."),
+    "status": Root(
+        "mast.status.commands:cli",
+        "The status of the targets: poll it, read it, its history."),
     "targets": Root(
         "mast.registry.cli:targets",
         "The registered targets, and their TLS and SSH pins."),
