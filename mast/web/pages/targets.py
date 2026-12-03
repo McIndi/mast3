@@ -141,6 +141,30 @@ def _statuses(targets):
     return found
 
 
+def _core_statuses(who, targets):
+    """The status that core keeps (`mast.status`) of the targets that
+    `who` may read it of, as `{name: [("core", status)]}`."""
+    from mast.status import readable_targets, store
+    readable = readable_targets(who)
+    ids = {t.id for t in targets
+           if readable is None or t.id in readable}
+    found = {}
+    if not ids:
+        return found
+    for status in store.statuses(ids):
+        if status["collected_at"] is None:
+            continue
+        reasons = "; ".join(status["reasons"])
+        found[status["target"]] = [("core", {
+            "collected_at": datetime.fromisoformat(status["collected_at"]),
+            "ok": status["health"] in ("ok", "warn"),
+            "summary": status["health"] + (": " + reasons if reasons
+                                           else ""),
+            "error": "status: " + reasons
+            if status["health"] == "unreachable" else None})]
+    return found
+
+
 def overview(who, now=None):
     """
     _function_: `mast.web.pages.targets.overview(who, now=None)`
@@ -153,6 +177,8 @@ def overview(who, now=None):
     targets = _visible(who, registry.list_targets())
     inventories = _inventories([t.id for t in targets])
     statuses = _statuses(targets)
+    for name, found in _core_statuses(who, targets).items():
+        statuses[name] = found + statuses.get(name, [])
     rows = []
     for target in targets:
         inventory = inventories.get(target.id)

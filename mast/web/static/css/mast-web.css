@@ -34,3 +34,13 @@
 .mast-sort[aria-sort="ascending"]::after { content: " \25B2"; font-size: 0.7em; }
 .mast-sort[aria-sort="descending"]::after { content: " \25BC"; font-size: 0.7em; }
 .mast-cell { white-space: pre-wrap; word-break: break-word; }
+
+/* The Status page (mast.web.pages.status) */
+.mast-health-ok { background-color: var(--bs-success); color: #fff; }
+.mast-health-warn { background-color: var(--bs-warning); color: #000; }
+.mast-health-critical { background-color: var(--bs-danger); color: #fff; }
+.mast-health-unreachable { background-color: var(--bs-dark); color: #fff; }
+.mast-health-unknown { background-color: var(--bs-secondary); color: #fff; }
+.mast-spark { width: 120px; height: 28px; display: block; }
+.mast-chart { width: 320px; height: 120px; display: block; }
+.mast-chart text { font-size: 9px; fill: currentColor; opacity: 0.7; }

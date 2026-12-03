@@ -777,6 +777,42 @@ class TestTheApi(WebCase):
         self.assertEqual([m["name"] for m in device["metrics"]],
                          ["load", "free_mb"])
 
+    def test_the_status_pages(self):
+        self.login("viewer")
+        page = self.client.get("/status")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("js/status.js", page.get_data(as_text=True))
+        page = self.client.get("/status/dev2")
+        self.assertEqual(page.status_code, 200)
+        text = page.get_data(as_text=True)
+        self.assertIn("mast-health-ok", text)
+        # The panel of the plugin, and its facts
+        self.assertIn("<p>Polled 1 times</p>", text)
+        self.assertIn("version:</span> 1.0", text)
+        self.assertEqual(self.client.get("/status/nothing").status_code, 404)
+        self.login("lab-viewer")
+        self.assertEqual(self.client.get("/status/dev2").status_code, 404)
+        self.assertEqual(self.client.get("/status/dev1").status_code, 200)
+
+    def test_a_panel_that_fails_is_left_out(self):
+        self.login("viewer")
+        with mock.patch.object(device_monitor, "panel",
+                               side_effect=RuntimeError("broken")):
+            page = self.client.get("/status/dev1")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("Polled 1 times", page.get_data(as_text=True))
+
+    def test_the_targets_page_shows_the_health(self):
+        from mast.web.pages.targets import overview
+        from mast.jobs.auth import principal_of
+        rows = {r["name"]: r for r in overview(principal_of("viewer"))}
+        self.assertEqual(rows["dev1"]["status"][0]["provider"], "core")
+        self.assertEqual(rows["dev1"]["status"][0]["summary"], "ok")
+        rows = {r["name"]: r for r in overview(principal_of("lab-viewer"))}
+        self.assertNotIn("core", [s["provider"]
+                                  for s in rows.get("dev2", {}).get(
+                                      "status", [])])
+
     def test_without_the_right_to_list(self):
         users.add("nobody", PASSWORD, [])
         users.set_password("nobody", PASSWORD)
