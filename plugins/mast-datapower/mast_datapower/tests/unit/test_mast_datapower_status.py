@@ -590,6 +590,41 @@ class TestRevision0003(MigrationCase):
             "SELECT name FROM schedules WHERE name LIKE 'monitor-%'"),
             [("monitor-datapower-polled-2",)])
 
+    def test_an_owner_who_may_poll_datapower_may_poll_the_fleet(self):
+        """status-poll ran as a user of datapower-reader, with a timeout of
+        its own: the polls of the fleet run as them, with the timeout, and
+        they may run them (on that fleet only)."""
+        from mast import permissions
+        from mast.auth import users
+        users.add("dp-poller", "secret-password-1", [])
+        permissions.add_member("datapower-reader", "dp-poller")
+        with db.engine().begin() as connection:
+            connection.execute(text(
+                "UPDATE schedules SET run_as = 'dp-poller', params = "
+                "'{\"credential\": \"collector\", \"timeout\": 120}' "
+                "WHERE name = 'status-poll'"))
+        schemas.upgrade(db.engine())
+        (params,) = self.rows("SELECT params FROM schedules WHERE name = "
+                              "'monitor-datapower-polled'")[0]
+        if isinstance(params, str):
+            params = json.loads(params)
+        self.assertEqual(params["timeout"], 120)
+        user = "dp-poller"
+        self.assertTrue(all(d.allowed for d in permissions.check_command(
+            user, "core.collect-status", ["datapower-polled"])))
+        self.assertFalse(all(d.allowed for d in permissions.check_command(
+            user, "core.collect-status", ["dp3"])))
+        # And back: the timeout stays, the grant goes
+        schemas.downgrade(db.engine(), "0002", owner="datapower")
+        (params,) = self.rows("SELECT params FROM schedules WHERE name = "
+                              "'status-poll'")[0]
+        if isinstance(params, str):
+            params = json.loads(params)
+        self.assertEqual(params, {"credential": "collector", "timeout": 120})
+        self.assertEqual(self.rows(
+            "SELECT name FROM user_groups WHERE name = "
+            "'datapower-polled-poll'"), [])
+
     def test_a_schedule_with_no_polled_appliance_only_goes(self):
         with db.engine().begin() as connection:
             connection.execute(text(

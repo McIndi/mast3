@@ -87,6 +87,22 @@ def _tables():
         sa.Column("credential", sa.String), sa.Column("thresholds", sa.JSON),
         sa.Column("owner", sa.String), sa.Column("updated_by", sa.String),
         sa.Column("updated_at", _time))
+    t["users"] = sa.Table(
+        "users", m, sa.Column("id", sa.Integer), sa.Column("name", sa.String))
+    t["groups"] = sa.Table(
+        "user_groups", m, sa.Column("id", sa.Integer),
+        sa.Column("name", sa.String), sa.Column("description", sa.Text))
+    t["sets"] = sa.Table(
+        "permission_sets", m, sa.Column("id", sa.Integer),
+        sa.Column("name", sa.String), sa.Column("description", sa.Text),
+        sa.Column("rules", sa.JSON), sa.Column("updated_by", sa.String),
+        sa.Column("updated_at", _time))
+    t["group_sets"] = sa.Table(
+        "group_permission_sets", m, sa.Column("group_id", sa.Integer),
+        sa.Column("set_id", sa.Integer))
+    t["group_members"] = sa.Table(
+        "group_members", m, sa.Column("group_id", sa.Integer),
+        sa.Column("user_id", sa.Integer))
     t["latest"] = sa.Table(
         "monitor_latest", m, sa.Column("target_id", sa.Integer),
         sa.Column("collected_at", _time), sa.Column("ok", sa.Boolean),
@@ -286,6 +302,63 @@ def _make_fleet(bind, t, polled):
     return name, fleet_id
 
 
+# The parameters of status-poll that the polls of the fleet keep
+_KEPT = ("timeout", "workers")
+# The set and the group that let the owner of status-poll who is not an
+# admin poll the fleet: they could run datapower.collect-status on those
+# appliances, which a DataPower set grants, and core.collect-status needs
+# a rule of its own
+POLLER = "datapower-polled-poll"
+
+
+def _grant_poller(bind, t, owner, fleet_id):
+    users, groups, sets = t["users"], t["groups"], t["sets"]
+    members, group_sets = t["group_members"], t["group_sets"]
+    user = bind.execute(sa.select(users.c.id).where(
+        users.c.name == owner)).first()
+    if user is None:
+        return
+    admin = bind.execute(sa.select(groups.c.id).where(
+        groups.c.name == "admin")).first()
+    if admin is not None and bind.execute(sa.select(members.c.user_id).where(
+            members.c.group_id == admin.id,
+            members.c.user_id == user.id)).first() is not None:
+        return
+    if bind.execute(sa.select(groups.c.id).where(
+            groups.c.name == POLLER)).first() is not None or \
+            bind.execute(sa.select(sets.c.id).where(
+                sets.c.name == POLLER)).first() is not None:
+        return
+    bind.execute(sets.insert().values(
+        name=POLLER, updated_by=owner, updated_at=_now(),
+        description="Poll the status of the appliances that MAST "
+                    "4.0.0-rc2 polled (the upgrade made it for the owner "
+                    "of their polling)",
+        rules=[{"path": "mast/core/collect-status", "allow": ["x"],
+                "deny": [], "scope": {"fleets": [fleet_id]}}]))
+    bind.execute(groups.insert().values(
+        name=POLLER, description="The owner of the polling of the "
+                                 "appliances that MAST 4.0.0-rc2 polled"))
+    set_id = bind.execute(sa.select(sets.c.id).where(
+        sets.c.name == POLLER)).scalar_one()
+    group_id = bind.execute(sa.select(groups.c.id).where(
+        groups.c.name == POLLER)).scalar_one()
+    bind.execute(group_sets.insert().values(group_id=group_id, set_id=set_id))
+    bind.execute(members.insert().values(group_id=group_id, user_id=user.id))
+
+
+def _drop_poller(bind, t):
+    groups, sets = t["groups"], t["sets"]
+    for row in bind.execute(sa.select(groups.c.id).where(
+            groups.c.name == POLLER)):
+        bind.execute(t["group_members"].delete().where(
+            t["group_members"].c.group_id == row.id))
+        bind.execute(t["group_sets"].delete().where(
+            t["group_sets"].c.group_id == row.id))
+        bind.execute(groups.delete().where(groups.c.id == row.id))
+    bind.execute(sets.delete().where(sets.c.name == POLLER))
+
+
 def _move_schedule(bind, t, fleet, fleet_id):
     """Make the polling of the fleet from `status-poll`, and remove it.
     The settings of the fleet may be there already (kept by a downgrade
@@ -318,6 +391,10 @@ def _move_schedule(bind, t, fleet, fleet_id):
                 credential=credential, updated_at=now))
         params = {"targets": [fleet], "fleet": fleet,
                   "credential": credential}
+        # The time of a poll and its workers, if they were set
+        params.update({k: v for k, v in (old.params or {}).items()
+                       if k in _KEPT})
+        _grant_poller(bind, t, owner, fleet_id)
         there = bind.execute(sa.select(schedules).where(
             schedules.c.name == name)).first()
         if there is None:
@@ -468,6 +545,7 @@ def downgrade():
     old = _old_tables(metadata)
     metadata.create_all(bind, tables=list(old))
     _copy_down(bind, t, old, _datapower_ids(bind, t))
+    _drop_poller(bind, t)
     fleets, members, targets = t["fleets"], t["members"], t["targets"]
     schedules, settings = t["schedules"], t["settings"]
     fleet = _made_fleet(bind, t)
@@ -493,7 +571,8 @@ def downgrade():
     now = _now()
     bind.execute(schedules.insert().values(
         name=OLD_SCHEDULE, command=OLD_COMMAND,
-        params={"credential": setting.credential},
+        params=dict({k: v for k, v in (new.params or {}).items()
+                     if k in _KEPT}, credential=setting.credential),
         cron=_cron(setting.every_minutes), enabled=bool(setting.enabled),
         description="The status of the appliances, for the Appliances page",
         created_by=new.created_by, updated_by=new.updated_by,
