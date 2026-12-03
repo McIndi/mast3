@@ -38,8 +38,10 @@ from mast.plugins import COLLECT_STATUS
 from mast.roots import CORE
 from mast.status import Login, current_principal, readable_targets
 
-__all__ = ["cli", "Collect", "collect", "list_status", "show_status",
-           "status_history", "export_status", "COMMAND"]
+__all__ = ["cli", "monitoring", "Collect", "collect", "list_status",
+           "show_status", "status_history", "export_status",
+           "set_monitoring", "list_monitoring", "remove_monitoring",
+           "COMMAND"]
 
 cli = Cli(
     description="The status of the targets: poll it, and read it, with "
@@ -584,3 +586,138 @@ value. For your own tools and archives."""
         writer.writerow([name, at.isoformat(), "1" if ok else "0"] + [
             "" if values.get(n) is None else values[n] for n in names])
     return Text(out.getvalue().rstrip("\n"))
+
+
+# mast monitoring: how each fleet is polled (mast.status.monitoring)
+# ==================================================================
+
+monitoring = Cli(
+    description="How each fleet is polled for its status: how often, with "
+                "which stored credential, and its thresholds.",
+    provider=CORE, prog="mast monitoring")
+
+
+def _limits(items):
+    """`{metric: [warn, critical]}` from METRIC=WARN,CRITICAL; an empty
+    value is no threshold."""
+    found = {}
+    for item in items:
+        name, sep, rest = item.partition("=")
+        parts = rest.split(",")
+        if not sep or not name.strip() or len(parts) != 2:
+            raise ValueError("A threshold is METRIC=WARN,CRITICAL, such as "
+                             "mem_used_pct=80,90 (empty for none): {!r}"
+                             .format(item))
+        values = []
+        for part in parts:
+            part = part.strip()
+            try:
+                values.append(float(part) if part else None)
+            except ValueError:
+                raise ValueError("{!r} is not a number".format(part)) \
+                    from None
+        found[name.strip()] = values
+    return found
+
+
+class SetMonitoring(Params):
+    fleet: str = Option(short="f", help="The fleet.")
+    every: int | None = Option(
+        None, short="e",
+        help="How often to poll it, in minutes: 1, 2, 3, 4, 5, 6, 10, 12, "
+             "15, 20, 30 or 60.")
+    credential: str | None = Option(
+        None, short="c",
+        help="The name of the stored credential of its polls, which must "
+             "be bound to its targets.")
+    disable: bool = Option(False, help="Stop polling it, and keep the "
+                                       "settings.")
+    enable: bool = Option(False, help="Poll it again.")
+    threshold: list[str] = Option(
+        default_factory=list, short="T",
+        help="METRIC=WARN,CRITICAL: the thresholds of a metric for this "
+             "fleet (empty for none), such as mem_used_pct=80,90.")
+    default_thresholds: bool = Option(
+        False, help="Go back to the thresholds of the plugin first.")
+
+    @model_validator(mode="after")
+    def _one_state(self):
+        if self.disable and self.enable:
+            raise ValueError("give --disable or --enable, not both")
+        _limits(self.threshold)
+        return self
+
+
+def _setting_rows(found):
+    rows = []
+    for s in found:
+        state = "off" if not s.enabled else (
+            "paused: " + s.paused if s.paused else "on")
+        rows.append((s.fleet, s.kind, state, s.every_minutes,
+                     s.credential or "", s.targets,
+                     " ".join("{}={},{}".format(
+                         name, "" if w is None else _show(w),
+                         "" if c is None else _show(c))
+                         for name, (w, c) in sorted(s.thresholds.items())),
+                     s.owner or "",
+                     s.last_polled_at.isoformat(timespec="seconds")
+                     if s.last_polled_at else ""))
+    return rows
+
+
+class SettingsTable(Table):
+    def __init__(self, found):
+        super().__init__(
+            ("Fleet", "Kind", "Polling", "Every (min)", "Credential",
+             "Targets", "Thresholds", "Owner", "Last poll"),
+            _setting_rows(found))
+        self.settings = [s.json() for s in found]
+
+    def data(self):
+        found = super().data()
+        found["settings"] = self.settings
+        return found
+
+
+@monitoring.command("set", effect="change", id="set-monitoring",
+                    group="monitoring", targets=(), queued=False)
+def set_monitoring(params: SetMonitoring):
+    """Poll a fleet for its status: every N minutes, with a stored
+credential, and with thresholds of its own. MAST keeps the schedule
+monitor-FLEET for it, whose jobs run as you (the owner). A target in
+several polled fleets is polled by the one with the shortest interval.
+Needs w on mast/core/manage-monitoring for the fleet."""
+    from mast.status import monitoring as settings
+    enabled = False if params.disable else (True if params.enable else None)
+    found = settings.set_polling(
+        params.fleet, current_principal(), every=params.every,
+        credential=params.credential, enabled=enabled,
+        thresholds=_limits(params.threshold),
+        clear_thresholds=params.default_thresholds)
+    return SettingsTable([found])
+
+
+@monitoring.command("list", effect="read", id="list-monitoring",
+                    group="monitoring", targets=(), queued=False)
+def list_monitoring(params: Params):
+    """How each polled fleet is polled, and whether its polling is
+paused (its owner may no longer run it, for example), and why."""
+    from mast.status import monitoring as settings
+    found = settings.list_settings()
+    if not found:
+        return Text("No fleet is polled. Poll one with mast monitoring set.")
+    return SettingsTable(found)
+
+
+class FleetParams(Params):
+    fleet: str = Option(short="f", help="The fleet.")
+
+
+@monitoring.command("remove", effect="change", id="remove-monitoring",
+                    group="monitoring", targets=(), queued=False)
+def remove_monitoring(params: FleetParams):
+    """Stop polling a fleet, and forget how it was polled and its
+schedule. The status and the history of its targets stay."""
+    from mast.status import monitoring as settings
+    settings.remove(params.fleet, current_principal())
+    return Text("The fleet {} is not polled any more.".format(params.fleet))
