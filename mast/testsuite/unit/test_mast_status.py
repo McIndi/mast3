@@ -629,6 +629,18 @@ class TestMonitoringSettings(MonitoringCase):
         self.assertFalse(schedules.get("monitor-prod").enabled)
         self.assertEqual(store.owners(), {})
 
+    def test_it_stops_when_its_credential_is_gone(self):
+        """A credential that was removed: polling can still be stopped,
+        and its settings are kept."""
+        from mast.credentials import store as credentials
+        from mast.jobs import schedules
+        self.set(thresholds={"load": [50, 70]})
+        credentials.delete_credential("poller", principal=self.admin)
+        found = self.set(every=None, credential=None, enabled=False)
+        self.assertEqual((found.enabled, found.credential, found.thresholds),
+                         (False, "poller", {"load": [50.0, 70.0]}))
+        self.assertFalse(schedules.get("monitor-prod").enabled)
+
     def test_what_is_refused(self):
         from mast.jobs import schedules
         from mast.status import monitoring
@@ -638,6 +650,8 @@ class TestMonitoringSettings(MonitoringCase):
                 ({"thresholds": {"nothing": [1, 2]}}, "no metric nothing"),
                 ({"thresholds": {"load": [1]}}, "[warn, critical]"),
                 ({"thresholds": {"load": ["a", 2]}}, "numbers"),
+                ({"thresholds": {"load": [float("nan"), 2]}}, "finite"),
+                ({"thresholds": {"load": [1, float("inf")]}}, "finite"),
                 ({"thresholds": {"load": [90, 80]}}, "past its warning"),
                 ({"thresholds": {"free_mb": [10, 100]}}, "past its warning")):
             with self.subTest(said=said):

@@ -263,8 +263,14 @@ status and the Status page, as mast status collect does. With no
 appliances, every appliance that a fleet polls (mast monitoring). An
 appliance that does not answer is recorded as such; the others are still
 polled."""
+    from mast.jobs import secrets
     from mast.status import commands
+    # Credentials may be given xor encoded (mast datapower xor), as to
+    # every DataPower command; core's collect takes user:password
+    credentials = [
+        c if ":" in c else (secrets._xor_decoded(c) or c)
+        for c in params.credentials or []]
     return commands.collect(commands.Collect(
-        targets=params.appliances, credentials=params.credentials,
+        targets=params.appliances, credentials=credentials,
         credential=params.credential, timeout=params.timeout,
         workers=params.workers))
