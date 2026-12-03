@@ -188,12 +188,12 @@ before.
   and `mast fleets permissions NAME ...`.
 * API: `GET /api/v1/targets/<name>/permissions[?user=]` and
   `GET /api/v1/fleets/<name>/permissions[?user=]`. Only for a target or
-  fleet that the user may see; `?user=` for another user needs `r` on
-  `mast/core/check-permissions` (in `admin`).
+  fleet that the user may see; `?user=` for another user needs what
+  `mast permissions check` needs (`core.check-permission`, in `admin`).
 * Web: a **Permissions** section on the page of each target (and a `?`
   next to each fleet's name), with the table above, a copy button for the
-  rule as JSON and for the line `mast permissions add-rule SET --path ...
-  --allow ... --targets NAME`, and a link "Why may a user, or may they
+  rule as JSON and for the line `mast permissions add-rule -n SET -p PATH
+  --allow x -t NAME`, and a link "Why may a user, or may they
   not?" that opens Admin → Permissions with the target filled in. A
   sentence says: "Replace a segment with `*` to cover more: for example
   `mast/linux/*` for every Linux command."
