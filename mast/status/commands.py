@@ -35,6 +35,7 @@ from datetime import datetime, timedelta, timezone
 from pydantic import field_validator, model_validator
 
 from mast.cli import Cli, Option, Params, Table, Text, say
+from mast.cli.results import checkpoint
 from mast.plugins import COLLECT_STATUS
 from mast.roots import CORE
 from mast.status import Login, current_principal, readable_targets
@@ -302,13 +303,14 @@ poll of a fleet whose last poll still runs does nothing."""
         for (target, monitor, _), future in zip(work, futures):
             reading, error = None, None
             try:
-                reading, error = future.result(
-                    timeout=params.timeout + _GRACE)
+                reading, error = _wait(future, params.timeout + _GRACE)
             except FutureTimeout:
                 error = "TimeoutError: no answer in {} seconds".format(
                     params.timeout)
             except Exception as exc:
                 error = _error(exc)
+            # A poll that was cancelled keeps nothing more
+            checkpoint()
             writer.save(target.id, now, monitor, reading, error,
                         credential=credential, fleet=params.fleet)
             if error:
@@ -322,6 +324,23 @@ poll of a fleet whose last poll still runs does nothing."""
         for future in futures:
             future.cancel()
     return Collected(rows, oks)
+
+
+def _wait(future, seconds):
+    """The result of `future`, waiting up to `seconds`, and looking for a
+    cancel of the job (`mast.cli.results.checkpoint`) twice a second
+    meanwhile: a read that does not look for it itself still lets the
+    poll be cancelled."""
+    import time
+    limit = time.monotonic() + seconds
+    while True:
+        checkpoint()
+        left = limit - time.monotonic()
+        try:
+            return future.result(timeout=max(0, min(0.5, left)))
+        except FutureTimeout:
+            if left <= 0.5:
+                raise
 
 
 def _in_threads(fn, work, workers):
