@@ -254,12 +254,23 @@ poll of a fleet whose last poll still runs does nothing."""
     now = _now()
 
     def one(target, monitor, credentials):
+        """`(reading, None)`, or `(None, why)` with no secret in it: the
+        reason is kept with the status, which more users read than the
+        credential."""
+        from mast.jobs import secrets
         login = _login(credentials)
         if login is None:
             raise ValueError("no credential: give --credentials or "
                              "--credential")
-        return roots.load(monitor.read)(
-            target, login, params.timeout, previous.get(target.id))
+        try:
+            return roots.load(monitor.read)(
+                target, login, params.timeout,
+                previous.get(target.id)), None
+        except Exception as exc:
+            redact = secrets.redactor(
+                Collect, {"credentials": list(credentials)},
+                extra=[s for s in (login.password,) if s])
+            return None, redact(_error(exc))
 
     say("Polling {} target(s)".format(len(work)))
     # Each read runs in a copy of this context, so that it has what the
@@ -274,7 +285,8 @@ poll of a fleet whose last poll still runs does nothing."""
         for (target, monitor, _), future in zip(work, futures):
             reading, error = None, None
             try:
-                reading = future.result(timeout=params.timeout + _GRACE)
+                reading, error = future.result(
+                    timeout=params.timeout + _GRACE)
             except FutureTimeout:
                 error = "TimeoutError: no answer in {} seconds".format(
                     params.timeout)
