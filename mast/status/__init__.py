@@ -98,14 +98,28 @@ def current_principal():
     """
     _function_: `mast.status.current_principal()`
 
-    Who runs this command: the execution identity of its job, or MAST
-    itself outside a job.
+    Who runs this command: the execution identity of its job; outside a
+    job, the user of the request of the web UI, or else the user of the
+    command line (`mast.jobs.auth.cli_principal`), whom the command line
+    checked before it ran the command. MAST itself in a script or a test
+    that has no user.
     """
     from mast.jobs import queue
     from mast.jobs.auth import SYSTEM, job_principal
     from mast.jobs.runner import current_job
     job = current_job()
-    if not job:
+    if job:
+        info = queue.get(job)
+        return job_principal(info.submitted_by, info.run_as)
+    try:
+        import flask
+        if flask.has_request_context():
+            from mast.web.auth import principal
+            return principal()
+    except ImportError:
+        pass
+    from mast.auth import identity
+    try:
+        return identity.cli_principal()
+    except identity.NoIdentity:
         return SYSTEM
-    info = queue.get(job)
-    return job_principal(info.submitted_by, info.run_as)

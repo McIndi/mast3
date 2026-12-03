@@ -354,7 +354,7 @@ class StatusTable(Table):
 
 
 @cli.command("list", effect="read", id="list-status", group="status",
-             targets=())
+             targets=(), queued=False)
 def list_status(params: ListStatus):
     """The health of each target whose status you may read: ok, warn,
 critical, unreachable (the last poll failed) or unknown (never polled,
@@ -406,7 +406,7 @@ class StatusText(Text):
 
 
 @cli.command("show", effect="read", id="show-status", group="status",
-             targets=())
+             targets=(), queued=False)
 def show_status(params: TargetParams):
     """The status of one target: its health and why, its values with
 their thresholds, and its facts."""
@@ -446,7 +446,7 @@ class HistoryTable(Table):
 
 
 @cli.command("history", effect="read", id="status-history",
-             group="status", targets=())
+             group="status", targets=(), queued=False)
 def status_history(params: HistoryParams):
     """The values of a target over time: each poll up to 48 hours, the
 hourly rollups up to 31 days, and the daily ones beyond. OK is 1 for a
@@ -492,7 +492,7 @@ def _when(text):
 
 
 @cli.command("export", effect="read", id="export-status", group="status",
-             targets=())
+             targets=(), queued=False)
 def export_status(params: ExportParams):
     """Every poll of the targets whose status you may read, from --since,
 as JSON Lines or CSV: the target, when, whether it worked, and each

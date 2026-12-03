@@ -432,14 +432,17 @@ class TestRollups(CollectCase):
                 mock.patch.object(retention, "_prune_uploads"), \
                 self.assertLogs("mast.retention", "ERROR") as logged:
             done = retention.prune(now=T0)
-        self.assertNotIn("status_samples_days", done)
+        # Core prunes its own status tables under the same rules (it
+        # has none here); nothing of the plugin's was counted
+        self.assertEqual(done["status_samples_days"], 0)
         self.assertIn("jobs_days", done)
         self.assertIn("datapower failed", "\n".join(logged.output))
         # Without the plugin, nothing of it is pruned
         with mock.patch.object(plugins, "manifests", return_value={}), \
                 mock.patch.object(retention, "_prune_logs"), \
                 mock.patch.object(retention, "_prune_uploads"):
-            self.assertNotIn("status_samples_days", retention.prune(now=T0))
+            self.assertEqual(retention.prune(now=T0)["status_samples_days"],
+                             0)
 
     def test_history_uses_samples_then_rollups(self):
         self.poll_at(T0)
