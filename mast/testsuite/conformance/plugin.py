@@ -43,7 +43,8 @@ DEVICE = Kind(
     endpoints=(
         Endpoint("api", "tls", "api_port", "Management API"),
         Endpoint("ssh", "ssh", "ssh_port", "SSH"),
-    ))
+    ),
+    terminal="mast.testsuite.conformance.terminal:DeviceShell")
 
 # A second kind, with SSH only, and keys as well as passwords
 HOST = Kind(
@@ -57,7 +58,8 @@ HOST = Kind(
         Attribute("connect_timeout", "int", default=15,
                   help="The seconds to wait to log in."),
     ),
-    endpoints=(Endpoint("ssh", "ssh", "ssh_port", "SSH"),))
+    endpoints=(Endpoint("ssh", "ssh", "ssh_port", "SSH"),),
+    terminal="mast.testsuite.conformance.terminal:HostShell")
 
 # The commands whose effect is read
 READ_COMMANDS = ("backup", "check-credentials", "collect-crypto", "echo",
