@@ -790,7 +790,7 @@ def check_use(name, appliances, principal, command=None, effect=None):
         raise Forbidden(
             "The credential {} is for collecting (purpose collect). It "
             "can be used only by commands that only read; {} can change "
-            "the appliances.".format(name, command or "this command"))
+            "its targets.".format(name, command or "this command"))
     return credential
 
 
