@@ -505,12 +505,37 @@ class TestRevision0003(MigrationCase):
                          [(3,)])
 
     def test_a_fleet_of_another_kind_keeps_its_name(self):
-        registry.fleet_add("datapower-polled", "linux")
+        """And the downgrade finds the fleet the upgrade made. The other
+        fleet is put in as rows: its plugin may not be installed."""
+        with db.engine().begin() as connection:
+            connection.execute(text(
+                "INSERT INTO fleets (name, kind, description, production) "
+                "VALUES ('datapower-polled', 'linux', '', :f)"), {"f": False})
         schemas.upgrade(db.engine())
         self.assertEqual(registry.fleet_by_name("datapower-polled-2").members,
                          ["dp1", "dp2"])
         self.assertEqual(registry.fleet_by_name("datapower-polled").members,
                          [])
+        schemas.downgrade(db.engine(), "0002", owner="datapower")
+        self.assertEqual(self.rows(
+            "SELECT command FROM schedules WHERE name = 'status-poll'"),
+            [("datapower.collect-status",)])
+        polled = self.rows("SELECT attributes FROM targets WHERE id = :i",
+                           i=self.ids["dp2"])[0][0]
+        if isinstance(polled, str):
+            polled = json.loads(polled)
+        self.assertIs(polled["poll"], True)
+
+    def test_a_schedule_with_no_polled_appliance_only_goes(self):
+        with db.engine().begin() as connection:
+            connection.execute(text(
+                "UPDATE targets SET attributes = '{}' WHERE kind = "
+                "'datapower'"))
+        schemas.upgrade(db.engine())
+        self.assertIsNone(registry.fleet_by_name("datapower-polled"))
+        self.assertEqual(self.rows(
+            "SELECT name FROM schedules WHERE name LIKE 'monitor-%' "
+            "OR name = 'status-poll'"), [])
 
 
 class TestRevision0003Postgres(PostgresMixin, TestRevision0003):
