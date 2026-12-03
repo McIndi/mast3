@@ -282,7 +282,8 @@ def _move_schedule(bind, t, fleet, fleet_id):
     if old is None:
         return
     credential = (old.params or {}).get("credential")
-    name = "monitor-" + fleet
+    # No appliance was polled: the schedule only goes
+    name = "monitor-" + fleet if fleet is not None else None
     if fleet is not None and credential and bind.execute(sa.select(
             schedules.c.id).where(schedules.c.name == name)).first() is None \
             and bind.execute(sa.select(settings.c.fleet_id).where(
@@ -416,6 +417,21 @@ def _copy_down(bind, t, old, ids):
         bind.execute(t[table].delete().where(t[table].c.target_id.in_(ids)))
 
 
+def _made_fleet(bind, t):
+    """The fleet that the upgrade made: datapower-polled, or
+    datapower-polled-N when a fleet of another kind had the name. One
+    that is polled comes first."""
+    fleets, settings = t["fleets"], t["settings"]
+    found = [row for row in bind.execute(sa.select(
+        fleets.c.id, fleets.c.name).where(fleets.c.kind == "datapower"))
+        if row.name == FLEET or re.fullmatch(
+            re.escape(FLEET) + r"-\d+", row.name)]
+    polled = {row.fleet_id for row in bind.execute(
+        sa.select(settings.c.fleet_id))}
+    found.sort(key=lambda row: (row.id not in polled, row.id))
+    return found[0] if found else None
+
+
 def downgrade():
     bind = op.get_bind()
     _, t = _tables()
@@ -425,8 +441,7 @@ def downgrade():
     _copy_down(bind, t, old, _datapower_ids(bind, t))
     fleets, members, targets = t["fleets"], t["members"], t["targets"]
     schedules, settings = t["schedules"], t["settings"]
-    fleet = bind.execute(sa.select(fleets.c.id, fleets.c.name).where(
-        fleets.c.name == FLEET, fleets.c.kind == "datapower")).first()
+    fleet = _made_fleet(bind, t)
     if fleet is None:
         return
     member_ids = {row.target_id for row in bind.execute(
