@@ -240,6 +240,11 @@ def set_polling(fleet, principal, every=None, credential=None,
         raise MonitoringError(
             "The schedule {} is not the polling of the fleet {}: rename "
             "or remove it first.".format(name, found.name))
+    if existing is not None:
+        # The time of a poll and its workers, set on the schedule (an
+        # upgrade from rc2 keeps those of status-poll), stay
+        params.update({k: v for k, v in (existing.params or {}).items()
+                       if k in ("timeout", "workers")})
     owner = current.owner if current is not None else who
     # The right to manage the monitoring of the fleet is the right to its
     # schedule: MAST changes it, after the checks of a delegation; the

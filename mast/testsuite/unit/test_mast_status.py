@@ -700,6 +700,15 @@ class TestMonitoringSettings(MonitoringCase):
         self.assertFalse(schedules.get("monitor-prod").enabled)
         self.assertEqual(store.owners(), {})
 
+    def test_the_timeout_of_its_schedule_stays(self):
+        from mast.jobs import schedules
+        from mast.jobs.auth import SYSTEM
+        self.set()
+        schedules.update("monitor-prod", principal=SYSTEM, params=dict(
+            schedules.get("monitor-prod").params, timeout=90))
+        self.set(every=10, credential=None)
+        self.assertEqual(schedules.get("monitor-prod").params["timeout"], 90)
+
     def test_it_stops_when_its_credential_is_gone(self):
         """A credential that was removed: polling can still be stopped,
         and its settings are kept."""
