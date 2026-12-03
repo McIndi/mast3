@@ -546,6 +546,39 @@ class MonitoringCase(StatusCase):
 
 
 class TestMonitoringSettings(MonitoringCase):
+    def test_any_fleet_name_gets_a_schedule(self):
+        """A fleet name that a schedule name cannot hold (":", "@", "[",
+        "]", more than 56 characters) still gets a schedule of its
+        own."""
+        from mast.credentials import store as credentials
+        from mast.jobs import schedules
+        from mast.status import monitoring
+        names = ("lab:a@b[1]", "x" * 200)
+        for name in names:
+            registry.fleet_add(name, "device", members=["dev1"])
+        credentials.rebind("poller", ["prod", "lab"] + list(names),
+                           principal=self.admin)
+        found = {monitoring.schedule_name(n) for n in names}
+        self.assertEqual(len(found), 2)
+        for name in names:
+            setting = self.set(name)
+            self.assertIsNone(setting.paused)
+            schedule = schedules.get(monitoring.schedule_name(name))
+            self.assertEqual(schedule.params["fleet"], name)
+        self.assertEqual(monitoring.schedule_name("prod"), "monitor-prod")
+
+    def test_a_schedule_of_another_kind_is_not_taken_over(self):
+        from mast.jobs import schedules
+        from mast.jobs.auth import SYSTEM
+        from mast.status import monitoring
+        schedules.add("monitor-prod", "conformance.greet", {}, "0 * * * *",
+                      principal=SYSTEM)
+        with self.assertRaisesRegex(monitoring.MonitoringError,
+                                    "not the polling of the fleet prod"):
+            self.set()
+        self.assertEqual(schedules.get("monitor-prod").command,
+                         "conformance.greet")
+
     def test_a_fleet_gets_a_schedule(self):
         from mast.jobs import schedules
         found = self.set(thresholds={"load": [50, 70]})
