@@ -395,6 +395,28 @@ problem of the snapshot.
 * **`mast --as NAME`** (rc2) takes a user name only; anything else exits
 with status 2.
 
+* **The status of DataPower moves into core** (rc3). The Appliances
+page and `/api/v1/appliances-status` are gone: the Status page and
+`/api/v1/status` replace them, for every kind of target. The upgrade
+(`mast jobs upgrade-db`: core 0008, then DataPower 0003) copies the
+history of `status_latest`, `status_samples` and `status_rollups` into
+core's `monitor_*` tables and drops them; puts the appliances that had
+`poll` on in the fleet `datapower-polled` (the attribute is gone); and
+turns the schedule `status-poll` into the polling of that fleet, with
+its interval, credential, user and state. The downgrade puts all of it
+back. `mast datapower collect-status` stays and polls through core;
+its `--request-delay` and `--object-status-minutes` are gone.
+
+* **Who may read a status** (rc3): a user with `r` on
+`mast/core/read-status` for the target or one of its fleets, on the
+command line, the API and the web UI alike. The upgrade gives the
+`viewer` set that right on every target, so nobody loses a status; a
+set of your own may need it.
+
+* **Retention of the status** (rc3): `status_samples_days`,
+`status_hourly_days` and `status_daily_days` of `[retention]` now prune
+core's tables, the daily rollups first.
+
 ## New
 
 * **A crypto inventory of any kind of target** (step 8a). Each snapshot
@@ -530,6 +552,40 @@ server, and any name whose addresses are all loopback.
 * **The web server keeps threads free** (rc2): at most 4 requests at once
 wait for appliances (choices of a widget, connectivity); one more gets
 503. No request waits more than 300 s for its job.
+
+* **Status monitoring for every kind of target** (rc3). A plugin gives
+a monitor for its kinds (`mast.plugins.Monitor`, with its `Metric`s and
+their thresholds; see the Plugin Author's Guide), and core polls,
+keeps and shows it. `mast status collect` polls targets in parallel (a
+failed poll keeps the last values); `mast status list`, `show`,
+`history` and `export` (`jsonl` or `csv`) read it. Each target has a
+health: *ok*, *warn* or *critical* from the thresholds, *unreachable*
+when its last poll failed, *unknown* when it was never polled or not
+for three intervals of its fleet (a day for a target that no fleet
+polls). The history keeps each poll, and hourly and daily rollups.
+
+* **Monitoring of each fleet** (rc3): `mast monitoring set -f FLEET
+--every N --credential NAME` (and Admin → Monitoring) polls a fleet
+every N minutes (a divisor of 60) with a stored credential, with
+thresholds of its own for each metric. MAST keeps the schedule
+`monitor-FLEET`; it skips a poll while the last one runs, and pauses
+when the owner of the settings can no longer run it (the settings say
+why). Changing a fleet needs `w` on `mast/core/manage-monitoring` for
+it.
+
+* **The Status page** (rc3): the health of each target that you may
+read, worst first, with why, its values, a sparkline of the last day,
+its crypto posture and when it was polled; and a page for each target
+with charts of each metric and its thresholds (1 hour to 400 days),
+its facts, and the panel of its plugin (the domains and the objects
+that are down of an appliance).
+
+* **Linux hosts are monitored** (rc3): the load per CPU, the load
+averages, memory and swap used, and the free space of `/`, over SSH
+with fixed operations (`nproc` and `df -kP /` are new); and the OS,
+kernel, uptime and CPU count. DataPower is monitored as before: CPU,
+memory, load, temporary space, domains and objects that are down, and
+its firmware, model, serial and uptime.
 
 ## Fixed
 
@@ -695,7 +751,8 @@ it does not, and shows how to make a DataPower user that may only read,
 for a `collect` credential (one access policy, `*/*/*?Access=r`).
 * `mast-system check-credentials` checks that credentials log in, and
 whether they can change the appliance.
-* **The Appliances page** is the first page of the web UI: the status
+* **The Appliances page** (the Status page of core replaces it in
+4.0.0-rc3) is the first page of the web UI: the status
 of every appliance (reachable, firmware, CPU, memory, temporary space,
 domains and objects that are down, pins that changed), with charts of
 the last 24 hours. `mast-status collect` polls the appliances for it;
