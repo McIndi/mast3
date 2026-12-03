@@ -41,38 +41,22 @@
             </div>
         </form>
     </div>
-    <div class="table-responsive">
-        <table class="table table-sm align-middle mast-crypto-table">
-            <thead><tr>
-                <th>Target</th><th>Score</th><th>Findings</th><th>Nearest expiry</th><th>Last snapshot</th>
-            </tr></thead>
-            <tbody data-posture><tr><td colspan="5" class="text-body-secondary">Loading…</td></tr></tbody>
-        </table>
-    </div>
+    {{ ui.table(["Target", "Score", "Findings", "Nearest expiry", "Last snapshot"], body="data-posture", name="posture", classes="mast-crypto-table") }}
     <div class="row g-3">
         <div class="col-12 col-lg-8">
-            <div class="card h-100">
-                <div class="card-body">
-                    <h2 class="h6">Certificates that expire in the next 12 months</h2>
-                    <div data-timeline></div>
-                    <ul class="list-unstyled small mb-0 mt-2" data-soonest></ul>
-                </div>
-            </div>
+            {% call ui.card("Certificates that expire in the next 12 months") %}
+                <div data-timeline></div>
+                <ul class="list-unstyled small mb-0 mt-2" data-soonest></ul>
+            {% endcall %}
         </div>
-        <div class="col-12 col-lg-4">
-            <div class="card mb-3">
-                <div class="card-body">
-                    <h2 class="h6">PQC readiness</h2>
-                    <p class="small text-body-secondary mb-2">Can each target use hybrid post-quantum key exchange (X25519MLKEM768 and the like): its software or firmware, its TLS profiles, and what the TLS probe saw.</p>
-                    <div data-pqc><p class="small mb-0">Loading…</p></div>
-                </div>
-            </div>
-            <div class="card">
-                <div class="card-body">
-                    <h2 class="h6">MAST self-checks</h2>
-                    <p class="small mb-0" data-selfcheck>Loading…</p>
-                </div>
-            </div>
+        <div class="col-12 col-lg-4 d-flex flex-column gap-3">
+            {% call ui.card("PQC readiness") %}
+                <p class="small text-body-secondary mb-2">Can each target use hybrid post-quantum key exchange (X25519MLKEM768 and the like): its software or firmware, its TLS profiles, and what the TLS probe saw.</p>
+                <div data-pqc><p class="small mb-0">Loading…</p></div>
+            {% endcall %}
+            {% call ui.card("MAST self-checks") %}
+                <p class="small mb-0" data-selfcheck>Loading…</p>
+            {% endcall %}
         </div>
     </div>
 </section>
@@ -90,12 +74,7 @@
         </div>
         <div class="col-6 col-md-4"><select class="form-select form-select-sm" aria-label="Target" data-inv-appliance><option value="">Every target</option></select></div>
     </div>
-    <div class="table-responsive">
-        <table class="table table-sm table-striped align-top small">
-            <thead><tr><th>Target</th><th>Domain</th><th>Class</th><th>Name</th><th>State</th><th>Detail</th><th>Expires</th><th>Used by</th><th>Findings</th></tr></thead>
-            <tbody data-inv-rows><tr><td colspan="9" class="text-body-secondary">Loading…</td></tr></tbody>
-        </table>
-    </div>
+    {{ ui.table(["Target", "Domain", "Class", "Name", "State", "Detail", "Expires", "Used by", "Findings"], body="data-inv-rows", name="inventory") }}
     <div class="form-text" data-inv-count></div>
 </section>
 
@@ -115,12 +94,7 @@
     <div data-f-groups><p class="text-body-secondary">Loading…</p></div>
     <h2 class="h6 mt-4">Exceptions</h2>
     <p class="small text-body-secondary">An exception accepts the findings of one rule on some objects until it expires, for a reason. Their findings stay here, marked, and do not lower the score.</p>
-    <div class="table-responsive">
-        <table class="table table-sm small align-top">
-            <thead><tr><th>Rule</th><th>Target</th><th>Domain</th><th>Objects</th><th>Until</th><th>Reason</th><th>By</th><th></th></tr></thead>
-            <tbody data-exceptions></tbody>
-        </table>
-    </div>
+    {{ ui.table(["Rule", "Target", "Domain", "Objects", "Until", "Reason", "By", ""], body="data-exceptions", name="exceptions", empty="") }}
 </section>
 
 <section id="v-probe" role="tabpanel" data-view="probe" class="d-none">
@@ -132,12 +106,7 @@
         </div>
     </div>
     <p class="small text-body-secondary">The probe connects to the TLS ports of each target as a peer would: the listeners of the newest inventory, and the management ports. It logs in to nothing. Each offer is one handshake: <span class="badge text-bg-success">accepted</span>, <span class="badge text-bg-light text-decoration-line-through">refused</span>, <span class="badge text-bg-danger">old TLS accepted</span>, <span class="badge text-bg-secondary">not tried ?</span> (hover for why).</p>
-    <div class="table-responsive">
-        <table class="table table-sm small align-top mast-probe-table">
-            <thead><tr><th>Target</th><th>Port</th><th>What</th><th>Negotiated</th><th>Hybrid PQC</th><th>Classical on TLS 1.3</th><th>Old TLS</th><th>Certificate</th><th>Probed</th></tr></thead>
-            <tbody data-p-rows><tr><td colspan="9" class="text-body-secondary">Loading…</td></tr></tbody>
-        </table>
-    </div>
+    {{ ui.table(["Target", "Port", "What", "Negotiated", "Hybrid PQC", "Classical on TLS 1.3", "Old TLS", "Certificate", "Probed"], body="data-p-rows", name="probes", classes="mast-probe-table") }}
 </section>
 
 <section id="v-history" role="tabpanel" data-view="history" class="d-none">
@@ -148,12 +117,7 @@
         </div>
         <div class="col-12 col-sm-7"><button class="btn btn-sm btn-outline-primary" type="button" data-h-compare disabled>Compare the two chosen</button></div>
     </div>
-    <div class="table-responsive">
-        <table class="table table-sm small align-middle">
-            <thead><tr><th>From</th><th>To</th><th>Snapshot</th><th>Collected</th><th>Read</th><th>Firmware</th><th>Objects</th><th>Certificates</th><th>Findings</th></tr></thead>
-            <tbody data-h-rows></tbody>
-        </table>
-    </div>
+    {{ ui.table(["From", "To", "Snapshot", "Collected", "Read", "Firmware", "Objects", "Certificates", "Findings"], body="data-h-rows", name="snapshots", empty="") }}
     <div data-h-diff></div>
 </section>
 

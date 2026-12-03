@@ -576,7 +576,7 @@ function drawFindings() {
                el("span", {className: "text-body-secondary small"}, "(" + rule + ", " + plural(items.length, "finding") + ")")),
             el("p", {className: "small text-body-secondary mb-1 mt-1"}, info.doc),
             el("p", {className: "small mb-1"}, el("span", {className: "fw-semibold"}, "Fix: "), remediation.remediation),
-            el("div", {className: "table-responsive"}, el("table", {className: "table table-sm small align-top mb-0"},
+            el("div", {className: "mast-table-wrap"}, el("table", {className: "table table-sm table-hover small align-top mast-table"},
                 el("thead", {}, el("tr", {}, el("th", {}, "Severity"), el("th", {}, "Target"), el("th", {}, "Object"),
                                    el("th", {}, "Finding"), el("th", {}, ""))), body))));
     }

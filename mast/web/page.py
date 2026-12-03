@@ -30,6 +30,45 @@ navigation for the users that `requires` lets through
 blueprint from other users. The
 blueprint has the templates, the static files and the routes of the
 page, including its JSON routes under `/api/v1/<name>/...`.
+
+**Writing a page.** Every page, of core or of a plugin, is made of the
+same pieces, so that they all look and behave the same. A template
+extends `base.html` (the top bar, the sidebar) and imports the macros
+of `_components.html`:
+
+    :::jinja
+    {% extends "base.html" %}
+    {% import "_components.html" as ui %}
+    {% block content %}
+    {% set help %}What the page is for; hidden until asked.{% endset %}
+    {% call ui.page_header("Things", help=help) %}
+        <button class="btn btn-sm btn-primary" data-bs-toggle="offcanvas"
+                data-bs-target="#thing-editor">Add a thing</button>
+    {% endcall %}
+    {{ ui.alerts() }}
+    {{ ui.table(["Name", "State", ""], body="data-thing-rows",
+                name="things", filter=true) }}
+    {% call ui.drawer("thing-editor", "Add a thing") %}<form>...</form>{% endcall %}
+    {% endblock %}
+
+* `page_header`: breadcrumbs, the title, what follows it (a badge),
+the actions of the page (its call block) and its help.
+* `alerts`: the error and the notice of the page's script
+(`[data-error]`, `[data-notice]`), above everything.
+* `table`: a table that sorts, filters (`filter`) and keeps both in the
+URL (`name`); `dataTable()` of `components.js` makes the same from a
+script.
+* `drawer`: an editor or a panel beside the table; `reveal(node)` and
+`conceal(node)` open and close it from a script.
+* `section`, `card`, `stat`, `fact` (in a `<dl class="mast-facts">`),
+`time`, `health`, `posture`, `auto_refresh`, `narrow_card`.
+
+A script is a module that imports from `/static/js/api.js` (the JSON
+API, `el()`, `time()`, `reveal()`, ...), which brings the custom
+elements of `components.js`: `<mast-time>`, `<mast-table>`,
+`<mast-refresh>`. The Content Security Policy allows no inline style
+or script: styles go in a stylesheet of the blueprint, and use the
+classes of `mast-web.css` and Bootstrap first.
 """
 from dataclasses import dataclass, field
 

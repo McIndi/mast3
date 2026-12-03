@@ -5,15 +5,15 @@
 <script type="module" src="{{ url_for('terminal_page.static', filename='terminal.js') }}"></script>{% endblock %}
 {% block targetbar %}{% include "targetbar.html" %}{% endblock %}
 {% block content %}
-{% call ui.page_header("Terminal") %}
+{% set help %}The DataPower CLI of the appliances of the target bar, side by side: each line goes to every appliance that is ticked.
+    {% if may_store %}Log in with the user name and password of the target bar, or a stored credential of purpose change (its appliances need a pinned SSH host key).{% else %}Log in with the user name and password of the target bar.{% endif %}
+    Each session is a job: its lines and answers are on the Jobs page, without passwords.{% endset %}
+{% call ui.page_header("Terminal", help=help) %}
     <span class="small text-body-secondary" data-state aria-live="polite"></span>
 {% endcall %}
 {{ ui.alerts(notice=false) }}
 
 <section data-start>
-    <p class="small text-body-secondary mb-2">The DataPower CLI of the appliances of the target bar, side by side: each line goes to every appliance that is ticked.
-        {% if may_store %}Log in with the user name and password of the target bar, or a stored credential of purpose change (its appliances need a pinned SSH host key).{% else %}Log in with the user name and password of the target bar.{% endif %}
-        Each session is a job: its lines and answers are on the Jobs page, without passwords.</p>
     <form class="row g-2 align-items-end" data-open-form>
         <div class="col-6 col-sm-4 col-lg-3">
             <label class="form-label small mb-0" for="t-domain">Domain</label>
