@@ -148,6 +148,29 @@ class TestCollect(StatusCase):
         self.assertIn("TimeoutError", result.rows[0][4])
         self.assertTrue(seen and all(t.daemon for t in seen))
 
+    def test_a_cancel_is_seen_while_the_reads_run(self):
+        """A read that never looks for a cancel: the poll still stops,
+        and keeps nothing after the cancel."""
+        import threading
+        from mast.cli.results import guarded
+        from mast.jobs.runner import JobCancelled
+        cancelled = threading.Event()
+        real = device_monitor.read
+
+        def read(target, login, timeout, previous):
+            cancelled.set()
+            return real(target, login, timeout, previous)
+
+        def guard():
+            if cancelled.is_set():
+                raise JobCancelled()
+        with mock.patch.object(device_monitor, "read", read), \
+                guarded(guard), self.assertRaises(JobCancelled):
+            self.collect("dev1", "dev2")
+        with db.session(write=False) as session:
+            self.assertEqual(session.scalar(
+                select(func.count()).select_from(MonitorSample)), 0)
+
     def test_the_error_that_is_kept_has_no_secret(self):
         """A monitor that puts the password in its error: the status,
         which viewers read, has it redacted."""
