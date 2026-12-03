@@ -8,17 +8,23 @@
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 #
 # A MAST 4.0 lab: a development home of this checkout (editable, so it
-# runs whatever is checked out) and two DataPower containers.
+# runs whatever is checked out), two DataPower containers and two Linux
+# hosts (Alpine with OpenSSH, the image of the Linux plugin's tests).
 #
 #   lab.sh build --accept-datapower-license
-#                    make the home, start the appliances, register them
+#                    make the home, start the appliances and the Linux
+#                    hosts, register them, and poll their status
 #   lab.sh up --accept-datapower-license
-#                    start the appliances and mastd (web, worker, cron)
-#   lab.sh down      stop mastd and the appliances (nothing is lost)
+#                    start the appliances, the hosts and mastd
+#   lab.sh linux     the Linux hosts only (start, register, poll); no
+#                    DataPower license is needed, but the home must exist
+#   lab.sh down      stop mastd, the appliances and the hosts (nothing
+#                    is lost)
 #   lab.sh status    show what runs
 #
 # MAST runs as the service account labops (mast --as labops), the first
-# admin of the home, in the groups admin and datapower-operator.
+# admin of the home, in the groups admin, datapower-operator and
+# linux-reader.
 #   lab.sh destroy   remove the containers and the home
 #
 # Options may come before or after the command. build can run again:
@@ -119,7 +125,81 @@ exit
 ssh 0.0.0.0 2222
 '
 
+# name ssh. The hosts' user is mast; the password is lab-only, inside
+# loopback-only containers.
+LINUX_HOSTS=(
+  "linux1 32222"
+  "linux2 42222"
+)
+LINUX_USER=mast
+LINUX_PASSWORD='Lab-Linux-2026x'
+LINUX_IMAGE=localhost/mast-lab-linux:latest
+
 container() { echo "mast-lab-$1"; }
+
+linux_up() {
+  local context="$REPO/plugins/mast-linux/mast_linux/tests/integration/linux"
+  if ! podman image exists "$LINUX_IMAGE"; then
+    podman build -q -t "$LINUX_IMAGE" "$context" >/dev/null
+  fi
+  for line in "${LINUX_HOSTS[@]}"; do
+    read -r name ssh <<<"$line"
+    if ! podman container exists "$(container "$name")"; then
+      podman create --name "$(container "$name")" --hostname "$name" \
+        --env "MAST_PASSWORD=$LINUX_PASSWORD" \
+        --publish "127.0.0.1:$ssh:2222" "$LINUX_IMAGE" >/dev/null
+    fi
+    podman start "$(container "$name")" >/dev/null
+  done
+  for line in "${LINUX_HOSTS[@]}"; do
+    read -r name ssh <<<"$line"
+    printf 'Waiting for %s' "$name"
+    for _ in $(seq 30); do
+      if (exec 3<>"/dev/tcp/127.0.0.1/$ssh") 2>/dev/null; then
+        echo " ready"; continue 2
+      fi
+      printf '.'; sleep 1
+    done
+    echo; echo "$name did not answer; see: podman logs $(container "$name")" >&2
+    exit 1
+  done
+}
+
+# Register the Linux hosts, their fleet lab-linux and the credential
+# lab-linux, and poll the status of both fleets
+linux_register() {
+  if ! lab_mast groups list | grep -E '^linux-reader[[:space:]]' | grep -qw "$LAB_USER"
+  then
+    lab_mast groups add-member -n linux-reader -u "$LAB_USER"
+  fi
+  for line in "${LINUX_HOSTS[@]}"; do
+    read -r name ssh <<<"$line"
+    if ! lab_mast targets show -n "$name" >/dev/null 2>&1; then
+      lab_mast targets add -n "$name" -k linux -A 127.0.0.1 \
+        -s "ssh_port=$ssh" --notes "lab: Alpine with OpenSSH"
+      lab_mast targets pin -n "$name" --yes
+    fi
+  done
+  if ! lab_mast fleets list | grep -qE '(^|[[:space:]|])lab-linux([[:space:]|]|$)'
+  then
+    lab_mast fleets add -n lab-linux -k linux -m linux1 -m linux2
+  fi
+  if ! lab_mast credentials show -n lab-linux >/dev/null 2>&1; then
+    echo "$LINUX_PASSWORD" | lab_mast credentials add -n lab-linux \
+      -u "$LINUX_USER" -p collect -b lab-linux --password-stdin \
+      -d "the user of the lab's Linux hosts"
+  fi
+  lab_mast credentials test -n lab-linux -a linux1
+  if ! lab_mast monitoring list | grep -qE '^lab-linux[[:space:]]'; then
+    lab_mast monitoring set -f lab-linux -e 5 -c lab-linux
+  fi
+}
+
+poll_lab() {
+  if ! lab_mast monitoring list | grep -qE '^lab[[:space:]]'; then
+    lab_mast monitoring set -f lab -e 5 -c lab-read
+  fi
+}
 
 create_appliance() {
   local name=$1 image=$2 soma=$3 web=$4 ssh=$5 cname
@@ -216,16 +296,27 @@ case "$COMMAND" in
         -d "a DataPower user that may only read"
     fi
     lab_mast credentials test -n lab-read -a dp1
+    poll_lab
+    linux_up
+    linux_register
     echo "Next: lab.sh up. Run MAST as $LAB_USER with: $MAST --as $LAB_USER ..."
     ;;
   up)
     appliances_up
+    linux_up
     daemon start
     echo "Web UI: http://127.0.0.1:$WEB_PORT"
     ;;
+  linux)
+    if [ ! -f "$MARKER" ] || [ ! -x "$MAST" ]; then
+      echo "No lab home at $HOME_DIR: run lab.sh build first." >&2; exit 4
+    fi
+    linux_up
+    linux_register
+    ;;
   down)
     daemon stop || true
-    for line in "${APPLIANCES[@]}"; do
+    for line in "${APPLIANCES[@]}" "${LINUX_HOSTS[@]}"; do
       read -r name _ <<<"$line"
       podman stop "$(container "$name")" >/dev/null 2>&1 || true
     done
@@ -238,12 +329,12 @@ case "$COMMAND" in
   destroy)
     require_lab_home
     daemon stop 2>/dev/null || true
-    for line in "${APPLIANCES[@]}"; do
+    for line in "${APPLIANCES[@]}" "${LINUX_HOSTS[@]}"; do
       read -r name _ <<<"$line"
       podman rm -f "$(container "$name")" >/dev/null 2>&1 || true
     done
     rm -rf "$HOME_DIR"
     ;;
   *)
-    sed -n '18,39p' "$0"; exit 2 ;;
+    sed -n '10,31p' "$0"; exit 2 ;;
 esac
