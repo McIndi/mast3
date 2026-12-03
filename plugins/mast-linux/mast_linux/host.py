@@ -37,6 +37,8 @@ OPERATIONS = {
     "uptime": "cat /proc/uptime",
     "loadavg": "cat /proc/loadavg",
     "meminfo": "cat /proc/meminfo",
+    "nproc": "nproc",
+    "df-root": "df -kP /",
     "true": "true",
 }
 

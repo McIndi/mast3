@@ -46,7 +46,12 @@ OUTPUTS = {
     "cat /proc/loadavg": "0.25 0.10 0.05 1/300 4242\n",
     "cat /proc/meminfo": "MemTotal:       16000000 kB\n"
                          "MemFree:         1000000 kB\n"
-                         "MemAvailable:    4000000 kB\n",
+                         "MemAvailable:    4000000 kB\n"
+                         "SwapTotal:       2000000 kB\n"
+                         "SwapFree:        1500000 kB\n",
+    "nproc": "4\n",
+    "df -kP /": "Filesystem 1024-blocks Used Available Capacity Mounted on\n"
+                "/dev/vda1 100000 70000 30000 70% /\n",
     "true": "",
 }
 
@@ -177,6 +182,21 @@ class TestStatus(unittest.TestCase):
         self.assertEqual(status.meminfo(OUTPUTS["cat /proc/meminfo"]),
                          (16000000, 4000000))
         self.assertEqual(status.describe_uptime(273845), "3d 4h 4m")
+        self.assertEqual(status.swap(OUTPUTS["cat /proc/meminfo"]),
+                         (2000000, 1500000))
+        self.assertEqual(status.swap("MemTotal: 1 kB"), (None, None))
+        self.assertEqual(status.nproc("4\n"), 4)
+        for text in ("", "zero", "0"):
+            self.assertIsNone(status.nproc(text))
+        self.assertEqual(status.df_free_pct(OUTPUTS["df -kP /"]), 30.0)
+        # A long device name on a line of its own is not POSIX output,
+        # but the numbers are still the last columns
+        self.assertEqual(status.df_free_pct(
+            "Filesystem 1024-blocks Used Available Capacity Mounted on\n"
+            "/dev/mapper/a 100 25 75 25% /\n"), 75.0)
+        for text in ("", "header only\n", "h\n/dev/x a b c d /\n",
+                     "h\n/dev/x 0 0 0 0% /\n"):
+            self.assertIsNone(status.df_free_pct(text), text)
 
     def test_only_fixed_operations(self):
         self.assertEqual(set(hosts.OPERATIONS.values()), set(OUTPUTS))
@@ -259,6 +279,65 @@ class TestCommands(LinuxCase):
             hosts.load_key(SSHIdentity("ops", key, "wrong"))
 
 
+class TestMonitor(LinuxCase):
+    """The status of a host for the status monitoring of core."""
+
+    def test_a_poll_reads_the_fixed_operations(self):
+        from mast.status import commands as status_commands
+        from mast.status.models import MonitorLatest
+        self.pin()
+        result = status_commands.collect(status_commands.Collect(
+            targets=["web1"], credentials=["ops:secret"], timeout=10))
+        self.assertEqual(result.outcomes(), [True], result.rows)
+        self.assertLessEqual(set(self.server.commands), set(OUTPUTS))
+        with db.session() as session:
+            latest = session.get(MonitorLatest, registry.get("web1").id)
+            self.assertEqual(latest.values, {
+                "load_per_cpu": 0.0625, "load_1m": 0.25, "load_5m": 0.1,
+                "load_15m": 0.05, "mem_used_pct": 75.0,
+                "swap_used_pct": 25.0, "root_free_pct": 30.0})
+            self.assertEqual(latest.facts, {
+                "os": "Fedora Linux 45 (Server Edition)",
+                "kernel": "7.3.4-300.fc45.x86_64",
+                "uptime_seconds": 273845, "cpus": 4})
+
+    def test_the_health_of_a_host(self):
+        from mast.status import commands as status_commands
+        from mast.status import store
+        self.pin()
+        status_commands.collect(status_commands.Collect(
+            targets=["web1"], credentials=["ops:secret"]))
+        found = store.statuses(kind="linux")
+        self.assertEqual([(s["target"], s["health"]) for s in found],
+                         [("web1", "ok")])
+
+    def test_a_host_whose_key_is_not_pinned_is_not_read_with_a_stored_key(
+            self):
+        from mast.status import Login
+        from mast_linux import monitor
+        identity = SSHIdentity("ops", self.key)
+        with stored_credential("web-key"):
+            with self.assertRaises(Exception):
+                monitor.read(registry.get("web1"),
+                             Login("ops", identity=identity,
+                                   stored="web-key"), 5, None)
+        self.assertEqual(self.server.commands, [])
+
+    def test_a_host_without_swap(self):
+        from mast.status import Login
+        from mast_linux import monitor
+        self.pin()
+        OUTPUTS_BEFORE = dict(OUTPUTS)
+        self.addCleanup(OUTPUTS.update, OUTPUTS_BEFORE)
+        OUTPUTS["cat /proc/meminfo"] = ("MemTotal: 1000 kB\n"
+                                        "MemAvailable: 500 kB\n"
+                                        "SwapTotal: 0 kB\nSwapFree: 0 kB\n")
+        found = monitor.read(registry.get("web1"),
+                             Login("ops", password="secret"), 5, None)
+        self.assertIsNone(found.values["swap_used_pct"])
+        self.assertEqual(found.values["mem_used_pct"], 50.0)
+
+
 class TestStoredKeyJobs(LinuxCase):
     """A job with a stored SSH key, through the queue and the runner."""
 
@@ -278,6 +357,22 @@ class TestStoredKeyJobs(LinuxCase):
         self.assertEqual(jobs.claim("w1", job_id=job_id), job_id)
         jobs.run_job(job_id, "w1")
         return job_id
+
+    def test_a_poll_with_a_stored_key(self):
+        from mast.status.models import MonitorLatest
+        job_id = jobs.submit("core.collect-status", dict(
+            targets=["web1"], credential="web-key"), principal=ADMIN,
+            passive=True)
+        self.assertEqual(jobs.claim("w1", job_id=job_id), job_id)
+        jobs.run_job(job_id, "w1")
+        info = jobs.get(job_id)
+        self.assertEqual(info.status, jobs.SUCCEEDED, info.error)
+        self.assertEqual(self.server.logins, ["key"])
+        with db.session() as session:
+            latest = session.get(MonitorLatest, registry.get("web1").id)
+            self.assertEqual((latest.ok, latest.credential),
+                             (True, "web-key"))
+            self.assertEqual(latest.values["mem_used_pct"], 75.0)
 
     def test_get_status_with_a_stored_key(self):
         job_id = self.run_job("linux.get-status")

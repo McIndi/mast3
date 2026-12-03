@@ -16,7 +16,8 @@ read as data, as its specification says, not as shell.
 import re
 import shlex
 
-__all__ = ["os_release", "uptime", "loadavg", "meminfo", "describe_uptime"]
+__all__ = ["os_release", "uptime", "loadavg", "meminfo", "swap", "nproc",
+           "df_free_pct", "describe_uptime"]
 
 _LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
 
@@ -84,6 +85,63 @@ def meminfo(text):
         if parts and parts[0].isdigit():
             values[name.strip()] = int(parts[0])
     return values.get("MemTotal"), values.get("MemAvailable")
+
+
+def _kb(text):
+    values = {}
+    for line in text.splitlines():
+        name, _, rest = line.partition(":")
+        parts = rest.split()
+        if parts and parts[0].isdigit():
+            values[name.strip()] = int(parts[0])
+    return values
+
+
+def swap(text):
+    """
+    _function_: `mast_linux.status.swap(text)`
+
+    `(total, free)` of the swap in kB from `/proc/meminfo` (`SwapTotal`,
+    `SwapFree`), each None if it is not there.
+    """
+    values = _kb(text)
+    return values.get("SwapTotal"), values.get("SwapFree")
+
+
+def nproc(text):
+    """
+    _function_: `mast_linux.status.nproc(text)`
+
+    The number of CPUs from `nproc`, or None.
+    """
+    try:
+        found = int(text.strip())
+    except ValueError:
+        return None
+    return found if found > 0 else None
+
+
+def df_free_pct(text):
+    """
+    _function_: `mast_linux.status.df_free_pct(text)`
+
+    The percentage of the file system that is free, from the output of
+    `df -kP` for one path (a header, then one line: the file system,
+    its size, used, available, the capacity and the mount point), or
+    None. Free is available over used plus available, as `df` counts its
+    capacity.
+    """
+    lines = [line for line in text.splitlines() if line.strip()]
+    if len(lines) < 2:
+        return None
+    parts = lines[-1].split()
+    try:
+        used, available = int(parts[-4]), int(parts[-3])
+    except (IndexError, ValueError):
+        return None
+    if used + available <= 0:
+        return None
+    return 100.0 * available / (used + available)
 
 
 def describe_uptime(seconds):
