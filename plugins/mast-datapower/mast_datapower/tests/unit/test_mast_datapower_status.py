@@ -12,6 +12,7 @@ and `mast datapower collect-status` with fake appliances), its panel,
 and DataPower's revision 0003, which moves the history into core.
 """
 import json
+import time
 import threading
 from datetime import datetime, timedelta, timezone
 from unittest import mock
@@ -101,6 +102,7 @@ class FakeAppliance(object):
         self.calls = []
         self.strict = []
         self.timeout = None
+        self.delay = 0
         self.request = mock.Mock()
         self.request.set_timeout.side_effect = self._set_timeout
 
@@ -110,6 +112,10 @@ class FakeAppliance(object):
     def get_status(self, provider, domain="default"):
         self.calls.append((provider, domain))
         self.strict.append(using_stored_credential())
+        # As the real one: each request goes through request.send
+        self.request.send()
+        if self.delay:
+            time.sleep(self.delay)
         if self.fail:
             raise self.fail
         if provider == "ObjectStatus":
@@ -224,9 +230,11 @@ class CollectCase(SqliteCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def make(self, name, credentials):
+    def make(self, name, credentials, check_hostname=True):
         self.assertEqual(credentials, "u:p")
-        return self.appliances.setdefault(name, FakeAppliance(name))
+        appliance = self.appliances.setdefault(name, FakeAppliance(name))
+        appliance.check_hostname = check_hostname
+        return appliance
 
     def poll_fleet(self, *names):
         """A fleet of `names` whose polling is on."""
@@ -261,6 +269,30 @@ class TestCollect(CollectCase):
         self.assertEqual(params.appliances, ["dp1", "dp2"])
         self.assertEqual(collector.Collect(appliances=["dp3"]).appliances,
                          ["dp3"])
+
+    def test_no_check_hostname_reaches_the_reads(self):
+        collector.collect(collector.Collect(
+            appliances=["dp1"], credentials=["u:p"], no_check_hostname=True))
+        self.assertIs(self.appliances["dp1"].check_hostname, False)
+        collector.collect(collector.Collect(
+            appliances=["dp1"], credentials=["u:p"]))
+        self.assertIs(self.appliances["dp1"].check_hostname, True)
+        with self.assertRaises(ValidationError):
+            collector.Collect(appliances=["dp1"], credential="collector",
+                              no_check_hostname=True)
+
+    def test_the_timeout_covers_the_whole_poll(self):
+        """Requests that are each quick enough but too slow together:
+        the read stops at its deadline, and each request gets only what
+        is left."""
+        from mast_datapower.status import monitor
+        from mast.status import Login
+        slow = self.appliances["dp1"] = FakeAppliance("dp1")
+        slow.delay = 0.4
+        with self.assertRaisesRegex(TimeoutError, "no status in 1 seconds"):
+            monitor.read(registry.by_name("dp1"), Login("u", "p"), 1, None)
+        self.assertLess(len(slow.calls), 6)
+        self.assertEqual(slow.timeout, 1)
 
     def test_xor_encoded_credentials_are_decoded(self):
         """As for every DataPower command: the output of mast datapower
@@ -543,6 +575,20 @@ class TestRevision0003(MigrationCase):
         if isinstance(polled, str):
             polled = json.loads(polled)
         self.assertIs(polled["poll"], True)
+
+    def test_a_datapower_fleet_with_unpolled_appliances_is_not_used(self):
+        """A DataPower fleet datapower-polled that has dp3, which was not
+        polled: polling it would poll dp3. The polled appliances get a
+        fleet of their own."""
+        registry.fleet_add("datapower-polled", "datapower", members=["dp3"])
+        schemas.upgrade(db.engine())
+        self.assertEqual(registry.fleet_by_name("datapower-polled").members,
+                         ["dp3"])
+        self.assertEqual(registry.fleet_by_name("datapower-polled-2").members,
+                         ["dp1", "dp2"])
+        self.assertEqual(self.rows(
+            "SELECT name FROM schedules WHERE name LIKE 'monitor-%'"),
+            [("monitor-datapower-polled-2",)])
 
     def test_a_schedule_with_no_polled_appliance_only_goes(self):
         with db.engine().begin() as connection:
