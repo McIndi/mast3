@@ -137,3 +137,17 @@ th[aria-sort="descending"] > .mast-sort::after { content: " \25BC"; font-size: 0
 /* The alerts of a page (the alerts macro), above the drawers */
 .mast-alerts { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); z-index: 1060; width: min(40rem, calc(100vw - 2rem)); }
 .mast-alerts .alert { margin-bottom: 0.5rem; box-shadow: var(--bs-box-shadow); }
+
+/* Facts (the facts of a target): label over value, in columns */
+.mast-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.6rem 1.5rem; margin-bottom: 1rem; }
+.mast-fact dt { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--bs-secondary-color); }
+.mast-fact dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The filter of the Targets page by health */
+.mast-health-filter { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
+.mast-spark-cell { width: 128px; }
+
+/* The charts of a target fill the width, two or more side by side */
+.mast-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
+.mast-charts figure { margin: 0; }
+.mast-charts .mast-chart { width: 100%; height: auto; }

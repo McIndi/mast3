@@ -109,6 +109,8 @@ class MastTable extends HTMLElement {
         this.ready = true;
         this.tbody = this.table.tBodies[0];
         this.sorted = {index: -1, ascending: true};
+        // Filters of the page (a health, a fleet): name -> row => shown
+        this.predicates = new Map();
         this.headers = [...this.table.tHead.rows[0].cells];
         this.headers.forEach((th, index) => {
             const label = th.textContent.trim();
@@ -175,13 +177,22 @@ class MastTable extends HTMLElement {
         const needle = this.box ? this.box.value.trim().toLowerCase() : "";
         let shown = 0;
         for (const row of rows) {
-            const hide = !!needle && !row.textContent.toLowerCase().includes(needle);
+            const hide = (!!needle && !row.textContent.toLowerCase().includes(needle)) ||
+                [...this.predicates.values()].some((shows) => !shows(row));
             row.hidden = hide;
             if (!hide) shown += 1;
         }
         this.count.textContent = !rows.length ? "" : shown === rows.length
             ? rows.length + (rows.length === 1 ? " row" : " rows") : shown + " of " + rows.length + " rows";
         this.observe();
+    }
+
+    // A filter of the page besides the filter box: setPredicate("health",
+    // (row) => row.dataset.health === "ok"), or null to drop it
+    setPredicate(name, shows) {
+        if (shows) this.predicates.set(name, shows);
+        else this.predicates.delete(name);
+        if (this.ready) this.apply();
     }
 
     restore() {
@@ -273,3 +284,37 @@ for (const box of document.querySelectorAll(".mast-alerts [data-error]")) {
     box.title = "Click to close";
     box.addEventListener("click", () => box.classList.add("d-none"));
 }
+
+// <mast-refresh every="60">: each `every` seconds (while the page is in
+// sight), fetch the page again and take the new content of each element
+// with data-refresh="ID" from it. A <mast-table> applies its sort and
+// filter to the new rows. Then the document gets a "mast:refreshed" event.
+class MastRefresh extends HTMLElement {
+    connectedCallback() {
+        const seconds = Number(this.getAttribute("every")) || 60;
+        this.timer = setInterval(() => { if (!document.hidden) this.refresh(); }, seconds * 1000);
+    }
+
+    disconnectedCallback() {
+        clearInterval(this.timer);
+    }
+
+    async refresh() {
+        let text;
+        try {
+            const response = await fetch(window.location.href, {credentials: "same-origin", headers: {"Accept": "text/html"}});
+            if (!response.ok || response.redirected) return;
+            text = await response.text();
+        } catch (error) {
+            return;
+        }
+        const fresh = new DOMParser().parseFromString(text, "text/html");
+        for (const part of document.querySelectorAll("[data-refresh]")) {
+            const found = fresh.querySelector('[data-refresh="' + CSS.escape(part.dataset.refresh) + '"]');
+            if (found) part.replaceChildren(...[...found.childNodes].map((node) => document.importNode(node, true)));
+        }
+        document.dispatchEvent(new CustomEvent("mast:refreshed"));
+    }
+}
+
+if (!customElements.get("mast-refresh")) customElements.define("mast-refresh", MastRefresh);

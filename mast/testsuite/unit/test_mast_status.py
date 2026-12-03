@@ -984,26 +984,48 @@ class TestTheApi(WebCase):
 
     def test_the_status_pages(self):
         self.login("viewer")
-        page = self.client.get("/status")
+        page = self.client.get("/targets")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("js/status.js", page.get_data(as_text=True))
-        page = self.client.get("/status/dev2")
+        text = page.get_data(as_text=True)
+        self.assertIn("js/target-list.js", text)
+        # The health of each target, and the filter by health
+        self.assertIn('data-target="dev2" data-health="ok"', text)
+        self.assertIn('data-health-filter="problems"', text)
+        # Its values, as people read them
+        from mast.web.pages.targets import rows
+        from mast.jobs.auth import principal_of
+        found = {r["name"]: r for r in rows(principal_of("viewer"))}
+        self.assertIn("10", found["dev2"]["readings"])
+        self.assertNotIn("built-in method", text)
+        page = self.client.get("/targets/dev2")
         self.assertEqual(page.status_code, 200)
         text = page.get_data(as_text=True)
         self.assertIn("mast-health-ok", text)
+        self.assertIn("js/status-target.js", text)
         # The panel of the plugin, and its facts
         self.assertIn("<p>Polled 1 times</p>", text)
-        self.assertIn("version:</span> 1.0", text)
-        self.assertEqual(self.client.get("/status/nothing").status_code, 404)
+        self.assertIn("<dt>version</dt><dd>1.0</dd>", text)
+        self.assertEqual(self.client.get("/targets/nothing").status_code, 404)
+        # The old addresses lead to the new pages
+        self.assertEqual(self.client.get("/status").location, "/targets")
+        self.assertEqual(self.client.get("/status/dev2").location,
+                         "/targets/dev2")
+        # A user who may read the status of some targets, and not list
+        # the targets, sees those
         self.login("lab-viewer")
-        self.assertEqual(self.client.get("/status/dev2").status_code, 404)
-        self.assertEqual(self.client.get("/status/dev1").status_code, 200)
+        page = self.client.get("/targets")
+        self.assertEqual(page.status_code, 200)
+        text = page.get_data(as_text=True)
+        self.assertIn('data-target="dev1"', text)
+        self.assertNotIn('data-target="dev2"', text)
+        self.assertEqual(self.client.get("/targets/dev2").status_code, 404)
+        self.assertEqual(self.client.get("/targets/dev1").status_code, 200)
 
     def test_a_panel_that_fails_is_left_out(self):
         self.login("viewer")
         with mock.patch.object(device_monitor, "panel",
                                side_effect=RuntimeError("broken")):
-            page = self.client.get("/status/dev1")
+            page = self.client.get("/targets/dev1")
         self.assertEqual(page.status_code, 200)
         self.assertNotIn("Polled 1 times", page.get_data(as_text=True))
 

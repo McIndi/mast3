@@ -1148,8 +1148,8 @@ class TestCryptoPage(WebCase):
             ["crypto-probe"])
 
     def test_the_status_shows_the_posture(self):
-        """The Status page shows the posture next to the health, as the
-        Appliances page did, to the users who may read the crypto
+        """The Targets page and the page of a target show the posture
+        next to the health, to the users who may read the crypto
         inventory of the target."""
         self.login("viewer")
         rows = {s["target"]: s for s in self.client.get(
@@ -1160,8 +1160,8 @@ class TestCryptoPage(WebCase):
                          "old")
         one = self.client.get("/api/v1/status/dp1").get_json()
         self.assertEqual(one["crypto"]["score"], 29)
-        page = self.client.get("/status/dp1").get_data(as_text=True)
-        self.assertIn("Crypto posture:", page)
+        page = self.client.get("/targets/dp1").get_data(as_text=True)
+        self.assertIn("<dt>Crypto posture</dt>", page)
         # The status, but not the crypto inventory
         from mast import permissions
         from mast.auth import users
@@ -1179,6 +1179,7 @@ class TestCryptoPage(WebCase):
         rows = {s["target"]: s for s in self.client.get(
             "/api/v1/status").get_json()["statuses"]}
         self.assertIsNone(rows["dp1"]["crypto"])
-        page = self.client.get("/status/dp1").get_data(as_text=True)
-        self.assertNotIn("Crypto posture:", page)
+        page = self.client.get("/targets/dp1").get_data(as_text=True)
+        self.assertIn("mast-health-", page)
+        self.assertNotIn("<dt>Crypto posture</dt>", page)
 

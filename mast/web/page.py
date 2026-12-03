@@ -52,7 +52,6 @@ CORE_PAGES = (
     "mast.web.pages.jobs:page",
     "mast.web.pages.commands:page",
     "mast.web.pages.targets:page",
-    "mast.web.pages.status:page",
     "mast.web.pages.admin:page",
     "mast.crypto.page:page",
 )
@@ -71,7 +70,8 @@ class Page(object):
     * `order`: Its place in the navigation; lower comes first.
     * `requires`: What a user must be allowed to see it: an action of
     `mast.jobs.auth.authorize`, such as a command id
-    (`datapower.terminal`, `core.list-users`) or `read` (the jobs).
+    (`datapower.terminal`, `core.list-users`) or `read` (the jobs), or
+    a tuple of them, of which any one is enough.
     * `blueprint`: The `flask.Blueprint` with its routes.
     * `nav`: Its sub-pages, as `(title, path)` pairs.
     * `own_checks`: The endpoints (`blueprint.function`) of the page
@@ -81,7 +81,7 @@ class Page(object):
     name: str
     title: str
     order: int
-    requires: str
+    requires: object
     blueprint: flask.Blueprint
     nav: tuple = field(default_factory=tuple)
     own_checks: tuple = field(default_factory=tuple)
@@ -92,7 +92,14 @@ class Page(object):
     def visible_to(self, principal):
         """Whether `principal` may see the page."""
         from mast.jobs import auth
-        return principal is not None and auth.may(principal, self.requires)
+        return principal is not None and any(
+            auth.may(principal, action) for action in self.actions)
+
+    @property
+    def actions(self):
+        """The actions of `requires`, as a tuple"""
+        return (self.requires,) if isinstance(self.requires, str) \
+            else tuple(self.requires)
 
     @property
     def path(self):
@@ -112,7 +119,7 @@ def _guard(page):
             return None
         if flask.request.path.startswith("/api/"):
             return flask.jsonify({"error": "This page needs {}.".format(
-                page.requires)}), 403
+                " or ".join(page.actions))}), 403
         flask.abort(403)
     return check
 
@@ -208,7 +215,10 @@ def _load(target):
         page = page()
     if not isinstance(page, Page):
         raise TypeError("{} is not a mast.web.page.Page".format(target))
-    if not isinstance(page.requires, str) or not page.requires:
+    actions = (page.requires,) if isinstance(page.requires, str) \
+        else page.requires
+    if not isinstance(actions, tuple) or not actions or not all(
+            isinstance(action, str) and action for action in actions):
         raise ValueError("{}: requires {!r} is not an action".format(
             target, page.requires))
     return page

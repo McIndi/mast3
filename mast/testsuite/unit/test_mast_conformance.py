@@ -382,11 +382,15 @@ class TestStatusDecidedAlike(DecideAlikeCase):
             for name in ("dp1", "dp2", "dp3"):
                 with self.subTest(user=user, target=name):
                     by_api = call("GET", "/status/" + name).status_code
-                    by_page = client.get("/status/" + name).status_code
+                    page = client.get("/targets/" + name)
+                    # The page of a target shows its health only to
+                    # those who may read its status
+                    by_page = page.status_code == 200 and "mast-health-" \
+                        in page.get_data(as_text=True)
                     status, _ = self.cli_out(user, cli, "show", "-a", name)
                     self.assertIn(by_api, (200, 403, 404))
                     self.assertEqual(by_api == 200, status == 0, "CLI")
-                    self.assertEqual(by_api == 200, by_page == 200, "web")
+                    self.assertEqual(by_api == 200, by_page, "web")
                     self.assertEqual(by_api == 200, name in expected)
             with self.subTest(user=user, listed=True):
                 answer = call("GET", "/status")

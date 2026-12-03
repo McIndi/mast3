@@ -46,8 +46,8 @@
 </section>
 {%- endmacro %}
 
-{#- A table. `body` is the attribute of its tbody that a script fills
-    (data-user-rows); until then it shows `empty`. Rows can also come from
+{#- A table. `body` is the attributes (markup of the template, never data)
+    of its tbody that a script fills (data-user-rows); until then it shows `empty`. Rows can also come from
     the call block. scroll: the table scrolls inside the page, under a
     header that stays. It sorts by a click on a header (<mast-table>, in
     components.js), unless sortable is false (rows that belong together);
@@ -58,7 +58,7 @@
 <div class="mast-table-wrap{% if scroll %} mast-scroll{% endif %}">
     <table class="table table-sm table-hover align-middle mast-table {{ classes }}">
         <thead><tr>{% for header in headers %}<th scope="col">{{ header }}</th>{% endfor %}</tr></thead>
-        <tbody{% if body %} {{ body }}{% endif %}>
+        <tbody{% if body %} {{ body|safe }}{% endif %}>
             {%- if caller is defined %}{{ caller() }}{% else %}<tr><td colspan="{{ headers|length }}" class="text-body-secondary">{{ empty }}</td></tr>{% endif -%}
         </tbody>
     </table>
@@ -103,4 +103,27 @@
         {{ caller() }}
     </div>
 </aside>
+{%- endmacro %}
+
+{#- One fact in a grid of facts (<dl class="mast-facts">): its label, and
+    the call block as its value -#}
+{% macro fact(label) -%}
+<div class="mast-fact"><dt>{{ label }}</dt><dd>{{ caller() }}</dd></div>
+{%- endmacro %}
+
+{#- The crypto posture of a target (mast.web.api.with_crypto): its score,
+    and the certificate that expires first -#}
+{% macro posture(crypto) -%}
+{% if crypto %}
+{% set tone = "text-bg-success" if crypto.score >= 90 else ("text-bg-warning" if crypto.score >= 60 else "text-bg-danger") %}
+<span class="text-nowrap"><a href="/crypto#findings" class="badge text-decoration-none {{ tone }}" title="Posture score, from the crypto inventory">{{ crypto.score }}</a>
+{% if crypto.nearest_expiry %} <span class="small" title="The certificate that expires first: {{ crypto.nearest_expiry.name }}{% if crypto.nearest_expiry.domain %} ({{ crypto.nearest_expiry.domain }}){% endif %}">expires {{ time(crypto.nearest_expiry.not_after) }}</span>{% endif %}</span>
+{% else %}<span class="text-body-secondary">—</span>{% endif %}
+{%- endmacro %}
+
+{#- The page fetches itself again each `seconds` and takes the new content
+    of each element with data-refresh="ID" (the rows of a table, a count),
+    so that the server alone draws them (components.js). -#}
+{% macro auto_refresh(seconds=60) -%}
+<mast-refresh every="{{ seconds }}"></mast-refresh>
 {%- endmacro %}

@@ -1,28 +1,51 @@
 {% extends "base.html" %}
 {% import "_components.html" as ui %}
 {% block title %}Targets · MAST{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/target-list.js') }}"></script>{% endblock %}
 {% block content %}
-{% set help %}Each registered target that you may see: its kind, its fleets, its last collection (the crypto inventory, and the status of its plugin), and its errors. A collection older than {{ stale_hours }} hours is stale. An admin adds targets in Admin → Targets.{% endset %}
-{{ ui.page_header("Targets", help=help) }}
+{% set help %}<p>Each target that you may see, or whose status you may read, worst health first. <strong>Health</strong> comes from its last poll and the thresholds of the fleet that polls it: <em>unreachable</em> when the last poll failed, <em>unknown</em> when it was never polled, or not for three intervals of its fleet (a day, for a target that no fleet polls). Admin → Monitoring sets how each fleet is polled.</p>
+<p><strong>Updated</strong> is its last collection: the status, the crypto inventory, and what its plugin says. One older than {{ stale_hours }} hours is stale. An admin adds targets in Admin → Targets. The page refreshes every minute.</p>{% endset %}
+{% call ui.page_header("Targets", help=help) %}
+    <span class="small text-body-secondary" data-updated aria-live="polite"></span>
+    {% if fleets %}
+    <select class="form-select form-select-sm" data-fleet aria-label="Fleet">
+        <option value="">All fleets</option>
+        {% for fleet in fleets %}<option>{{ fleet }}</option>{% endfor %}
+    </select>
+    {% endif %}
+{% endcall %}
+{{ ui.alerts(notice=false) }}
 {% if not rows %}
 <p class="text-body-secondary" data-no-targets>There are no targets that you may see.</p>
 {% else %}
-{% call ui.table(["Target", "Kind", "Address", "Fleets", "Last collection", "Crypto inventory", "Status", "Errors"], body="data-target-rows", name="targets", filter=true) %}
-        {% for row in rows %}
-            <tr data-target="{{ row.name }}">
-                <td class="font-monospace">{{ row.name }}</td>
-                <td>{{ row.kind }}{% if row.extensions %} <span class="small text-body-secondary">+ {{ row.extensions|join(", ") }}</span>{% endif %}</td>
-                <td class="font-monospace small">{{ row.address }}</td>
-                <td>{{ row.fleets|join(", ") or "—" }}</td>
-                <td data-freshness="{{ row.freshness }}">
-                    {% if row.freshness == "never" %}<span class="badge text-bg-secondary">never</span>
-                    {% else %}<span class="badge {{ "text-bg-success" if row.freshness == "fresh" else "text-bg-warning" }}">{{ row.freshness }}</span> <span class="small">{{ row.last_collection }}</span>{% endif %}
-                </td>
-                <td class="small">{% if row.inventory %}{{ row.inventory.completeness or "" }} · {{ row.inventory.collected_at }}{% else %}—{% endif %}</td>
-                <td class="small">{% for item in row.status %}<div><span class="text-body-secondary">{{ item.provider }}:</span> {{ item.summary or "" }}</div>{% else %}—{% endfor %}</td>
-                <td class="small text-danger">{% for error in row.errors %}<div>{{ error }}</div>{% endfor %}</td>
-            </tr>
-        {% endfor %}
+{% if may_status %}
+<div class="mast-health-filter" role="group" aria-label="Show the targets of a health" data-refresh="health-counts">
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="" aria-pressed="true">All <span class="badge text-bg-secondary">{{ rows|length }}</span></button>
+    {% set problems = rows|selectattr("health")|rejectattr("health", "equalto", "ok")|list|length %}
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="problems" aria-pressed="false">Not ok <span class="badge text-bg-secondary">{{ problems }}</span></button>
+    {% for health in healths %}{% if counts[health] %}
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="{{ health }}" aria-pressed="false">{{ ui.health(health) }} {{ counts[health] }}</button>
+    {% endif %}{% endfor %}
+</div>
+{% endif %}
+{% call ui.table(["Target", "Health", "Why", "Values", "Last day", "Crypto", "Kind", "Fleets", "Updated", "Errors"],
+                 body='data-target-rows data-refresh="target-rows"' ~ (' data-history' if may_history else ''), name="targets", filter=true) %}
+    {% for row in rows %}
+    <tr data-target="{{ row.name }}" data-health="{{ row.health or '' }}" data-fleets="{{ row.fleets|join(' ') }}">
+        <td><a href="/targets/{{ row.name|urlencode }}" class="font-monospace">{{ row.name }}</a></td>
+        <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
+        <td class="small">{{ row.reasons|join("; ") }}</td>
+        <td class="small">{{ row.readings }}{% for item in row.plugins %}{% if row.readings or not loop.first %}<br>{% endif %}<span class="text-body-secondary">{{ item.provider }}:</span> {{ item.summary or "" }}{% endfor %}</td>
+        <td class="mast-spark-cell"{% if row.chart and row.polled_at %} data-spark='{{ row.chart|tojson }}'{% endif %}></td>
+        <td data-sort="{{ row.crypto.score if row.crypto else -1 }}">{{ ui.posture(row.crypto) }}</td>
+        <td>{{ row.kind }}{% if row.extensions %} <span class="small text-body-secondary">+ {{ row.extensions|join(", ") }}</span>{% endif %}</td>
+        <td class="small">{{ row.fleets|join(", ") or "—" }}</td>
+        {% set updated = row.last_collection or row.polled_at %}
+        <td class="small" data-freshness="{{ row.freshness or '' }}">{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(updated) }}</td>
+        <td class="small text-danger">{% for error in row.errors %}<div>{{ error }}</div>{% endfor %}</td>
+    </tr>
+    {% endfor %}
 {% endcall %}
+{{ ui.auto_refresh(60) }}
 {% endif %}
 {% endblock %}
