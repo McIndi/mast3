@@ -111,6 +111,11 @@ class MastTable extends HTMLElement {
         this.sorted = {index: -1, ascending: true};
         // Filters of the page (a health, a fleet): name -> row => shown
         this.predicates = new Map();
+        // selectable: a first column of checkboxes; the keys (data-key,
+        // else data-target, of each row) that are checked stay checked
+        // when a script or <mast-refresh> draws the rows again
+        this.selection = new Set();
+        if (this.hasAttribute("selectable")) this.addSelectColumn();
         this.headers = [...this.table.tHead.rows[0].cells];
         this.headers.forEach((th, index) => {
             const label = th.textContent.trim();
@@ -169,6 +174,7 @@ class MastTable extends HTMLElement {
         // Our own moves of rows must not call us again
         this.observer.disconnect();
         const rows = this.dataRows();
+        if (this.selectAll) this.selectCells(rows);
         if (this.sorted.index >= 0) {
             const {index, ascending} = this.sorted;
             rows.slice().sort((a, b) => collator.compare(sortKey(a.cells[index]), sortKey(b.cells[index])) * (ascending ? 1 : -1))
@@ -184,7 +190,90 @@ class MastTable extends HTMLElement {
         }
         this.count.textContent = !rows.length ? "" : shown === rows.length
             ? rows.length + (rows.length === 1 ? " row" : " rows") : shown + " of " + rows.length + " rows";
+        if (this.selectAll) this.selectionChanged();
         this.observe();
+    }
+
+    static keyOf(row) {
+        return row.dataset.key || row.dataset.target || "";
+    }
+
+    addSelectColumn() {
+        const th = document.createElement("th");
+        th.className = "mast-select";
+        th.setAttribute("data-nosort", "");
+        this.selectAll = document.createElement("input");
+        this.selectAll.type = "checkbox";
+        this.selectAll.className = "form-check-input";
+        this.selectAll.setAttribute("aria-label", "Select the rows that are shown");
+        this.selectAll.addEventListener("change", () => {
+            for (const row of this.dataRows()) {
+                if (row.hidden) continue;
+                if (this.selectAll.checked) this.selection.add(MastTable.keyOf(row));
+                else this.selection.delete(MastTable.keyOf(row));
+            }
+            this.selectCells(this.dataRows());
+            this.selectionChanged();
+        });
+        th.append(this.selectAll);
+        this.table.tHead.rows[0].prepend(th);
+    }
+
+    // A checkbox in the first cell of each row, checked from the selection
+    selectCells(rows) {
+        const keys = new Set(rows.map(MastTable.keyOf));
+        // A row that is gone is no longer selected
+        for (const key of [...this.selection]) if (!keys.has(key)) this.selection.delete(key);
+        for (const row of [...this.tbody.rows]) {
+            if (!rows.includes(row)) {
+                // "Loading…", "No rows": it spans the new column too
+                if (row.cells.length === 1) row.cells[0].colSpan = this.table.tHead.rows[0].cells.length;
+                continue;
+            }
+            let box = row.querySelector(":scope > td.mast-select > input");
+            if (!box) {
+                const td = document.createElement("td");
+                td.className = "mast-select";
+                box = document.createElement("input");
+                box.type = "checkbox";
+                box.className = "form-check-input";
+                box.setAttribute("aria-label", "Select " + MastTable.keyOf(row));
+                box.addEventListener("change", () => {
+                    if (box.checked) this.selection.add(MastTable.keyOf(row));
+                    else this.selection.delete(MastTable.keyOf(row));
+                    this.selectionChanged();
+                });
+                td.append(box);
+                row.prepend(td);
+            }
+            box.checked = this.selection.has(MastTable.keyOf(row));
+            row.classList.toggle("table-active", box.checked);
+        }
+    }
+
+    selectionChanged() {
+        const shown = this.dataRows().filter((row) => !row.hidden);
+        const checked = shown.filter((row) => this.selection.has(MastTable.keyOf(row))).length;
+        this.selectAll.checked = !!shown.length && checked === shown.length;
+        this.selectAll.indeterminate = checked > 0 && checked < shown.length;
+        for (const row of this.dataRows()) row.classList.toggle("table-active", this.selection.has(MastTable.keyOf(row)));
+        this.dispatchEvent(new CustomEvent("mast:selection", {bubbles: true, detail: {keys: this.selected()}}));
+    }
+
+    // The keys of the rows that are selected, in the order of the table
+    selected() {
+        return this.dataRows().map(MastTable.keyOf).filter((key) => this.selection.has(key));
+    }
+
+    // The rows that are selected
+    selectedRows() {
+        return this.dataRows().filter((row) => this.selection.has(MastTable.keyOf(row)));
+    }
+
+    clearSelection() {
+        this.selection.clear();
+        this.selectCells(this.dataRows());
+        this.selectionChanged();
     }
 
     // A filter of the page besides the filter box: setPredicate("health",
@@ -318,3 +407,19 @@ class MastRefresh extends HTMLElement {
 }
 
 if (!customElements.get("mast-refresh")) customElements.define("mast-refresh", MastRefresh);
+
+// The action bar of a selectable table (the action_bar macro): shown while
+// rows of <mast-table name="NAME"> are selected, with their count.
+// Its buttons act on table.selected().
+for (const bar of document.querySelectorAll("[data-actions-for]")) {
+    const table = document.querySelector('mast-table[name="' + CSS.escape(bar.dataset.actionsFor) + '"]');
+    if (!table) continue;
+    const count = bar.querySelector("[data-selected-count]");
+    table.addEventListener("mast:selection", (event) => {
+        const n = event.detail.keys.length;
+        bar.hidden = !n;
+        if (count) count.textContent = n + " selected";
+    });
+    const clear = bar.querySelector("[data-clear-selection]");
+    if (clear) clear.addEventListener("click", () => table.clearSelection());
+}

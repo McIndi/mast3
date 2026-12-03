@@ -7,6 +7,7 @@
 <p><strong>Updated</strong> is its last collection: the status, the crypto inventory, and what its plugin says. One older than {{ stale_hours }} hours is stale. An admin adds targets in Admin → Targets. The page refreshes every minute.</p>{% endset %}
 {% call ui.page_header("Targets", help=help) %}
     <span class="small text-body-secondary" data-updated aria-live="polite"></span>
+    {% if may_list_fleets %}<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#fleet-drawer">Fleets</button>{% endif %}
     {% if fleets %}
     <select class="form-select form-select-sm" data-fleet aria-label="Fleet">
         <option value="">All fleets</option>
@@ -14,7 +15,7 @@
     </select>
     {% endif %}
 {% endcall %}
-{{ ui.alerts(notice=false) }}
+{{ ui.alerts() }}
 {% if not rows %}
 <p class="text-body-secondary" data-no-targets>There are no targets that you may see.</p>
 {% else %}
@@ -28,10 +29,27 @@
     {% endif %}{% endfor %}
 </div>
 {% endif %}
+{% set selectable = may_fleets.change or may_fleets.add %}
+{% if selectable %}
+{% call ui.action_bar("targets") %}
+    {% if may_fleets.change or may_fleets.add %}
+    <div class="dropdown">
+        <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Add to fleet</button>
+        <ul class="dropdown-menu" data-add-to-fleet></ul>
+    </div>
+    {% endif %}
+    {% if may_fleets.change %}
+    <div class="dropdown">
+        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Remove from fleet</button>
+        <ul class="dropdown-menu" data-remove-from-fleet></ul>
+    </div>
+    {% endif %}
+{% endcall %}
+{% endif %}
 {% call ui.table(["Target", "Health", "Why", "Values", "Last day", "Crypto", "Kind", "Fleets", "Updated", "Errors"],
-                 body='data-target-rows data-refresh="target-rows"' ~ (' data-history' if may_history else ''), name="targets", filter=true) %}
+                 body='data-target-rows data-refresh="target-rows"' ~ (' data-history' if may_history else ''), name="targets", filter=true, selectable=selectable) %}
     {% for row in rows %}
-    <tr data-target="{{ row.name }}" data-health="{{ row.health or '' }}" data-fleets="{{ row.fleets|join(' ') }}">
+    <tr data-target="{{ row.name }}" data-health="{{ row.health or '' }}" data-fleets="{{ row.fleets|join(' ') }}" data-is-a="{{ row.is_a|join(' ') }}">
         <td><a href="/targets/{{ row.name|urlencode }}" class="font-monospace">{{ row.name }}</a></td>
         <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
         <td class="small">{{ row.reasons|join("; ") }}</td>
@@ -47,5 +65,44 @@
     {% endfor %}
 {% endcall %}
 {{ ui.auto_refresh(60) }}
+{% endif %}
+
+{% if may_list_fleets %}
+{% call ui.drawer("fleet-drawer", "Fleets") %}
+<div data-fleet-editor data-may-add="{{ 1 if may_fleets.add else '' }}" data-may-update="{{ 1 if may_fleets.change else '' }}" data-may-remove="{{ 1 if may_fleets.remove else '' }}">
+    <p class="small text-body-secondary">A fleet is a named group of targets of one kind: commands, polling and permissions can name it. Select targets in the table to add them to a fleet or take them out.</p>
+    <div class="mast-fleet-list" data-fleet-list><p class="small text-body-secondary">Loading…</p></div>
+    {% if may_fleets.add %}
+    <h3 class="h6 mast-section-title">New fleet</h3>
+    <form class="row g-2" data-fleet-form autocomplete="off">
+        <div class="col-sm-6">
+            <label class="form-label small" for="f-name">Name</label>
+            <input class="form-control form-control-sm" id="f-name" name="name" required>
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label small" for="f-kind">Kind of its targets</label>
+            <select class="form-select form-select-sm" id="f-kind" name="kind" required>
+                {% for kind in kinds %}<option>{{ kind }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-12">
+            <label class="form-label small" for="f-description">Description</label>
+            <input class="form-control form-control-sm" id="f-description" name="description">
+        </div>
+        <div class="col-12">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="f-production" name="production">
+                <label class="form-check-label small" for="f-production">Production</label>
+            </div>
+            <div class="form-check d-none" data-with-selection>
+                <input class="form-check-input" type="checkbox" id="f-members" name="with_selection" checked>
+                <label class="form-check-label small" for="f-members">With the selected targets: <span data-selection-names></span></label>
+            </div>
+        </div>
+        <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Add the fleet</button></div>
+    </form>
+    {% endif %}
+</div>
+{% endcall %}
 {% endif %}
 {% endblock %}

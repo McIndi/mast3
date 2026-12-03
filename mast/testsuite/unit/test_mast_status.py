@@ -1059,6 +1059,24 @@ class TestTheApi(WebCase):
                                   for s in rows.get("dev2", {}).get(
                                       "status", [])])
 
+    def test_the_fleet_controls_follow_the_rights(self):
+        self.login("admin")
+        html = self.client.get("/targets").get_data(as_text=True)
+        # Rows can be selected, and the action bar and the Fleets drawer
+        # are there
+        self.assertIn("selectable", html)
+        self.assertIn('data-actions-for="targets"', html)
+        self.assertIn("data-fleet-editor", html)
+        self.assertIn('data-may-update="1"', html)
+        # Each row says which kinds it is, for the fleets it may join
+        self.assertIn('data-target="dev1"', html)
+        self.assertIn('data-is-a="device"', html)
+        self.client.get("/logout")
+        self.login("viewer")
+        html = self.client.get("/targets").get_data(as_text=True)
+        self.assertNotIn('data-actions-for="targets"', html)
+        self.assertNotIn('data-may-update="1"', html)
+
     def test_without_the_right_to_list(self):
         users.add("nobody", PASSWORD, [])
         users.set_password("nobody", PASSWORD)

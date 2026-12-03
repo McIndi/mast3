@@ -176,3 +176,16 @@ a.mast-stat:hover { background-color: var(--bs-tertiary-bg); }
 .mast-card .card-header h2 a:hover { text-decoration: underline; }
 .mast-card .card-body { padding: 0.5rem 0.75rem; }
 .mast-card .mast-table-wrap { border: 0; margin-bottom: 0; }
+
+/* Selectable tables and their action bar */
+.mast-table .mast-select { width: 2rem; }
+.mast-actionbar {
+    position: sticky; top: calc(var(--mast-topbar-height) + 0.25rem); z-index: 3;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+    padding: 0.4rem 0.75rem; margin-bottom: 0.5rem;
+    border: 1px solid var(--bs-primary-border-subtle); border-radius: var(--bs-border-radius);
+    background-color: var(--bs-primary-bg-subtle);
+}
+.mast-actionbar[hidden] { display: none; }
+.mast-fleet { padding: 0.6rem 0; border-bottom: 1px solid var(--bs-border-color); }
+.mast-fleet:first-child { padding-top: 0; }

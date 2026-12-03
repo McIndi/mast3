@@ -182,9 +182,10 @@ def overview(who, now=None):
     The rows of the Targets page for the principal `who`: a dict for
     each target that they may see.
     """
-    from mast import registry
+    from mast import plugins, registry
     now = now or _now()
     targets = _visible(who, registry.list_targets())
+    kinds = list(plugins.kinds())
     inventories = _inventories([t.id for t in targets])
     statuses = _statuses(targets)
     for name, found in _core_statuses(who, targets).items():
@@ -207,6 +208,9 @@ def overview(who, now=None):
                            "{}:{}".format(e.kind, e.entry)
                            for e in target.extensions],
             "address": target.address,
+            # Every kind that it is (its base kind, its extensions and
+            # the kinds that those extend): the fleets it may be in
+            "is_a": [kind for kind in kinds if registry.is_a(target, kind)],
             "fleets": sorted(target.fleets),
             "last_collection": _iso(last),
             "freshness": freshness(last, now),
@@ -286,7 +290,8 @@ def rows(who, now=None):
         status = statuses.get(name)
         row = listed.get(name) or {
             "name": name, "kind": status["kind"], "extensions": [],
-            "address": None, "fleets": sorted(status["fleets"]),
+            "address": None, "is_a": [status["kind"]],
+            "fleets": sorted(status["fleets"]),
             "last_collection": None, "freshness": None, "inventory": None,
             "status": [], "errors": []}
         charted = _charted(status) if status else None
@@ -318,17 +323,31 @@ def targets_page():
 
     Exposed at: `/targets` via GET
     """
+    from mast import registry
     from mast.web.auth import principal
     who = principal()
     found = rows(who)
     counts = {health: sum(1 for row in found if row["health"] == health)
               for health in HEALTH_ORDER}
+    fleets = {"add": _may(who, "core.add-fleet"),
+              "change": _may(who, "core.update-fleet"),
+              "remove": _may(who, "core.remove-fleet")}
     return flask.render_template(
         "targets.html", rows=found, stale_hours=STALE_HOURS,
         counts=counts, healths=HEALTH_ORDER,
-        fleets=sorted({f for row in found for f in row["fleets"]}),
+        fleets=sorted({f for row in found for f in row["fleets"]} | (
+            {fleet.name for fleet in registry.fleet_list()}
+            if _may(who, "core.list-fleets") else set())),
         may_status=_may(who, "core.list-status"),
-        may_history=_may(who, "core.status-history"))
+        may_history=_may(who, "core.status-history"),
+        may_fleets=fleets, may_list_fleets=_may(who, "core.list-fleets"),
+        kinds=sorted(_fleet_kinds()))
+
+
+def _fleet_kinds():
+    """The kinds that a fleet can be of: every kind"""
+    from mast import plugins
+    return list(plugins.kinds())
 
 
 def _panel(target, monitor, detail):

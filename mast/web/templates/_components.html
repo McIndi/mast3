@@ -52,9 +52,10 @@
     header that stays. It sorts by a click on a header (<mast-table>, in
     components.js), unless sortable is false (rows that belong together);
     filter adds a filter box; name keeps the sort and the filter in the
-    URL. A header "" is a column of buttons. -#}
-{% macro table(headers, body=none, empty="Loading…", scroll=false, classes="", name=none, filter=false, sortable=true) -%}
-{% if sortable %}<mast-table{% if name %} name="{{ name }}"{% endif %}{% if filter %} filter{% endif %}>{% endif %}
+    URL; selectable adds a column of checkboxes (see action_bar). A
+    header "" is a column of buttons. -#}
+{% macro table(headers, body=none, empty="Loading…", scroll=false, classes="", name=none, filter=false, sortable=true, selectable=false) -%}
+{% if sortable %}<mast-table{% if name %} name="{{ name }}"{% endif %}{% if filter %} filter{% endif %}{% if selectable %} selectable{% endif %}>{% endif %}
 <div class="mast-table-wrap{% if scroll %} mast-scroll{% endif %}">
     <table class="table table-sm table-hover align-middle mast-table {{ classes }}">
         <thead><tr>{% for header in headers %}<th scope="col">{{ header }}</th>{% endfor %}</tr></thead>
@@ -146,4 +147,15 @@
     <span class="mast-stat-value">{{ value }}</span>
     <span class="mast-stat-label">{{ label }}</span>
 </a>
+{%- endmacro %}
+
+{#- The actions on the selected rows of a selectable table (table(...,
+    selectable=true, name=NAME)): shown while rows are selected; the call
+    block holds the buttons and menus. -#}
+{% macro action_bar(table_name) -%}
+<div class="mast-actionbar" data-actions-for="{{ table_name }}" hidden>
+    <span class="fw-semibold" data-selected-count></span>
+    {{ caller() }}
+    <button type="button" class="btn btn-sm btn-link ms-auto" data-clear-selection>Clear the selection</button>
+</div>
 {%- endmacro %}
