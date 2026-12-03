@@ -275,15 +275,17 @@ class Host(object):
         self.close()
 
 
-def connect(target, username, password=None, identity=None, warn=None):
+def connect(target, username, password=None, identity=None, warn=None,
+            timeout=None):
     """
     _function_: `mast_linux.host.connect(target, username, password=None,
-    identity=None, warn=None)`
+    identity=None, warn=None, timeout=None)`
 
     Log in to the registered target `target` (a `mast.registry.Target`)
     over SSH, with `password` or `identity` (an `SSHIdentity`), and
     return a `Host`. `warn` is called with a message when the host key
-    is not checked.
+    is not checked. `timeout` (seconds) shortens the `connect_timeout`
+    of the target.
     """
     import paramiko
     from mast import trust
@@ -300,7 +302,10 @@ def connect(target, username, password=None, identity=None, warn=None):
         pinned=found.pin if found is not None else None,
         review=found.review if found is not None else None,
         registered=True, auto_add=auto_add, warn=warn))
+    limit = timeout
     timeout = int(target.attr("connect_timeout", 15))
+    if limit is not None:
+        timeout = max(min(timeout, limit), 0.1)
     try:
         client.connect(
             target.address, port=int(target.attr("ssh_port", 22)),
