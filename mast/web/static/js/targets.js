@@ -63,12 +63,28 @@ save(names);
 
 const bar = document.getElementById("target-bar");
 
+// The one line of the bar while it is closed: the targets and how MAST
+// logs in to them
+function summarize() {
+    const summary = bar.querySelector("[data-target-summary]");
+    if (!summary) return;
+    const shown = names.slice(0, 4).join(", ") + (names.length > 4 ? " +" + (names.length - 4) + " more" : "");
+    const stored = storedCredential();
+    const user = bar.querySelector("[data-target-username]").value.trim();
+    const login = stored ? "with " + stored : (user ? "as " + user : "no credential");
+    summary.textContent = names.length ? shown + " · " + login : "none";
+    // Turning off the TLS check must stay in sight while the bar is closed
+    const warning = bar.querySelector("[data-target-no-check-warning]");
+    if (warning) warning.classList.toggle("d-none", !noCheckHostname());
+}
+
 function render() {
     if (!bar) return;
+    summarize();
     const list = bar.querySelector("[data-target-list]");
     list.replaceChildren();
     if (!names.length) {
-        list.append(el("span", {className: "small text-body-secondary"}, "No appliances yet."));
+        list.append(el("span", {className: "small text-body-secondary"}, "No targets yet."));
     }
     for (const name of names) {
         const remove = el("button", {type: "button", className: "btn-close ms-1",
@@ -177,6 +193,7 @@ async function offerStored() {
                                              title: c.username + ", " + c.purpose},
                                   c.name + " (" + c.purpose + ")"))));
     box.classList.toggle("d-none", !found.length);
+    summarize();
     if (select.value !== before) {
         showAdhoc();
         for (const listener of listeners) listener();
@@ -193,7 +210,7 @@ async function testConnectivity() {
     const button = bar.querySelector("[data-target-test]");
     status.classList.remove("d-none", "text-danger");
     if (!names.length) {
-        status.textContent = "Add the appliances first.";
+        status.textContent = "Add targets first.";
         return;
     }
     const body = {appliances: names};
@@ -204,7 +221,8 @@ async function testConnectivity() {
         body.no_check_hostname = noCheckHostname();
     }
     button.disabled = true;
-    status.textContent = "Testing " + names.length + " appliance(s)…";
+    bar.open = true;
+    status.textContent = "Testing " + names.length + " target(s)…";
     try {
         const answer = await api.post("/connectivity", body);
         tested = Object.fromEntries(answer.rows.map((r) => [r.target, r]));
@@ -246,8 +264,11 @@ if (bar) {
         wanted = null;
         saveCredential(storedCredential());
         showAdhoc();
+        summarize();
         for (const listener of listeners) listener();
     });
+    // Open while it has no targets: there is nothing to sum up
+    if (!names.length) bar.open = true;
     render();
     offerStored();
     suggest();

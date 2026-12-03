@@ -115,7 +115,7 @@ function show(commandId) {
         el("p", {className: "small text-body-secondary mb-1"},
             "Command line: ", el("code", {}, command.invocation),
             " · Permission path: ", el("code", {}, command.path)),
-        el("p", {className: "mast-help small"}, summary));
+        el("p", {className: "mast-help-text small"}, summary));
     formBox.append(el("p", {className: "small text-body-secondary", dataset: {effect: command.effect}},
         command.effect === "read" ? "This command only reads." : "This command changes its targets or MAST."));
     let values;

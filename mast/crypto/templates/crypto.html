@@ -1,10 +1,10 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Crypto · MAST{% endblock %}
 {% block scripts %}<link rel="stylesheet" href="{{ url_for('crypto_page.static', filename='crypto.css') }}">
 <script type="module" src="{{ url_for('crypto_page.static', filename='crypto.js') }}"></script>{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
-    <h1 class="h4 mb-0 me-auto">Crypto</h1>
+{% call ui.page_header("Crypto") %}
     <span class="small text-body-secondary" data-updated aria-live="polite"></span>
     <div class="dropdown" data-export>
         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown"
@@ -16,8 +16,8 @@
         </ul>
     </div>
     <span class="small text-body-secondary{% if exportable %} d-none{% endif %}" data-export-why>No inventory to export yet: run the inventory first.</span>
-</div>
-<div class="alert alert-danger d-none" role="alert" data-error></div>
+{% endcall %}
+{{ ui.alerts(notice=false) }}
 
 <ul class="nav nav-tabs mb-3" role="tablist">
     <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" data-tab="overview" aria-controls="v-overview">Overview</button></li>

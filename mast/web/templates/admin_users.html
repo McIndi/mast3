@@ -1,17 +1,12 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Users · Admin · MAST{% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/admin-users.js') }}"></script>{% endblock %}
 {% block content %}
-<h1 class="h4">Users</h1>
-<div class="alert alert-danger d-none" role="alert" data-error></div>
-<div class="alert alert-success d-none" role="status" data-notice></div>
-<div class="table-responsive">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>User</th><th>Groups</th><th>State</th><th>Last login</th><th></th></tr></thead>
-        <tbody data-user-rows><tr><td colspan="5" class="text-body-secondary">Loading…</td></tr></tbody>
-    </table>
-</div>
-<h2 class="h5 mt-4">Add a user</h2>
+{{ ui.page_header("Users", crumbs=[("Admin", "/admin")]) }}
+{{ ui.alerts() }}
+{{ ui.table(["User", "Groups", "State", "Last login", ""], body="data-user-rows") }}
+<h2 class="h6 mast-section-title">Add a user</h2>
 <form class="row g-2 align-items-end" data-add-user autocomplete="off">
     <div class="col-12 col-sm-4 col-lg-3">
         <label class="form-label small" for="new-name">Name</label>

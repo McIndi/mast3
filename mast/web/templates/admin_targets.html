@@ -1,17 +1,12 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Targets · Admin · MAST{% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/admin-targets.js') }}"></script>{% endblock %}
 {% block content %}
-<h1 class="h4">Targets</h1>
-<p class="small text-body-secondary">A target has a base kind (see Admin → Plugins), the attributes of that kind, and extensions of other kinds. Each endpoint (a port that MAST connects to) is checked by a certificate authority, a pinned certificate or host key, or not at all. When the address or a port changes, a pin must be reviewed before MAST connects again. <code>mast targets</code> does the same.</p>
-<div class="alert alert-danger d-none" role="alert" data-error></div>
-<div class="alert alert-success d-none" role="status" data-notice></div>
-<div class="table-responsive">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Name</th><th>Kind</th><th>Address</th><th>Trust</th><th>Fleets</th><th></th></tr></thead>
-        <tbody data-target-rows><tr><td colspan="6" class="text-body-secondary">Loading…</td></tr></tbody>
-    </table>
-</div>
+{% set help %}A target has a base kind (see Admin → Plugins), the attributes of that kind, and extensions of other kinds. Each endpoint (a port that MAST connects to) is checked by a certificate authority, a pinned certificate or host key, or not at all. When the address or a port changes, a pin must be reviewed before MAST connects again. <code>mast targets</code> does the same.{% endset %}
+{{ ui.page_header("Targets", crumbs=[("Admin", "/admin")], help=help) }}
+{{ ui.alerts() }}
+{{ ui.table(["Name", "Kind", "Address", "Trust", "Fleets", ""], body="data-target-rows") }}
 
 <section class="d-none mt-3" data-trust-panel aria-live="polite">
     <h2 class="h6" data-trust-title>Trust</h2>
@@ -23,7 +18,7 @@
     </div>
 </section>
 
-<h2 class="h5 mt-4" data-editor-title>Add a target</h2>
+<h2 class="h6 mast-section-title" data-editor-title>Add a target</h2>
 <form class="row g-2" data-target-form autocomplete="off">
     <input type="hidden" name="original">
     <div class="col-12 col-sm-6 col-lg-3">
@@ -74,13 +69,8 @@
     </form>
 </section>
 
-<h2 class="h5 mt-5">Fleets</h2>
-<div class="table-responsive">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Name</th><th>Kind</th><th>Production</th><th>Targets</th><th>Description</th><th></th></tr></thead>
-        <tbody data-fleet-rows></tbody>
-    </table>
-</div>
+<h2 class="h6 mast-section-title">Fleets</h2>
+{{ ui.table(["Name", "Kind", "Production", "Targets", "Description", ""], body="data-fleet-rows") }}
 <form class="row g-2 align-items-end" data-fleet-form autocomplete="off">
     <div class="col-12 col-sm-4 col-lg-3">
         <label class="form-label small" for="f-name">New fleet</label>

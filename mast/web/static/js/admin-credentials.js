@@ -1,7 +1,7 @@
 // Admin -> Credentials: the credential store (/api/v1/credentials). The
 // password field is write-only: no answer of the API has a password, so
 // there is nothing to show.
-import {api, el, showError, when} from "./api.js";
+import {api, el, showError, when, time} from "./api.js";
 
 const rows = document.querySelector("[data-credential-rows]");
 const form = document.querySelector("[data-credential-form]");
@@ -204,7 +204,7 @@ async function openUses(credential) {
     try {
         const uses = (await api.get("/credentials/" + encodeURIComponent(credential.name) + "/uses")).uses;
         body.replaceChildren(...uses.map((use) => el("tr", {},
-            el("td", {}, when(use.used_at)),
+            el("td", {}, time(use.used_at)),
             el("td", {}, el("a", {href: "/jobs/" + use.job_id}, use.job_id.slice(0, 8))),
             el("td", {}, use.appliance),
             el("td", {}, use.principal))));
@@ -252,7 +252,7 @@ function credentialRow(credential) {
         el("td", {}, el("span", {className: "badge " + (credential.purpose === "change" ? "text-bg-warning" : "text-bg-light")},
                         credential.purpose)),
         el("td", {className: "small"}, credential.bindings.map(bindingLabel).join(", ")),
-        el("td", {className: "small"}, when(credential.last_used_at)),
+        el("td", {className: "small"}, time(credential.last_used_at)),
         el("td", {}, lastTest(credential)),
         el("td", {}, canChange(credential)),
         el("td", {}, el("div", {className: "d-flex flex-wrap gap-1"}, ...buttons)));

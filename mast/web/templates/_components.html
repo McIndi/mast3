@@ -1,0 +1,77 @@
+{#- The shared pieces of every page, so that the pages of core and of the
+    plugins look the same. Import them with
+    {% import "_components.html" as ui %}
+    and their behaviour is in static/js/components.js (loaded by base.html).
+
+    Markup that a macro takes (help, after_title) is made with a set block:
+    {% set help %}A <code>mast</code> command.{% endset %} -#}
+
+{#- The title of the page, its breadcrumbs ((title, path) pairs), what follows
+    the title (after_title: a badge, a kind), and help that is hidden until
+    asked for. What the call block holds goes to the right: the filters and
+    the buttons of the page. -#}
+{% macro page_header(title, crumbs=(), help=none, after_title=none) -%}
+<header class="mast-page-header">
+    {% if crumbs %}<nav aria-label="breadcrumb"><ol class="breadcrumb">
+        {% for crumb_title, path in crumbs %}<li class="breadcrumb-item"><a href="{{ path }}">{{ crumb_title }}</a></li>{% endfor %}
+        <li class="breadcrumb-item active" aria-current="page">{{ title }}</li>
+    </ol></nav>{% endif %}
+    <div class="mast-page-title">
+        <h1>{{ title }}</h1>
+        {% if after_title %}{{ after_title }}{% endif %}
+        {% if help %}<button class="mast-help-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#mast-page-help"
+                aria-expanded="false" aria-controls="mast-page-help" title="About this page">?</button>{% endif %}
+        {% if caller is defined %}<div class="mast-page-actions">{{ caller() }}</div>{% endif %}
+    </div>
+    {% if help %}<div class="collapse" id="mast-page-help"><div class="mast-help">{{ help }}</div></div>{% endif %}
+</header>
+{%- endmacro %}
+
+{#- The boxes where a page's script shows an error and a notice -#}
+{% macro alerts(notice=true) -%}
+<div class="alert alert-danger d-none" role="alert" data-error></div>
+{% if notice %}<div class="alert alert-success d-none" role="status" data-notice></div>{% endif %}
+{%- endmacro %}
+
+{#- A part of a page, with its heading; the call block is its body -#}
+{% macro section(title, id=none, attrs="") -%}
+<section class="mast-section"{% if id %} id="{{ id }}"{% endif %} {{ attrs }}>
+    <h2>{{ title }}</h2>
+    {{ caller() }}
+</section>
+{%- endmacro %}
+
+{#- A table. `body` is the attribute of its tbody that a script fills
+    (data-user-rows); until then it shows `empty`. Rows can also come from
+    the call block. scroll: the table scrolls inside the page, under a
+    header that stays. -#}
+{% macro table(headers, body=none, empty="Loading…", scroll=false, classes="") -%}
+<div class="mast-table-wrap{% if scroll %} mast-scroll{% endif %}">
+    <table class="table table-sm table-hover align-middle mast-table {{ classes }}">
+        <thead><tr>{% for header in headers %}<th scope="col">{{ header }}</th>{% endfor %}</tr></thead>
+        <tbody{% if body %} {{ body }}{% endif %}>
+            {%- if caller is defined %}{{ caller() }}{% else %}<tr><td colspan="{{ headers|length }}" class="text-body-secondary">{{ empty }}</td></tr>{% endif -%}
+        </tbody>
+    </table>
+</div>
+{%- endmacro %}
+
+{#- A time: relative ("5 min ago"), with the exact time on hover -#}
+{% macro time(iso, empty="never") -%}
+{% if iso %}<mast-time datetime="{{ iso }}">{{ iso }}</mast-time>{% else %}<span class="text-body-secondary">{{ empty }}</span>{% endif %}
+{%- endmacro %}
+
+{#- The health of a target: ok, warn, critical, unreachable or unknown -#}
+{% macro health(value) -%}
+<span class="badge mast-health-{{ value }}">{{ value }}</span>
+{%- endmacro %}
+
+{#- A small card for one page that is not part of the app (log in, set up) -#}
+{% macro narrow_card(title) -%}
+<section class="card mast-narrow mx-auto mt-4">
+    <div class="card-body">
+        <h1 class="h4">{{ title }}</h1>
+        {{ caller() }}
+    </div>
+</section>
+{%- endmacro %}

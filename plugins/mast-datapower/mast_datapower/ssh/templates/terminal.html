@@ -1,14 +1,14 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Terminal · MAST{% endblock %}
 {% block scripts %}<link rel="stylesheet" href="{{ url_for('terminal_page.static', filename='terminal.css') }}">
 <script type="module" src="{{ url_for('terminal_page.static', filename='terminal.js') }}"></script>{% endblock %}
 {% block targetbar %}{% include "targetbar.html" %}{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
-    <h1 class="h4 mb-0 me-auto">Terminal</h1>
+{% call ui.page_header("Terminal") %}
     <span class="small text-body-secondary" data-state aria-live="polite"></span>
-</div>
-<div class="alert alert-danger d-none" role="alert" data-error></div>
+{% endcall %}
+{{ ui.alerts(notice=false) }}
 
 <section data-start>
     <p class="small text-body-secondary mb-2">The DataPower CLI of the appliances of the target bar, side by side: each line goes to every appliance that is ticked.

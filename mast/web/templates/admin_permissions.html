@@ -1,13 +1,13 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Permissions · Admin · MAST{% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/admin-permissions.js') }}"></script>{% endblock %}
 {% block content %}
-<h1 class="h4">Permissions</h1>
-<p class="small text-body-secondary">A user may do what the rules of the permission sets of their groups allow: <code>r</code> reads, <code>w</code> changes, <code>x</code> runs a command or uses a credential. A denial wins; with no rule that allows it, the answer is no. A rule for targets has a scope (all, some targets, or fleets). <code>mast permissions check</code> answers the same question on the command line.</p>
-<div class="alert alert-danger d-none" role="alert" data-error></div>
-<div class="alert alert-success d-none" role="status" data-notice></div>
+{% set help %}A user may do what the rules of the permission sets of their groups allow: <code>r</code> reads, <code>w</code> changes, <code>x</code> runs a command or uses a credential. A denial wins; with no rule that allows it, the answer is no. A rule for targets has a scope (all, some targets, or fleets). <code>mast permissions check</code> answers the same question on the command line.{% endset %}
+{{ ui.page_header("Permissions", crumbs=[("Admin", "/admin")], help=help) }}
+{{ ui.alerts() }}
 
-<h2 class="h5 mt-3">Why may a user, or may they not?</h2>
+<h2 class="h6 mast-section-title">Why may a user, or may they not?</h2>
 <form class="row g-2 align-items-end" data-check-form autocomplete="off" novalidate>
     <div class="col-12 col-sm-6 col-lg-2">
         <label class="form-label small" for="c-user">User</label>
@@ -32,13 +32,8 @@
 </form>
 <div class="mt-2" data-check-answer aria-live="polite"></div>
 
-<h2 class="h5 mt-4">Groups</h2>
-<div class="table-responsive">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Group</th><th>Description</th><th>Permission sets</th><th>Members</th><th></th></tr></thead>
-        <tbody data-group-rows><tr><td colspan="5" class="text-body-secondary">Loading…</td></tr></tbody>
-    </table>
-</div>
+<h2 class="h6 mast-section-title">Groups</h2>
+{{ ui.table(["Group", "Description", "Permission sets", "Members", ""], body="data-group-rows") }}
 <form class="row g-2 align-items-end" data-group-form autocomplete="off" novalidate>
     <input type="hidden" name="original">
     <div class="col-12 col-sm-6 col-lg-2">
@@ -63,13 +58,8 @@
     </div>
 </form>
 
-<h2 class="h5 mt-4">Permission sets</h2>
-<div class="table-responsive">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Set</th><th>Description</th><th>Rules</th><th>Groups</th><th></th></tr></thead>
-        <tbody data-set-rows><tr><td colspan="5" class="text-body-secondary">Loading…</td></tr></tbody>
-    </table>
-</div>
+<h2 class="h6 mast-section-title">Permission sets</h2>
+{{ ui.table(["Set", "Description", "Rules", "Groups", ""], body="data-set-rows") }}
 <form class="row g-2" data-set-form autocomplete="off" novalidate>
     <input type="hidden" name="original">
     <div class="col-12 col-sm-6 col-lg-3">

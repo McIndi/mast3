@@ -1,6 +1,6 @@
 // Admin -> Users: list, add with a temporary password, choose the groups,
 // disable and enable, a new temporary password, delete.
-import {api, el, showError, when} from "./api.js";
+import {api, el, showError, time} from "./api.js";
 
 const rows = document.querySelector("[data-user-rows]");
 const errorBox = document.querySelector("[data-error]");
@@ -93,7 +93,7 @@ function row(user) {
            user.kind === "service" ? el("span", {className: "badge text-bg-secondary ms-1"}, "service") : null),
         el("td", {}, groups, save),
         el("td", {className: "small"}, state(user)),
-        el("td", {className: "small text-nowrap"}, when(user.last_login_at)),
+        el("td", {className: "small"}, time(user.last_login_at)),
         el("td", {}, el("div", {className: "d-flex flex-wrap gap-1"}, unlock, toggle, reset, remove), passwordForm));
 }
 

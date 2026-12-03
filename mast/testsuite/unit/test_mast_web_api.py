@@ -22,6 +22,8 @@ import shutil
 import unittest
 from unittest import mock
 
+import flask
+
 from mast import jobs, permissions
 from mast.auth import users
 from mast.cli import Cli, Option, Params, Table, Text
@@ -272,6 +274,50 @@ class TestPages(ApiCase):
         page = self.client.get("/commands").get_data(as_text=True)
         self.assertIn('id="target-bar"', page)
         self.assertIn("data-target-password", page)
+        # Closed, the bar still shows that the TLS check is off
+        summary = page[page.index("<summary"):page.index("</summary>")]
+        self.assertIn("data-target-no-check-warning", summary)
+
+    def test_the_sidebar_lists_the_pages_and_the_admin_sections(self):
+        self.login("admin")
+        page = self.client.get("/admin/users").get_data(as_text=True)
+        sidebar = page[page.index('id="mast-nav"'):page.index("</nav>", page.index('id="mast-nav"'))]
+        for path in ("/jobs", "/admin/users", "/admin/targets", "/admin/plugins"):
+            with self.subTest(path=path):
+                self.assertIn('href="{}"'.format(path), sidebar)
+        # The page that is shown is marked, and only it
+        self.assertIn('class="nav-link active" aria-current="page" href="/admin/users"', sidebar)
+        self.assertEqual(sidebar.count('aria-current="page"'), 1)
+        # The user menu stays in the top bar
+        top = page[:page.index('id="mast-nav"')]
+        self.assertIn('action="/logout"', top)
+        self.assertIn("data-theme-cycle", top)
+
+    def test_the_pages_share_one_header(self):
+        self.login("admin")
+        for path, title in (("/jobs", "Jobs"), ("/commands", "Commands"),
+                            ("/admin/users", "Users"),
+                            ("/admin/targets", "Targets"),
+                            ("/admin/plugins", "Plugins")):
+            with self.subTest(path=path):
+                page = self.client.get(path).get_data(as_text=True)
+                self.assertIn('<header class="mast-page-header">', page)
+                self.assertIn("<h1>{}</h1>".format(title), page)
+        # Help is there, but hidden until it is asked for
+        page = self.client.get("/admin/targets").get_data(as_text=True)
+        self.assertIn('class="collapse" id="mast-page-help"', page)
+
+    def test_a_page_of_a_plugin_can_use_the_components(self):
+        with self.app.test_request_context():
+            html = flask.render_template_string(
+                '{% import "_components.html" as ui %}'
+                '{{ ui.table(["A", "B"], body="data-rows") }}'
+                '{{ ui.time("2026-12-03T10:00:00+00:00") }}{{ ui.time(none) }}'
+                '{{ ui.health("warn") }}')
+        self.assertIn('<tbody data-rows><tr><td colspan="2"', html)
+        self.assertIn('<mast-time datetime="2026-12-03T10:00:00+00:00">', html)
+        self.assertIn(">never</span>", html)
+        self.assertIn('class="badge mast-health-warn"', html)
 
 
 class TestBootstrap(unittest.TestCase):

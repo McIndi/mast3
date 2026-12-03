@@ -1,19 +1,14 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Monitoring · Admin · MAST{% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/admin-monitoring.js') }}"></script>{% endblock %}
 {% block content %}
-<h1 class="h4">Monitoring</h1>
-<p class="small text-body-secondary">MAST polls the status of the targets of each fleet that you set here, as often as you say, with a stored credential that is bound to its targets. A target in several polled fleets is polled by the one with the shortest interval, with that fleet's credential and thresholds. Each fleet has a schedule, <code>monitor-FLEET</code>, whose jobs run as its owner; when the owner may no longer run them (a user who was disabled), its polling is paused, and setting it again makes you its owner. Changing a fleet needs <code>w</code> on <code>mast/core/manage-monitoring</code> for it. The Status page shows what the polls find.</p>
-<div class="alert alert-danger d-none" role="alert" data-error></div>
-<div class="alert alert-success d-none" role="status" data-notice></div>
-<div class="table-responsive">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Fleet</th><th>Kind</th><th>Polling</th><th>Every</th><th>Credential</th><th>Targets</th><th>Thresholds</th><th>Owner</th><th>Last poll</th><th></th></tr></thead>
-        <tbody data-setting-rows><tr><td colspan="10" class="text-body-secondary">Loading…</td></tr></tbody>
-    </table>
-</div>
+{% set help %}MAST polls the status of the targets of each fleet that you set here, as often as you say, with a stored credential that is bound to its targets. A target in several polled fleets is polled by the one with the shortest interval, with that fleet's credential and thresholds. Each fleet has a schedule, <code>monitor-FLEET</code>, whose jobs run as its owner; when the owner may no longer run them (a user who was disabled), its polling is paused, and setting it again makes you its owner. Changing a fleet needs <code>w</code> on <code>mast/core/manage-monitoring</code> for it. The Status page shows what the polls find.{% endset %}
+{{ ui.page_header("Monitoring", crumbs=[("Admin", "/admin")], help=help) }}
+{{ ui.alerts() }}
+{{ ui.table(["Fleet", "Kind", "Polling", "Every", "Credential", "Targets", "Thresholds", "Owner", "Last poll", ""], body="data-setting-rows") }}
 
-<h2 class="h5 mt-4" data-editor-title>Poll a fleet</h2>
+<h2 class="h6 mast-section-title" data-editor-title>Poll a fleet</h2>
 <form class="row g-2" data-setting-form autocomplete="off" novalidate>
     <div class="col-12 col-sm-6 col-lg-3">
         <label class="form-label small" for="m-fleet">Fleet</label>

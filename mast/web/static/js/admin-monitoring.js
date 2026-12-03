@@ -1,6 +1,6 @@
 // Admin -> Monitoring: how each fleet is polled for its status
 // (/api/v1/monitoring, see mast.status.monitoring).
-import {api, el, showError, when} from "./api.js";
+import {api, el, showError, time} from "./api.js";
 
 const rows = document.querySelector("[data-setting-rows]");
 const form = document.querySelector("[data-setting-form]");
@@ -73,7 +73,7 @@ function render() {
             el("td", {}, setting.fleet), el("td", {}, setting.kind), el("td", {}, polling(setting)),
             el("td", {}, setting.every_minutes + " min"), el("td", {}, show(setting.credential)),
             el("td", {}, String(setting.targets)), el("td", {className: "small"}, limits || "the plugin's"),
-            el("td", {}, show(setting.owner)), el("td", {className: "small"}, when(setting.last_polled_at)),
+            el("td", {}, show(setting.owner)), el("td", {className: "small"}, time(setting.last_polled_at)),
             el("td", {className: "text-nowrap"}, edit, toggle, remove)));
     }
 }

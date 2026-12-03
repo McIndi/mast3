@@ -1,7 +1,7 @@
 // Admin -> Schedules: the scheduled jobs (/api/v1/schedules). The parameters
 // of the command come from the same form as on the Commands page; the
 // appliances and the stored credential come from the target bar.
-import {api, el, showError, when} from "./api.js";
+import {api, el, showError, when, time} from "./api.js";
 import {buildForm} from "./forms.js";
 import * as targets from "./targets.js";
 
@@ -55,7 +55,7 @@ function showParams(values) {
         paramsBox.append(el("span", {className: "small text-body-secondary"}, "Choose a command."));
         return;
     }
-    paramsBox.append(el("p", {className: "small mast-help mb-2"}, command.doc.split("\n\nParameters:")[0]));
+    paramsBox.append(el("p", {className: "small mast-help-text mb-2"}, command.doc.split("\n\nParameters:")[0]));
     if (command.effect === "change") {
         paramsBox.append(el("p", {className: "small text-body-secondary mb-2"},
             "This command can change the appliances: it needs a stored credential for changing."));
@@ -158,8 +158,8 @@ function scheduleRow(schedule) {
         }),
     ];
     const last = schedule.last_job_id
-        ? el("a", {href: "/jobs/" + schedule.last_job_id}, when(schedule.last_fired_at))
-        : when(schedule.last_fired_at);
+        ? el("a", {href: "/jobs/" + schedule.last_job_id}, time(schedule.last_fired_at))
+        : time(schedule.last_fired_at);
     return el("tr", {},
         el("td", {}, schedule.name, schedule.description ? el("div", {className: "form-text"}, schedule.description) : null),
         el("td", {}, el("code", {className: "small"}, schedule.command)),
