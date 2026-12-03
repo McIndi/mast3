@@ -63,8 +63,10 @@ import os
 import re
 from dataclasses import dataclass, field
 
-__all__ = ["Manifest", "Kind", "Group", "Collector", "Migrations", "Failure", "GROUP", "API", "APIS",
-           "CORE_KINDS", "COLLECT_CRYPTO", "TEST_CREDENTIALS",
+__all__ = ["Manifest", "Kind", "Group", "Collector", "Monitor", "Metric",
+           "Migrations", "Failure", "GROUP", "API", "APIS",
+           "CORE_KINDS", "COLLECT_CRYPTO", "COLLECT_STATUS",
+           "TEST_CREDENTIALS", "ROLLUPS", "monitors", "monitor_of",
            "BROKEN", "INCOMPATIBLE", "CONFLICT", "INVALID", "MISSING",
            "manifests", "failures", "failure", "distribution", "fail",
            "kinds", "provider_of", "lineage", "capabilities", "accepting",
@@ -85,6 +87,11 @@ APIS = frozenset({1})
 COLLECT_CRYPTO = "collect-crypto"
 # A stored credential can be tested on it (mast credentials test)
 TEST_CREDENTIALS = "test-credentials"
+# Its status can be polled (mast status, see mast.status)
+COLLECT_STATUS = "collect-status"
+
+# How a metric is summed up for an hour and a day (Metric.rollup)
+ROLLUPS = ("avg", "min", "max", "last")
 
 # Why a plugin was left out (Failure.problem)
 # Its manifest or its commands cannot be imported
@@ -267,6 +274,74 @@ class Collector(object):
 
 
 @dataclass(frozen=True)
+class Metric(object):
+    """
+    _class_: `mast.plugins.Metric(name, title, unit="", rollup="avg",
+    warn=None, critical=None, lower_is_worse=False)`
+
+    A number that a `Monitor` reads from a target, which core keeps,
+    charts and sums up (see `mast.status`).
+
+    * `name`: Its name, lower case with `_` (`mem_used_pct`).
+    * `title`: Its name for people (`Memory used`).
+    * `unit`: Its unit, shown after the value (`%`, `MB`), or "".
+    * `rollup`: How an hour and a day of it are summed up: `avg`, `min`,
+    `max` or `last` (see `ROLLUPS`). Each rollup also keeps the
+    minimum, the maximum and how many samples there were.
+    * `warn`, `critical`: The default thresholds of its health, or None
+    for none. A fleet may change them (`mast monitoring set`).
+    * `lower_is_worse`: True if a value under the threshold is the
+    problem (free space), not one over it.
+    """
+    name: str
+    title: str
+    unit: str = ""
+    rollup: str = "avg"
+    warn: float = None
+    critical: float = None
+    lower_is_worse: bool = False
+
+
+@dataclass(frozen=True)
+class Monitor(object):
+    """
+    _class_: `mast.plugins.Monitor(kinds, read, metrics=(), facts=(),
+    panel=None)`
+
+    How core reads the status of the targets of some kinds (see
+    `mast.status`). The kinds have the capability `COLLECT_STATUS`.
+
+    * `kinds`: The kinds of target that it reads; their extensions too.
+    * `read`: `module:function` that reads one target. Core calls it
+    with `(target, login, timeout, previous)`: the
+    `mast.registry.Target`, a `mast.status.Login` (the stored
+    credential of the poll, opened as for a job), the seconds that it
+    may take, and the `detail` of the last poll (None if there was
+    none). It returns a `mast.status.Reading`, and raises when the
+    target cannot be read. It never writes to the database.
+    * `metrics`: Its `Metric`s, which are charted and summed up.
+    * `facts`: The names of the facts that it gives: text or numbers
+    that are shown, not charted (firmware, OS, serial).
+    * `panel`: `module:function` that makes the HTML of a part of the
+    Status page for one target, from its `detail`, or None. It is
+    called with `(target, detail)` and returns markup that is safe
+    (`markupsafe.Markup`).
+    """
+    kinds: tuple
+    read: str
+    metrics: tuple = field(default=())
+    facts: tuple = field(default=())
+    panel: str = None
+
+    def metric(self, name):
+        """The `Metric` named `name`, or None."""
+        for metric in self.metrics:
+            if metric.name == name:
+                return metric
+        return None
+
+
+@dataclass(frozen=True)
 class Group(object):
     """
     _class_: `mast.plugins.Group(name, description, rules)`
@@ -351,6 +426,7 @@ class Manifest(object):
     inventory (`mast.crypto.rules`), imported when the rules are
     loaded. Their ids start with `provider.`.
     * `collectors`: its `Collector`s of the crypto inventory.
+    * `monitors`: its `Monitor`s of the status of its kinds.
     * `status`: `module:function` that gives the status of its targets in
     a few words, for the Targets page of the web UI, or None. It is
     called with a list of `mast.registry.Target`s (of its kinds) and
@@ -385,6 +461,7 @@ class Manifest(object):
     retention: str = None
     rule_packs: tuple = field(default=())
     collectors: tuple = field(default=())
+    monitors: tuple = field(default=())
     choices: str = None
     status: str = None
     home: str = None
@@ -671,7 +748,7 @@ def _check(entry_point, manifest, distribution):
             for module in manifest.rule_packs):
         return (INVALID, "its rule_packs {!r} are not a tuple of "
                 "modules".format(manifest.rule_packs), None)
-    problem = _collectors_problem(manifest)
+    problem = _collectors_problem(manifest) or _monitors_problem(manifest)
     if problem:
         return (INVALID, problem, None)
     if manifest.tests is not None and (
@@ -738,6 +815,63 @@ def _collectors_problem(manifest):
                     not isinstance(value, str) or ":" not in value):
                 return "the {} {!r} of its collector {!r} are not " \
                     "module:function".format(field_, value, collector.name)
+    return None
+
+
+_METRIC_NAME = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+
+
+def _monitors_problem(manifest):
+    """What is wrong with the monitors of `manifest`, or None."""
+    if isinstance(manifest.monitors, (str, Monitor)):
+        return "its monitors {!r} are not a tuple of Monitors".format(
+            manifest.monitors)
+    kinds = set()
+    for monitor in manifest.monitors:
+        if not isinstance(monitor, Monitor):
+            return "its monitor {!r} is not a Monitor".format(monitor)
+        if isinstance(monitor.kinds, str) or not monitor.kinds or \
+                not all(isinstance(k, str) and k for k in monitor.kinds):
+            return "the kinds {!r} of a monitor are not a tuple of " \
+                "kinds".format(monitor.kinds)
+        if kinds & set(monitor.kinds):
+            return "two of its monitors read the kind {!r}".format(
+                sorted(kinds & set(monitor.kinds))[0])
+        kinds |= set(monitor.kinds)
+        for field_ in ("read", "panel"):
+            value = getattr(monitor, field_)
+            if (value is not None or field_ == "read") and (
+                    not isinstance(value, str) or ":" not in value):
+                return "the {} {!r} of a monitor is not " \
+                    "module:function".format(field_, value)
+        if isinstance(monitor.metrics, (str, Metric)) or \
+                isinstance(monitor.facts, str):
+            return "the metrics and facts of a monitor are tuples"
+        names = set()
+        for metric in monitor.metrics:
+            if not isinstance(metric, Metric):
+                return "its metric {!r} is not a Metric".format(metric)
+            if not isinstance(metric.name, str) or \
+                    not _METRIC_NAME.match(metric.name):
+                return "the metric name {!r} is not lower case with " \
+                    "_".format(metric.name)
+            if metric.name in names:
+                return "a monitor has two metrics named {!r}".format(
+                    metric.name)
+            names.add(metric.name)
+            if metric.rollup not in ROLLUPS:
+                return "the rollup {!r} of the metric {!r} is not one of " \
+                    "{}".format(metric.rollup, metric.name, ", ".join(ROLLUPS))
+            for limit in (metric.warn, metric.critical):
+                if limit is not None and (
+                        isinstance(limit, bool)
+                        or not isinstance(limit, (int, float))):
+                    return "the thresholds of the metric {!r} are not " \
+                        "numbers".format(metric.name)
+        for fact in monitor.facts:
+            if not isinstance(fact, str) or not _METRIC_NAME.match(fact):
+                return "the fact name {!r} is not lower case with " \
+                    "_".format(fact)
     return None
 
 
@@ -1102,6 +1236,35 @@ def status_functions():
     return [(name, manifest.status)
             for name, (manifest, _) in sorted(_loaded()[0].items())
             if manifest.status]
+
+
+def monitors():
+    """
+    _function_: `mast.plugins.monitors()`
+
+    Return every `Monitor` of the plugins that are used, with the
+    provider that gives it, as `[(provider, monitor)]` in the order of
+    the providers.
+    """
+    return [(name, monitor)
+            for name, (manifest, _) in sorted(_loaded()[0].items())
+            for monitor in manifest.monitors]
+
+
+def monitor_of(kind):
+    """
+    _function_: `mast.plugins.monitor_of(kind)`
+
+    Return `(provider, Monitor)` of the monitor that reads the targets
+    of the kind `kind`, or None: that of the nearest kind, as for
+    `collector_of`.
+    """
+    found = monitors()
+    for name in lineage(kind):
+        for provider, monitor in found:
+            if name in monitor.kinds:
+                return provider, monitor
+    return None
 
 
 def choice_modules():

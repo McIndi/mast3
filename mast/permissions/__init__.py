@@ -86,6 +86,10 @@ CORE_ACTIONS = {
     "cancel-own-job": "Cancel a job that one submitted oneself.",
     "read-all-jobs": "Read every job, its events and its result, whatever "
                      "its command and its targets (r).",
+    "read-status": "Read the status of a target and its history (r, "
+                   "scoped to targets or fleets).",
+    "manage-monitoring": "Change how a fleet is polled (w, scoped to "
+                         "fleets).",
 }
 
 # The roots of the paths that are resources, not commands. x on
@@ -114,7 +118,11 @@ SEED = {
                                 "list-fleets", "list-plugins",
                                 "list-kinds", "crypto-posture",
                                 "crypto-rules", "crypto-exceptions",
-                                "crypto-export")),
+                                "crypto-export", "list-status",
+                                "show-status", "status-history",
+                                "export-status", "list-monitoring")),
+                   {"path": "mast/core/read-status", "allow": ["r"],
+                    "scope": {"all": True}},
                    {"path": "mast/core/crypto-inventory", "allow": ["r"],
                     "scope": {"all": True}},
                    {"path": "mast/core/crypto-probe", "allow": ["r"],

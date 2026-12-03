@@ -1,0 +1,515 @@
+# -*- coding: utf-8 -*-
+# This file is part of McIndi's Automated Solutions Tool (MAST).
+#
+# SPDX-License-Identifier: BUSL-1.1
+# MAST is licensed under the Business Source License 1.1. The LICENSE
+# file of its distribution has the terms and the Additional Use Grant.
+#
+# Copyright 2015-2026, McIndi Solutions, All rights reserved.
+"""
+_module_: `mast.status.commands`
+
+`mast status`: poll the status of the targets (`core.collect-status`),
+and read it.
+
+One job polls the targets of one poll, several at a time, each with a
+timeout: for each target, core calls the `read` of the monitor of its
+kind (`mast.plugins.Monitor`) and keeps what it gets
+(`mast.status.writer`). A target that cannot be read is recorded as
+such, and the others are still read.
+
+The commands that read show only the targets whose status the user may
+read (`r` on `mast/core/read-status`); a target that the user may not
+read is not found.
+"""
+import contextvars
+import csv
+import io
+import json
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from datetime import datetime, timedelta, timezone
+
+from pydantic import field_validator, model_validator
+
+from mast.cli import Cli, Option, Params, Table, Text, say
+from mast.plugins import COLLECT_STATUS
+from mast.roots import CORE
+from mast.status import Login, current_principal, readable_targets
+
+__all__ = ["cli", "Collect", "collect", "list_status", "show_status",
+           "status_history", "export_status", "COMMAND"]
+
+cli = Cli(
+    description="The status of the targets: poll it, and read it, with "
+                "its history.",
+    provider=CORE, prog="mast status")
+
+# The id of the command that polls
+COMMAND = "core.collect-status"
+# How long past its own timeout a read may take before it is given up
+_GRACE = 5
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _error(exc):
+    text = "{}: {}".format(type(exc).__name__, exc).strip()
+    return (text.splitlines()[0] if text else type(exc).__name__)[:500]
+
+
+class Collect(Params):
+    """
+    _class_: `mast.status.commands.Collect`
+
+    The options of `mast status collect`.
+    """
+    targets: list[str] = Option(
+        default_factory=list, short="a", widget="appliances", target=True,
+        help="The registered targets and fleets to poll. The default is "
+             "the members of --fleet, or else every registered target "
+             "that a monitor reads.")
+    fleet: str | None = Option(
+        None, short="f",
+        help="The polled fleet whose poll this is (mast monitoring set): "
+             "of its targets, those that it polls are read, and their "
+             "health has its thresholds.")
+    credentials: list[str] = Option(
+        default_factory=list, short="c", widget="credentials", secret=True,
+        help="username:password: one for all the targets, or one for each "
+             "name, in their order (the members of a fleet share that of "
+             "the fleet).")
+    credential: str | None = Option(
+        None, widget="stored_credential",
+        help="The name of a stored credential, in place of --credentials. "
+             "A poll on a schedule uses one.")
+    timeout: int = Option(
+        15, short="t",
+        help="The seconds that the read of one target may take.")
+    workers: int = Option(
+        8, short="w", help="How many targets to read at the same time.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _default_targets(cls, data):
+        if not isinstance(data, dict) or data.get("targets"):
+            return data
+        data = dict(data)
+        if data.get("fleet"):
+            data["targets"] = [data["fleet"]]
+            return data
+        from mast import registry
+        from mast.status import store
+        found = [t.name for t in registry.list_targets()
+                 if store.monitor_for(t) is not None]
+        if not found:
+            raise ValueError("there is no registered target that a monitor "
+                             "reads; give the targets")
+        data["targets"] = found
+        return data
+
+    @field_validator("workers", "timeout")
+    @classmethod
+    def _at_least_one(cls, value):
+        if value < 1:
+            raise ValueError("must be 1 or more")
+        return value
+
+    @model_validator(mode="after")
+    def _one_kind_of_credentials(self):
+        if self.credential and self.credentials:
+            raise ValueError("give either credentials or a stored "
+                             "credential (credential), not both")
+        return self
+
+
+def _resolved(params):
+    """`(Target, credentials)` for each target, in order and without
+    repeats; the members of a fleet share the credentials given for
+    it."""
+    from mast import registry
+    names = list(params.targets)
+    credentials = list(params.credentials)
+    paired = len(credentials) > 1 and len(credentials) == len(names)
+    found, seen = [], set()
+    for index, name in enumerate(names):
+        for target in registry.resolve([name]):
+            if target.name in seen:
+                continue
+            seen.add(target.name)
+            found.append((target,
+                          [credentials[index]] if paired else credentials))
+    return found
+
+
+def _login(credentials):
+    """The `Login` of a target: the stored credential of the job (a key
+    or a password, which the runner put in the credentials), or the
+    credentials given. None if there is none."""
+    from mast.cli.results import current_identity, stored_credential_name
+    stored = stored_credential_name()
+    identity = current_identity()
+    if identity is not None:
+        return Login(identity.username, identity=identity, stored=stored)
+    if not credentials:
+        return None
+    username, sep, password = credentials[0].partition(":")
+    if not sep:
+        raise ValueError("A credential is username:password.")
+    return Login(username, password=password, stored=stored)
+
+
+def _still_running(fleet):
+    """The id of another poll of `fleet` that still runs, or None."""
+    from sqlalchemy import select
+    from mast.jobs import db
+    from mast.jobs.models import RUNNING, Job
+    from mast.jobs.runner import current_job
+    me = current_job()
+    with db.session(write=False) as session:
+        for job in session.scalars(select(Job).where(
+                Job.command == COMMAND, Job.status == RUNNING)):
+            if job.id != me and (job.params or {}).get("fleet") == fleet:
+                return job.id
+    return None
+
+
+def _previous(target_ids):
+    from sqlalchemy import select
+    from mast.jobs import db
+    from mast.status.models import MonitorLatest
+    if not target_ids:
+        return {}
+    with db.session(write=False) as session:
+        return {row.target_id: row.detail for row in session.scalars(
+            select(MonitorLatest).where(
+                MonitorLatest.target_id.in_(list(target_ids))))}
+
+
+def _summary(monitor, values):
+    parts = []
+    for metric in monitor.metrics:
+        value = (values or {}).get(metric.name)
+        if value is not None:
+            parts.append("{} {}{}".format(
+                metric.name, _show(value), metric.unit))
+    return ", ".join(parts)
+
+
+def _show(value):
+    if value is None:
+        return ""
+    if isinstance(value, float) and not value.is_integer():
+        return "{:.2f}".format(value)
+    return str(int(value)) if isinstance(value, float) else str(value)
+
+
+class Collected(Table):
+    """The table of a poll, with the outcome of each target."""
+    HEADER = ("Target", "Kind", "Read", "Values", "Problem")
+
+    def __init__(self, rows, oks):
+        super().__init__(self.HEADER, rows)
+        self._oks = oks
+
+    def outcomes(self):
+        return list(self._oks)
+
+
+@cli.command("collect", effect="read", needs=(COLLECT_STATUS,),
+             id="collect-status", group="status", exclusive=False,
+             passive=True)
+def collect(params: Collect):
+    """Poll the status of the targets now, and keep it for mast status
+and the Status page. A target that cannot be read is recorded as such;
+the others are still read. With --fleet, this is a poll of that fleet:
+a target that a fleet with a shorter interval polls is left to it. A
+poll of a fleet whose last poll still runs does nothing."""
+    from mast import roots
+    from mast.cli.results import stored_credential_name
+    from mast.status import store, writer
+    if params.fleet:
+        running = _still_running(params.fleet)
+        if running:
+            return Text("The poll {} of the fleet {} still runs: this one "
+                        "is skipped.".format(running, params.fleet))
+    polled_by = store.owners()
+    credential = params.credential or stored_credential_name()
+    work, rows, oks = [], [], []
+    for target, credentials in _resolved(params):
+        owner = polled_by.get(target.name)
+        if params.fleet and owner is not None and owner.fleet != params.fleet:
+            continue
+        found = store.monitor_for(target)
+        if found is None:
+            rows.append([target.name, target.kind, "no", "",
+                         "No installed plugin reads the status of a {} "
+                         "target".format(target.kind)])
+            oks.append(False)
+            continue
+        work.append((target, found[1], credentials))
+    previous = _previous([t.id for t, _, _ in work])
+    now = _now()
+
+    def one(target, monitor, credentials):
+        login = _login(credentials)
+        if login is None:
+            raise ValueError("no credential: give --credentials or "
+                             "--credential")
+        return roots.load(monitor.read)(
+            target, login, params.timeout, previous.get(target.id))
+
+    say("Polling {} target(s)".format(len(work)))
+    # Each read runs in a copy of this context, so that it has what the
+    # job set: the checks of a stored credential, the progress and the
+    # cancel checks
+    pool = ThreadPoolExecutor(
+        max_workers=min(params.workers, max(len(work), 1)),
+        thread_name_prefix="mast-status")
+    try:
+        futures = [pool.submit(contextvars.copy_context().run, one, *item)
+                   for item in work]
+        for (target, monitor, _), future in zip(work, futures):
+            reading, error = None, None
+            try:
+                reading = future.result(timeout=params.timeout + _GRACE)
+            except FutureTimeout:
+                error = "TimeoutError: no answer in {} seconds".format(
+                    params.timeout)
+            except Exception as exc:
+                error = _error(exc)
+            writer.save(target.id, now, monitor, reading, error,
+                        credential=credential, fleet=params.fleet)
+            if error:
+                say("Could not read {}: {}".format(target.name, error))
+            rows.append([target.name, target.kind,
+                         "no" if error else "yes",
+                         "" if error else _summary(monitor, reading.values),
+                         error or ""])
+            oks.append(error is None)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return Collected(rows, oks)
+
+
+def _readable():
+    return readable_targets(current_principal())
+
+
+def _target(name):
+    """The `mast.registry.Target` named `name` whose status the user may
+    read. One that the user may not read is not found."""
+    from mast import registry
+    from mast.status import store
+    readable = _readable()
+    try:
+        target = registry.get(name)
+    except registry.UnknownName:
+        target = None
+    if target is None or (readable is not None
+                          and target.id not in readable):
+        raise ValueError("There is no target {}.".format(name))
+    if store.monitor_for(target) is None:
+        raise ValueError("No installed plugin reads the status of {} (a "
+                         "{} target).".format(name, target.kind))
+    return target
+
+
+class ListStatus(Params):
+    fleet: str | None = Option(
+        None, short="f", help="Only the targets of this fleet.")
+    kind: str | None = Option(
+        None, short="k", help="Only the targets of this kind.")
+    health: str | None = Option(
+        None, help="Only the targets with this health: ok, warn, "
+                   "critical, unreachable or unknown.")
+
+    @field_validator("health")
+    @classmethod
+    def _health(cls, value):
+        from mast.status.store import HEALTHS
+        if value is not None and value not in HEALTHS:
+            raise ValueError("must be one of " + ", ".join(HEALTHS))
+        return value
+
+
+class StatusTable(Table):
+    """The status of the targets; `data()` has each status in full under
+    `statuses`."""
+
+    def __init__(self, found):
+        super().__init__(
+            ("Target", "Kind", "Health", "Polled", "By", "Why"),
+            [(s["target"], s["kind"], s["health"],
+              s["collected_at"] or "never", s["polled_by"] or "",
+              "; ".join(s["reasons"])) for s in found])
+        self.statuses = found
+
+    def data(self):
+        found = super().data()
+        found["statuses"] = self.statuses
+        return found
+
+
+@cli.command("list", effect="read", id="list-status", group="status",
+             targets=())
+def list_status(params: ListStatus):
+    """The health of each target whose status you may read: ok, warn,
+critical, unreachable (the last poll failed) or unknown (never polled,
+or not polled for three intervals of its fleet), and why."""
+    from mast.status import store
+    found = store.statuses(_readable(), fleet=params.fleet,
+                           kind=params.kind, wanted=params.health)
+    if not found:
+        return Text("There is no status to show.")
+    return StatusTable(found)
+
+
+class TargetParams(Params):
+    target: str = Option(short="a", help="The name of the target.")
+
+
+class StatusText(Text):
+    def __init__(self, status):
+        lines = ["{}: {} ({})".format(status["target"], status["health"],
+                                      status["kind"])]
+        for reason in status["reasons"]:
+            lines.append("  " + reason)
+        lines.append("Polled: {}{}".format(
+            status["collected_at"] or "never",
+            " by the fleet {} every {} minutes".format(
+                status["polled_by"], status["every_minutes"])
+            if status["polled_by"] else ""))
+        if status["last_ok_at"] and status["last_ok_at"] != \
+                status["collected_at"]:
+            lines.append("Last read: {}".format(status["last_ok_at"]))
+        if status["credential"]:
+            lines.append("Credential: {}".format(status["credential"]))
+        for metric in status["metrics"]:
+            limits = [part for part in (
+                "warn {}".format(_show(metric["warn"]))
+                if metric["warn"] is not None else "",
+                "critical {}".format(_show(metric["critical"]))
+                if metric["critical"] is not None else "") if part]
+            lines.append("  {}: {}{}{}".format(
+                metric["title"], _show(metric["value"]), metric["unit"],
+                " ({})".format(", ".join(limits)) if limits else ""))
+        for name, value in sorted(status["facts"].items()):
+            lines.append("  {}: {}".format(name, value))
+        super().__init__("\n".join(lines))
+        self.status = status
+
+    def data(self):
+        return {"kind": "status", "status": self.status}
+
+
+@cli.command("show", effect="read", id="show-status", group="status",
+             targets=())
+def show_status(params: TargetParams):
+    """The status of one target: its health and why, its values with
+their thresholds, and its facts."""
+    from mast.status import store
+    target = _target(params.target)
+    found = [s for s in store.statuses({target.id})]
+    return StatusText(found[0])
+
+
+class HistoryParams(TargetParams):
+    hours: int = Option(
+        24, short="H", help="How many hours back, up to 400 days (9600).")
+    metric: str | None = Option(
+        None, short="m", help="Only this metric.")
+
+    @field_validator("hours")
+    @classmethod
+    def _hours(cls, value):
+        if not 1 <= value <= 9600:
+            raise ValueError("must be from 1 to 9600")
+        return value
+
+
+class HistoryTable(Table):
+    def __init__(self, found):
+        names = [m["name"] for m in found["metrics"]]
+        super().__init__(
+            ["At", "OK"] + names,
+            [[p["at"], _show(p["ok"])] + [_show(p.get(n)) for n in names]
+             for p in found["points"]])
+        self.history_data = found
+
+    def data(self):
+        found = super().data()
+        found["history"] = self.history_data
+        return found
+
+
+@cli.command("history", effect="read", id="status-history",
+             group="status", targets=())
+def status_history(params: HistoryParams):
+    """The values of a target over time: each poll up to 48 hours, the
+hourly rollups up to 31 days, and the daily ones beyond. OK is 1 for a
+poll that worked, or the ratio of those that did."""
+    from mast.status import store
+    target = _target(params.target)
+    return HistoryTable(store.history(target, params.hours, params.metric))
+
+
+class ExportParams(Params):
+    since: str = Option(
+        short="s", help="From when: a date or a time (ISO 8601, UTC "
+                        "unless it says otherwise), such as 2026-12-01.")
+    until: str | None = Option(
+        None, help="To when, in the same form. The default is now.")
+    format: str = Option(
+        "jsonl", short="F", help="jsonl (one JSON object a line) or csv.")
+
+    @field_validator("since", "until")
+    @classmethod
+    def _when(cls, value):
+        if value is None:
+            return value
+        try:
+            datetime.fromisoformat(value)
+        except ValueError:
+            raise ValueError("is not a date or time in ISO 8601") from None
+        return value
+
+    @field_validator("format")
+    @classmethod
+    def _format(cls, value):
+        if value not in ("jsonl", "csv"):
+            raise ValueError("must be jsonl or csv")
+        return value
+
+
+def _when(text):
+    found = datetime.fromisoformat(text)
+    if found.tzinfo is None:
+        found = found.replace(tzinfo=timezone.utc)
+    return found
+
+
+@cli.command("export", effect="read", id="export-status", group="status",
+             targets=())
+def export_status(params: ExportParams):
+    """Every poll of the targets whose status you may read, from --since,
+as JSON Lines or CSV: the target, when, whether it worked, and each
+value. For your own tools and archives."""
+    from mast.status import store
+    found = store.samples(_when(params.since), _readable(),
+                          _when(params.until) if params.until else None)
+    if params.format == "jsonl":
+        return Text("\n".join(json.dumps(
+            {"target": name, "at": at.isoformat(), "ok": ok,
+             "values": values}, sort_keys=True)
+            for name, at, ok, values in found))
+    names = sorted({n for _, _, _, values in found for n in values})
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["target", "at", "ok"] + names)
+    for name, at, ok, values in found:
+        writer.writerow([name, at.isoformat(), "1" if ok else "0"] + [
+            "" if values.get(n) is None else values[n] for n in names])
+    return Text(out.getvalue().rstrip("\n"))
