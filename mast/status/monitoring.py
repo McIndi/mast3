@@ -26,6 +26,7 @@ Changing the settings needs `w` on `mast/core/manage-monitoring` for the
 fleet, and changing those of a fleet that another admin owns needs the
 right to delegate to them, as for any schedule.
 """
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -44,6 +45,8 @@ MANAGE_PATH = "mast/core/manage-monitoring"
 # polls are evenly spaced
 INTERVALS = (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60)
 _PREFIX = "monitor-"
+# The command of the schedules of the polls
+COMMAND = "core.collect-status"
 
 
 class MonitoringError(ValueError):
@@ -89,9 +92,26 @@ def schedule_name(fleet):
     """
     _function_: `mast.status.monitoring.schedule_name(fleet)`
 
-    The name of the schedule of the fleet named `fleet`.
+    The name of the schedule of the fleet named `fleet`: `monitor-FLEET`,
+    or, for a fleet name that a schedule name cannot hold (one with `:`,
+    `@`, `[` or `]`, or longer than 56 characters), the name with those
+    characters made `-`, cut short, and a hash of the whole name.
     """
-    return _PREFIX + fleet
+    import hashlib
+    from mast.jobs import schedules
+    name = _PREFIX + fleet
+    if schedules._NAME.match(name):
+        return name
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "-", fleet)[:45]
+    return "{}{}-{}".format(_PREFIX, safe, hashlib.sha256(
+        fleet.encode("utf-8")).hexdigest()[:10])
+
+
+def _is_ours(schedule, fleet):
+    """Whether the schedule is the polling of the fleet named `fleet`,
+    and not another that has its name."""
+    return schedule.command == COMMAND and \
+        (schedule.params or {}).get("fleet") == fleet
 
 
 def cron_of(every):
@@ -214,12 +234,16 @@ def set_polling(fleet, principal, every=None, credential=None,
         existing = schedules.get(name)
     except schedules.UnknownSchedule:
         existing = None
+    if existing is not None and not _is_ours(existing, found.name):
+        raise MonitoringError(
+            "The schedule {} is not the polling of the fleet {}: rename "
+            "or remove it first.".format(name, found.name))
     owner = current.owner if current is not None else who
     # The right to manage the monitoring of the fleet is the right to its
     # schedule: MAST changes it, after the checks of a delegation; the
     # schedule checks that its owner may run the poll with the credential
     if existing is None:
-        schedules.add(name, "core.collect-status", params, cron,
+        schedules.add(name, COMMAND, params, cron,
                       principal=SYSTEM, enabled=enabled, run_as=who,
                       description="The polls of the fleet {} (mast "
                                   "monitoring)".format(found.name))
@@ -269,9 +293,12 @@ def remove(fleet, principal):
         if session.get(MonitorSetting, found.id) is None:
             raise MonitoringError("The fleet {} is not polled.".format(fleet))
     try:
-        schedules.remove(schedule_name(found.name), principal=SYSTEM)
+        existing = schedules.get(schedule_name(found.name))
     except schedules.UnknownSchedule:
-        pass
+        existing = None
+    # Another schedule with its name is left alone
+    if existing is not None and _is_ours(existing, found.name):
+        schedules.remove(existing.name, principal=SYSTEM)
     with db.session() as session:
         row = session.get(MonitorSetting, found.id)
         if row is not None:
@@ -299,6 +326,8 @@ def list_settings(fleets=None):
         if row is None or (fleets is not None and fleet.name not in fleets):
             continue
         schedule = by_schedule.get(schedule_name(fleet.name))
+        if schedule is not None and not _is_ours(schedule, fleet.name):
+            schedule = None
         paused = None
         if schedule is None:
             paused = "its schedule {} was removed: set it again".format(

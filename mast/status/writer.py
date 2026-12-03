@@ -147,11 +147,13 @@ def _last_start(session, target_id, period):
             MonitorRollup.metric == OK_METRIC))
 
 
-def _rows(target_id, period, start, by_metric, samples):
+def _rows(target_id, period, start, by_metric):
     """The rollups of one period: one for each metric with a value, and
-    the ratio of the polls that worked (`OK_METRIC`)."""
+    the ratio of the polls that worked (`OK_METRIC`). `by_metric` has
+    `(summed, samples)`: the samples of a metric are those that had a
+    value of it, and those of `OK_METRIC` every poll."""
     rows = []
-    for name, summed in sorted(by_metric.items()):
+    for name, (summed, samples) in sorted(by_metric.items()):
         if summed is not None:
             rows.append(MonitorRollup(
                 target_id=target_id, period=period, start=start,
@@ -196,11 +198,13 @@ def roll_up_hours(target_ids, now=None):
                 for s in found:
                     v = number((s.values or {}).get(name))
                     points.append((v, 1, v, v, v))
-                by_metric[name] = _summed(points)
+                by_metric[name] = (_summed(points), sum(
+                    1 for p in points if p[0] is not None))
             ratio = sum(1 for s in found if s.ok) / len(found)
-            by_metric[OK_METRIC] = {"avg": ratio, "min": ratio,
-                                    "max": ratio, "last": ratio}
-            for row in _rows(target_id, HOUR, hour, by_metric, len(found)):
+            by_metric[OK_METRIC] = ({"avg": ratio, "min": ratio,
+                                     "max": ratio, "last": ratio},
+                                    len(found))
+            for row in _rows(target_id, HOUR, hour, by_metric):
                 session.add(row)
         return len(by_hour)
     return _each(target_ids, hours)
@@ -212,10 +216,16 @@ def roll_up_days(now=None):
 
     Make the daily rollups of the days that ended before `now` and have
     none yet, from the hourly ones, for every target. Return how many
-    days it summed up.
+    days it summed up. The hours that ended and have samples but no
+    rollup yet (polling stopped before the next poll made them) are
+    summed up first, so that a day is complete.
     """
     now = now or datetime.now(timezone.utc)
     today = _day(now)
+    with db.session(write=False) as session:
+        sampled = list(session.scalars(
+            select(MonitorSample.target_id).distinct()))
+    roll_up_hours(sampled, now)
     with db.session(write=False) as session:
         target_ids = list(session.scalars(
             select(MonitorRollup.target_id).where(
@@ -237,12 +247,12 @@ def roll_up_days(now=None):
             by_day.setdefault(_day(hour.start), {}).setdefault(
                 hour.metric, []).append(hour)
         for day, by_name in sorted(by_day.items()):
-            polls = by_name.get(OK_METRIC) or []
-            samples = sum(h.samples for h in polls)
-            by_metric = {name: _summed([
-                (h.avg, h.samples, h.min, h.max, h.last) for h in found])
+            # Each metric is weighted by the samples that had it
+            by_metric = {name: (_summed([
+                (h.avg, h.samples, h.min, h.max, h.last) for h in found]),
+                sum(h.samples for h in found))
                 for name, found in by_name.items()}
-            for row in _rows(target_id, DAY, day, by_metric, samples):
+            for row in _rows(target_id, DAY, day, by_metric):
                 session.add(row)
         return len(by_day)
     return _each(target_ids, days)

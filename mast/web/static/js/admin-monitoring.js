@@ -85,7 +85,8 @@ function showThresholds(values) {
         return;
     }
     const table = el("table", {className: "table table-sm mb-0"},
-        el("thead", {}, el("tr", {}, el("th", {}, "Metric"), el("th", {}, "Warning"), el("th", {}, "Critical"))));
+        el("thead", {}, el("tr", {}, el("th", {}, "Metric"), el("th", {}, "Warning"), el("th", {}, "Critical"),
+                              el("th", {title: "Never warn on this metric, whatever the plugin says"}, "None"))));
     const body = el("tbody", {});
     for (const metric of metrics) {
         const given = (values || {})[metric.name] || [null, null];
@@ -93,10 +94,20 @@ function showThresholds(values) {
             className: "form-control form-control-sm", type: "number", step: "any",
             name: "t-" + index + "-" + metric.name, value: show(given[index]),
             placeholder: show(fallback), "aria-label": metric.title + (index ? " critical" : " warning")}));
-        body.append(el("tr", {},
+        // [null, null]: this fleet has no thresholds for the metric, which
+        // is not the same as the plugin's (no entry)
+        const off = given[0] === null && given[1] === null && (values || {})[metric.name] !== undefined;
+        const none = el("input", {className: "form-check-input", type: "checkbox", name: "off-" + metric.name,
+                                  checked: off, "aria-label": metric.title + ": no thresholds"});
+        const row = el("tr", {},
             el("td", {className: "small"}, metric.title + (metric.unit ? " (" + metric.unit + ")" : "")
                 + (metric.lower_is_worse ? ", lower is worse" : "")),
-            cell(0, metric.warn), cell(1, metric.critical)));
+            cell(0, metric.warn), cell(1, metric.critical), el("td", {}, none));
+        const inputs = row.querySelectorAll("input[type=number]");
+        const sync = () => inputs.forEach((input) => { input.disabled = none.checked; });
+        none.addEventListener("change", sync);
+        sync();
+        body.append(row);
     }
     table.append(body);
     thresholdsBox.append(table);
@@ -122,6 +133,10 @@ form.addEventListener("submit", async (event) => {
     if (!fleet) return;
     const thresholds = {};
     for (const metric of metricsOf(fleet.kind)) {
+        if (form.elements["off-" + metric.name].checked) {
+            thresholds[metric.name] = [null, null];
+            continue;
+        }
         const read = (index) => {
             const text = form.elements["t-" + index + "-" + metric.name].value.trim();
             return text === "" ? null : Number(text);

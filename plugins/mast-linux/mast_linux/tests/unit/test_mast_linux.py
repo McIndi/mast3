@@ -17,6 +17,7 @@ import socket
 import threading
 import time
 import unittest
+from unittest import mock
 
 import paramiko
 
@@ -300,6 +301,33 @@ class TestMonitor(LinuxCase):
                 "os": "Fedora Linux 45 (Server Edition)",
                 "kernel": "7.3.4-300.fc45.x86_64",
                 "uptime_seconds": 273845, "cpus": 4})
+
+    def test_the_timeout_covers_the_whole_read(self):
+        """Operations that are each quick enough but too slow together:
+        the read stops at its deadline, and says so, rather than after
+        core has given up on it."""
+        import time
+        from mast.status import commands as status_commands
+        from mast.status.models import MonitorLatest
+        from mast_linux.host import Host
+        self.pin()
+        real = Host.run
+        ran = []
+
+        def slow(host, operation):
+            ran.append(operation)
+            time.sleep(0.4)
+            return real(host, operation)
+
+        with mock.patch.object(Host, "run", slow):
+            result = status_commands.collect(status_commands.Collect(
+                targets=["web1"], credentials=["ops:secret"], timeout=1))
+        self.assertEqual(result.outcomes(), [False])
+        self.assertLess(len(ran), 7)
+        with db.session() as session:
+            latest = session.get(MonitorLatest, registry.get("web1").id)
+        self.assertEqual(latest.error,
+                         "TimeoutError: no status in 1 seconds")
 
     def test_the_health_of_a_host(self):
         from mast.status import commands as status_commands
