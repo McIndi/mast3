@@ -706,6 +706,17 @@ class TestPinnedCLI(StoredCredentialCase):
         out = self.program("datapower", "list-domains", "-a", self.APPLIANCE,
                            "--credential", "pinned", trust=False)
         self.assertIn("default", out)
+        # Its status, kept by the status monitoring of core: mast
+        # datapower collect-status polls it with mast status collect
+        out = self.program("datapower", "collect-status", "-a",
+                           self.APPLIANCE, "--credential", "pinned",
+                           trust=False)
+        self.assertRegex(out, r"(?m)^{} +datapower +yes".format(
+            self.APPLIANCE))
+        out = self.program("status", "show", "-a", self.APPLIANCE)
+        self.assertRegex(out, r"^{}: (ok|warn|critical) \(datapower\)"
+                         .format(self.APPLIANCE))
+        self.assertIn("firmware", out)
         # SSH with the pinned host key
         out = self.program("datapower", "check-connectivity", "-a",
                            self.APPLIANCE, "--credential", "pinned",

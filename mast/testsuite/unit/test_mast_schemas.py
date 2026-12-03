@@ -36,6 +36,17 @@ ROGUE = Migrations(FIXTURE + "rogue", tables=("test_rogue",),
                    head="0001", core="0001")
 
 
+def downgrade_core(revision, target=None):
+    """Take core back to `revision`, after taking each plugin whose head
+    needs a newer core back one revision (DataPower's 0003 needs core's
+    0008)."""
+    for name, found in schemas.plugin_migrations().items():
+        if int(found.core) > int(revision):
+            db.downgrade("{:04d}".format(int(found.head) - 1), target,
+                         owner=name)
+    db.downgrade(revision, target)
+
+
 class SchemaCase(SqliteCase):
 
     def setUp(self):
@@ -87,7 +98,7 @@ class SchemaCase(SqliteCase):
         tables of the baselines (which are those of 4007), under the
         version table of the old scripts."""
         db.engine()
-        db.downgrade("0001")
+        downgrade_core("0001")
         db.configure(None)
         with self.plain().begin() as connection:
             # The tables of the plugins that it did not have (all but

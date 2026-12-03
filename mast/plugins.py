@@ -381,8 +381,9 @@ class Migrations(object):
     keys.
     * `head`: Its newest revision, a number such as `"0003"`, so that
     MAST checks the database without reading the scripts.
-    * `core`: The oldest revision of the tables of core that it works
-    with.
+    * `core`: The oldest revision of the tables of core that its head
+    works with. Core is not taken below it while the plugin is at its
+    head (`mast.jobs.schemas.downgrade`).
     """
     location: str
     tables: tuple

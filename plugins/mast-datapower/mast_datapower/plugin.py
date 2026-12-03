@@ -26,17 +26,17 @@ except PackageNotFoundError:
 # its distribution's dependency
 CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
-    COLLECT_CRYPTO, TEST_CREDENTIALS, Attribute, Collector, Endpoint, Group,
-    Kind, Manifest, Migrations)
+    COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
+    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor)
 
-__all__ = ["manifest", "DATAPOWER", "GROUPS", "READ_COMMANDS"]
+__all__ = ["manifest", "DATAPOWER", "GROUPS", "MONITOR", "READ_COMMANDS"]
 
 # A port that is not set is the standard port of DataPower. Another
 # setting that is not set takes the default of [global] in
 # appliances.conf
 DATAPOWER = Kind(
     "datapower", "IBM DataPower appliance",
-    capabilities=(COLLECT_CRYPTO, TEST_CREDENTIALS),
+    capabilities=(COLLECT_CRYPTO, TEST_CREDENTIALS, COLLECT_STATUS),
     # SOMA and SSH both log in with a password
     credential_types=("password",),
     credential_test="datapower.check-credentials",
@@ -58,9 +58,6 @@ DATAPOWER = Kind(
                   help="The SOMA spec file, relative to MAST_HOME."),
         Attribute("retry_interval", "int",
                   help="The seconds between retries of a request."),
-        Attribute("poll", "bool", default=False,
-                  help="Collect the status of the appliance for the "
-                       "Appliances page."),
     ),
     endpoints=(
         Endpoint("soma", "tls", "soma_port", "XML management interface"),
@@ -97,6 +94,30 @@ GROUPS = (
             "scope": {"all": True}},)),
 )
 
+# The status of an appliance, for the status monitoring of core
+# (mast_datapower.status.monitor reads it). A fleet is polled with mast
+# monitoring set or Admin -> Monitoring
+MONITOR = Monitor(
+    kinds=("datapower",),
+    read="mast_datapower.status.monitor:read",
+    metrics=(
+        Metric("cpu_1m", "CPU, 1 minute", unit="%", rollup="avg",
+               warn=80, critical=95),
+        Metric("mem_used_pct", "Memory used", unit="%", rollup="avg",
+               warn=80, critical=95),
+        Metric("load_pct", "System load", unit="%", rollup="avg",
+               warn=80, critical=95),
+        Metric("fs_used_temporary_pct", "Temporary space used", unit="%",
+               rollup="max", warn=80, critical=95),
+        Metric("fs_free_temporary_mb", "Free temporary space", unit=" MB",
+               rollup="min", lower_is_worse=True),
+        Metric("domains_down", "Domains down", rollup="max", warn=1),
+        Metric("objects_down", "Objects down", rollup="max", warn=1),
+    ),
+    facts=("firmware", "delivery", "model", "serial", "uptime_seconds",
+           "appliance_time"),
+    panel="mast_datapower.status.monitor:panel")
+
 manifest = Manifest(
     provider="datapower",
     title="IBM DataPower",
@@ -108,15 +129,14 @@ manifest = Manifest(
     groups=GROUPS,
     migrations=Migrations(
         "mast_datapower:migrations",
-        tables=("status_latest", "status_samples", "status_rollups",
-                "crypto_cert_cache"),
+        tables=("crypto_cert_cache",),
         # Its 0002 makes crypto_cert_cache, which core's 0006 drops: core
-        # is upgraded first, and both look whether the table is there
-        head="0002", core="0001"),
-    retention="mast_datapower.status.retention:prune",
+        # is upgraded first, and both look whether the table is there.
+        # Its 0003 moves the status history into core's monitor_* tables
+        # (core's 0008) and drops its own
+        head="0003", core="0008"),
     rule_packs=("mast_datapower.crypto.rules.datapower",),
     choices="mast_datapower.plugin_utils.choices",
-    status="mast_datapower.status.summary:summary",
     # The SOMA specs, its configuration and the scripts of contrib
     home="mast_datapower",
     tests="mast_datapower.tests",
@@ -125,5 +145,5 @@ manifest = Manifest(
         params="mast_datapower.crypto.inventory:child_params",
         ports="mast_datapower.crypto.ports:ports",
         support="mast_datapower.crypto.pqc:support"),),
-    pages=("mast_datapower.status.page:page",
-           "mast_datapower.ssh.page:page"))
+    monitors=(MONITOR,),
+    pages=("mast_datapower.ssh.page:page",))

@@ -214,10 +214,10 @@ class TestNoSecretLeaks(WebCase):
         self.assertEqual(answer.status_code, 200, answer.get_data(as_text=True))
         job_ids.append(answer.get_json()["job_id"])
 
-        # The status of the appliance, kept for the Appliances page
+        # The status of the appliance, kept by core's status monitoring
         job_ids.append(jobs.submit("datapower.collect-status", {
-            "appliances": ["dp-fake"], "credential": "leaky",
-            "request_delay": 0}, principal=OPERATOR))
+            "appliances": ["dp-fake"], "credential": "leaky"},
+            principal=OPERATOR))
         jobs.run_next("w-leak")
         self.assertEqual(jobs.get(job_ids[-1]).status, jobs.SUCCEEDED,
                          jobs.get(job_ids[-1]).error)
@@ -408,8 +408,6 @@ class TestNoSecretLeaks(WebCase):
         elif rule.startswith("/api/v1/status/") or \
                 rule.startswith("/status/"):
             values["name"] = ["dp-fake", "dp-changed"]
-        elif rule.startswith("/api/v1/appliances-status/"):
-            values["name"] = ["dp-fake", "dp-changed"]
         elif rule.startswith("/api/v1/crypto/assets/"):
             from mast.crypto.models import CryptoAsset
             with db.session(write=False) as session:
@@ -480,8 +478,8 @@ class TestNoSecretLeaks(WebCase):
                      "/api/v1/jobs/{}/result".format(job_ids[0]),
                      "/api/v1/jobs/{}/events".format(job_ids[7]),
                      "/api/v1/jobs/{}/history".format(job_ids[7]),
-                     "/api/v1/appliances-status",
-                     "/api/v1/appliances-status/dp-fake",
+                     "/api/v1/status", "/api/v1/status/dp-fake",
+                     "/api/v1/status/dp-fake/history",
                      "/api/v1/credentials/leaky/uses",
                      "/api/v1/credentials/leaky/audit",
                      "/api/v1/crypto/overview", "/api/v1/crypto/inventory",

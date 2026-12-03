@@ -373,10 +373,16 @@ def downgrade(target, revision, owner=CORE):
 
     Take the tables of `owner` back to `revision`. The tables and
     columns of the newer revisions are dropped, with what they hold.
-    Core is not taken below a revision that an installed plugin needs.
+    Core is not taken below a revision that an installed plugin needs:
+    `Migrations.core` is what the head of the plugin needs, so a plugin
+    that is taken back below its head first no longer stops it.
     """
     if owner == CORE:
+        current = revisions(target)
         for name, found in plugin_migrations().items():
+            there = _number(current.get(name) or "")
+            if there is not None and there < _number(found.head):
+                continue
             if _number(revision) is None or \
                     _number(found.core) > _number(revision):
                 raise SchemaError(

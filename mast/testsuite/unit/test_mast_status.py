@@ -337,9 +337,15 @@ class TestHealth(unittest.TestCase):
                                       later)[0], "unknown")
         self.assertEqual(store.health(monitor, self.latest(), owner,
                                       T0 + timedelta(minutes=14))[0], "ok")
-        # Without a fleet that polls it, a status does not get old
+        # Without a fleet that polls it (a poll by hand), a status gets
+        # old after a day
         self.assertEqual(store.health(monitor, self.latest(), None,
                                       later)[0], "ok")
+        self.assertEqual(store.health(
+            monitor, self.latest(), None,
+            T0 + timedelta(hours=store.STALE_UNPOLLED_HOURS, minutes=1)),
+            ("unknown", ["not polled since {}".format(
+                T0.isoformat(timespec="seconds"))]))
 
 
 class TestRollups(StatusCase):
@@ -536,7 +542,8 @@ class TestWhoReads(StatusCase):
         self.assertLessEqual(added, {r.path for r in permissions.get_set(
             "viewer").rules})
         # A home of rc2: back to 0007, with the viewer set of then
-        schemas.downgrade(db.engine(), "0007")
+        from mast.testsuite.unit.test_mast_schemas import downgrade_core
+        downgrade_core("0007", db.engine())
         with db.session() as session:
             found = session.scalars(select(PermissionSet).where(
                 PermissionSet.name == "viewer")).one()

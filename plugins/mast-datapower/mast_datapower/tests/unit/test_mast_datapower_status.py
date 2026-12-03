@@ -6,31 +6,30 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-Unit tests for the status of the appliances: the parsing of a poll,
-`mast datapower collect-status` with fake appliances, the rollups and their
-retention, and the Appliances page and its API.
+Unit tests for the status of the appliances: the parsing of a poll, the
+monitor of DataPower on core's status monitoring (`mast status collect`
+and `mast datapower collect-status` with fake appliances), its panel,
+and DataPower's revision 0003, which moves the history into core.
 """
-import os
-import tempfile
+import json
+import time
 import threading
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 from xml.etree import ElementTree as etree
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import inspect, select, text
 
 from mast import jobs, registry
 from mast.cli.results import stored_credential, using_stored_credential
-from mast.credentials import store as credentials
-from mast_datapower.status import collector, page as status_page, store
-from mast_datapower.status.models import (
-    DAY, HOUR, StatusLatest, StatusRollup, StatusSample)
-from mast.jobs import db, retention, schedules
-from mast.jobs.models import PARTIAL, Schedule
-from mast.testsuite.unit.test_mast_credentials import ADMIN, role_users
+from mast.jobs import db, schemas
+from mast.jobs.models import PARTIAL
+from mast.status import Login, store as status_store
+from mast.status.models import (
+    MonitorLatest, MonitorRollup, MonitorSample, MonitorSetting)
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
-from mast.testsuite.unit.web_helpers import WebCase
+from mast_datapower.status import collector, monitor
 
 UTC = timezone.utc
 T0 = datetime(2026, 11, 23, 10, 0, tzinfo=UTC)
@@ -102,10 +101,21 @@ class FakeAppliance(object):
         self.fail = fail
         self.calls = []
         self.strict = []
+        self.timeout = None
+        self.delay = 0
+        self.request = mock.Mock()
+        self.request.set_timeout.side_effect = self._set_timeout
+
+    def _set_timeout(self, value):
+        self.timeout = value
 
     def get_status(self, provider, domain="default"):
         self.calls.append((provider, domain))
         self.strict.append(using_stored_credential())
+        # As the real one: each request goes through request.send
+        self.request.send()
+        if self.delay:
+            time.sleep(self.delay)
         if self.fail:
             raise self.fail
         if provider == "ObjectStatus":
@@ -115,22 +125,6 @@ class FakeAppliance(object):
                 self.old_firmware, Exception) else RuntimeError(
                     "no such provider")
         return Response(PROVIDERS[provider])
-
-
-class FakeEnvironment(object):
-    """Environment, with the fake appliances of `appliances`."""
-    appliances_by_name = {}
-
-    # The real one: it keeps the outcome of each appliance
-    from mast_datapower.datapower.environment import Environment as _Env
-    each = _Env.each
-    del _Env
-
-    def __init__(self, hostnames, credentials=None, timeout=120,
-                 check_hostname=True):
-        self.appliances = [
-            self.appliances_by_name.get(name) or FakeAppliance(name)
-            for name in hostnames]
 
 
 class TestPoll(SqliteCase):
@@ -220,93 +214,152 @@ class TestPoll(SqliteCase):
         self.assertEqual({c.args for c in sleep.call_args_list}, {(0.25,)})
 
 
+
+
 class CollectCase(SqliteCase):
 
     def setUp(self):
         super().setUp()
-        registry.add("dp1", "datapower", "10.0.0.1", attributes={"poll": True})
-        registry.add("dp2", "datapower", "10.0.0.2", attributes={"poll": True})
-        registry.add("dp3", "datapower", "10.0.0.3")
-        FakeEnvironment.appliances_by_name = {}
-        patcher = mock.patch("mast_datapower.plugin_utils.params.Environment",
-                             FakeEnvironment)
+        for name, address in (("dp1", "10.0.0.1"), ("dp2", "10.0.0.2"),
+                              ("dp3", "10.0.0.3")):
+            if registry.by_name(name) is None:
+                registry.add(name, "datapower", address)
+        self.appliances = {}
+        patcher = mock.patch("mast_datapower.datapower.DataPower",
+                             self.make)
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def make(self, name, credentials, check_hostname=True):
+        self.assertEqual(credentials, "u:p")
+        appliance = self.appliances.setdefault(name, FakeAppliance(name))
+        appliance.check_hostname = check_hostname
+        return appliance
+
+    def poll_fleet(self, *names):
+        """A fleet of `names` whose polling is on."""
+        registry.fleet_add("polled", "datapower", members=list(names))
+        with db.session() as session:
+            session.add(MonitorSetting(
+                fleet_id=registry.fleet_by_name("polled").id, enabled=True,
+                every_minutes=5, credential="collector", thresholds={},
+                owner="admin", updated_by="admin",
+                updated_at=datetime.now(UTC)))
+
+    def collect(self, *names, now=T0):
+        params = {"credentials": ["u:p"]}
+        if names:
+            params["appliances"] = list(names)
+        with mock.patch("mast.status.commands._now", return_value=now):
+            return collector.collect(**params)
+
     def latest(self, name):
         with db.session(write=False) as session:
-            return session.get(StatusLatest, registry.by_name(name).id)
+            return session.get(MonitorLatest, registry.by_name(name).id)
 
 
 class TestCollect(CollectCase):
 
     def test_no_appliances_means_the_polled_ones(self):
+        with self.assertRaises(ValidationError) as found:
+            collector.Collect()
+        self.assertIn("no appliance is polled", str(found.exception))
+        self.poll_fleet("dp1", "dp2")
         params = collector.Collect(credentials=["u:p"])
         self.assertEqual(params.appliances, ["dp1", "dp2"])
         self.assertEqual(collector.Collect(appliances=["dp3"]).appliances,
                          ["dp3"])
-        registry.update("dp1", attributes={"poll": False})
-        registry.update("dp2", attributes={"poll": False})
-        with self.assertRaises(ValidationError) as found:
-            collector.Collect()
-        self.assertIn("no appliance is polled", str(found.exception))
+
+    def test_no_check_hostname_reaches_the_reads(self):
+        collector.collect(collector.Collect(
+            appliances=["dp1"], credentials=["u:p"], no_check_hostname=True))
+        self.assertIs(self.appliances["dp1"].check_hostname, False)
+        collector.collect(collector.Collect(
+            appliances=["dp1"], credentials=["u:p"]))
+        self.assertIs(self.appliances["dp1"].check_hostname, True)
+        with self.assertRaises(ValidationError):
+            collector.Collect(appliances=["dp1"], credential="collector",
+                              no_check_hostname=True)
+
+    def test_the_timeout_covers_the_whole_poll(self):
+        """Requests that are each quick enough but too slow together:
+        the read stops at its deadline, and each request gets only what
+        is left."""
+        from mast_datapower.status import monitor
+        from mast.status import Login
+        slow = self.appliances["dp1"] = FakeAppliance("dp1")
+        slow.delay = 0.4
+        with self.assertRaisesRegex(TimeoutError, "no status in 1 seconds"):
+            monitor.read(registry.by_name("dp1"), Login("u", "p"), 1, None)
+        self.assertLess(len(slow.calls), 6)
+        self.assertEqual(slow.timeout, 1)
+
+    def test_xor_encoded_credentials_are_decoded(self):
+        """As for every DataPower command: the output of mast datapower
+        xor works as the credentials of a poll."""
+        from mast.xor import xorencode
+        encoded = xorencode("u:p")
+        if isinstance(encoded, bytes):
+            encoded = encoded.decode("utf-8")
+        self.assertNotIn(":", encoded)
+        result = collector.collect(collector.Collect(
+            appliances=["dp1"], credentials=[encoded]))
+        self.assertEqual(result.outcomes(), [True], result.rows)
 
     def test_a_passive_command_only_reads(self):
-        from mast.cli import Cli
-        cli = Cli(provider="t")
-        with self.assertRaises(ValueError):
-            @cli.command("x", passive=True, effect="change")
-            def x(params: collector.Collect):
-                pass
         self.assertTrue(collector.cli.commands["collect-status"].passive)
-        # Its jobs are passive whoever submits them
-        job_id = jobs.submit("datapower.collect-status", {"credentials": ["u:p"]})
+        job_id = jobs.submit("datapower.collect-status",
+                             {"appliances": ["dp1"], "credentials": ["u:p"]})
         self.assertTrue(jobs.get(job_id).passive)
 
-    def test_a_collect_keeps_the_status(self):
-        FakeEnvironment.appliances_by_name["dp2"] = FakeAppliance(
+    def test_a_collect_keeps_the_status_in_core(self):
+        self.appliances["dp2"] = FakeAppliance(
             "dp2", fail=RuntimeError("the appliance is away"))
-        with mock.patch.object(collector, "_now", return_value=T0):
-            result = collector.collect(credentials=["u:p"], request_delay=0)
+        result = self.collect("dp1", "dp2")
         self.assertEqual(result.outcome, PARTIAL)
         rows = {row[0]: row for row in result.data()["rows"]}
-        self.assertEqual(rows["dp1"][1:4], ["yes", "IDG.11.0.0.3", "6"])
-        self.assertEqual(rows["dp2"][1], "no")
+        self.assertEqual(rows["dp1"][2], "yes")
+        self.assertEqual(rows["dp2"][2], "no")
         self.assertIn("the appliance is away", rows["dp2"][-1])
         dp1, dp2 = self.latest("dp1"), self.latest("dp2")
         self.assertTrue(dp1.ok)
         self.assertEqual((dp1.collected_at, dp1.last_ok_at), (T0, T0))
-        self.assertEqual((dp1.cpu_1m, dp1.objects_down), (6.0, 3))
+        self.assertEqual(dp1.values, {
+            "cpu_1m": 6.0, "mem_used_pct": 19.0, "load_pct": 7.0,
+            "fs_free_temporary_mb": 250, "fs_used_temporary_pct": 75.0,
+            "domains_down": 1, "objects_down": 3})
+        self.assertEqual(dp1.facts["firmware"], "IDG.11.0.0.3")
+        self.assertEqual(dp1.facts["uptime_seconds"], 489072)
+        self.assertEqual(set(dp1.detail), {
+            "domains", "objects_down", "statistics", "objects_checked_at"})
+        # Each request waits at most the timeout of the poll
+        self.assertEqual(self.appliances["dp1"].timeout, 15)
         self.assertFalse(dp2.ok)
         self.assertEqual(dp2.error, "RuntimeError: the appliance is away")
-        self.assertIsNone(dp2.last_ok_at)
         with db.session(write=False) as session:
-            self.assertEqual(len(session.scalars(select(StatusSample)).all()), 2)
-        # A later poll of dp1 that fails keeps the values of the last one
-        # that worked
-        FakeEnvironment.appliances_by_name["dp1"] = FakeAppliance(
-            "dp1", fail=RuntimeError("gone"))
-        later = T0 + timedelta(minutes=5)
-        with mock.patch.object(collector, "_now", return_value=later):
-            collector.collect(credentials=["u:p"], request_delay=0)
-        dp1 = self.latest("dp1")
-        self.assertFalse(dp1.ok)
-        self.assertEqual((dp1.collected_at, dp1.last_ok_at), (later, T0))
-        self.assertEqual(dp1.cpu_1m, 6.0)
+            self.assertEqual(
+                len(session.scalars(select(MonitorSample)).all()), 2)
+        # The health, from the thresholds of the monitor: an object down
+        # warns
+        (found,) = status_store.statuses({registry.by_name("dp1").id},
+                                         now=T0)
+        self.assertEqual(found["health"], "warn")
+        # The detail of the last poll is passed to the next one: the
+        # other domains are not asked again within 15 minutes
+        self.appliances["dp1"] = FakeAppliance("dp1")
+        self.collect("dp1", now=T0 + timedelta(minutes=5))
+        self.assertNotIn(("ObjectStatus", "app"),
+                         self.appliances["dp1"].calls)
+        self.assertEqual(self.latest("dp1").values["objects_down"], 3)
 
-    def test_an_appliance_that_is_not_registered_is_not_kept(self):
-        result = collector.collect(appliances=["10.9.9.9"],
-                                   credentials=["u:p"], request_delay=0)
-        self.assertEqual(result.data()["rows"][0][-1],
-                         "Not registered: not kept")
-        with db.session(write=False) as session:
-            self.assertEqual(session.scalars(select(StatusLatest)).all(), [])
+    def test_a_login_with_a_key_is_refused(self):
+        with self.assertRaises(ValueError):
+            monitor.read(registry.by_name("dp1"),
+                         Login("u", identity=object()), 15, None)
 
     def test_the_polls_run_with_the_checks_of_a_stored_credential(self):
         """The polls run in threads; each must still refuse what a
         stored credential refuses."""
-        appliances = {n: FakeAppliance(n) for n in ("dp1", "dp2")}
-        FakeEnvironment.appliances_by_name.update(appliances)
         threads = set()
         real = FakeAppliance.get_status
 
@@ -315,275 +368,274 @@ class TestCollect(CollectCase):
             return real(appliance, provider, domain)
 
         with mock.patch.object(FakeAppliance, "get_status", get_status), \
-                stored_credential():
-            collector.collect(credentials=["u:p"], request_delay=0)
-        self.assertTrue(all(name.startswith("mast-status") for name in threads))
-        for appliance in appliances.values():
+                stored_credential("collector"):
+            self.collect("dp1", "dp2")
+        self.assertTrue(all(n.startswith("mast-status") for n in threads))
+        for appliance in self.appliances.values():
             self.assertTrue(appliance.strict)
             self.assertTrue(all(appliance.strict), appliance.hostname)
-        # The name of the credential is kept with the status
-        self.assertIsNone(self.latest("dp1").credential)
-        with stored_credential("collector"):
-            collector.collect(credentials=["u:p"], request_delay=0)
         self.assertEqual(self.latest("dp1").credential, "collector")
-        # And without a stored credential, they do not
-        plain = FakeAppliance("dp1")
-        FakeEnvironment.appliances_by_name["dp1"] = plain
-        collector.collect(appliances=["dp1"], credentials=["u:p"],
-                          request_delay=0)
-        self.assertFalse(any(plain.strict))
-
-    def test_only_the_listed_values_are_kept(self):
-        collector.collect(credentials=["u:p"], request_delay=0)
-        row = self.latest("dp1")
-        self.assertEqual(set(row.detail), {"domains", "objects_down",
-                                           "statistics", "objects_checked_at"})
-        for found in row.detail["objects_down"]:
-            self.assertEqual(set(found), {"class", "name", "domain",
-                                          "event_code"})
-        for found in row.detail["domains"]:
-            self.assertEqual(set(found), {"name", "op_state", "admin_state"})
 
 
 class TestCollectPostgres(PostgresMixin, TestCollect):
     pass
 
 
-class TestRollups(CollectCase):
+class TestPanel(CollectCase):
 
-    def poll_at(self, when, fail=False):
-        appliance = FakeAppliance("dp1", fail=RuntimeError("x") if fail
-                                  else None)
-        FakeEnvironment.appliances_by_name["dp1"] = appliance
-        with mock.patch.object(collector, "_now", return_value=when):
-            collector.collect(appliances=["dp1"], credentials=["u:p"],
-                              request_delay=0)
+    def test_the_domains_and_the_objects_down(self):
+        self.collect("dp1")
+        target = registry.by_name("dp1")
+        found = str(monitor.panel(target, self.latest("dp1").detail))
+        self.assertIn("broken (down)", found)
+        self.assertIn("old (disabled)", found)
+        self.assertIn("<code>0x00b30001</code>", found)
+        self.assertIn("mpg", found)
+        self.assertIn("Statistics is off", found)
+        self.assertIn('href="/commands?appliance=dp1"', found)
 
-    def rollups(self, period):
-        with db.session(write=False) as session:
-            return list(session.scalars(
-                select(StatusRollup).where(StatusRollup.period == period)
-                .order_by(StatusRollup.start)))
-
-    def test_hourly_and_daily_rollups(self):
-        # Three polls in 10:00, one failed; then one in 11:00, which
-        # rolls up 10:00
-        for minutes, fail in ((0, False), (20, True), (40, False)):
-            self.poll_at(T0 + timedelta(minutes=minutes), fail)
-        self.assertEqual(self.rollups(HOUR), [])
-        self.poll_at(T0 + timedelta(hours=1, minutes=5))
-        hours = self.rollups(HOUR)
-        self.assertEqual(len(hours), 1)
-        hour = hours[0]
-        self.assertEqual((hour.start, hour.samples), (T0, 3))
-        self.assertAlmostEqual(hour.ok_ratio, 2 / 3)
-        self.assertEqual((hour.cpu_avg, hour.cpu_max, hour.objects_down_max),
-                         (6.0, 6.0, 3))
-        # The next day, the days roll up from the hours
-        self.assertEqual(store.roll_up_days(T0 + timedelta(days=1)), 1)
-        day = self.rollups(DAY)[0]
-        self.assertEqual((day.start, day.samples),
-                         (T0.replace(hour=0), 3))
-        self.assertEqual(store.roll_up_days(T0 + timedelta(days=1)), 0)
-
-    def test_two_collects_at_once_make_one_rollup(self):
-        self.poll_at(T0)
-        appliance_id = registry.by_name("dp1").id
-        store.roll_up_hours([appliance_id], T0 + timedelta(hours=1))
-        # Again, as if another collect had made it first
-        with mock.patch.object(store, "_last_start", return_value=None):
-            store.roll_up_hours([appliance_id], T0 + timedelta(hours=1))
-        self.assertEqual(len(self.rollups(HOUR)), 1)
-
-    def test_retention(self):
-        self.poll_at(T0)
-        self.poll_at(T0 + timedelta(hours=1))
-
-        def prune(days, dry_run=False):
-            with mock.patch.object(retention, "_prune_logs"), \
-                    mock.patch.object(retention, "_prune_uploads"):
-                return retention.prune(now=T0 + timedelta(days=days),
-                                       dry_run=dry_run)
-        # The next day: the day is rolled up, and nothing is old yet
-        done = prune(1)
-        self.assertEqual([done[r] for r in ("status_samples_days",
-                                            "status_hourly_days",
-                                            "status_daily_days")], [0, 0, 0])
-        self.assertEqual(len(self.rollups(DAY)), 1)
-        # 40 days later the samples and the hours are old, the day is not
-        self.assertEqual(prune(40, dry_run=True)["status_samples_days"], 2)
-        done = prune(40)
-        self.assertEqual([done[r] for r in ("status_samples_days",
-                                            "status_hourly_days",
-                                            "status_daily_days")], [2, 1, 0])
-        self.assertEqual(self.rollups(HOUR), [])
-        self.assertEqual(len(self.rollups(DAY)), 1)
-        self.assertEqual(prune(500)["status_daily_days"], 1)
-
-    def test_the_retention_is_the_plugin_s(self):
-        from mast import plugins
-        from mast_datapower.plugin import manifest
-        self.assertEqual(manifest.retention,
-                         "mast_datapower.status.retention:prune")
-        # A plugin whose retention fails does not stop the others
-        with mock.patch("mast_datapower.status.retention.prune",
-                        side_effect=RuntimeError("broken")), \
-                mock.patch.object(retention, "_prune_logs"), \
-                mock.patch.object(retention, "_prune_uploads"), \
-                self.assertLogs("mast.retention", "ERROR") as logged:
-            done = retention.prune(now=T0)
-        # Core prunes its own status tables under the same rules (it
-        # has none here); nothing of the plugin's was counted
-        self.assertEqual(done["status_samples_days"], 0)
-        self.assertIn("jobs_days", done)
-        self.assertIn("datapower failed", "\n".join(logged.output))
-        # Without the plugin, nothing of it is pruned
-        with mock.patch.object(plugins, "manifests", return_value={}), \
-                mock.patch.object(retention, "_prune_logs"), \
-                mock.patch.object(retention, "_prune_uploads"):
-            self.assertEqual(retention.prune(now=T0)["status_samples_days"],
-                             0)
-
-    def test_history_uses_samples_then_rollups(self):
-        self.poll_at(T0)
-        self.poll_at(T0 + timedelta(hours=1))
-        appliance_id = registry.by_name("dp1").id
-        kind, points = store.history(appliance_id, T0 - timedelta(hours=1),
-                                     T0 + timedelta(hours=2))
-        self.assertEqual((kind, len(points)), ("samples", 2))
-        self.assertEqual(points[0]["cpu"], 6.0)
-        kind, points = store.history(appliance_id, T0 - timedelta(days=3),
-                                     T0 + timedelta(hours=2))
-        self.assertEqual((kind, len(points)), (HOUR, 1))
+    def test_text_is_escaped(self):
+        target = registry.by_name("dp1")
+        found = str(monitor.panel(target, {
+            "domains": [{"name": "<script>", "op_state": "up",
+                         "admin_state": "enabled"}],
+            "objects_down": [{"domain": "d", "class": "<b>", "name": "&",
+                              "event_code": "x"}]}))
+        self.assertNotIn("<script>", found)
+        self.assertIn("&lt;script&gt;", found)
+        self.assertIn("&lt;b&gt;", found)
+        self.assertIn("No object", str(monitor.panel(target, {})))
 
 
-class TestRollupsPostgres(PostgresMixin, TestRollups):
-    pass
+T1 = datetime(2026, 11, 20, tzinfo=UTC)
 
 
-class TestAppliancesPage(WebCase):
+def _timed(sql):
+    """`text(sql)`, whose times are bound as MAST binds them."""
+    from sqlalchemy import bindparam
+    from mast.jobs.models import UTCDateTime
+    found = text(sql)
+    if ":t" in sql:
+        found = found.bindparams(bindparam("t", type_=UTCDateTime))
+    return found
+
+
+class MigrationCase(SqliteCase):
+    """DataPower at 0002, with the status of an rc2 database: dp1 and
+    dp2 polled, dp3 not, and the schedule status-poll."""
 
     def setUp(self):
         super().setUp()
-        role_users(self)
-        self.key_file = os.path.join(tempfile.mkdtemp(dir=self.tmp), "k")
-        patcher = mock.patch("mast.jobs.config.credentials_key_file",
-                             return_value=self.key_file)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        registry.add("dp1", "datapower", "10.0.0.1", attributes={"poll": True})
-        registry.add("dp2", "datapower", "10.0.0.2", attributes={"poll": True})
-        registry.fleet_add("lab", "datapower", members=["dp1", "dp2"])
-        credentials.create("collector", "reader", "Read-0nly-pass",
-                           "collect", ["lab"], principal=ADMIN)
-        credentials.record_test("collector", True, can_write=True,
-                                principal=ADMIN)
-        FakeEnvironment.appliances_by_name = {}
-        patcher = mock.patch("mast_datapower.plugin_utils.params.Environment",
-                             FakeEnvironment)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        with mock.patch.object(collector, "_now",
-                               return_value=datetime.now(UTC)):
-            collector.collect(appliances=["dp1"], credentials=["u:p"],
-                              credential=None, request_delay=0)
-        # As if the poll had used the stored credential
-        with db.session() as session:
-            session.get(StatusLatest, registry.by_name("dp1").id) \
-                .credential = "collector"
+        for name, address in (("dp1", "10.0.0.1"), ("dp2", "10.0.0.2"),
+                              ("dp3", "10.0.0.3")):
+            if registry.by_name(name) is None:
+                registry.add(name, "datapower", address)
+        self.ids = {n: registry.by_name(n).id for n in ("dp1", "dp2", "dp3")}
+        schemas.downgrade(db.engine(), "0002", owner="datapower")
+        self.addCleanup(schemas.upgrade, db.engine())
+        with db.engine().begin() as connection:
+            for name, on in (("dp1", True), ("dp2", True), ("dp3", False)):
+                connection.execute(_timed(
+                    "UPDATE targets SET attributes = :a WHERE id = :i"),
+                    {"a": '{"poll": %s}' % ("true" if on else "false"),
+                     "i": self.ids[name]})
+            connection.execute(_timed(
+                "INSERT INTO status_latest (appliance_id, collected_at, ok, "
+                "last_ok_at, credential, firmware, model, uptime_seconds, "
+                "cpu_1m, mem_used_pct, load_pct, fs_free_temporary_mb, "
+                "fs_total_temporary_mb, domains_down, objects_down, detail) "
+                "VALUES (:i, :t, :ok, :t, 'collector', 'IDG.10.6', '8436', "
+                "100, 12.5, 40, 3, 200, 800, 0, 2, :d)"),
+                {"i": self.ids["dp1"], "t": T1, "ok": True,
+                 "d": '{"domains": [], "objects_down": []}'})
+            for minute in range(3):
+                connection.execute(_timed(
+                    "INSERT INTO status_samples (appliance_id, collected_at, "
+                    "ok, cpu_1m, mem_used_pct, load_pct, "
+                    "fs_free_temporary_mb, objects_down) VALUES (:i, :t, :ok, "
+                    ":c, 40, 3, 200, 2)"),
+                    {"i": self.ids["dp1"], "ok": minute != 1,
+                     "t": T1 + timedelta(minutes=minute),
+                     "c": None if minute == 1 else 10.0 + minute})
+            connection.execute(_timed(
+                "INSERT INTO status_rollups (appliance_id, period, start, "
+                "samples, ok_ratio, cpu_avg, cpu_max, mem_avg, mem_max, "
+                "load_avg, objects_down_max) VALUES (:i, 'hour', :t, 12, 0.5, "
+                "10, 20, 40, 45, 3, 2)"), {"i": self.ids["dp1"], "t": T1})
+            connection.execute(_timed(
+                "INSERT INTO schedules (name, command, params, cron, enabled, "
+                "description, created_by, run_as, created_at, updated_at) "
+                "VALUES ('status-poll', 'datapower.collect-status', "
+                "'{\"credential\": \"collector\"}', '*/10 * * * *', :on, "
+                "'old', 'admin', NULL, :t, :t)"), {"on": True, "t": T1})
 
-    def call(self, method, path, body=None, client=None):
-        client = client or self.client
-        return client.open("/api/v1" + path, method=method, json=body,
-                           headers={"X-CSRF-Token": self.token(client)})
+    def rows(self, query, **params):
+        with db.engine().connect() as connection:
+            return connection.execute(text(query), params).all()
 
-    def test_it_is_in_the_navigation(self):
-        # After the Targets page of core, which comes first
-        self.login("viewer")
-        page = self.client.get("/appliances").get_data(as_text=True)
-        self.assertIn('href="/appliances"', page)
-        # Its script and style sheet load, as modules of the same site
-        for name, kind in (("appliances.js", "javascript"),
-                           ("appliances.css", "text/css")):
-            self.assertIn("/static/status/" + name, page)
-            answer = self.client.get("/static/status/" + name)
-            self.assertEqual(answer.status_code, 200, name)
-            self.assertIn(kind, answer.content_type)
-        self.assertIn('<script type="module"', page)
 
-    def test_the_status_of_every_appliance(self):
-        self.login("viewer")
-        answer = self.call("GET", "/appliances-status").get_json()
-        found = {a["name"]: a for a in answer["appliances"]}
-        self.assertEqual(sorted(found), ["dp1", "dp2"])
-        self.assertIsNone(found["dp2"]["status"])
-        status = found["dp1"]["status"]
-        self.assertTrue(status["ok"])
-        self.assertEqual((status["cpu_1m"], status["objects_down"]), (6.0, 3))
-        self.assertTrue(status["credential_can_write"])
-        # The fake has Statistics disabled: the page says why no CPU
-        self.assertTrue(status["statistics_off"])
-        # A viewer does not see the name of the credential
-        self.assertNotIn("credential", status)
-        self.assertNotIn("detail", status)
-        self.assertEqual(found["dp1"]["environments"], ["lab"])
-        self.assertEqual(answer["polling"],
-                         {"schedules": [], "may_manage": False})
-        operator = self.app.test_client()
-        self.login("operator", client=operator)
-        status = {a["name"]: a for a in self.call(
-            "GET", "/appliances-status", client=operator)
-            .get_json()["appliances"]}["dp1"]["status"]
-        self.assertEqual(status["credential"], "collector")
+class TestRevision0003(MigrationCase):
 
-    def test_one_appliance(self):
-        self.login("viewer")
-        answer = self.call("GET", "/appliances-status/dp1?hours=24")
-        self.assertEqual(answer.status_code, 200)
-        found = answer.get_json()
-        self.assertEqual((found["kind"], len(found["points"]), found["hours"]),
-                         ("samples", 1, 24))
-        self.assertEqual(len(found["status"]["detail"]["objects_down"]), 3)
-        self.assertEqual(self.call("GET", "/appliances-status/nothing")
-                         .status_code, 404)
-        for hours in ("x", "0", str(24 * 401)):
-            self.assertEqual(self.call(
-                "GET", "/appliances-status/dp1?hours=" + hours)
-                .status_code, 422)
-
-    def test_an_admin_starts_the_polling(self):
-        operator = self.app.test_client()
-        self.login("operator", client=operator)
-        self.assertEqual(self.call("POST", "/appliances-status/polling",
-                                   {"credential": "collector"},
-                                   client=operator).status_code, 403)
-        self.login("admin")
-        self.assertEqual(self.call("POST", "/appliances-status/polling",
-                                   {}).status_code, 422)
-        self.assertEqual(self.call("POST", "/appliances-status/polling",
-                                   {"credential": "collector",
-                                    "minutes": 7}).status_code, 422)
-        answer = self.call("POST", "/appliances-status/polling",
-                           {"credential": "collector", "minutes": 5})
-        self.assertEqual(answer.status_code, 200, answer.get_data())
-        info = schedules.get(status_page.SCHEDULE, principal=ADMIN)
-        self.assertEqual((info.command, info.cron, info.enabled,
-                          info.params["credential"]),
-                         ("datapower.collect-status", "*/5 * * * *", True, "collector"))
-        # Again: the same schedule, changed and enabled
-        schedules.update(status_page.SCHEDULE, principal=ADMIN, enabled=False)
-        self.call("POST", "/appliances-status/polling",
-                  {"credential": "collector", "minutes": 60})
-        info = schedules.get(status_page.SCHEDULE, principal=ADMIN)
-        self.assertEqual((info.cron, info.enabled), ("0 * * * *", True))
-        polling = self.call("GET", "/appliances-status").get_json()["polling"]
-        self.assertEqual(polling["schedules"][0]["name"], "status-poll")
-        self.assertTrue(polling["may_manage"])
-        # The schedule fires a job of the polled appliances
-        job_id = schedules.run_now(status_page.SCHEDULE, principal=ADMIN)
-        # A poll is passive: a deployment does not hold it up
-        self.assertTrue(jobs.get(job_id).passive)
-        self.assertEqual(jobs.get(job_id).params["appliances"],
-                         ["dp1", "dp2"])
+    def test_the_upgrade_moves_the_history_and_the_polling(self):
+        schemas.upgrade(db.engine())
+        self.assertEqual(schemas.revisions(db.engine())["datapower"], "0003")
+        tables = set(inspect(db.engine()).get_table_names())
+        self.assertFalse({"status_latest", "status_samples",
+                          "status_rollups"} & tables)
+        # The polled appliances are a fleet, polled as status-poll was
+        fleet = registry.fleet_by_name("datapower-polled")
+        self.assertEqual(fleet.members, ["dp1", "dp2"])
+        for name in ("dp1", "dp2", "dp3"):
+            self.assertNotIn("poll", registry.by_name(name).attributes)
         with db.session(write=False) as session:
-            self.assertEqual(len(session.scalars(select(Schedule)).all()), 1)
+            setting = session.get(MonitorSetting, fleet.id)
+            self.assertEqual((setting.enabled, setting.every_minutes,
+                              setting.credential, setting.owner),
+                             (True, 10, "collector", "admin"))
+            latest = session.get(MonitorLatest, self.ids["dp1"])
+            samples = session.scalars(select(MonitorSample).order_by(
+                MonitorSample.collected_at)).all()
+            rollups = {r.metric: r for r in session.scalars(
+                select(MonitorRollup))}
+        names = [r[0] for r in self.rows("SELECT name FROM schedules")]
+        self.assertIn("monitor-datapower-polled", names)
+        self.assertNotIn("status-poll", names)
+        self.assertEqual(status_store.owners()["dp1"].fleet,
+                         "datapower-polled")
+        # The history
+        self.assertEqual(latest.fleet, "datapower-polled")
+        self.assertEqual(latest.values["cpu_1m"], 12.5)
+        self.assertEqual(latest.values["fs_used_temporary_pct"], 75.0)
+        self.assertEqual(latest.facts["firmware"], "IDG.10.6")
+        self.assertEqual([s.values["cpu_1m"] for s in samples],
+                         [10.0, None, 12.0])
+        self.assertEqual([s.ok for s in samples], [True, False, True])
+        self.assertEqual(set(rollups), {"", "cpu_1m", "mem_used_pct",
+                                        "load_pct", "objects_down"})
+        self.assertEqual((rollups[""].avg, rollups[""].samples), (0.5, 12))
+        self.assertEqual((rollups["cpu_1m"].avg, rollups["cpu_1m"].max),
+                         (10, 20))
+        # The charts read it
+        found = status_store.history(registry.by_name("dp1"), 24 * 30,
+                                     None, now=T1 + timedelta(days=1))
+        self.assertTrue(found["points"])
+
+    def test_the_downgrade_gives_it_back(self):
+        schemas.upgrade(db.engine())
+        schemas.downgrade(db.engine(), "0002", owner="datapower")
+        self.assertEqual(
+            self.rows("SELECT cpu_1m, credential FROM status_latest"),
+            [(12.5, "collector")])
+        self.assertEqual(len(self.rows("SELECT id FROM status_samples")), 3)
+        self.assertEqual(self.rows(
+            "SELECT samples, ok_ratio, cpu_max, objects_down_max "
+            "FROM status_rollups"), [(12, 0.5, 20, 2)])
+        self.assertEqual(self.rows("SELECT count(*) FROM monitor_samples"),
+                         [(0,)])
+        self.assertEqual(self.rows(
+            "SELECT command, cron FROM schedules WHERE name = 'status-poll'"),
+            [("datapower.collect-status", "*/10 * * * *")])
+        self.assertEqual(self.rows(
+            "SELECT name FROM schedules WHERE name LIKE 'monitor-%'"), [])
+        polled = self.rows("SELECT attributes FROM targets WHERE id = :i",
+                           i=self.ids["dp1"])[0][0]
+        # Text on SQLite, a dict on PostgreSQL
+        if isinstance(polled, str):
+            polled = json.loads(polled)
+        self.assertIs(polled["poll"], True)
+        # And up again, with no history twice, and polled again
+        schemas.upgrade(db.engine())
+        self.assertEqual(self.rows("SELECT count(*) FROM monitor_samples"),
+                         [(3,)])
+        self.assertEqual(self.rows(
+            "SELECT command, cron, enabled FROM schedules "
+            "WHERE name = 'monitor-datapower-polled'"),
+            [("core.collect-status", "*/10 * * * *", True)])
+        self.assertEqual(self.rows(
+            "SELECT name FROM schedules WHERE name = 'status-poll'"), [])
+
+    def test_a_fleet_of_another_kind_keeps_its_name(self):
+        """And the downgrade finds the fleet the upgrade made. The other
+        fleet is put in as rows: its plugin may not be installed."""
+        with db.engine().begin() as connection:
+            connection.execute(text(
+                "INSERT INTO fleets (name, kind, description, production) "
+                "VALUES ('datapower-polled', 'linux', '', :f)"), {"f": False})
+        schemas.upgrade(db.engine())
+        self.assertEqual(registry.fleet_by_name("datapower-polled-2").members,
+                         ["dp1", "dp2"])
+        self.assertEqual(registry.fleet_by_name("datapower-polled").members,
+                         [])
+        schemas.downgrade(db.engine(), "0002", owner="datapower")
+        self.assertEqual(self.rows(
+            "SELECT command FROM schedules WHERE name = 'status-poll'"),
+            [("datapower.collect-status",)])
+        polled = self.rows("SELECT attributes FROM targets WHERE id = :i",
+                           i=self.ids["dp2"])[0][0]
+        if isinstance(polled, str):
+            polled = json.loads(polled)
+        self.assertIs(polled["poll"], True)
+
+    def test_a_datapower_fleet_with_unpolled_appliances_is_not_used(self):
+        """A DataPower fleet datapower-polled that has dp3, which was not
+        polled: polling it would poll dp3. The polled appliances get a
+        fleet of their own."""
+        registry.fleet_add("datapower-polled", "datapower", members=["dp3"])
+        schemas.upgrade(db.engine())
+        self.assertEqual(registry.fleet_by_name("datapower-polled").members,
+                         ["dp3"])
+        self.assertEqual(registry.fleet_by_name("datapower-polled-2").members,
+                         ["dp1", "dp2"])
+        self.assertEqual(self.rows(
+            "SELECT name FROM schedules WHERE name LIKE 'monitor-%'"),
+            [("monitor-datapower-polled-2",)])
+
+    def test_an_owner_who_may_poll_datapower_may_poll_the_fleet(self):
+        """status-poll ran as a user of datapower-reader, with a timeout of
+        its own: the polls of the fleet run as them, with the timeout, and
+        they may run them (on that fleet only)."""
+        from mast import permissions
+        from mast.auth import users
+        users.add("dp-poller", "secret-password-1", [])
+        permissions.add_member("datapower-reader", "dp-poller")
+        with db.engine().begin() as connection:
+            connection.execute(text(
+                "UPDATE schedules SET run_as = 'dp-poller', params = "
+                "'{\"credential\": \"collector\", \"timeout\": 120}' "
+                "WHERE name = 'status-poll'"))
+        schemas.upgrade(db.engine())
+        (params,) = self.rows("SELECT params FROM schedules WHERE name = "
+                              "'monitor-datapower-polled'")[0]
+        if isinstance(params, str):
+            params = json.loads(params)
+        self.assertEqual(params["timeout"], 120)
+        user = "dp-poller"
+        self.assertTrue(all(d.allowed for d in permissions.check_command(
+            user, "core.collect-status", ["datapower-polled"])))
+        self.assertFalse(all(d.allowed for d in permissions.check_command(
+            user, "core.collect-status", ["dp3"])))
+        # And back: the timeout stays, the grant goes
+        schemas.downgrade(db.engine(), "0002", owner="datapower")
+        (params,) = self.rows("SELECT params FROM schedules WHERE name = "
+                              "'status-poll'")[0]
+        if isinstance(params, str):
+            params = json.loads(params)
+        self.assertEqual(params, {"credential": "collector", "timeout": 120})
+        self.assertEqual(self.rows(
+            "SELECT name FROM user_groups WHERE name = "
+            "'datapower-polled-poll'"), [])
+
+    def test_a_schedule_with_no_polled_appliance_only_goes(self):
+        with db.engine().begin() as connection:
+            connection.execute(text(
+                "UPDATE targets SET attributes = '{}' WHERE kind = "
+                "'datapower'"))
+        schemas.upgrade(db.engine())
+        self.assertIsNone(registry.fleet_by_name("datapower-polled"))
+        self.assertEqual(self.rows(
+            "SELECT name FROM schedules WHERE name LIKE 'monitor-%' "
+            "OR name = 'status-poll'"), [])
+
+
+class TestRevision0003Postgres(PostgresMixin, TestRevision0003):
+    pass

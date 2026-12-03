@@ -1147,10 +1147,3 @@ class TestCryptoPage(WebCase):
             "GET", "/crypto/probes", client=operator).get_json()["schedules"]],
             ["crypto-probe"])
 
-    def test_the_appliances_page_shows_the_posture(self):
-        self.login("viewer")
-        rows = {a["name"]: a for a in self.client.get(
-            "/api/v1/appliances-status").get_json()["appliances"]}
-        self.assertIsNone(rows["dp2"]["crypto"])
-        self.assertEqual(rows["dp1"]["crypto"]["score"], 29)
-        self.assertEqual(rows["dp1"]["crypto"]["nearest_expiry"]["name"], "old")
