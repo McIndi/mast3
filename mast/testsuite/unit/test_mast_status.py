@@ -916,6 +916,16 @@ class TestTheApi(WebCase):
                      if "device" in m["kinds"]]
         self.assertEqual([m["name"] for m in device["metrics"]],
                          ["load", "free_mb"])
+        index = found["monitors"].index(device)
+        self.assertEqual(found["monitor_of_kind"]["device"], index)
+        self.assertNotIn("host", found["monitor_of_kind"])
+        # A kind that extends another is read by its monitor: the page
+        # shows its metrics
+        real = plugins.monitor_of
+        with mock.patch.object(plugins, "monitor_of", lambda kind: real(
+                "device" if kind == "host" else kind)):
+            found = self.client.get("/api/v1/monitoring").get_json()
+        self.assertEqual(found["monitor_of_kind"]["host"], index)
 
     def test_the_status_pages(self):
         self.login("viewer")
