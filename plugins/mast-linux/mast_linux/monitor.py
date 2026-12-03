@@ -32,25 +32,47 @@ def read(target, login, timeout, previous):
     previous)`
 
     Read the status of the host `target` (a `mast.registry.Target`) with
-    `login` (a `mast.status.Login`), each operation within `timeout`
-    seconds, and return a `mast.status.Reading`. Raises when the host
-    cannot be reached or an operation fails.
+    `login` (a `mast.status.Login`), the login and every operation within
+    `timeout` seconds in all, and return a `mast.status.Reading`. Raises
+    when the host cannot be reached, an operation fails, or the time is
+    up.
     """
+    import time
     from mast.status import Reading
     from mast_linux import host as hosts
     from mast_linux import status
+    deadline = time.monotonic() + timeout
+
+    def left():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("no status in {} seconds".format(timeout))
+        return remaining
+
     with hosts.connect(target, login.username, login.password,
-                       login.identity) as host:
-        host.timeout = min(host.timeout, timeout)
-        release = status.os_release(host.run("os-release"))
-        kernel = host.run("kernel").strip()
-        up = status.uptime(host.run("uptime"))
-        load = status.loadavg(host.run("loadavg")) or (None, None, None)
-        meminfo = host.run("meminfo")
+                       login.identity, timeout=left()) as host:
+        limit = host.timeout
+
+        def run(operation):
+            host.timeout = min(limit, left())
+            try:
+                return host.run(operation)
+            except Exception as exc:
+                # Cut short by the deadline: say that, not how
+                if deadline - time.monotonic() <= 0:
+                    raise TimeoutError("no status in {} seconds".format(
+                        timeout)) from exc
+                raise
+
+        release = status.os_release(run("os-release"))
+        kernel = run("kernel").strip()
+        up = status.uptime(run("uptime"))
+        load = status.loadavg(run("loadavg")) or (None, None, None)
+        meminfo = run("meminfo")
         total, available = status.meminfo(meminfo)
         swap_total, swap_free = status.swap(meminfo)
-        cpus = status.nproc(host.run("nproc"))
-        free = status.df_free_pct(host.run("df-root"))
+        cpus = status.nproc(run("nproc"))
+        free = status.df_free_pct(run("df-root"))
     used = None if total is None or available is None else total - available
     swap_used = None if swap_total is None or swap_free is None \
         else swap_total - swap_free
