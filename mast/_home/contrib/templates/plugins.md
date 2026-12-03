@@ -94,6 +94,8 @@ and imports the commands, pages and the rest only when it needs them.
   `mcindi-mast` in `pyproject.toml`.
 * `version` is the version of the plugin. A job records the version of
   the plugin that ran it.
+* `monitors` lets MAST poll the status of your kinds (see "Status
+  monitoring").
 * `kinds`, `groups`, `migrations`, `retention`, `rule_packs`,
   `collectors`, `choices`, `status`, `pages`, `home` and `tests` are
   described in the Contributor's Guide.
@@ -101,6 +103,66 @@ and imports the commands, pages and the rest only when it needs them.
 `mast plugins list` shows each installed plugin, whether it loaded, and
 if not, why and what to do. A plugin with one fault is left out whole:
 none of its commands or pages can be used, and the rest of MAST works.
+
+# Status monitoring
+
+Core polls the status of the targets of the fleets that an admin chooses
+(see "Monitoring" in the Operator's Guide), keeps their history, works
+out their health and shows it on the command line, the API and the
+Status page. A plugin only says how to read one target and what its
+metrics are, with a `Monitor` in its manifest:
+
+    :::python
+    from mast.plugins import COLLECT_STATUS, Kind, Metric, Monitor
+
+    WIDGET = Kind("widget", "Acme widget",
+                  capabilities=(COLLECT_STATUS,), ...)
+
+    MONITOR = Monitor(
+        kinds=("widget",),
+        read="acme_mast.monitor:read",
+        metrics=(
+            Metric("cpu_pct", "CPU", unit="%", warn=80, critical=95),
+            Metric("free_mb", "Free space", unit=" MB", rollup="min",
+                   warn=500, critical=100, lower_is_worse=True),
+            Metric("queue", "Queued messages", rollup="max"),
+        ),
+        facts=("version", "serial"),
+        panel="acme_mast.monitor:panel")
+
+    manifest = Manifest(..., kinds=(WIDGET,), monitors=(MONITOR,))
+
+* `kinds`: the kinds that it reads. A kind that extends one of them is
+  read by it too, unless it has a monitor of its own.
+* `read`: `module:function`, called as `read(target, login, timeout,
+  previous)` for each target. `target` is a `mast.registry.Target`;
+  `login` a `mast.status.Login` with `username` and either `password`
+  or `identity` (an SSH key), from the stored credential of the poll;
+  `timeout` the seconds that each request may take; `previous` the
+  `detail` of the last poll, or None. It returns a
+  `mast.status.Reading(values, facts, detail)`, or raises when the
+  target cannot be read: core records the target as unreachable and
+  keeps its last values.
+* `metrics`: the numbers that are kept with their history. Only these
+  values are kept. `rollup` (`avg`, `min`, `max` or `last`) is the one
+  of the hourly and daily rollups that the charts show. `warn` and
+  `critical` are the default thresholds, which a fleet can change; with
+  `lower_is_worse`, a value under the threshold is the problem.
+* `facts`: text or numbers that are shown but have no history (the
+  version, the serial number).
+* `detail`: anything JSON that the plugin keeps for its panel and its
+  next poll. It is kept for the last poll only.
+* `panel`: `module:function`, called as `panel(target, detail)` for the
+  page of the target on the Status page. Return `markupsafe.Markup`;
+  escape every value that comes from the target. A panel that fails is
+  left out and logged.
+
+`read` runs in a thread of the job of the poll, with the checks of a
+stored credential, so it must not change the target. Keep the manifest
+free of imports of the rest of the plugin: `read` and `panel` are
+loaded only when they are needed. The monitors of the DataPower
+(`mast_datapower.status.monitor`) and Linux (`mast_linux.monitor`)
+plugins are examples.
 
 # Commands
 

@@ -367,46 +367,121 @@ children has not finished. `0` keeps that kind of thing for ever, and
 an empty `schedule` turns the daily run off. The deletes go in batches
 of 1000 rows, so that the queue is never held up for long.
 
-## The status of the appliances
+## Monitoring
 
-`mast datapower collect-status` asks the appliances for their status and keeps it
-for the Appliances page: whether they answer, the firmware, the CPU,
-the memory, the load, the free space, the domains and the objects that
-are down. It keeps no configuration. With no `-a`, it polls every
-appliance whose status is collected (`mast targets update -n NAME
--s poll=yes`, or the attribute poll in Admin → Targets).
+MAST polls the status of the targets of the fleets that you choose, and
+keeps it with its history. The plugin of a kind says what is read (its
+**monitor**): the DataPower plugin reads the CPU, the memory, the load,
+the temporary space, the domains and the objects that are down; the
+Linux plugin reads the load, the memory, the swap and the free space of
+`/`. A kind with no monitor is not polled.
 
-    :::bash
-    ./mast datapower collect-status --credential collector     # now, once
-    ./mast datapower collect-status -a dp1 -c user:password
+### Polling a fleet
 
-Poll on a schedule with a stored credential of a user that may only
-read (see "A DataPower user that may only read"). An admin starts it on
-the Appliances page, which makes the schedule `status-poll` (every 5
-minutes by default), or on the command line:
+Polling is set for each fleet: how often, with which stored credential,
+and with which thresholds. Use a stored credential of a user that may
+only read (see "A DataPower user that may only read"), bound to the
+targets of the fleet.
 
     :::bash
-    ./mast schedules add -n status-poll -c status.collect \
-        -t "*/5 * * * *" -s credential=collector
+    ./mast monitoring set -f prod --every 1 --credential collector
+    ./mast monitoring set -f dev --every 5 --credential collector \
+        --threshold mem_used_pct=90,98
+    ./mast monitoring list
+    ./mast monitoring set -f dev --disable     # stop, keep the settings
+    ./mast monitoring remove -f dev            # stop and forget them
 
-* One job polls all its appliances, 8 at a time (`--workers`). The
-requests to one appliance are one after the other, with a short pause
-(`--request-delay`, 0.1 s), because DataPower answers a quick series of
-requests with "Authentication failure".
-* An appliance that does not answer is marked so, with the reason, and
-keeps the values of its last good poll. The job is then `partial`.
+Admin → Monitoring in the web UI does the same. The interval is one
+that divides an hour: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60
+minutes. `--default-thresholds` goes back to the thresholds of the
+plugin. Changing the polling of a fleet needs `w` on
+`mast/core/manage-monitoring` for the fleet.
+
+* Each polled fleet has a schedule, `monitor-FLEET`, that MAST keeps
+for you. Its jobs (`core.collect-status`) run as the admin who set up
+the polling. When that user can no longer run them (disabled, or
+removed), the schedule is paused, and `mast monitoring list` and the
+page say why. Set the fleet again to become its owner. Changing the
+polling of a fleet that another admin owns needs the right to act for
+them (`x` on `mast/users/NAME`), as for every schedule.
+* A poll is skipped while the last poll of the fleet still runs, and
+each target has a timeout (15 seconds), so polls do not pile up.
+* The jobs of the polls are passive: they neither wait for nor hold up
+other jobs. Each worker also has a slot for passive jobs only
+(`passive_slots` in the `[worker]` section of `jobs.conf`). The Jobs
+page leaves them out unless you ask for the jobs of schedules.
+* A target in several polled fleets is polled once, by the fleet with
+the shortest interval (the oldest fleet on a tie), with that fleet's
+credential and thresholds.
+
+Poll now, once, with `mast status collect` (`-a` targets or fleets, or
+`--fleet`), or `mast datapower collect-status` for appliances.
+
+### Health
+
+Each target has a health, from its last poll:
+
+* **ok**, **warn** or **critical**: from the thresholds of its metrics.
+A fleet can change the thresholds of its plugin.
+* **unreachable**: the last poll failed. The values of the last poll
+that worked are kept.
+* **unknown**: never polled, or not polled for three intervals of its
+fleet. A target that no fleet polls is unknown one day after its last
+poll.
+
+### Reading the status
+
+    :::bash
+    ./mast status list                  # every target, worst first
+    ./mast status list --fleet prod --health critical
+    ./mast status show -a dp1           # values, thresholds and facts
+    ./mast status history -a dp1 -H 168 -m cpu_1m
+    ./mast status export --format csv --since 2026-12-01 > status.csv
+
+The web UI has the **Status** page: the health of each target by fleet,
+with a chart of the last day and its crypto posture (the score and the
+certificate that expires first, for the users who may read its crypto
+inventory), and a page for each target with the charts of its metrics
+from an hour to 400 days and the detail of its plugin. The Targets page shows the health too. The API has
+`GET /api/v1/status`, `GET /api/v1/status/<target>` and
+`GET /api/v1/status/<target>/history?hours=N&metric=NAME`, and for the
+settings `GET /api/v1/monitoring`, `PUT /api/v1/monitoring/<fleet>` and
+`DELETE /api/v1/monitoring/<fleet>`.
+
+The status of a target is read by the users with `r` on
+`mast/core/read-status` for the target or one of its fleets. The sets
+`viewer` and `admin` read every target; a set of your own can read only
+some fleets. The command line, the API and the web UI make the same
+decision: a target whose status you may not read is not found.
+
+### History and retention
+
+Each poll is kept as a sample, and summed up by hour and by day. The
+charts use the samples for up to 48 hours, the hourly rollups for up to
+31 days and the daily ones beyond. Retention (`[retention]` in
+`jobs.conf`) deletes the samples after `status_samples_days`, the
+hourly rollups after `status_hourly_days` and the daily ones after
+`status_daily_days`.
+
+### DataPower
+
+* The requests to one appliance are one after the other, with a short
+pause, because DataPower answers a quick series of requests with
+"Authentication failure".
 * An object is down when it is enabled but not up; the objects that an
-admin disabled do not count.
+admin disabled do not count. The domains other than `default` are asked
+for their objects every 15 minutes.
 * DataPower measures the CPU only while **Statistics** is enabled in
 the `default` domain, and it is disabled out of the box. Without it the
-CPU is empty and the page says "Statistics off: no CPU". Enable the
-`Statistics` object of the `default` domain on the appliance; the CPU
-shows from the next poll. The domains other than `default` are
-asked for their objects every 15 minutes (`--object-status-minutes`).
-* The jobs of `mast datapower collect-status` are passive: they neither wait for
-nor hold up other jobs. Each worker also has a slot for passive jobs
-only (`passive_slots` in the `[worker]` section of `jobs.conf`), so a
-long backup or deployment does not stop the status from updating.
+CPU is empty and the page of the appliance says so. Enable the
+`Statistics` object of the `default` domain; the CPU shows from the
+next poll.
+* **From 4.0.0-rc2:** the upgrade (`mast jobs upgrade-db`) moves the
+status history of the appliances into the tables of core. The
+appliances whose attribute `poll` was on go into the fleet
+`datapower-polled`, and the schedule `status-poll` becomes the polling
+of that fleet, with the same interval and credential. The attribute
+`poll` and the Appliances page are gone: use the Status page.
 
 ## The crypto inventory
 
@@ -545,7 +620,7 @@ the rules again on the newest snapshots after a change:
 
 The **posture score** of an appliance is 100 minus the weight of each
 finding that no exception covers (critical 40, high 15, medium 5, low 1,
-in `[score]`), and never below 0. The Appliances page shows it, with the
+in `[score]`), and never below 0. The Crypto page shows it, with the
 certificate that expires first.
 
 An **exception** accepts the findings of one rule on some objects until
@@ -673,9 +748,9 @@ a DataPower appliance is a `datapower`. The kind says which settings
 
 The attributes of a `datapower` target are `soma_port`, `web_port`,
 `ssh_port` (5550, 9090 and 22 when they are not set), `soma_scheme`,
-`soma_uri`, `soma_spec_file`, `retry_interval` (`[global]` of
-`appliances.conf` when they are not set) and `poll`, whether its status
-is collected for the Appliances page.
+`soma_uri`, `soma_spec_file` and `retry_interval` (`[global]` of
+`appliances.conf` when they are not set). Polling its status is set for
+its fleets (see "Monitoring").
 
 A target can have **extensions**: kinds that extend its kind, such as
 one that a plugin for an API Connect gateway would add to a DataPower

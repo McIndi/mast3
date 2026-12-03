@@ -19,6 +19,7 @@
     {% if status.credential %} · <span class="text-body-secondary">with</span> {{ status.credential }}{% endif %}
     {% if status.last_ok_at and status.last_ok_at != status.collected_at %} · <span class="text-body-secondary">last read:</span> {{ status.last_ok_at }}{% endif %}
 </p>
+{% if status.crypto %}<p class="small mb-2"><span class="text-body-secondary">Crypto posture:</span> <a href="/crypto#findings">{{ status.crypto.score }}</a>{% if status.crypto.nearest_expiry %} · <span class="text-body-secondary">first to expire:</span> {{ status.crypto.nearest_expiry.name }}{% if status.crypto.nearest_expiry.domain %} ({{ status.crypto.nearest_expiry.domain }}){% endif %}, {{ status.crypto.nearest_expiry.not_after }}{% endif %} <span class="text-body-secondary">(crypto inventory of {{ status.crypto.collected_at }})</span></p>{% endif %}
 {% if status.facts %}<p class="small mb-3">{% for name, value in status.facts|dictsort %}{% if not loop.first %} · {% endif %}<span class="text-body-secondary">{{ name }}:</span> {{ value }}{% endfor %}</p>{% endif %}
 <div class="alert alert-danger d-none" role="alert" data-error></div>
 <div class="d-flex flex-wrap" data-charts></div>

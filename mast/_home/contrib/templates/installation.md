@@ -254,10 +254,10 @@ shows how to make that user), and test it:
 6. Start `mastd` (see "Installing mastd"), or `mast web` and `mast worker`, and log
 in to `https://<server>:5000/`. The Operator's Guide has a short tour of the web UI.
 
-7. Turn on the attribute `poll` of the appliances (Admin → Targets, or
-`./mast targets update -n prod-dp1 -s poll=yes`), and start the polling with the
-stored credential on the Appliances page. From then on it shows the status of each
-appliance, as long as a worker runs.
+7. Poll the status of a fleet with the stored credential (Admin → Monitoring, or
+`./mast monitoring set -f prod --every 5 --credential collector`). From then on
+the Status page shows the health of each of its appliances, as long as a worker
+runs.
 
 # Installing mastd
 
