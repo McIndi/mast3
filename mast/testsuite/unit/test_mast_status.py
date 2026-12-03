@@ -148,6 +148,29 @@ class TestCollect(StatusCase):
         self.assertIn("TimeoutError", result.rows[0][4])
         self.assertTrue(seen and all(t.daemon for t in seen))
 
+    def test_reads_that_hang_together_time_out_together(self):
+        """The timeout of each read is counted from when it started: two
+        reads that hang at once take one timeout, not two."""
+        import threading
+        import time
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def hangs(target, login, timeout, previous):
+            release.wait(60)
+        began = time.monotonic()
+        with mock.patch.object(device_monitor, "read", hangs), \
+                mock.patch.object(commands, "_GRACE", 0):
+            result = self.collect("dev1", "dev2", timeout=1)
+        self.assertEqual(result.outcomes(), [False, False])
+        self.assertLess(time.monotonic() - began, 1.9)
+        # One thread, held by a read that hangs: the next read, which
+        # never starts, still times out
+        with mock.patch.object(device_monitor, "read", hangs), \
+                mock.patch.object(commands, "_GRACE", 0):
+            result = self.collect("dev1", "dev2", timeout=1, workers=1)
+        self.assertEqual(result.outcomes(), [False, False])
+
     def test_a_cancel_is_seen_while_the_reads_run(self):
         """A read that never looks for a cancel: the poll still stops,
         and keeps nothing after the cancel."""
