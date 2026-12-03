@@ -59,6 +59,12 @@ A fix to 3.x goes to `version_3` first and is then merged into `main`. When the 
 | D20 | Kinds declare capabilities (`collect-crypto`, `test-credentials`, ...). A core command never names a plugin kind: it asks for capabilities (`needs`) and accepts every installed kind that has them, so a plugin installed later is covered with no change to core. |
 | D21 | One kind has one definition: two plugins that give the same kind are both left out. A plugin whose kind extends a kind that no installed plugin gives is left out until that plugin is installed. |
 | D22 | A plugin defines groups with pre-baked permission sets over its own commands (`mast.plugins.Group`). MAST makes them without members when it first sees them, and an admin assigns users after setup or after installing the plugin. A newer plugin version updates a set that no admin changed; a group that an admin removed is not made again. |
+| D23 | Status monitoring is a framework of core, as crypto is (D10). A plugin says how to read the status of its kinds and which values it gives. Core keeps the values, sums them up, prunes them, polls on a schedule, decides who may see them, and shows them. Nothing of DataPower is in core, and the Linux plugin uses the same framework (step 15). |
+| D24 | Polling is set for each fleet: whether it is polled, how often (from 1 to 60 minutes), with which stored credential, and its thresholds. An admin changes it in the web UI or on the command line, and MAST keeps one schedule for it. A target in several polled fleets is polled once, by the fleet with the shortest interval (the lowest fleet id on a tie), whose credential and thresholds it then has. A poll of a fleet is skipped while the one before it still runs, and the read of each target has a timeout well under the interval. The jobs of the polls are passive and left out of the Jobs page by default. A fleet whose schedule cannot run as its owner (the owner is disabled or removed) shows that its polling is paused, and why. |
+| D25 | A user sees the status of a target only if a rule lets them read `mast/core/read-status` for it (a scope of targets or fleets). Lists leave out the others, and one target that the user may not see is not found. |
+| D26 | Status can be read on the command line, the API and the web UI, which are documented and decide the same way. The MCP server and the audit export (road map) use the same functions. |
+| D27 | Deferred until after 4.0.0. The core modules, tables and functions that a plugin may use will be listed in the plugin guide, with the tools to write a plugin. The imports of the plugins of MAST today are recorded then as the known set, so that a test fails only on a new import, and what Plugin API 1 lacks goes into the design of the plugin framework of 5.0. 4.0.0 does not wait for it. |
+| D28 | A user sees only the targets and fleets that they may read (Q8): the lists of targets and fleets, the Targets page, the target bar and the choices of the forms leave out the others, as the jobs already do (`job_reader`). A user who may run a command on a target may also see it, so that no one is refused a target that they may work on. The upgrade gives the rules of the groups of an existing installation a scope of every target, so that nobody loses a target. It comes with single sign-on (road map), when many users come from the groups of an identity provider. Presets over fleets and targets, which write ordinary rules, come later. Status is scoped by target from 4.0.0 (D25). |
 
 ## Deferred
 
@@ -449,7 +455,160 @@ The Linux plugin is published separately, as `mcindi-mast-linux`.
 
 **Status (14f, documents and attestations).** The guides (`contrib/templates`, built by `contrib/gendocs.py`) now have: the CLI Migration Map (`CLIMigration`, made from `mast.v3` at build time: each 3.x command line, its 4.0 command line and id, the removed commands, the renamed parameters and the launchers), the Plugin Author's Guide (`plugins.md`: packaging, the manifest, commands, tests, versions and deployments, a checklist), Licensing (`licensing.md`), examples of permission sets in the Operator's Guide (each one checked by `test_mast_docs`), and its "Going back" (downgrade after an upgrade) and "Recovery" (restoring a backup, lost keys, no admin, a failed upgrade of the tables, a plugin that does not load). The Installation Guide describes the four bundles and how to check an attestation. gendocs replaces only the placeholder of the version, so a guide may hold JSON and Python with their braces (it failed on the Operator's Guide before); `test_mast_docs` builds every guide. The release workflow attests each installer (SLSA build provenance, and its CycloneDX SBOM) and each image, pushed to GHCR next to it (`actions/attest`), one image per job of a matrix. The SBOM stays that of `uv.lock` (every package of every platform). Decided 2026-12-01: a home whose only admin forgot their password stays locked out (there is no reset outside of an admin, on purpose); the guides tell admins to keep two admins, one for daily use and a sealed break-glass one, as IBM DataPower advises. Decided 2026-12-01 (the license): from 4.0.0, the core and the DataPower and Linux plugins are licensed under the Business Source License 1.1 (`BUSL-1.1`). Its Additional Use Grant allows production use by an individual for personal purposes, and by an organization whose total finances (with its affiliates: revenue plus capital raised, or the annual budget of a public body or non-profit) were less than US$10M in its last fiscal year, the same rule for every kind of organization; no one, at any size, may host MAST for third parties as a managed service or resell access to it (as decided for PKI Workbench); evaluation is non-production use and free; plugins may be written and distributed under any license. The Change Date is four years after each version is published, and the Change License `GPL-3.0-only`. 3.x stays under the GPLv3, with best-effort security fixes for issues reported before 2029-01-01. The version is `4.0.0`, and the first release candidate is the tag `v4.0.0-rc0` (a prerelease).
 
-Release **4.0.0** after the Linux fixture suite, the DataPower regression suite, the installed-product checks, the migration rehearsal and the distribution checks pass.
+Release **4.0.0** after step 15 (4.0.0-rc3) and the Linux fixture suite, the DataPower regression suite, the installed-product checks, the migration rehearsal on a copy of a real 3.x home, an upgrade of an rc1 database, and the distribution checks pass. Commands whose result is a download or a table of their own report a failure in their exit status before 4.0.0 (a known issue of the road map). 4.0.0 has no feature that rc3 does not have.
+
+### 15. Status monitoring
+
+Status monitoring is the least that an installation of 4.0 shows: the
+health of every target that it manages, over time, for the targets that
+each user may see. DataPower had it alone (`mast_datapower.status`: its
+own tables, rollups, retention, schedule and page). This step moves it
+into core (D23 to D26), so that DataPower and Linux, and the plugins of
+others, give their values and core does the rest. Linux is the first
+kind on the framework; DataPower follows in the same release candidate.
+
+**What a plugin gives.** A kind with the capability `collect-status`,
+and a `mast.plugins.Monitor` in the manifest:
+
+    :::python
+    Monitor(
+        kinds=("linux",),
+        read="mast_linux.monitor:read",
+        metrics=(
+            Metric("load_per_cpu", "Load per CPU", unit="",
+                   rollup="avg", warn=1.0, critical=2.0),
+            Metric("mem_used_pct", "Memory used", unit="%",
+                   rollup="avg", warn=85, critical=95),
+            Metric("root_free_pct", "Free on /", unit="%",
+                   rollup="min", warn=15, critical=5, lower_is_worse=True),
+        ),
+        facts=("os", "kernel", "uptime_seconds"),
+        panel=None)
+
+* `read` is `module:function`. Core calls it for one target with its
+login (the stored credential, opened as for a job), a timeout, and the
+`detail` of the last poll, and it returns a `Reading`: the values of its
+metrics (numbers, or None when the target does not give one), its facts
+(text or numbers that are shown, not charted: firmware, OS, serial), and
+a `detail` (JSON, for its panel). It raises when the target cannot be
+read. It never writes to the database.
+* `metrics` are what is charted and summed up. `rollup` says how an
+hour and a day are summed up (`avg`, `min`, `max`, `last`); each rollup
+also keeps the minimum, the maximum and the number of samples. `warn`
+and `critical` are the default thresholds, which a fleet may change.
+* `panel` is `module:attribute` of a part of a page of the plugin that
+the Status page shows for one target, with its `detail` (DataPower: the
+domains and the objects that are down), or None.
+
+**What core does.**
+
+* *Polling.* One core command, `core.collect-status`, reads the
+targets of one fleet: it calls `read` for each target, several at a
+time (`workers`), with a timeout for each that is well under the
+interval of the fleet, and writes what it gets with
+`mast.status.writer`. A target that fails is recorded as such; the
+others are still read. Cancelling the job stops it within about a
+second. One job a poll, not one a target, so that a poll every minute of
+a large fleet does not fill the queue. A poll of a fleet is skipped
+while the one before it still runs. The jobs of the polls are passive
+and left out of the Jobs page by default (a filter shows them): a fleet
+polled every minute makes 1,440 a day.
+* *Settings for each fleet* (D24): `mast monitoring set FLEET --every
+5 --credential NAME [--disable] [--threshold METRIC=WARN,CRITICAL]`,
+`mast monitoring list`, and Admin → Monitoring in the web UI. Core
+keeps one schedule `monitor-FLEET` for each polled fleet, and changes it
+with the settings; its jobs run as the admin who set it up (`run_as`),
+with the checks of every schedule, so an admin who changes the settings
+of another's fleet needs to delegate to them (#125). If the owner is
+disabled or removed, the fleet shows that its polling is paused, and
+why, until an admin sets it up again. Changing a fleet's members
+changes what the next poll reads. A target in two polled fleets is read
+once, by the one with the shortest interval (the lowest fleet id on a
+tie), whose credential and thresholds it then has. Permission:
+`mast/core/manage-monitoring`, `w`, scoped to fleets.
+* *Storage* (core revision `0008`): `monitor_latest` (one row a target:
+when, whether it worked, the error, the credential, the values, the
+facts, the detail), `monitor_samples` (one row a poll: when, whether it
+worked, the values as JSON) and `monitor_rollups` (one row a target, a
+metric, an hour or a day: count, avg, min, max, last; the ratio of
+polls that worked). The names are not DataPower's (`status_latest`,
+`status_samples`, `status_rollups`), so that both exist while
+DataPower's revision copies its history over. The hourly rollups are
+made after each poll, the daily ones by the retention, as DataPower
+does today.
+* *Retention*: `status_samples_days`, `status_hourly_days` and
+`status_daily_days` of `[retention]` keep their names and defaults, and
+now prune core's tables.
+* *Health.* Each target is `ok`, `warn`, `critical`, `unreachable` or
+`unknown` (never polled, or older than three intervals), from its last
+reading and the thresholds of the fleet that polls it. No alerts in
+4.0: alerts on changes of health come after the audit trail, through
+its syslog and webhooks (road map).
+* *Reading it* (D25, D26), each filtered by `mast/core/read-status` for
+the target, as `mast.crypto.posture.readable_targets` does for the
+crypto inventory:
+    * `mast status list [--fleet F] [--kind K] [--health H]`, `mast
+    status show TARGET`, `mast status history TARGET --hours N [--metric
+    M]`, `mast status export --since ... [--format jsonl|csv]`.
+    * `GET /api/v1/status`, `/api/v1/status/<target>`,
+    `/api/v1/status/<target>/history?hours=N&metric=M`, and
+    `/api/v1/monitoring` for the settings, in the API reference.
+    * The Status page: every target that the user may see, by fleet,
+    with its health, its facts, and sparklines; a target's charts of
+    each metric for an hour to 400 days (samples, then hourly, then
+    daily rollups), and the plugin's panel. The Targets page summary
+    (`Manifest.status`) is replaced by the health of core.
+    * The viewer and admin sets read the status of every target, so an
+    upgrade changes nothing for them.
+
+**Linux.** `mast_linux.monitor.read` uses the fixed operations of
+`get-status`, and two more in `OPERATIONS`: `nproc` and `df -kP /`. Its
+metrics are the load averages (1, 5 and 15 minutes, and per CPU),
+`mem_used_pct`, `swap_used_pct` and `root_free_pct`, and its facts the
+OS, the kernel and the uptime. It still runs nothing else. Its tests
+poll the Alpine container of its integration tests.
+
+**DataPower.** `mast_datapower.monitor.read` is today's `poll`; its
+metrics are `cpu_1m`, `mem_used_pct`, `load_pct`,
+`fs_free_temporary_mb`, `domains_down` and `objects_down`, and its facts
+the firmware, model, serial, delivery and uptime. Its revision `0003`
+copies `status_latest`, `status_samples` and `status_rollups` into
+core's `monitor_*` tables and drops its own; the targets with `poll` set
+go into a fleet `datapower-polled`, polled with the settings of the
+schedule `status-poll`, which is removed with the attribute `poll`. Its
+downgrade makes its tables again from core's. `mast datapower
+collect-status` stays, as a command that reads the status now and
+records it. The Appliances page becomes the Status page and the
+DataPower panel.
+
+**Plan.** One pull request each, in this order:
+
+* 15a. `Monitor`, `Metric`, `Reading`, the tables, the writer,
+`core.collect-status`, health, the read paths with `read-status`, and
+the conformance plugin's monitor.
+* 15b. Linux on the framework, with its container tests.
+* 15c. Settings for each fleet: the command line, the schedules and
+Admin → Monitoring.
+* 15d. The Status page.
+* 15e. DataPower on the framework, with its migration of the history
+(tested on a copy of an rc2 database with history).
+* 15f. The documentation: the API reference, "Monitoring" in the
+Operator's Guide, and `Monitor` in the Plugin Author's Guide.
+
+**Not in step 15.** The list of the public surface (D27) and the
+filtering of the lists of targets and fleets (D28) come after 4.0.0, as
+the road map says. Presets that share a fleet with a group in one step
+(`mast access`) come after D28.
+
+**Release:** 4.0.0-rc3 has all of step 15.
+
+**Done when:** core with Linux alone and core with DataPower alone each
+poll a fleet every minute and another every 5 minutes, set in the web
+UI; a user scoped to one fleet sees only the status of its targets on
+the command line, the API and the web UI, which make the same decisions
+(step 14's conformance audit covers `read-status` and
+`manage-monitoring`); an rc2 database upgrades with its DataPower
+history; and core has no DataPower setting.
 
 ## Open questions
 
@@ -475,6 +634,8 @@ The `flush-*` pairs are separate implementations of the same SOMA action (for ex
 **Q5 (decided: service accounts, step 6a).** Unattended local use. Decision: cron, `contrib` scripts and the Windows service run as the owner of the home, and use a service account whose token file only that owner can read: `mast --as NAME`, with nothing else to set up. A script elsewhere gets the token once and passes it in `MAST_TOKEN` or on the API. Before: today every CLI call is an admin: `os_principal()` in `mast/jobs/auth.py`, and `principal_of` treats `os:` and `local` as admin. With `mast login`, cron entries, `contrib` scripts and the Windows service each need a token or a service account. Steps 6 and 12 should say how unattended local use works.
 
 **Q6. The import source revision.** The current 3.x head is `0011`. 3.x work in progress on `version_3` (the next crypto step) plans a migration `0012`. If that ships in 3.x, step 13 must support it.
+
+**Q8 (decided: D28, with single sign-on). Who sees which targets.** D25 filters status by target. The list of targets (`/api/v1/targets`, `mast targets list`) and the jobs are filtered by `core.list-targets` and `core.list-jobs`, which have no scope of targets today. Should the targets that a user may not see be left out there too, so that the Status page and the Targets page agree?
 
 **Q7. Credential types.** 3.x credentials have only a username, a token and a purpose (`mast/credentials/models.py`). The credential type and SSH private-key credentials are new work in step 4, and the import maps every 3.x credential to username/password.
 
