@@ -1554,7 +1554,12 @@ class TestCommandLine(CliCase):
         worker = self.start_worker()
         status, out, err = self.run_cli("work", "-a", "dp1", "-c", "u:p")
         self.assertEqual(
-            (status, out, err), (0, "working on dp1\nworked with ********\n", ""))
+            (status, out), (0, "working on dp1\nworked with ********\n"))
+        # On a slow machine the worker may take the job after more than
+        # two seconds: the command then says that it waits, and nothing
+        # else
+        self.assertRegex(err, r"^(The job \w+ waits in the queue\. Press "
+                              r"Ctrl-C to cancel it\.\n)?$")
         self.assertTrue(self.only_job().worker_id.startswith(worker.id))
 
     def test_local_does_the_job_here(self):
