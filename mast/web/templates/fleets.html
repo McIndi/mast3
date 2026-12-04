@@ -35,13 +35,15 @@
     {% if crypto.scored %}{% call ui.fact("Crypto") %}lowest {{ ui.posture(crypto.worst.crypto) }} <span class="small text-body-secondary">({{ crypto.worst.target }})</span>{% for severity, count in crypto.counts %} <span class="small">{{ severity }} {{ count }}</span>{% endfor %}{% endcall %}{% endif %}
 </dl>
 
+{# Always there, so that a refresh adds the section when the first poll
+   or the first inventory comes #}
+<div data-refresh="fleet-metrics">
 {% if metrics %}
 {% call ui.section("Metrics", id="metrics") %}
-<div data-refresh="fleet-metrics">
 {% call ui.table(["Metric", "Members", "Lowest", "Average", "Highest", "Worst"], sortable=false) %}
     {% for m in metrics %}
     <tr>
-        <td>{{ m.title }}{% if m.warn is not none or m.critical is not none %} <span class="small text-body-secondary" title="warn, critical">({{ m.warn if m.warn is not none else "—" }}, {{ m.critical if m.critical is not none else "—" }}{{ m.unit }})</span>{% endif %}</td>
+        <td>{{ m.title }}{% if m.mixed %} <span class="small text-body-secondary" title="Each member is judged against the thresholds of the fleet that polls it">(thresholds differ)</span>{% elif m.warn is not none or m.critical is not none %} <span class="small text-body-secondary" title="warn, critical">({{ m.warn if m.warn is not none else "—" }}, {{ m.critical if m.critical is not none else "—" }}{{ m.unit }})</span>{% endif %}</td>
         <td>{{ m.count }}</td>
         <td>{{ num(m.min) }}{{ m.unit }}</td>
         <td>{{ num(m.avg) }}{{ m.unit }}</td>
@@ -50,9 +52,9 @@
     </tr>
     {% endfor %}
 {% endcall %}
-</div>
 {% endcall %}
 {% endif %}
+</div>
 
 {% call ui.section("Members", id="members") %}
 {% if may_submit %}
@@ -115,9 +117,9 @@
 {% endcall %}
 {% endif %}
 
+<div data-refresh="fleet-crypto">
 {% if crypto.scored %}
 {% call ui.section("Crypto", id="crypto") %}
-<div data-refresh="fleet-crypto">
 <p class="small mb-2">{{ crypto.scored }} of {{ rows|length }} members have a crypto inventory. Open findings:
 {% for severity, count in crypto.counts %}<span class="me-2">{{ severity }} <strong>{{ count }}</strong></span>{% else %}none{% endfor %}
 · <a href="/crypto#findings">Findings</a></p>
@@ -127,9 +129,9 @@
 {% for item in crypto.expiring %}<li>{{ ui.time(item.not_after) }} · <a href="/targets/{{ item.target|urlencode }}" class="font-monospace">{{ item.target }}</a> · {{ item.name }}{% if item.expired %} <span class="badge text-bg-danger">expired</span>{% endif %}</li>{% endfor %}
 </ul>
 {% endif %}
-</div>
 {% endcall %}
 {% endif %}
+</div>
 </div>
 {{ ui.auto_refresh(60) }}
 {% endif %}

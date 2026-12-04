@@ -937,6 +937,14 @@ class TestTheApi(WebCase):
         self.assertIn("&lt;sshd&gt;", text)
         self.assertIn("1 of 1", text)
         self.assertEqual(self.client.get("/fleets/nothing").status_code, 404)
+        # Before its first poll and inventory, the parts that a refresh
+        # fills are there
+        registry.add("dev3", "device")
+        registry.fleet_add("new", "device", members=["dev3"])
+        text = self.client.get("/fleets/new").get_data(as_text=True)
+        self.assertNotIn('id="metrics"', text)
+        for part in ("fleet-metrics", "fleet-crypto", "fleet-rows"):
+            self.assertIn('data-refresh="{}"'.format(part), text)
         self.assertEqual(self.client.get("/fleets?fleet=lab").location,
                          "/fleets/lab")
         # A user who may not list the fleets sees the fleets of the
@@ -1170,7 +1178,26 @@ class TestFleetSummaries(unittest.TestCase):
                          (2, 10.0, 60.0, 35.0, "b", "warn"))
         # Lower is worse: the worst is the lowest
         self.assertEqual((free["worst"], free["health"]), ("c", "critical"))
+        self.assertEqual((load["warn"], load["critical"], load["mixed"]),
+                         (50, 90, False))
         self.assertEqual(metric_summary([]), [])
+
+    def test_members_polled_with_other_thresholds(self):
+        """Each member against the thresholds of the fleet that polls it:
+        b is critical at 60 with its own critical 50, though a, with a
+        critical of 90, has the higher value."""
+        from mast.web.pages.fleets import metric_summary
+
+        def status(name, load, warn, critical):
+            return {"target": name, "metrics": [
+                {"name": "load", "title": "Load", "unit": "", "value": load,
+                 "warn": warn, "critical": critical,
+                 "lower_is_worse": False}]}
+        (load,) = metric_summary([status("a", 80, 70, 90),
+                                  status("b", 60, 40, 50)])
+        self.assertEqual((load["worst"], load["health"]), ("b", "critical"))
+        self.assertEqual((load["warn"], load["critical"], load["mixed"]),
+                         (None, None, True))
 
     def test_the_network_of_the_members(self):
         from mast.status import network
