@@ -1037,6 +1037,16 @@ def schedule():
     cron_text = "0 {} * * *".format(hour)
     who = principal()
     made = []
+    from mast.credentials import store
+    # Each chosen target must be one that its credential can read now: a
+    # schedule holds no list of targets, so one that is not would be left
+    # out without a word
+    for credential, targets in groups.items():
+        if targets:
+            try:
+                store.check_targets(credential, targets)
+            except Forbidden as exc:
+                return _error(422, str(exc))
     try:
         for credential, targets in groups.items():
             params = {"credential": credential}

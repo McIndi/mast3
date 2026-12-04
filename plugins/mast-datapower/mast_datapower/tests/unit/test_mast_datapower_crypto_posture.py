@@ -1161,6 +1161,19 @@ class TestCryptoPage(WebCase):
                                              tzinfo=timezone.utc)])
         job = jobs.get(fired["crypto-inventory-collector"])
         self.assertEqual(job.params["targets"], ["dp1", "dp3"])
+        # One name to exclude, given as a string
+        self.assertEqual(Inventory(credential="collector",
+                                   exclude="dp1").targets, ["dp2", "dp3"])
+        # A chosen target that the credential is no longer bound to is
+        # refused, not left out without a word
+        credentials.rebind("collector", ["dp1", "dp2"], principal=ADMIN)
+        answer = self.call("POST", "/crypto/schedule", {"targets": {
+            "dp1": "collector", "dp3": "collector"}}, client=admin)
+        self.assertEqual(answer.status_code, 422)
+        self.assertIn("not bound to the appliance dp3",
+                      answer.get_json()["error"])
+        credentials.rebind("collector", ["dp1", "dp2", "dp3"],
+                           principal=ADMIN)
         # Of every target, with the credential alone: those it is bound to
         self.call("POST", "/crypto/schedule", {"credential": "collector"},
                   client=admin)
