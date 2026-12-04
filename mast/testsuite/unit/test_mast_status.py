@@ -948,6 +948,21 @@ class TestTheApi(WebCase):
         self.assertIn("&lt;sshd&gt;", text)
         self.assertIn("1 of 1", text)
         self.assertEqual(self.client.get("/fleets/nothing").status_code, 404)
+        # The charts: a line for each member whose status one may read
+        self.assertIn('data-fleet-charts="lab"', text)
+        found = self.client.get("/api/v1/fleets/lab/history?hours=2")
+        self.assertEqual(found.status_code, 200, found.get_json())
+        found = found.get_json()
+        self.assertEqual((found["fleet"], found["hours"], found["period"]),
+                         ("lab", 2, "sample"))
+        self.assertEqual([s["target"] for s in found["series"]], ["dev1"])
+        self.assertEqual(found["series"][0]["points"][0]["load"], 10.0)
+        load = next(m for m in found["metrics"] if m["name"] == "load")
+        self.assertFalse(load["mixed"])
+        for path, code in (("/api/v1/fleets/nothing/history", 404),
+                           ("/api/v1/fleets/lab/history?hours=0", 422),
+                           ("/api/v1/fleets/lab/history?hours=x", 422)):
+            self.assertEqual(self.client.get(path).status_code, code, path)
         # Before its first poll and inventory, the parts that a refresh
         # fills are there
         registry.add("dev3", "device")

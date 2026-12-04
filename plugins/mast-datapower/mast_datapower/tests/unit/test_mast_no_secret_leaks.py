@@ -407,7 +407,8 @@ class TestNoSecretLeaks(WebCase):
             values["name"] = ["admin"]
         elif rule.startswith("/api/v1/users/"):
             values["name"] = ["admin"]
-        elif rule.startswith("/fleets/"):
+        elif rule.startswith("/fleets/") or \
+                rule.startswith("/api/v1/fleets/"):
             values["name"] = ["leak-fleet"]
         elif rule.startswith("/api/v1/status/") or \
                 rule.startswith("/status/") or \

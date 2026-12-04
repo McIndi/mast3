@@ -445,7 +445,9 @@ its crypto inventory). The page of each target has the charts of its
 metrics, of the last hour unless another range is chosen (up to 400
 days), and the detail of its plugin. The API has
 `GET /api/v1/status`, `GET /api/v1/status/<target>` and
-`GET /api/v1/status/<target>/history?hours=N&metric=NAME`, and for the
+`GET /api/v1/status/<target>/history?hours=N&metric=NAME`,
+`GET /api/v1/fleets/<fleet>/history?hours=N` (the members of a fleet
+whose status you may read), and for the
 settings `GET /api/v1/monitoring`, `PUT /api/v1/monitoring/<fleet>` and
 `DELETE /api/v1/monitoring/<fleet>`.
 
@@ -461,9 +463,13 @@ its status".
 ### The Fleets page
 
 The **Fleets** page shows one fleet as a whole: choose it at the top.
-It has the fleet's kind and polling, the health of its members, each
-metric over the members (the lowest, the average, the highest, and the
-member that is worst against the thresholds), the members as on the
+It has the fleet's kind and polling, the health of its members, a
+chart of each metric with a line for each member (over 1 hour to 30
+days; point at it, or focus it and use the arrow keys, to read every
+member's value at that time; a member keeps its color, and past eight
+members the others are gray), each metric over the members (the
+lowest, the average, the highest, and the member that is worst against
+the thresholds of the fleet that polls it), the members as on the
 Targets page, their network and their crypto posture. In the network,
 each listening port and each route lists the members that have it; one
 that is not on every member is marked, so a member that was set up

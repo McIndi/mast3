@@ -33,7 +33,8 @@ import flask
 
 from mast.web.page import Page
 
-__all__ = ["page", "fleets_of", "metric_summary", "network_summary"]
+__all__ = ["page", "fleets_of", "metric_summary", "network_summary",
+           "history"]
 
 blueprint = flask.Blueprint("fleets_page", __name__)
 
@@ -209,6 +210,54 @@ def _crypto_summary(rows, now):
             "expiring": _expiring(rows, now)}
 
 
+# The ranges of the charts of a fleet, in hours
+HISTORY_HOURS = (1, 6, 24, 24 * 7, 24 * 30)
+
+
+def history(who, name, hours):
+    """
+    _function_: `mast.web.pages.fleets.history(who, name, hours)`
+
+    The charts of the fleet `name` for the last `hours`, for `who`:
+    `{"period", "metrics", "series"}`, where `series` is a list of
+    `{"target", "points"}` (`mast.status.store.history`) for each member
+    that they may see and whose status they may read, by name, and
+    `metrics` are those of the members' monitors in their order (with
+    `warn` and `critical` when every member has the same, else None and
+    `mixed`). None for a fleet that they may not see.
+    """
+    from mast import registry
+    from mast.status import readable_targets, store
+    from mast.web.pages.targets import rows
+    every_row = rows(who)
+    if name not in fleets_of(who, every_row):
+        return None
+    members = {row["name"] for row in every_row if name in row["fleets"]}
+    limits = {s["target"]: {m["name"]: (m.get("warn"), m.get("critical"))
+                            for m in s["metrics"]}
+              for s in store.statuses(readable_targets(who), fleet=name)
+              if s["target"] in members}
+    period, metrics, series = None, [], []
+    for target_name in sorted(limits):
+        target = registry.by_name(target_name)
+        if target is None or store.monitor_for(target) is None:
+            continue
+        found = store.history(target, hours)
+        period = period or found["period"]
+        for metric in found["metrics"]:
+            if all(m["name"] != metric["name"] for m in metrics):
+                metrics.append(dict(metric))
+        series.append({"target": target_name, "points": found["points"]})
+    for metric in metrics:
+        pairs = {limits[t].get(metric["name"]) for t in limits
+                 if metric["name"] in limits[t]}
+        warn, critical = next(iter(pairs)) if len(pairs) == 1 \
+            else (None, None)
+        metric.update(warn=warn, critical=critical, mixed=len(pairs) > 1)
+    return {"period": period or "sample", "metrics": metrics,
+            "series": series}
+
+
 @blueprint.get("/fleets")
 def fleets_page():
     """
@@ -283,7 +332,8 @@ def fleet_page(name):
         network_minutes=networks.EVERY_MINUTES,
         crypto=_crypto_summary(members, now),
         may_status=_may(who, "core.list-status"),
-        may_history=_may(who, "core.status-history"))
+        may_history=_may(who, "core.status-history"),
+        history_hours=HISTORY_HOURS)
 
 
 page = Page(name="fleets", title="Fleets", order=6,

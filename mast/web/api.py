@@ -1065,6 +1065,33 @@ def status_history(name):
     return flask.jsonify(dict(found, target=target.name))
 
 
+@blueprint.get("/fleets/<name>/history")
+def fleet_history(name):
+    """
+    _function_: `mast.web.api.fleet_history(name)`
+
+    The charts of a fleet: the points of each member whose status the
+    user may read, for the last `?hours=` (1 to 9600, 24 by default;
+    see `mast.web.pages.fleets.history`). 404 for a fleet that the user
+    may not see.
+
+    Exposed at: `/api/v1/fleets/<name>/history` via GET
+    """
+    from mast.web.pages import fleets
+    who = principal()
+    jobs_auth.authorize(who, "core.status-history")
+    try:
+        hours = int(flask.request.args.get("hours", 24))
+    except ValueError:
+        return error(422, "hours must be a number.")
+    if not 1 <= hours <= 9600:
+        return error(422, "hours must be from 1 to 9600.")
+    found = fleets.history(who, name, hours)
+    if found is None:
+        return error(404, "There is no fleet {}.".format(name))
+    return flask.jsonify(dict(found, fleet=name, hours=hours))
+
+
 @blueprint.get("/monitoring")
 def monitoring_list():
     """

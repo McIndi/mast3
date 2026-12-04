@@ -1,6 +1,7 @@
 // The Fleets page: the server draws the fleet (and draws its parts again
 // each minute, <mast-refresh>); this script goes to the fleet chosen at the
-// top and draws the sparklines of the members.
+// top, draws the sparklines of the members and the charts of the fleet.
+import {fleetCharts} from "./fleet-chart.js";
 import {sparklines} from "./sparklines.js";
 
 const choice = document.querySelector("[data-fleet-choice]");
@@ -18,6 +19,10 @@ function draw() {
 
 document.addEventListener("mast:refreshed", () => {
     draw();
+const chartBox = document.querySelector("[data-fleet-charts]");
+if (chartBox) fleetCharts(chartBox);
     if (updated) updated.textContent = "Updated " + new Date().toLocaleTimeString();
 });
 draw();
+const chartBox = document.querySelector("[data-fleet-charts]");
+if (chartBox) fleetCharts(chartBox);
