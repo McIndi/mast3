@@ -207,3 +207,31 @@ a.mast-stat:hover { background-color: var(--bs-tertiary-bg); }
 .mast-actionbar[hidden] { display: none; }
 .mast-fleet { padding: 0.6rem 0; border-bottom: 1px solid var(--bs-border-color); }
 .mast-fleet:first-child { padding-top: 0; }
+
+/* The charts of a fleet: a line for each member. The categorical palette of
+   the data-viz method (validated for adjacent lines in both modes); dark
+   steps for the dark theme, not a flip */
+.mast-fleet-charts, .mast-legend {
+    --mast-series-1: #257de0; --mast-series-2: #f47230; --mast-series-3: #00b894;
+    --mast-series-4: #f2a600; --mast-series-5: #ee7fac; --mast-series-6: #008a17;
+    --mast-series-7: #6a4ce2; --mast-series-8: #ec4647; --mast-series-other: #9c9c9c;
+}
+[data-bs-theme="dark"] .mast-fleet-charts, [data-bs-theme="dark"] .mast-legend {
+    --mast-series-1: #338ced; --mast-series-2: #e76624; --mast-series-3: #00a888;
+    --mast-series-4: #d28e05; --mast-series-5: #e24d8b; --mast-series-6: #0aac23;
+    --mast-series-7: #9887ef; --mast-series-8: #eb6263; --mast-series-other: #6b6b6b;
+}
+.mast-fleet-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 1rem; }
+.mast-fleet-figure { margin: 0; }
+.mast-fleet-figure:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+.mast-fleet-plot { position: relative; }
+.mast-fleet-chart { width: 100%; height: auto; display: block; touch-action: none; }
+.mast-fleet-chart text { font-size: 9px; fill: currentColor; opacity: 0.7; }
+.mast-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.mast-legend li, .mast-chart-tip-row { display: flex; align-items: center; gap: 0.35rem; }
+.mast-chart-tip {
+    position: absolute; top: 0; pointer-events: none; z-index: 2;
+    background: var(--bs-body-bg); border: 1px solid var(--bs-border-color);
+    border-radius: 0.25rem; padding: 0.25rem 0.5rem; white-space: nowrap;
+    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.15);
+}

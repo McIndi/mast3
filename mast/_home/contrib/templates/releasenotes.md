@@ -632,8 +632,10 @@ pages say so, the exports have `mast:listening` and a Listening column,
 and the probe no longer tries it.
 
 * **The Fleets page** (rc4): one fleet as a whole, chosen at the top:
-its polling, the health of its members, each metric over them (lowest,
-average, highest, the worst member), the members, their network (each
+its polling, the health of its members, a chart of each metric with a
+line for each member (`GET /api/v1/fleets/<fleet>/history`), each metric
+over them (lowest, average, highest, the worst member), the members,
+their network (each
 listening port and route with the members that have it) and crypto, and
 Run a command filled in with the fleet.
 

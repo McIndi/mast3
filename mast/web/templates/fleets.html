@@ -7,7 +7,7 @@
 <span title="{{ item.members|join(', ') }}"{% if not item.everywhere %} class="text-warning-emphasis"{% endif %}>{{ item.members|length }} of {{ total }}</span>{% if not item.everywhere %} <span class="small text-body-secondary">({{ item.members|join(", ") }})</span>{% endif %}
 {%- endmacro %}
 {% block content %}
-{% set help %}<p>One fleet as a whole. Choose it at the top. <strong>Metrics</strong> gives each metric over the members that you may read: the lowest, the average, the highest, and the member that is worst, against the thresholds of the fleet.</p>
+{% set help %}<p>One fleet as a whole. Choose it at the top. <strong>Charts</strong> draws each metric with a line for each member that you may read, over the range that you choose; point at a chart (or focus it and use the arrow keys) to read every member's value at that time. A member keeps its color; past eight members, the others are gray. <strong>Metrics</strong> gives each metric over the members: the lowest, the average, the highest, and the member that is worst, against the thresholds of the fleet that polls it.</p>
 <p><strong>Network</strong> comes from the status polls (read every {{ network_minutes }} minutes): each listening port and each route with the members that have it, so that a member that differs shows; and the addresses of each member, without loopback. <strong>Run a command</strong> runs on the whole fleet; select members to run on some of them. The page refreshes every minute.</p>{% endset %}
 {% set chooser %}{% if fleets %}<select class="form-select form-select-sm w-auto d-inline-block ms-2" data-fleet-choice aria-label="Fleet">
     {% for name in fleets %}<option value="{{ name }}"{% if fleet and name == fleet.name %} selected{% endif %}>{{ name }}</option>{% endfor %}
@@ -34,6 +34,23 @@
     {% call ui.fact("Polling") %}{% if setting %}{% if setting.enabled %}every {{ setting.every_minutes }} min{% else %}off{% endif %}{% if setting.paused %} <span class="badge text-bg-warning" title="{{ setting.paused }}">paused</span>{% endif %}{% if may_manage and setting.credential %} <span class="text-body-secondary">with {{ setting.credential }}</span>{% endif %}{% if setting.last_polled_at %} <span class="text-body-secondary">· last {{ ui.time(setting.last_polled_at.isoformat()) }}</span>{% endif %}{% else %}<span class="text-body-secondary">not polled</span>{% endif %}{% endcall %}
     {% if crypto.scored %}{% call ui.fact("Crypto") %}lowest {{ ui.posture(crypto.worst.crypto) }} <span class="small text-body-secondary">({{ crypto.worst.target }})</span>{% for severity, count in crypto.counts %} <span class="small">{{ severity }} {{ count }}</span>{% endfor %}{% endcall %}{% endif %}
 </dl>
+
+{% if may_status and may_history %}
+{% call ui.section("Charts", id="charts") %}
+{# Drawn by fleet-chart.js, again on each refresh: not a refresh part #}
+<div data-fleet-charts="{{ fleet.name }}">
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <label class="small text-body-secondary" for="f-hours">Range</label>
+        <select class="form-select form-select-sm w-auto" id="f-hours" data-hours>
+            {% for hours in history_hours %}<option value="{{ hours }}"{% if hours == 6 %} selected{% endif %}>{% if hours < 24 %}{{ hours }} hour{{ "s" if hours > 1 }}{% else %}{{ hours // 24 }} day{{ "s" if hours > 24 }}{% endif %}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="alert alert-danger d-none" role="alert" data-chart-error></div>
+    <div data-legend></div>
+    <div class="mast-fleet-charts" data-charts><p class="small text-body-secondary">Loading the charts…</p></div>
+</div>
+{% endcall %}
+{% endif %}
 
 {# Always there, so that a refresh adds the section when the first poll
    or the first inventory comes #}
