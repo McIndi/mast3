@@ -626,6 +626,21 @@ status of a target sees its network: the listening ports and routes
 tell an attacker much about it, so scope `mast/core/read-status` to the
 fleets that each group needs.
 
+* **Whether a listener really listens** (rc4): a listener of the crypto
+inventory that is down (a DataPower handler that cannot install) or
+disabled, or whose port nothing listens on by the network of its
+target, is marked: the posture says "(not listening)" of it, the crypto
+pages say so, the exports have `mast:listening` and a Listening column,
+and the probe no longer tries it.
+
+* **The Fleets page** (rc4): one fleet as a whole, chosen at the top:
+its polling, the health of its members, a chart of each metric with a
+line for each member (`GET /api/v1/fleets/<fleet>/history`), each metric
+over them (lowest, average, highest, the worst member), the members,
+their network (each
+listening port and route with the members that have it) and crypto, and
+Run a command filled in with the fleet.
+
 ## Fixed
 
 * **A schedule without targets now reads the targets of the day it

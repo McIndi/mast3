@@ -185,6 +185,9 @@ class TestNoSecretLeaks(WebCase):
         # The same appliance with a wrong pin: its job fails
         registry.add("dp-changed", "datapower", "127.0.0.1", attributes={"soma_port": self.soma.port})
         registry.pin("dp-changed", "soma", "0" * 64, "admin")
+        # A fleet of both, for the Fleets page
+        registry.fleet_add("leak-fleet", "datapower",
+                           members=["dp-fake", "dp-changed"])
 
         admin = self.client
         self.login("admin", client=admin)
@@ -404,6 +407,9 @@ class TestNoSecretLeaks(WebCase):
             values["name"] = ["admin"]
         elif rule.startswith("/api/v1/users/"):
             values["name"] = ["admin"]
+        elif rule.startswith("/fleets/") or \
+                rule.startswith("/api/v1/fleets/"):
+            values["name"] = ["leak-fleet"]
         elif rule.startswith("/api/v1/status/") or \
                 rule.startswith("/status/") or \
                 rule.startswith("/targets/"):

@@ -907,6 +907,68 @@ class TestTheApi(WebCase):
         self.assertEqual(self.client.get("/api/v1/status/dev1")
                          .status_code, 200)
 
+    def test_the_fleets_page(self):
+        from mast.status import network
+        with db.session() as session:
+            latest = session.get(MonitorLatest, registry.get("dev1").id)
+            latest.detail = dict(latest.detail or {}, network=network.made(
+                addresses=[{"interface": "eth0", "address": "10.0.0.5",
+                            "prefix": 24},
+                           {"interface": "lo", "address": "127.0.0.1",
+                            "prefix": 8}],
+                routes=[{"destination": "default", "gateway": "10.0.0.1",
+                         "interface": "eth0"}],
+                listening=[{"port": 22, "service": "<sshd>"}]))
+        self.login("viewer")
+        self.assertEqual(self.client.get("/fleets").location, "/fleets/lab")
+        page = self.client.get("/fleets/lab")
+        self.assertEqual(page.status_code, 200)
+        text = page.get_data(as_text=True)
+        self.assertIn("js/fleet-page.js", text)
+        self.assertIn('data-fleet-choice', text)
+        self.assertIn('data-target="dev1"', text)
+        # dev2 is in no fleet
+        self.assertNotIn('data-target="dev2"', text)
+        # Each metric over the members
+        self.assertIn('id="metrics"', text)
+        # The network of the members, escaped, without loopback
+        self.assertIn("10.0.0.5/24", text)
+        self.assertNotIn("127.0.0.1/8", text)
+        self.assertIn("&lt;sshd&gt;", text)
+        self.assertIn("1 of 1", text)
+        self.assertEqual(self.client.get("/fleets/nothing").status_code, 404)
+        # The charts: a line for each member whose status one may read
+        self.assertIn('data-fleet-charts="lab"', text)
+        found = self.client.get("/api/v1/fleets/lab/history?hours=2")
+        self.assertEqual(found.status_code, 200, found.get_json())
+        found = found.get_json()
+        self.assertEqual((found["fleet"], found["hours"], found["period"]),
+                         ("lab", 2, "sample"))
+        self.assertEqual([s["target"] for s in found["series"]], ["dev1"])
+        self.assertEqual(found["series"][0]["points"][0]["load"], 10.0)
+        load = next(m for m in found["metrics"] if m["name"] == "load")
+        self.assertFalse(load["mixed"])
+        for path, code in (("/api/v1/fleets/nothing/history", 404),
+                           ("/api/v1/fleets/lab/history?hours=0", 422),
+                           ("/api/v1/fleets/lab/history?hours=x", 422)):
+            self.assertEqual(self.client.get(path).status_code, code, path)
+        # Before its first poll and inventory, the parts that a refresh
+        # fills are there
+        registry.add("dev3", "device")
+        registry.fleet_add("new", "device", members=["dev3"])
+        text = self.client.get("/fleets/new").get_data(as_text=True)
+        self.assertNotIn('id="metrics"', text)
+        for part in ("fleet-metrics", "fleet-crypto", "fleet-rows"):
+            self.assertIn('data-refresh="{}"'.format(part), text)
+        self.assertEqual(self.client.get("/fleets?fleet=lab").location,
+                         "/fleets/lab")
+        # A user who may not list the fleets sees the fleets of the
+        # targets whose status they may read
+        self.login("lab-viewer")
+        page = self.client.get("/fleets/lab")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('data-target="dev1"', page.get_data(as_text=True))
+
     def test_bad_arguments(self):
         self.login("viewer")
         for path in ("/api/v1/status?health=fine",
@@ -1108,3 +1170,75 @@ class TestTheApi(WebCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFleetSummaries(unittest.TestCase):
+    """What the Fleets page says of the members of a fleet."""
+
+    def test_each_metric_over_the_members(self):
+        from mast.web.pages.fleets import metric_summary
+
+        def status(name, load, free):
+            return {"target": name, "metrics": [
+                {"name": "load", "title": "Load", "unit": "", "value": load,
+                 "warn": 50, "critical": 90, "lower_is_worse": False},
+                {"name": "free", "title": "Free", "unit": "MB",
+                 "value": free, "warn": 100, "critical": 10,
+                 "lower_is_worse": True}]}
+        found = metric_summary([status("a", 10, 500), status("b", 60, 50),
+                                status("c", None, 5)])
+        load, free = found
+        self.assertEqual((load["count"], load["min"], load["max"],
+                          load["avg"], load["worst"], load["health"]),
+                         (2, 10.0, 60.0, 35.0, "b", "warn"))
+        # Lower is worse: the worst is the lowest
+        self.assertEqual((free["worst"], free["health"]), ("c", "critical"))
+        self.assertEqual((load["warn"], load["critical"], load["mixed"]),
+                         (50, 90, False))
+        self.assertEqual(metric_summary([]), [])
+
+    def test_members_polled_with_other_thresholds(self):
+        """Each member against the thresholds of the fleet that polls it:
+        b is critical at 60 with its own critical 50, though a, with a
+        critical of 90, has the higher value."""
+        from mast.web.pages.fleets import metric_summary
+
+        def status(name, load, warn, critical):
+            return {"target": name, "metrics": [
+                {"name": "load", "title": "Load", "unit": "", "value": load,
+                 "warn": warn, "critical": critical,
+                 "lower_is_worse": False}]}
+        (load,) = metric_summary([status("a", 80, 70, 90),
+                                  status("b", 60, 40, 50)])
+        self.assertEqual((load["worst"], load["health"]), ("b", "critical"))
+        self.assertEqual((load["warn"], load["critical"], load["mixed"]),
+                         (None, None, True))
+
+    def test_the_network_of_the_members(self):
+        from mast.status import network
+        from mast.web.pages.fleets import network_summary
+        a = network.made(
+            listening=[{"port": 443, "service": "web"}, {"port": 22}],
+            routes=[{"destination": "default", "gateway": "10.0.0.1",
+                     "interface": "eth0"}],
+            addresses=[{"interface": "eth0", "address": "10.0.0.5"},
+                       {"interface": "lo", "address": "::1"}])
+        b = network.made(
+            listening=[{"port": 443, "service": "api"}],
+            routes=[{"destination": "default", "gateway": "10.0.0.2",
+                     "interface": "eth0"}])
+        found = network_summary({"a": a, "b": b, "c": network.failed("no")},
+                                ["a", "b", "c", "d"])
+        ports = {p["port"]: p for p in found["listening"]}
+        self.assertEqual(ports[443]["members"], ["a", "b"])
+        self.assertEqual(ports[443]["services"], ["api", "web"])
+        # c was read too (it failed): 443 is not on every member
+        self.assertFalse(ports[443]["everywhere"])
+        self.assertEqual(ports[22]["members"], ["a"])
+        self.assertEqual([r["gateway"] for r in found["routes"]],
+                         ["10.0.0.1", "10.0.0.2"])
+        self.assertEqual([a["address"] for a in found["addresses"]],
+                         ["10.0.0.5"])
+        self.assertEqual(found["missing"], ["d"])
+        self.assertEqual(found["errors"], {"c": "no"})
+        self.assertEqual(found["total"], 4)
