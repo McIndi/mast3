@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% import "_components.html" as ui %}
+{% block title %}{% if fleet %}{{ fleet.name }} · {% endif %}Fleets · MAST{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/fleet-page.js') }}"></script>{% endblock %}
+{% macro num(value) -%}{{ "%d"|format(value) if value == value|round(0) else "%.2f"|format(value) }}{%- endmacro %}
+{% macro on(item, total) -%}
+<span title="{{ item.members|join(', ') }}"{% if not item.everywhere %} class="text-warning-emphasis"{% endif %}>{{ item.members|length }} of {{ total }}</span>{% if not item.everywhere %} <span class="small text-body-secondary">({{ item.members|join(", ") }})</span>{% endif %}
+{%- endmacro %}
+{% block content %}
+{% set help %}<p>One fleet as a whole. Choose it at the top. <strong>Metrics</strong> gives each metric over the members that you may read: the lowest, the average, the highest, and the member that is worst, against the thresholds of the fleet.</p>
+<p><strong>Network</strong> comes from the status polls (read every {{ network_minutes }} minutes): each listening port and each route with the members that have it, so that a member that differs shows; and the addresses of each member, without loopback. <strong>Run a command</strong> runs on the whole fleet; select members to run on some of them. The page refreshes every minute.</p>{% endset %}
+{% set chooser %}{% if fleets %}<select class="form-select form-select-sm w-auto d-inline-block ms-2" data-fleet-choice aria-label="Fleet">
+    {% for name in fleets %}<option value="{{ name }}"{% if fleet and name == fleet.name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+</select>{% endif %}{% endset %}
+{% call ui.page_header("Fleets", help=help, after_title=chooser) %}
+    {% if fleet %}
+    <span class="small text-body-secondary" data-updated aria-live="polite"></span>
+    <a class="btn btn-sm btn-outline-secondary" href="/targets?fleet={{ fleet.name|urlencode }}">On the Targets page</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/jobs?appliance={{ fleet.name|urlencode }}">Jobs</a>
+    {% if may_manage %}<a class="btn btn-sm btn-outline-secondary" href="/admin/monitoring">Polling</a>{% endif %}
+    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ fleet.name }}" data-run-kinds="{{ fleet.kind }}">Run a command on {{ fleet.name }}</button>{% endif %}
+    {% endif %}
+{% endcall %}
+{{ ui.alerts() }}
+{% if not fleet %}
+<p class="text-body-secondary" data-no-fleets>There are no fleets that you may see. A fleet is a named group of targets of one kind: add one on the Targets page (Fleets).</p>
+{% else %}
+<div data-fleet="{{ fleet.name }}">
+<dl class="mast-facts" data-refresh="fleet-facts">
+    {% call ui.fact("Kind") %}{{ fleet.kind }}{% if fleet.production %} <span class="badge text-bg-danger">production</span>{% endif %}{% endcall %}
+    {% if fleet.description %}{% call ui.fact("Description") %}{{ fleet.description }}{% endcall %}{% endif %}
+    {% call ui.fact("Members") %}{{ rows|length }}{% endcall %}
+    {% if may_status %}{% call ui.fact("Health") %}{% for health in healths %}{% if counts[health] %}{{ ui.health(health) }} {{ counts[health] }} {% endif %}{% endfor %}{% if not counts.values()|sum %}<span class="text-body-secondary">—</span>{% endif %}{% endcall %}{% endif %}
+    {% call ui.fact("Polling") %}{% if setting %}{% if setting.enabled %}every {{ setting.every_minutes }} min{% else %}off{% endif %}{% if setting.paused %} <span class="badge text-bg-warning" title="{{ setting.paused }}">paused</span>{% endif %}{% if may_manage and setting.credential %} <span class="text-body-secondary">with {{ setting.credential }}</span>{% endif %}{% if setting.last_polled_at %} <span class="text-body-secondary">· last {{ ui.time(setting.last_polled_at.isoformat()) }}</span>{% endif %}{% else %}<span class="text-body-secondary">not polled</span>{% endif %}{% endcall %}
+    {% if crypto.scored %}{% call ui.fact("Crypto") %}lowest {{ ui.posture(crypto.worst.crypto) }} <span class="small text-body-secondary">({{ crypto.worst.target }})</span>{% for severity, count in crypto.counts|dictsort %}{% if count %} <span class="small">{{ severity }} {{ count }}</span>{% endif %}{% endfor %}{% endcall %}{% endif %}
+</dl>
+
+{% if metrics %}
+{% call ui.section("Metrics", id="metrics") %}
+<div data-refresh="fleet-metrics">
+{% call ui.table(["Metric", "Members", "Lowest", "Average", "Highest", "Worst"], sortable=false) %}
+    {% for m in metrics %}
+    <tr>
+        <td>{{ m.title }}{% if m.warn is not none or m.critical is not none %} <span class="small text-body-secondary" title="warn, critical">({{ m.warn if m.warn is not none else "—" }}, {{ m.critical if m.critical is not none else "—" }}{{ m.unit }})</span>{% endif %}</td>
+        <td>{{ m.count }}</td>
+        <td>{{ num(m.min) }}{{ m.unit }}</td>
+        <td>{{ num(m.avg) }}{{ m.unit }}</td>
+        <td>{{ num(m.max) }}{{ m.unit }}</td>
+        <td>{{ ui.health(m.health) }} <a href="/targets/{{ m.worst|urlencode }}" class="font-monospace">{{ m.worst }}</a></td>
+    </tr>
+    {% endfor %}
+{% endcall %}
+</div>
+{% endcall %}
+{% endif %}
+
+{% call ui.section("Members", id="members") %}
+{% if may_submit %}
+{% call ui.action_bar("fleet-members") %}
+    <button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-selection="fleet-members">Run a command…</button>
+{% endcall %}
+{% endif %}
+{% call ui.table(["Target", "Health", "Why", "Values", "Last hour", "Crypto", "Updated"],
+                 body='data-target-rows data-refresh="fleet-rows"' ~ (' data-history' if may_history else ''), name="fleet-members", selectable=may_submit) %}
+    {% for row in rows %}
+    <tr data-target="{{ row.name }}" data-health="{{ row.health or '' }}" data-is-a="{{ row.is_a|join(' ') }}">
+        <td><a href="/targets/{{ row.name|urlencode }}" class="font-monospace">{{ row.name }}</a></td>
+        <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
+        <td class="small">{{ row.reasons|join("; ") }}</td>
+        <td class="small">{{ row.readings }}</td>
+        <td class="mast-spark-cell"{% if row.chart and row.polled_at %} data-spark='{{ row.chart|tojson }}'{% endif %}></td>
+        <td data-sort="{{ row.crypto.score if row.crypto else -1 }}">{{ ui.posture(row.crypto) }}</td>
+        {% set updated = row.last_collection or row.polled_at %}
+        <td class="small">{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(updated) }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="text-body-secondary">No member that you may see.</td></tr>
+    {% endfor %}
+{% endcall %}
+{% endcall %}
+
+{% if may_status %}
+{% call ui.section("Network", id="network") %}
+<div data-refresh="fleet-network">
+{% if not network.read %}
+<p class="small text-body-secondary">No member has a network yet: it comes from the status polls of a monitor that reads it.</p>
+{% else %}
+<p class="small text-body-secondary mb-2">Of {{ network.read|length }} of {{ network.total }} members{% if network.missing %}; not known for {{ network.missing|join(", ") }}{% endif %}. A port or a route that is not on every member is marked.</p>
+{% for member, error in network.errors|dictsort %}<p class="small text-danger mb-1">{{ member }}: {{ error }}</p>{% endfor %}
+<div class="row g-3">
+    <div class="col-xl-6">
+        <h3 class="h6 small text-body-secondary">Listening ports</h3>
+        {% call ui.table(["Protocol", "Port", "Service", "Address", "On"]) %}
+        {% for p in network.listening %}<tr><td>{{ p.protocol }}</td><td data-sort="{{ p.port }}">{{ p.port }}</td><td>{{ p.services|join(", ") }}</td><td class="font-monospace small">{{ p.addresses|join(", ") }}</td><td>{{ on(p, network.read|length) }}</td></tr>
+        {% else %}<tr><td colspan="5" class="text-body-secondary">none</td></tr>{% endfor %}
+        {% endcall %}
+    </div>
+    <div class="col-xl-6">
+        <h3 class="h6 small text-body-secondary">Routes</h3>
+        {% call ui.table(["Destination", "Gateway", "Interface", "On"]) %}
+        {% for r in network.routes %}<tr><td class="font-monospace">{{ r.destination }}</td><td class="font-monospace">{{ r.gateway or "—" }}</td><td>{{ r.interface }}</td><td>{{ on(r, network.read|length) }}</td></tr>
+        {% else %}<tr><td colspan="4" class="text-body-secondary">none</td></tr>{% endfor %}
+        {% endcall %}
+    </div>
+    <div class="col-12">
+        <h3 class="h6 small text-body-secondary">IP addresses</h3>
+        {% call ui.table(["Member", "Interface", "Family", "Address"]) %}
+        {% for a in network.addresses %}<tr><td><a href="/targets/{{ a.member|urlencode }}#network" class="font-monospace">{{ a.member }}</a></td><td>{{ a.interface }}</td><td>{{ a.family }}</td><td class="font-monospace">{{ a.address }}{% if a.prefix is not none %}/{{ a.prefix }}{% endif %}</td></tr>
+        {% else %}<tr><td colspan="4" class="text-body-secondary">none</td></tr>{% endfor %}
+        {% endcall %}
+    </div>
+</div>
+{% endif %}
+</div>
+{% endcall %}
+{% endif %}
+
+{% if crypto.scored %}
+{% call ui.section("Crypto", id="crypto") %}
+<div data-refresh="fleet-crypto">
+<p class="small mb-2">{{ crypto.scored }} of {{ rows|length }} members have a crypto inventory. Open findings:
+{% for severity, count in crypto.counts|dictsort %}{% if count %}<span class="me-2">{{ severity }} <strong>{{ count }}</strong></span>{% endif %}{% else %}none{% endfor %}
+· <a href="/crypto#findings">Findings</a></p>
+{% if crypto.expiring %}
+<h3 class="h6 small text-body-secondary">Certificates that expire first</h3>
+<ul class="small mb-0">
+{% for item in crypto.expiring %}<li>{{ ui.time(item.not_after) }} · <a href="/targets/{{ item.target|urlencode }}" class="font-monospace">{{ item.target }}</a> · {{ item.name }}{% if item.expired %} <span class="badge text-bg-danger">expired</span>{% endif %}</li>{% endfor %}
+</ul>
+{% endif %}
+</div>
+{% endcall %}
+{% endif %}
+</div>
+{{ ui.auto_refresh(60) }}
+{% endif %}
+{% if may_submit %}{{ ui.command_dialog() }}{% endif %}
+{% endblock %}
