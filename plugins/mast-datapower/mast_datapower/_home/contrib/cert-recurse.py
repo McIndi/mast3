@@ -1,16 +1,44 @@
 import os
 import sys
 import json
-import OpenSSL
+from cryptography import x509
 from lxml import etree
 from mast.cli import Cli
 from mast.cli import Params, Option
 from mast.util import _s, _b
 from datetime import datetime
-from dateutil import parser, tz
+from dateutil import tz
 from collections import defaultdict
 from mast.logging import make_logger
 import mast_datapower.datapower as datapower
+
+# The forms that these scripts printed before (with pyOpenSSL)
+_SAN_PREFIX = {"DNSName": "DNS", "IPAddress": "IP Address",
+               "RFC822Name": "email", "UniformResourceIdentifier": "URI"}
+
+
+def _name(name):
+    """A subject or an issuer as CN=x;O=y."""
+    return ";".join("{}={}".format(a.rfc4514_attribute_name, a.value)
+                    for a in name)
+
+
+def _sans(cert):
+    """The subject alternative names as DNS:a, IP Address:b."""
+    try:
+        found = cert.extensions.get_extension_for_class(
+            x509.SubjectAlternativeName).value
+    except x509.ExtensionNotFound:
+        return ""
+    return ", ".join("{}:{}".format(
+        _SAN_PREFIX.get(type(n).__name__, type(n).__name__), n.value)
+        for n in found)
+
+
+def _asn1_time(when):
+    """A time in the ASN.1 form: 20260101000000Z."""
+    return when.strftime("%Y%m%d%H%M%SZ")
+
 
 def insert_newlines(string, every=64):
     return '\n'.join(string[i:i+every] for i in range(0, len(string), every))
@@ -132,35 +160,21 @@ def main(params: Main):
                     "-----BEGIN CERTIFICATE-----\n" +\
                     _contents +\
                     "\n-----END CERTIFICATE-----\n"
-                _cert = OpenSSL.crypto.load_certificate(
-                    OpenSSL.crypto.FILETYPE_PEM,
-                    certificate)
-                subject = "'{}'".format(
-                    ";".join(
-                        ["=".join((_s(x), _s(y)))
-                         for x, y in _cert.get_subject().get_components()]))
-                issuer = "'{}'".format(
-                    ";".join(
-                        ["=".join((_s(x), _s(y)))
-                         for x, y in _cert.get_issuer().get_components()]))
-                serial_number = _cert.get_serial_number()
-                sans = []
-                ext_count = _cert.get_extension_count()
-                for i in range(0, ext_count):
-                    ext = _cert.get_extension(i)
-                    if 'subjectAltName' in str(ext.get_short_name()):
-                        sans.append(ext.__str__())
-                sans = "\n".join(sans)
+                _cert = x509.load_pem_x509_certificate(_b(certificate))
+                subject = "'{}'".format(_name(_cert.subject))
+                issuer = "'{}'".format(_name(_cert.issuer))
+                serial_number = _cert.serial_number
+                sans = _sans(_cert)
                 try:
-                    signature_algorithm = _cert.get_signature_algorithm()
+                    signature_algorithm = _cert.signature_algorithm_oid._name
                 except AttributeError:
                     signature_algorithm = ""
                 local_tz = tz.tzlocal()
                 utc_tz = tz.tzutc()
-                notBefore_utc = parser.parse(_cert.get_notBefore())
+                notBefore_utc = _cert.not_valid_before_utc
                 notBefore_local = notBefore_utc.astimezone(local_tz)
 
-                notAfter_utc = parser.parse(_cert.get_notAfter())
+                notAfter_utc = _cert.not_valid_after_utc
                 notAfter_local = notAfter_utc.astimezone(local_tz)
                 if localtime:
                     notAfter = notAfter_local.strftime(date_time_format)
@@ -169,7 +183,8 @@ def main(params: Main):
                     notAfter = notAfter_utc.strftime(date_time_format)
                     notBefore = notBefore_utc.strftime(date_time_format)
 
-                if _cert.has_expired():
+                has_expired = notAfter_utc < datetime.now(utc_tz)
+                if has_expired:
                     time_since_expiration = datetime.utcnow().replace(tzinfo=utc_tz) - notAfter_utc
                     time_since_expiration = time_since_expiration.days
                     time_until_expiration = 0
@@ -187,7 +202,7 @@ def main(params: Main):
                     cert_node["notBefore"] = notBefore
                     cert_node["notAfter"] = notAfter
                     cert_node["issuer"] = issuer
-                    cert_node["has_expired"] = _cert.has_expired()
+                    cert_node["has_expired"] = has_expired
                     cert_node["time_since_expiration"] = time_since_expiration
                     cert_node["time_until_expiration"] = time_until_expiration
                     recurse_config(config, cert, cert_node)

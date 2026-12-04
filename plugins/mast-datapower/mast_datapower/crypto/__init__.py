@@ -9,7 +9,6 @@ import os
 import re
 import csv
 import sys
-import OpenSSL
 import openpyxl
 from .utils import *
 from time import sleep
