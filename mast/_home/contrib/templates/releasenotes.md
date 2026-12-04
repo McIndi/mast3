@@ -612,6 +612,18 @@ its firmware, model, serial and uptime.
 
 ## Fixed
 
+* **A schedule without targets now reads the targets of the day it
+runs.** The daily crypto inventory, the weekly TLS probe and a schedule
+of `collect-status` with no targets were saved with the targets that
+existed when they were made, so a target registered later was never
+read and its certificates never checked, with no warning. They now hold
+no list. A daily inventory of the Crypto page reads the targets that its
+credential is bound to on that day, except those read with another
+credential (`mast crypto inventory --exclude`). The schedules
+`crypto-inventory` and `crypto-probe` that 4.0.0-rc1 to rc3 made still
+hold their old lists: remove them (Admin → Schedules, or `mast schedules
+remove`) and make them again on the Crypto page.
+
 * `contrib/gendocs.py` failed on a guide with a brace in it (the JSON of
 a permission set). Only the placeholder of the version is replaced now.
 * The CLI and the API now make the same decisions (step 14): a user who

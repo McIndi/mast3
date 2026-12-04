@@ -192,6 +192,25 @@ def validate(command, params):
     _check(command, params, None, None, rights=False, targets=False)
 
 
+def _stored(cmd, model, params):
+    """The parameters of a schedule as they are stored: those of `model`,
+    but without the targets that the command chose itself when `params`
+    named none (every target, those of a credential). The jobs of the
+    schedule then find them again each time they run, and a target
+    registered later is in them."""
+    values = model.model_dump(mode="json")
+    given = params or {}
+    fields = [spec.name for spec in cli_params.options(cmd.model)
+              if spec.target]
+    # appliances: the name of the targets in 3.x and the first schedules
+    if any(given.get(name) for name in fields + ["appliances"]):
+        return values
+    for name in fields:
+        values[name] = cmd.model.model_fields[name].get_default(
+            call_default_factory=True)
+    return values
+
+
 def _check(command, params, principal, name, rights=True, targets=True):
     """Return the parameters of `command` as JSON types, after the
     checks of a schedule; without `rights`, not whether its jobs would
@@ -225,13 +244,13 @@ def _check(command, params, principal, name, rights=True, targets=True):
             "{} talks to appliances: a schedule of it needs a stored "
             "credential (credential).".format(command))
     if not targets:
-        return model.model_dump(mode="json")
+        return _stored(cmd, model, params)
     try:
         targets = queue._targets(cmd, model)
     except queue.TargetRefused as exc:
         raise ScheduleError(str(exc))
     if not rights:
-        return model.model_dump(mode="json")
+        return _stored(cmd, model, params)
     as_schedule = _as_schedule(name, principal)
     # What the jobs of the schedule would be refused is a problem of the
     # schedule, not of who asks for it
@@ -244,7 +263,7 @@ def _check(command, params, principal, name, rights=True, targets=True):
                             effect=getattr(cmd, "effect", None))
     except Forbidden as exc:
         raise ScheduleError(str(exc))
-    return model.model_dump(mode="json")
+    return _stored(cmd, model, params)
 
 
 def _check_name(name):
