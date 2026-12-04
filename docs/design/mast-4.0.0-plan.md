@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-03 |
-| Status | Draft for review |
+| Status | Draft for review; P1 to P4 decided 2026-12-04 |
 | Base | `main` at `f12beb1` (4.0.0-rc3), with the branch `web-ux` (at `7e6108f`) merged first |
 | Release | 4.0.0-rc4 with all of this, then 4.0.0 after the demo |
 | Related | `docs/design/mast-4.0.md` (D25, D27, D28, Q8), `docs/design/mast-4.x-planning.md` |
@@ -33,20 +33,25 @@ Four parts, in this order:
 Not in 4.0.0: the access presets (`mast access`), the public surface
 (D27), alerts, the audit trail and SSO. The road map keeps them.
 
-## Decisions to confirm
+## Decisions
 
-These are the defaults that this plan uses. Each one can change without
-changing the order of the work.
+Decided on 2026-12-04.
 
-| # | Question | Default in this plan | Alternatives |
-|---|---|---|---|
-| P1 | What makes a target visible? | Any **allow rule scoped to the target or one of its fleets** (or `all`), not covered by a denial, on `mast/core/list-targets`, `mast/core/read-status`, or the path of a command that accepts the target's kind. A rule with no scope grants no target, as the guide to permissions already says. | Keep "an unscoped `list-targets` rule means every target" (what the Targets page does today); or let only `list-targets` decide. |
-| P2 | What does the help of a target show? | In the `?` of the target's page: for each thing that one can do with it, the **most specific rule** (path, capability, scope of that one target), with buttons to copy the rule as JSON and as a `mast permissions add-rule` line. People widen a segment to `*` themselves. | Paths only; or also which groups grant each one today. |
-| P3 | What does Run a command offer? | **Only the commands that the user may run on every selected target.** With "Show all", the others are listed greyed out, each with the rule it needs (from P2). | Offer every command that fits the kinds, and let the job be refused (today). |
-| P4 | Who is the demo for? | **Mixed estates** (DataPower and Linux), so that the web pass removes the words that assume DataPower. | DataPower shops only; or new prospects of any stack. |
+| # | Question | Decision |
+|---|---|---|
+| P1 | What makes a target visible? | **`mast/core/list-targets` decides, and it must be scoped.** A user sees a target if an allow rule on `list-targets`, scoped to the target, to one of its fleets or to `all`, covers it, and no denial does. A rule with no scope allows nothing. Rules on `read-status` or on commands do not make a target visible: to see a target in the lists, a user needs `list-targets` for it. The same holds for fleets with `mast/core/list-fleets`. |
+| P2 | What does the help of a target show? | In the `?` of the target's page: for each thing that one can do with it, the **most specific rule** (path, capability, scope of that one target), with buttons to copy the rule as JSON and as a `mast permissions add-rule` line, **and the groups that grant it today**. People widen a segment to `*` themselves. |
+| P3 | What does Run a command offer? | **Only the commands that the user may run on every selected target.** With "Show all", the others are listed greyed out, each with the rule it needs (from P2). |
+| P4 | Who is MAST for, and the demo? | **Fleets of any kind that MAST reaches over a network.** The plugin system is made for that, so core names no kind: it says "target", and only a plugin names its own targets ("appliance" in DataPower's pages). The demo shows DataPower and Linux as two examples of kinds, and the conformance plugin's fake devices show that a new kind needs no change to core. |
 
 The first draft of this plan had "merge the Targets and Status pages" as
 P3. `web-ux` did that (Web UX D), so it is gone from the plan.
+
+What P1 means for the upgrade: rules that exist today keep what they
+give. Revision `0009` gives the unscoped allow rules on `list-targets`,
+`list-fleets` and `read-status` the scope `all` (PR 1), so after the
+upgrade no rule depends on "no scope". From then on, a rule without a
+scope on those paths allows nothing, as on every other path.
 
 ## What the review found
 
@@ -143,13 +148,16 @@ of the guides. Sizes: S is up to half a day, M a day.
 **Code**
 
 * `mast.permissions.visible_targets(user, rules=None)`: the ids of the
-  targets that `user` may see, by P1; None for MAST itself. The paths of
-  the commands that accept a kind come from `mast.jobs.registry` and
-  `mast.plugins.accepting`; cache them for one call. A denial without a
-  scope still covers every target.
-* `mast.permissions.visible_fleets(user, rules=None)`: a fleet is visible
-  if a rule of P1 is scoped to it or to `all`, or if one of its members
-  is visible. Its `members` list only the visible targets.
+  targets that `user` may see, by P1 (`x` on `mast/core/list-targets`
+  with a scope that covers the target); None for MAST itself. A denial
+  without a scope still covers every target.
+* `mast.permissions.visible_fleets(user, rules=None)`: the fleets that a
+  rule on `mast/core/list-fleets` is scoped to (by name or `all`). Its
+  `members` list only the targets that `visible_targets` gives.
+* `mast.permissions.decide` no longer treats a rule without a scope on
+  `list-targets` or `list-fleets` as "every target": after `0009` none is
+  left, and a new one allows nothing. `mast permissions add-rule` on those
+  paths without `-t`, `-f` or `--all` warns that the rule allows nothing.
 * Use them in: `/api/v1/targets`, `/api/v1/targets/<name>` (404 when not
   visible), `/api/v1/fleets` and `/api/v1/fleets/<name>`, `mast targets
   list/show`, `mast fleets list/show` (not found, as for a name that does
@@ -176,8 +184,9 @@ denials, do not change. The seed sets of a new home get the same scopes.
 
 **Tests**
 
-* A table test of P1: unscoped, `all`, target scope, fleet scope, a
-  denial with and without scope, a command rule only, `read-status` only.
+* A table test of P1: unscoped (sees nothing), `all`, target scope,
+  fleet scope, a denial with and without scope; a command rule only and
+  `read-status` only (see nothing in the lists).
 * The conformance audit (14d) also compares the lists: the command line,
   the API and the web pages (Targets, Overview, target bar) give the same
   targets and fleets for each of its users.
@@ -208,6 +217,11 @@ before.
 
   `relevant(fleet)` gives the same with `{"fleets": [NAME]}`, and adds
   `mast/core/manage-monitoring` (`w`).
+* Each row lists the **groups that grant it today**: the groups whose sets
+  have an allow rule that covers the path, the capability and the target
+  (from `mast.permissions.list_groups` and `path_matches`), with no denial
+  in the same set. The admin can add a user to one of them in place of
+  writing a rule.
 * With a user (admins, and a user asking about themselves): each row also
   says allowed or denied, and which rule decides. It uses the same code as
   `POST /api/v1/permissions/check` and `mast permissions check`.
@@ -239,8 +253,9 @@ before.
   sets of the plugins). For an admin it links to Admin → Users.
 
 **Tests.** The rows for a DataPower, a Linux and a conformance target
-(the commands come from the registry, not a list); allowed and denied
-with a user; 404 for a target that is not visible; the copied rule, added
+(the commands come from the registry, not a list); the groups of each row
+(`viewer` for `list-targets`, `linux-reader` for `mast/linux/get-status`,
+none for a path that no set grants); allowed and denied with a user; 404 for a target that is not visible; the copied rule, added
 with `mast permissions add-rule`, grants what the row says; `bob` is
 offered nothing on `dev1` and the 9 commands on `dev3`; `alice` with no
 plugin group sees the note.
@@ -315,9 +330,11 @@ The lab pass of PR 3, and the demo itself:
    Change a threshold, and see a target turn to warn.
 3. Open a DataPower appliance: charts over a day, its domains and objects
    down, its last jobs.
-4. Open a Linux host, and its `?`: the relevant permissions. Copy the rule
-   for `mast/linux/get-status`, give it to the group `linux-team` in
-   Admin → Permissions, widen it to `mast/linux/*`.
+4. Open a Linux host, and its `?`: the relevant permissions and the groups
+   that grant each today. Copy the rules for `mast/core/list-targets` and
+   `mast/linux/get-status`, give them to the group `linux-team` in Admin →
+   Permissions, widen the second to `mast/linux/*` and scope both to the
+   fleet `lab-linux`.
 5. Log in as a member of `linux-team`: only the Linux hosts, everywhere:
    the Overview, the Targets page, the target bar, the Jobs page, `mast
    targets list`.
@@ -326,14 +343,21 @@ The lab pass of PR 3, and the demo itself:
 7. Back as the admin: the checker of Admin → Permissions (or `mast
    permissions check`) says why the user may not see an appliance.
 8. The Terminal on both Linux hosts at once.
+9. Any kind (P4): the Admin → Plugins page lists the kinds; a third
+   plugin (the conformance plugin's fake devices in a development home)
+   shows up on every page above with no change to core.
 
 ## Risks
 
-* **P1 hides targets from users whose sets have unscoped rules on
-  command paths only.** The upgrade adds `all` only to the three core
-  paths. A group with `mast/datapower/*` and no scope runs nothing today
-  either (a rule without a scope grants no target), so it loses nothing.
-  The upgrade prints such rules, so an admin can scope them.
+* **P1 hides targets from users who may run commands on them but have no
+  `list-targets` for them.** A custom set with `mast/linux/*` scoped to a
+  fleet, and no `list-targets`, still runs its commands but sees no
+  target in the lists or the target bar. The upgrade prints each set
+  that has scoped command rules and no `list-targets` rule with the same
+  scope, and the release notes say to add one (the help of a target, PR 2,
+  shows it first). The seed sets of the plugins (`linux-reader`,
+  `datapower-operator`, ...) get a `list-targets` rule for their kinds'
+  targets, scoped to `all`, so that their members see what they may run.
 * **Performance.** `visible_targets` decides each target for a user, and
   Run a command decides each command for the selected targets. With the
   rules read once, a few thousand targets or a hundred commands on fifty
