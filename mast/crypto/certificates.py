@@ -23,6 +23,18 @@ def _name_text(name):
         return str(name)
 
 
+def _key_algorithm_name(cert):
+    """The name of the OID of a certificate's public key algorithm
+    (ML-DSA-65), its dotted form if `cryptography` has no name for it,
+    or None."""
+    try:
+        oid = cert.public_key_algorithm_oid
+    except Exception:
+        return None
+    name = getattr(oid, "_name", None)
+    return name if name and name != "Unknown OID" else oid.dotted_string
+
+
 def parse(der, key_alg=None, key_bits=None):
     """
     _function_: `mast.crypto.certificates.parse(der, key_alg=None,
@@ -30,7 +42,8 @@ def parse(der, key_alg=None, key_bits=None):
 
     The facts of one certificate (DER bytes) as JSON types. `key_alg`
     and `key_bits`, if the collector read them from the target, are
-    those of a key that `cryptography` cannot read, such as ML-DSA.
+    those of a key that `cryptography` cannot read. Without them, the name
+of the key's OID (ML-DSA-65) is its algorithm.
     """
     from cryptography import x509
     from cryptography.hazmat.primitives.asymmetric import (
@@ -68,12 +81,14 @@ def parse(der, key_alg=None, key_bits=None):
         elif isinstance(key, dsa.DSAPublicKey):
             found["key_alg"], found["key_bits"] = "DSA", key.key_size
         else:
-            found["key_alg"] = type(key).__name__
+            # ML-DSA and the others by the name of their OID (ML-DSA-65),
+            # not by the class of cryptography (MLDSA65PublicKey)
+            found["key_alg"] = _key_algorithm_name(cert)
     except Exception:
-        # A key that this cryptography cannot read (ML-DSA, for example)
+        # A key that this cryptography cannot read
         pass
-    if found["key_alg"] is None and key_alg:
-        found["key_alg"] = key_alg
+    if found["key_alg"] is None:
+        found["key_alg"] = key_alg or _key_algorithm_name(cert)
     if found["key_bits"] is None and key_bits is not None:
         found["key_bits"] = key_bits
     return found
