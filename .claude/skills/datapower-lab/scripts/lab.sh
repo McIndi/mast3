@@ -13,19 +13,23 @@
 #
 #   lab.sh build --accept-datapower-license
 #                    make the home, start the appliances and the Linux
-#                    hosts, register them, and poll their status
+#                    hosts, register them, poll their status, and seed
+#                    their crypto (seed-crypto)
 #   lab.sh up --accept-datapower-license
 #                    start the appliances, the hosts and mastd
 #   lab.sh linux     the Linux hosts only (start, register, poll); no
 #                    DataPower license is needed, but the home must exist
+#   lab.sh seed-crypto
+#                    make the crypto artifacts of every target again
+#                    (seed_crypto.py); the targets must be running
 #   lab.sh down      stop mastd, the appliances and the hosts (nothing
 #                    is lost)
 #   lab.sh status    show what runs
+#   lab.sh destroy   remove the containers and the home
 #
 # MAST runs as the service account labops (mast --as labops), the first
 # admin of the home, in the groups admin, datapower-operator and
 # linux-reader.
-#   lab.sh destroy   remove the containers and the home
 #
 # Options may come before or after the command. build can run again:
 # it skips what is registered already.
@@ -125,11 +129,12 @@ exit
 ssh 0.0.0.0 2222
 '
 
-# name ssh. The hosts' user is mast; the password is lab-only, inside
-# loopback-only containers.
+# name ssh tls. The hosts' user is mast; the password is lab-only,
+# inside loopback-only containers. tls is the port of NGINX (8443 in the
+# container), which serves a seeded certificate (seed-crypto).
 LINUX_HOSTS=(
-  "linux1 32222"
-  "linux2 42222"
+  "linux1 32222 38443"
+  "linux2 42222 48443"
 )
 LINUX_USER=mast
 LINUX_PASSWORD='Lab-Linux-2026x'
@@ -137,22 +142,39 @@ LINUX_IMAGE=localhost/mast-lab-linux:latest
 
 container() { echo "mast-lab-$1"; }
 
+# The Linux hosts that linux_up made again: their host keys changed
+RECREATED=()
+
 linux_up() {
   local context="$REPO/plugins/mast-linux/mast_linux/tests/integration/linux"
   if ! podman image exists "$LINUX_IMAGE"; then
     podman build -q -t "$LINUX_IMAGE" "$context" >/dev/null
   fi
   for line in "${LINUX_HOSTS[@]}"; do
-    read -r name ssh <<<"$line"
+    read -r name ssh tls <<<"$line"
+    # A host from an earlier lab.sh publishes only SSH. A port cannot be
+    # added to a container, so make it again (it has nothing to keep:
+    # seed-crypto writes its files again)
+    if podman container exists "$(container "$name")" &&
+       ! podman port "$(container "$name")" 8443/tcp >/dev/null 2>&1; then
+      echo "$name does not publish TLS on $tls: making it again"
+      podman rm -f "$(container "$name")" >/dev/null
+      RECREATED+=("$name")
+    fi
     if ! podman container exists "$(container "$name")"; then
       podman create --name "$(container "$name")" --hostname "$name" \
         --env "MAST_PASSWORD=$LINUX_PASSWORD" \
-        --publish "127.0.0.1:$ssh:2222" "$LINUX_IMAGE" >/dev/null
+        --publish "127.0.0.1:$ssh:2222" \
+        --publish "127.0.0.1:$tls:8443" "$LINUX_IMAGE" >/dev/null
     fi
     podman start "$(container "$name")" >/dev/null
+    # NGINX does not start with the container: start it again when
+    # seed-crypto configured it
+    podman exec "$(container "$name")" sh -c \
+      '[ ! -f /etc/nginx/http.d/lab.conf ] || pgrep nginx >/dev/null || nginx'
   done
   for line in "${LINUX_HOSTS[@]}"; do
-    read -r name ssh <<<"$line"
+    read -r name ssh _ <<<"$line"
     printf 'Waiting for %s' "$name"
     for _ in $(seq 30); do
       if (exec 3<>"/dev/tcp/127.0.0.1/$ssh") 2>/dev/null; then
@@ -173,10 +195,13 @@ linux_register() {
     lab_mast groups add-member -n linux-reader -u "$LAB_USER"
   fi
   for line in "${LINUX_HOSTS[@]}"; do
-    read -r name ssh <<<"$line"
+    read -r name ssh _ <<<"$line"
     if ! lab_mast targets show -n "$name" >/dev/null 2>&1; then
       lab_mast targets add -n "$name" -k linux -A 127.0.0.1 \
         -s "ssh_port=$ssh" --notes "lab: Alpine with OpenSSH"
+      lab_mast targets pin -n "$name" --yes
+    elif [[ " ${RECREATED[*]} " == *" $name "* ]]; then
+      # A new container has a new host key: pin it again
       lab_mast targets pin -n "$name" --yes
     fi
   done
@@ -193,6 +218,35 @@ linux_register() {
   if ! lab_mast monitoring list | grep -qE '^lab-linux[[:space:]]'; then
     lab_mast monitoring set -f lab-linux -e 5 -c lab-linux
   fi
+}
+
+# Seed every target with crypto artifacts (seed_crypto.py: the domain
+# lab-crypto on each appliance, /etc/ssl/lab on each Linux host), and
+# point the Linux hosts' inventory at them. It replaces what an earlier
+# run made.
+seed_crypto() {
+  local python args=(--image "$LINUX_IMAGE")
+  python=$(ls "$HOME_DIR"/python/*/bin/python3 2>/dev/null | head -1)
+  if [ -z "$python" ]; then
+    echo "No Python in the lab home $HOME_DIR" >&2; exit 4
+  fi
+  for line in "${APPLIANCES[@]}"; do
+    read -r name _ soma _ <<<"$line"
+    args+=(--datapower "$name=$soma")
+  done
+  for line in "${LINUX_HOSTS[@]}"; do
+    read -r name _ <<<"$line"
+    args+=(--linux "$name=$(container "$name")")
+  done
+  "$python" "$SCRIPTS/seed_crypto.py" "${args[@]}"
+  for line in "${LINUX_HOSTS[@]}"; do
+    read -r name _ tls <<<"$line"
+    local sources=/etc/ssl/lab
+    # linux2 has a directory that the user of MAST cannot read
+    if [ "$name" = linux2 ]; then sources+=$'\n/etc/ssl/lab-locked'; fi
+    lab_mast targets update -n "$name" -s "cert_sources=$sources" \
+      -s "tls_endpoints=$tls $name.lab.test" >/dev/null
+  done
 }
 
 poll_lab() {
@@ -299,11 +353,17 @@ case "$COMMAND" in
     poll_lab
     linux_up
     linux_register
+    seed_crypto
     echo "Next: lab.sh up. Run MAST as $LAB_USER with: $MAST --as $LAB_USER ..."
     ;;
   up)
     appliances_up
     linux_up
+    if [ "${#RECREATED[@]}" -gt 0 ]; then
+      # Pin the new host keys, and give the new hosts their files
+      linux_register
+      seed_crypto
+    fi
     daemon start
     echo "Web UI: http://127.0.0.1:$WEB_PORT"
     ;;
@@ -313,6 +373,16 @@ case "$COMMAND" in
     fi
     linux_up
     linux_register
+    if [ "${#RECREATED[@]}" -gt 0 ]; then
+      # seed-crypto needs the appliances too, which may be stopped
+      echo "Made ${RECREATED[*]} again: run lab.sh seed-crypto to seed them."
+    fi
+    ;;
+  seed-crypto)
+    if [ ! -f "$MARKER" ] || [ ! -x "$MAST" ]; then
+      echo "No lab home at $HOME_DIR: run lab.sh build first." >&2; exit 4
+    fi
+    seed_crypto
     ;;
   down)
     daemon stop || true
@@ -336,5 +406,5 @@ case "$COMMAND" in
     rm -rf "$HOME_DIR"
     ;;
   *)
-    sed -n '10,31p' "$0"; exit 2 ;;
+    sed -n '10,35p' "$0"; exit 2 ;;
 esac
