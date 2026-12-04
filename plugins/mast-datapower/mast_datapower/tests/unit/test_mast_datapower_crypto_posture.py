@@ -405,6 +405,12 @@ class TestSelfChecks(PostureCase):
         self.assertIn("its last test did not work", [
             f["message"] for f in found
             if f["rule_id"] == "core.mast-collect-untested"][0])
+        # Nor does a test that worked but could not tell; it says so
+        credentials.record_test("collector", True, principal=ADMIN)
+        found = posture.self_check_findings()
+        self.assertIn("its last test worked but could not tell", [
+            f["message"] for f in found
+            if f["rule_id"] == "core.mast-collect-untested"][0])
         credentials.record_test("collector", True, can_write=True,
                                 principal=ADMIN)
         credentials.record_test("changer", True, can_write=True,

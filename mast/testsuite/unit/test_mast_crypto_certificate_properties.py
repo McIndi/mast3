@@ -121,3 +121,30 @@ class Properties(unittest.TestCase):
     @given(st.binary(max_size=512))
     def test_any_bytes_parse_to_json_or_raise(self, der):
         self.check(der)
+
+
+class KeyAlgorithms(unittest.TestCase):
+
+    def test_ml_dsa_is_named_by_its_oid(self):
+        # From the lab: the key of an ML-DSA certificate was named
+        # MLDSA65PublicKey, the class of cryptography
+        from cryptography import x509
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import mldsa
+        from cryptography.x509.oid import NameOID
+        key = mldsa.MLDSA65PrivateKey.generate()
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,
+                                             "pqc.example")])
+        now = datetime.datetime.now(datetime.timezone.utc)
+        cert = (x509.CertificateBuilder().subject_name(name)
+                .issuer_name(name).public_key(key.public_key())
+                .serial_number(1).not_valid_before(now)
+                .not_valid_after(now + datetime.timedelta(days=30))
+                .sign(key, None))
+        facts = parse(cert.public_bytes(serialization.Encoding.DER))
+        self.assertEqual(facts["key_alg"], "ML-DSA-65")
+        self.assertEqual(facts["sig_alg"], "ML-DSA-65")
+        # What the target says wins over the name of the OID only for a
+        # key that cryptography cannot read
+        self.assertEqual(parse(cert.public_bytes(serialization.Encoding.DER),
+                               key_alg="mldsa65")["key_alg"], "ML-DSA-65")

@@ -184,7 +184,11 @@ def _scan(text):
     mode, size)]`, and how many lines could not be read (a name with a
     tab or a line break)."""
     roots, files, skipped = {}, [], 0
-    for line in (text or "").splitlines():
+    # Not splitlines(): it also breaks a line at \036, the mark of a root
+    for line in (text or "").split("\n"):
+        line = line.rstrip("\r")
+        if not line:
+            continue
         if line.startswith("\036ROOT\t"):
             parts = line[1:].split("\t")
             if len(parts) == 3:

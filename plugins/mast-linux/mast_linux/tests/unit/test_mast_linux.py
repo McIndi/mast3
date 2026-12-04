@@ -54,6 +54,9 @@ OUTPUTS = {
     "df -kP /": "Filesystem 1024-blocks Used Available Capacity Mounted on\n"
                 "/dev/vda1 100000 70000 30000 70% /\n",
     "true": "",
+    # The user of the fake server is not root, in no admin group, and
+    # can write no system file
+    hosts.OPERATIONS["privileges"]: "1000\nops users\n",
 }
 
 
@@ -256,6 +259,23 @@ class TestStatus(unittest.TestCase):
                      "h\n/dev/x 0 0 0 0% /\n"):
             self.assertIsNone(status.df_free_pct(text), text)
 
+    def test_privileges(self):
+        cases = {
+            "0\nroot\n": (True, "it is root"),
+            "1000\nops wheel docker\n":
+                (True, "it is in the group wheel, docker"),
+            "1000\nops\nwritable /etc/sudoers.d\n":
+                (True, "it can write /etc/sudoers.d"),
+            "1000\nops users\n": (False, ""),
+            # A group whose name only looks like one
+            "1000\nops sudoers wheels\n": (False, ""),
+            "": (None, ""),
+            "id: unknown\n": (None, ""),
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(status.privileges(text), expected)
+
     def test_only_fixed_operations(self):
         self.assertEqual(set(hosts.OPERATIONS.values()), set(OUTPUTS))
 
@@ -291,6 +311,14 @@ class TestCommands(LinuxCase):
         self.assertEqual(self.server.logins, ["password"])
         # Nothing but the fixed operations
         self.assertLessEqual(set(self.server.commands), set(OUTPUTS))
+
+    def test_whether_the_user_can_change_the_host(self):
+        self.pin()
+        result = commands.check_credentials(targets=["web1"],
+                                            credentials=["ops:secret"])
+        self.assertEqual(result.rows[0][:3], ["web1", "yes", "no"])
+        self.assertIn(hosts.OPERATIONS["privileges"], self.server.commands)
+        self.assertNotIn("sudo -", hosts.OPERATIONS["privileges"])
 
     def test_a_wrong_password_is_a_failure(self):
         self.pin()
@@ -489,7 +517,8 @@ class TestStoredKeyJobs(LinuxCase):
         jobs.run_job(job_id, "w1")
         outcome = testing._outcome(jobs.get(job_id), jobs.result(job_id))
         self.assertTrue(outcome.ok, outcome.problem)
-        self.assertIsNone(outcome.can_write)
+        # The user of the fake server is not root and in no admin group
+        self.assertIs(outcome.can_write, False)
         self.assertEqual(outcome.firmware,
                          "Fedora Linux 45 (Server Edition)")
 

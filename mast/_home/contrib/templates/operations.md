@@ -597,8 +597,8 @@ posture rules at once, and their findings are kept with it. The
 | `datapower.not-saved` | low | A domain whose crypto objects differ between the running and the saved configuration. |
 | `core.disabled-in-use` | medium | A disabled object that an enabled object still refers to. |
 | `core.mast-tls-none` | high | A registered appliance whose endpoint `soma` has the trust `none`. |
-| `core.mast-collect-can-write` | high | A stored credential for collecting whose user could change the appliances at its last test. |
-| `core.mast-collect-untested` | low | A stored credential for collecting that was never tested (or whose last test failed): until a test, MAST cannot tell whether its user can change the appliances. |
+| `core.mast-collect-can-write` | high | A stored credential for collecting whose user could change the targets at its last test. |
+| `core.mast-collect-untested` | low | A stored credential for collecting that was never tested, or whose last test failed or could not tell: until then, MAST cannot tell whether its user can change the targets. |
 | `core.mast-credential-unused` | low | A stored credential that no job used for 180 days. |
 | `core.facts-missing` | info | An asset some of whose facts could not be read, or that its target does not give, of the facts that the rules that are on need. Nothing is said about a fact that is not collected on purpose, and it never counts against the score. |
 
@@ -959,7 +959,13 @@ through the job queue. For DataPower that is
 `mast datapower check-credentials`: it reads the firmware version, and
 asks the appliance to
 ping itself, an action that changes nothing, to find out whether the
-user can change the appliance. A `collect` credential that can is
+user can change the appliance. For Linux it is
+`mast linux check-credentials`: it logs in, and reads who the user is,
+running no sudo. The user can change the host if it is root, is in a
+group whose members can become root (wheel, sudo, admin, docker, lxd,
+incus-admin, disk) or can write /etc/passwd, /etc/shadow or
+/etc/sudoers. A sudo rule for that user alone, in a file it cannot
+read, is not seen. A `collect` credential that can is
 reported with a warning. A DataPower user that an admin just made must
 change its password once before DataPower gives it any data.
 * `replace` gives a new secret of its type (and user name), `rebind` new

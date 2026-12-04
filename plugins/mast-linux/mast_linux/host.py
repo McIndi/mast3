@@ -40,6 +40,12 @@ OPERATIONS = {
     "nproc": "nproc",
     "df-root": "df -kP /",
     "true": "true",
+    # Who the user of MAST is, to the credential test: its uid, its
+    # groups, and the system files that it can write. It runs no sudo:
+    # sudo by a user that is not in sudoers reports an incident.
+    "privileges": "id -u; id -Gn; for f in /etc/passwd /etc/shadow "
+                  "/etc/sudoers /etc/sudoers.d; do test -w $f && "
+                  "echo writable $f; done; true",
 }
 
 # The operations on one path (`Host.run_on`). None of them sends the

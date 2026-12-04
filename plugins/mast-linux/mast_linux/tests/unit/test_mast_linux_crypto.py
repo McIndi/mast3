@@ -490,6 +490,22 @@ class TestPaths(unittest.TestCase):
             path=shlex.quote("/etc/ssl/$(touch x); y"))
         self.assertEqual(quoted, "test -r '/etc/ssl/$(touch x); y'")
 
+    def test_the_scan_keeps_the_roots(self):
+        # From the lab: splitlines() broke each root line at \036, so
+        # every host was partial, with 2 lines "not read" for each root
+        out = ("\036ROOT\t/etc/ssl\t/etc/ssl\n"
+               "\036ROOT\t/etc/pki\t/usr/share/pki\n"
+               "/etc/ssl/a.crt\t/etc/ssl/a.crt\troot\troot\t644\t1900\n"
+               "/etc/ssl/b\x0bc.crt\t/etc/ssl/b\x0bc.crt\troot\troot\t644\t9\n"
+               "a name\twith a line break\n")
+        roots, files, skipped = crypto._scan(out)
+        self.assertEqual(roots, {"/etc/ssl": "/etc/ssl",
+                                 "/etc/pki": "/usr/share/pki"})
+        # A vertical tab is a character of a name, not a line break
+        self.assertEqual([f[0] for f in files],
+                         ["/etc/ssl/a.crt", "/etc/ssl/b\x0bc.crt"])
+        self.assertEqual(skipped, 1)
+
     def test_sources_and_roots(self):
         target = mock.Mock(attr=lambda name: {
             "cert_sources": "/a\n# a comment\n\n/b\n/a\n",

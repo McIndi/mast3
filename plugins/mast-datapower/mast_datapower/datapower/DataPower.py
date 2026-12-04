@@ -846,17 +846,33 @@ class DataPower(object):
                 registered=record is not None,
                 auto_add=ssh_config.getboolean("ssh", "auto_add_keys"),
                 warn=self._warn_host_key))
-            try:
-                self.log_debug("Attempting to initialize SSH subsystem")
+            def connect():
                 self._ssh.connect(
                     self._hostname,
                     port=self.ssh_port if port is None else port,
                     username=username,
                     password=password,
                     timeout=timeout)
-                transport = self._ssh.get_transport()
-                transport.set_keepalive(5)
-                self._ssh_conn = self._ssh.invoke_shell()
+                self._ssh.get_transport().set_keepalive(5)
+
+            try:
+                self.log_debug("Attempting to initialize SSH subsystem")
+                connect()
+                try:
+                    self._ssh_conn = self._ssh.invoke_shell()
+                except (EOFError, paramiko.SSHException) as e:
+                    # DataPower 10.6.4 in a container ends the connection
+                    # when a terminal is asked for: it cannot chown
+                    # /dev/pts as its non-root user. Its CLI works the
+                    # same without one.
+                    self.log_warn(
+                        "The SSH shell with a terminal failed ({}); "
+                        "trying one without a terminal".format(
+                            type(e).__name__))
+                    self._ssh.close()
+                    connect()
+                    self._ssh_conn = self._ssh.get_transport().open_session()
+                    self._ssh_conn.invoke_shell()
                 self.log_debug("Successfully initialized SSH subsystem")
             except Exception as e:
                 self.log_error(

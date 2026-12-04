@@ -123,10 +123,14 @@ def get_status(params: LinuxParams):
 
 @cli.command("check-credentials", effect="read", exclusive=False)
 def check_credentials(params: LinuxParams):
-    """Whether the credential logs in to each host over SSH. It runs
-    nothing that changes the host, so whether the user could change it
-    is not known. mast credentials test runs this for a stored
-    credential."""
+    """Whether the credential logs in to each host over SSH, and
+    whether its user can change the host: it is root, it is in a group
+    whose members can become root (wheel, sudo, admin, docker, lxd,
+    incus-admin, disk), or it can write /etc/passwd, /etc/shadow or
+    /etc/sudoers. It runs nothing that changes the host, and no sudo
+    (sudo by a user that is not in sudoers reports an incident), so a
+    sudo rule for the user alone is not seen. mast credentials test runs
+    this for a stored credential."""
     rows = []
     for target, username, password, identity in _logins(params):
         say("Checking the credential on {}".format(target.name))
@@ -134,8 +138,13 @@ def check_credentials(params: LinuxParams):
             with hosts.connect(target, username, password, identity,
                                warn=say) as host:
                 release = status.os_release(host.run("os-release"))
-                host.run("true")
-            rows.append([target.name, "yes", "unknown",
+                can_change, why = status.privileges(host.run("privileges"))
+            if can_change:
+                say("{}: {} can change the host: {}".format(
+                    target.name, username, why))
+            rows.append([target.name, "yes",
+                         {True: "yes", False: "no"}.get(can_change,
+                                                        "unknown"),
                          release.get("PRETTY_NAME") or "", ""])
         except Exception as exc:
             rows.append([target.name, "no", "unknown", "", _problem(exc)])
