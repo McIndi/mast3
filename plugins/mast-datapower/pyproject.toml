@@ -31,7 +31,7 @@ dependencies = [
     "mcindi-mast>=4.0.0.dev0,<5",
     # SOMA (XML), SSH, and the crypto and backup reports
     # The lower bounds: see the pyproject.toml of core
-    "lxml>=5.3.0", "paramiko>=3.4.1", "pyOpenSSL>=24.2.1",
+    "lxml>=5.3.0", "paramiko>=3.4.1",
     "python-dateutil>=2.7.0", "openpyxl>=2.6.0", "flask>=3.0.0",
     # readline for mast datapower ssh
     "pyreadline3; sys_platform == 'win32'",
