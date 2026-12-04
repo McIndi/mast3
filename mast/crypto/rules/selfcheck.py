@@ -45,20 +45,21 @@ def tls_none(setup):
 
 @check("core.mast-collect-can-write", "high", "Collect credential can write")
 def collect_can_write(setup):
-    """A stored credential for collecting whose DataPower user could
-    change the appliances at its last test. A collect credential should
-    only read."""
+    """A stored credential for collecting whose user could change the
+    targets at its last test. A collect credential should only read."""
     for credential in setup.credentials:
         if credential.purpose == "collect" and credential.can_write:
             yield Finding(
                 subject=credential.name, name=credential.name,
                 message="The stored credential {} (user {}) is for "
-                        "collecting, but it could change the appliances at "
+                        "collecting, but it could change the targets at "
                         "its last test.".format(credential.name,
                                                 credential.username),
-                remediation="Give it a DataPower user that may only read "
-                            "(an access policy of */*/*?Access=r), then test "
-                            "it again.")
+                remediation="Give it a user that may only read (on "
+                            "DataPower, an access policy of "
+                            "*/*/*?Access=r; on Linux, a user that is not "
+                            "root and not in an admin group such as wheel, "
+                            "sudo or docker), then test it again.")
 
 
 @check("core.mast-collect-untested", "low", "Collect credential not tested")
@@ -70,15 +71,18 @@ def collect_untested(setup):
     for credential in setup.credentials:
         if credential.purpose != "collect" or credential.can_write is not None:
             continue
+        if not credential.last_tested_at:
+            why = "and it was never tested"
+        elif credential.last_test_ok:
+            why = "and its last test worked but could not tell"
+        else:
+            why = "and its last test did not work"
         yield Finding(
             subject=credential.name, name=credential.name,
             message="The stored credential {} (user {}) is for collecting, "
                     "{}, so MAST does not know whether its user can change "
-                    "the appliances.".format(
-                        credential.name, credential.username,
-                        "and its last test did not work"
-                        if credential.last_tested_at else
-                        "and it was never tested"),
+                    "the targets.".format(
+                        credential.name, credential.username, why),
             remediation="Test it (Admin → Credentials → Test, or "
                         "mast credentials test -n {} -a APPLIANCE).".format(
                             credential.name))
