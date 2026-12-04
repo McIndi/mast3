@@ -226,7 +226,9 @@ class NetworkResult(Result):
     tables (addresses, routes, listening ports) with a column `target`.
     `networks` is `{target name: network}` (the shape of this module);
     `problems` is `{target name: why it could not be read}`, the targets
-    that failed.
+    that failed. A network that was read in part (its `error` set, as for
+    a Linux host without `ip`) gives its rows, is a problem too, and
+    fails.
     """
 
     def __init__(self, networks, problems=None, history=""):
@@ -258,13 +260,24 @@ class NetworkResult(Result):
             ("Listening ports", Table(
                 ("target", "protocol", "address", "port", "service"),
                 listening))]
-        if self.problems:
+        problems = self.all_problems()
+        if problems:
             tables.append(("Problems", Table(
-                ("target", "problem"), sorted(self.problems.items()))))
+                ("target", "problem"), sorted(problems.items()))))
         return tables
 
+    def all_problems(self):
+        """`problems`, and the error of each network read in part."""
+        found = {name: network["error"]
+                 for name, network in self.networks.items()
+                 if network.get("error")}
+        found.update(self.problems)
+        return found
+
     def outcomes(self):
-        return [True] * len(self.networks) + [False] * len(self.problems)
+        return [not network.get("error")
+                for network in self.networks.values()] + \
+            [False] * len(self.problems)
 
     def text(self):
         return "\n\n".join("{}\n\n{}".format(title, table.text())
