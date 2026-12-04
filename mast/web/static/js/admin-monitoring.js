@@ -1,6 +1,6 @@
 // Admin -> Monitoring: how each fleet is polled for its status
 // (/api/v1/monitoring, see mast.status.monitoring).
-import {api, el, showError, when} from "./api.js";
+import {api, el, showError, time, conceal, reveal} from "./api.js";
 
 const rows = document.querySelector("[data-setting-rows]");
 const form = document.querySelector("[data-setting-form]");
@@ -73,7 +73,7 @@ function render() {
             el("td", {}, setting.fleet), el("td", {}, setting.kind), el("td", {}, polling(setting)),
             el("td", {}, setting.every_minutes + " min"), el("td", {}, show(setting.credential)),
             el("td", {}, String(setting.targets)), el("td", {className: "small"}, limits || "the plugin's"),
-            el("td", {}, show(setting.owner)), el("td", {className: "small"}, when(setting.last_polled_at)),
+            el("td", {}, show(setting.owner)), el("td", {className: "small"}, time(setting.last_polled_at)),
             el("td", {className: "text-nowrap"}, edit, toggle, remove)));
     }
 }
@@ -122,7 +122,7 @@ function fill(setting) {
     form.elements.credential.value = setting.credential || "";
     form.elements.enabled.checked = setting.enabled;
     showThresholds(setting.thresholds);
-    form.scrollIntoView({behavior: "smooth"});
+    reveal(form);
 }
 
 form.elements.fleet.addEventListener("change", () => {
@@ -148,10 +148,11 @@ form.addEventListener("submit", async (event) => {
         const critical = read(1);
         if (warn !== null || critical !== null) thresholds[metric.name] = [warn, critical];
     }
-    await act(api.put("/monitoring/" + encodeURIComponent(fleet.name), {
+    const done = await act(api.put("/monitoring/" + encodeURIComponent(fleet.name), {
         every: Number(form.elements.every.value), credential: form.elements.credential.value,
         enabled: form.elements.enabled.checked, thresholds: thresholds, clear_thresholds: true,
     }), "Saved the polling of " + fleet.name + ".");
+    if (done) conceal(form);
 });
 
 function options(select, items, current) {

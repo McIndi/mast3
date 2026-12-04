@@ -15,7 +15,7 @@ MAST 4.0 splits MAST into a core and plugins, in one repository:
 | Distribution | Import | Responsibility |
 |---|---|---|
 | `mcindi-mast` | `mast` | Identity, permissions, credentials, targets, fleets, execution, scheduling, the crypto framework, the web UI, the API, setup, and the SDK |
-| `mcindi-mast-datapower` | `mast_datapower` | DataPower transport, commands, collectors, rules, status, and the terminal |
+| `mcindi-mast-datapower` | `mast_datapower` | DataPower transport, commands, collectors, rules, status, and the shell of the terminal |
 | `mcindi-mast-linux` | `mast_linux` | Linux status and public-certificate collection over SSH |
 
 All parts are delivered together in 4.0. The steps in "Plan" are milestones in that release, not separate releases.
@@ -363,7 +363,7 @@ Snapshot storage, object relationships, certificates, findings, exceptions, post
 * Capability checks replace role comparisons and `Page.min_role`. Navigation and forms are filtered by effective permissions, and the server enforces every operation.
 * Each plugin command shows its flat CLI invocation and its canonical permission path. Categories organize the commands on the page and do not change either identity.
 * Administration covers users, service accounts, groups, permission sets, credentials, schedules and plugin health. It shows why a user can or cannot do an operation.
-* The detailed DataPower status and terminal pages stay in the DataPower plugin.
+* The detailed DataPower status stays in the DataPower plugin. The Terminal page is core (`mast.terminal`); each plugin gives the shell of its kinds (`Kind.terminal`).
 
 **Done when:** an operator of a Linux-only installation has a usable UI, and users see only the records and actions that they are authorized for.
 

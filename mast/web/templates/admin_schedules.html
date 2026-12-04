@@ -1,20 +1,15 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Schedules · Admin · MAST{% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/admin-schedules.js') }}"></script>{% endblock %}
 {% block targetbar %}{% include "targetbar.html" %}{% endblock %}
 {% block content %}
-<h1 class="h4">Schedules</h1>
-<p class="small text-body-secondary">A worker (<code>mast worker</code>, or the one in mastd) puts the job of a schedule in the queue when its cron expression is due (times in UTC). A job of a schedule runs as <code>schedule:NAME</code> with the permissions of its user (<em>Runs as</em>: you, unless you name another user, which needs <code>x</code> on <code>mast/users/NAME</code>), checked each time that it is queued, and is skipped while the job of its last run still waits or runs. A command that talks to appliances needs a stored credential: choose the appliances and the credential in the bar above.</p>
-<div class="alert alert-danger d-none" role="alert" data-error></div>
-<div class="alert alert-success d-none" role="status" data-notice></div>
-<div class="table-responsive">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Name</th><th>Command</th><th>Runs as</th><th>When (UTC)</th><th>Next run</th><th>Last run</th><th>State</th><th></th></tr></thead>
-        <tbody data-schedule-rows><tr><td colspan="8" class="text-body-secondary">Loading…</td></tr></tbody>
-    </table>
-</div>
+{% set help %}A worker (<code>mast worker</code>, or the one in mastd) puts the job of a schedule in the queue when its cron expression is due (times in UTC). A job of a schedule runs as <code>schedule:NAME</code> with the permissions of its user (<em>Runs as</em>: you, unless you name another user, which needs <code>x</code> on <code>mast/users/NAME</code>), checked each time that it is queued, and is skipped while the job of its last run still waits or runs. A command that talks to appliances needs a stored credential: choose the appliances and the credential in the bar above.{% endset %}
+{{ ui.page_header("Schedules", crumbs=[("Admin", "/admin")], help=help) }}
+{{ ui.alerts() }}
+{{ ui.table(["Name", "Command", "Runs as", "When (UTC)", "Next run", "Last run", "State", ""], body="data-schedule-rows", name="schedules", filter=true) }}
 
-<h2 class="h5 mt-4" data-editor-title>Add a schedule</h2>
+<h2 class="h6 mast-section-title" data-editor-title>Add a schedule</h2>
 <form class="row g-2" data-schedule-form autocomplete="off" novalidate>
     <input type="hidden" name="original">
     <div class="col-12 col-sm-6 col-lg-3">

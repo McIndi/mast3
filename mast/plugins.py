@@ -171,7 +171,8 @@ class Kind(object):
     """
     _class_: `mast.plugins.Kind(name, title, extends=None,
     capabilities=(), attributes=(), endpoints=(), version=1,
-    credential_types=(), credential_test=None, scope="scope")`
+    credential_types=(), credential_test=None, scope="scope",
+    connectivity_test=None, terminal=None)`
 
     A kind of target that a plugin gives.
 
@@ -209,6 +210,9 @@ class Kind(object):
     returns a table with a row for each target (`target` or
     `appliance`, and `works`, or columns of `yes` and `no`, `firmware`
     and `problem`).
+    * `terminal`: `module:attribute` of the `mast.terminal.shell.Shell`
+    of its targets on the Terminal page of the web UI, if they have
+    one. An extension without one has that of the kind that it extends.
     """
     name: str
     title: str
@@ -221,6 +225,7 @@ class Kind(object):
     credential_test: str = None
     scope: str = "scope"
     connectivity_test: str = None
+    terminal: str = None
 
 
 # The kinds of target of core itself, which no plugin may give: a TCP or

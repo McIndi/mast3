@@ -1,9 +1,8 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Log in · MAST{% endblock %}
 {% block content %}
-<section class="card mast-narrow mx-auto">
-    <div class="card-body">
-        <h1 class="h4">Log in</h1>
+{% call ui.narrow_card("Log in") %}
         {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
         <form method="post" action="/login">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -18,6 +17,5 @@
             </div>
             <button class="btn btn-primary" type="submit">Log in</button>
         </form>
-    </div>
-</section>
+{% endcall %}
 {% endblock %}

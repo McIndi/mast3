@@ -20,8 +20,8 @@ from mast import roots
 from mast.web.page import Page
 
 DISTRIBUTION = "mcindi-mast-datapower"
-PAGES = ("mast_datapower.ssh.page:page",)
-PAGE_PACKAGES = ("mast_datapower.ssh",)
+PAGES = ()
+PAGE_PACKAGES = ()
 
 
 def _installed():

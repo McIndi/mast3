@@ -1,5 +1,8 @@
 // Calls to the JSON API of the web UI (/api/v1). Every call that is not a
 // GET sends the CSRF token of the session in the X-CSRF-Token header.
+// It also brings the shared custom elements (components.js) to each page
+// that uses it.
+export {conceal, dataTable, reveal, time} from "./components.js";
 
 export const CSRF = document.querySelector('meta[name="csrf-token"]').content;
 

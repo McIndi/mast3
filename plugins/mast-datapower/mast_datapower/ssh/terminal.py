@@ -8,10 +8,11 @@
 """
 _module_: `mast_datapower.ssh.terminal`
 
-The command `ssh.terminal`: the job that records a session of the
-Terminal page (`mast_datapower.ssh.sessions`). The web server makes the
-job and does it itself; it is not offered on the Commands page, and no
-worker runs it.
+The command `datapower.terminal`: the job that records a session of the
+Terminal page (`mast.terminal.sessions`) on appliances, and of `mast
+datapower ssh` with a stored credential. The web server makes the job
+and does it itself; it is not offered in the command dialog, and no
+worker runs it. Who may run it may open a terminal on the appliances.
 """
 from mast.cli import Cli, Option, Params
 from mast_datapower.plugin_utils.params import APPLIANCES, STORED_CREDENTIAL

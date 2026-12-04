@@ -1,17 +1,14 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Users · Admin · MAST{% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/admin-users.js') }}"></script>{% endblock %}
 {% block content %}
-<h1 class="h4">Users</h1>
-<div class="alert alert-danger d-none" role="alert" data-error></div>
-<div class="alert alert-success d-none" role="status" data-notice></div>
-<div class="table-responsive">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>User</th><th>Groups</th><th>State</th><th>Last login</th><th></th></tr></thead>
-        <tbody data-user-rows><tr><td colspan="5" class="text-body-secondary">Loading…</td></tr></tbody>
-    </table>
-</div>
-<h2 class="h5 mt-4">Add a user</h2>
+{% call ui.page_header("Users", crumbs=[("Admin", "/admin")]) %}
+    <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#user-editor">Add a user</button>
+{% endcall %}
+{{ ui.alerts() }}
+{{ ui.table(["User", "Groups", "State", "Last login", ""], body="data-user-rows", name="users", filter=true) }}
+{% call ui.drawer("user-editor", "Add a user") %}
 <form class="row g-2 align-items-end" data-add-user autocomplete="off">
     <div class="col-12 col-sm-4 col-lg-3">
         <label class="form-label small" for="new-name">Name</label>
@@ -32,4 +29,5 @@
     </div>
     <p class="form-text col-12 mb-0">The user chooses their own password at the first login. At least {{ min_length }} characters. What a user may do is the permission sets of their groups (<code>mast groups</code>, <code>mast permissions</code>).</p>
 </form>
+{% endcall %}
 {% endblock %}

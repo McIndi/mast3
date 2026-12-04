@@ -283,3 +283,21 @@ def put_file(params: PutFile):
         say("Put {} on {}".format(os.path.basename(params.file_in),
                                   target.name))
     return Text("done")
+
+
+class Terminal(Params):
+    targets: list[str] = Option(
+        default_factory=list, short="a", widget="appliances", target=True,
+        help="The devices or hosts of the session.")
+    credential: str | None = Option(
+        None, widget="stored_credential",
+        help="The stored credential of the session, if it has one.")
+
+
+@cli.command("terminal", effect="change", exclusive=False, passive=True,
+             internal=True)
+def terminal(params: Terminal):
+    """A session of the Terminal page on devices or hosts. The web
+server records it; it cannot be run as a command."""
+    raise RuntimeError("conformance.terminal is the record of a session "
+                       "of the Terminal page; only the web server runs it.")

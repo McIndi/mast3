@@ -1,20 +1,17 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Targets · Admin · MAST{% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/admin-targets.js') }}"></script>{% endblock %}
 {% block content %}
-<h1 class="h4">Targets</h1>
-<p class="small text-body-secondary">A target has a base kind (see Admin → Plugins), the attributes of that kind, and extensions of other kinds. Each endpoint (a port that MAST connects to) is checked by a certificate authority, a pinned certificate or host key, or not at all. When the address or a port changes, a pin must be reviewed before MAST connects again. <code>mast targets</code> does the same.</p>
-<div class="alert alert-danger d-none" role="alert" data-error></div>
-<div class="alert alert-success d-none" role="status" data-notice></div>
-<div class="table-responsive">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Name</th><th>Kind</th><th>Address</th><th>Trust</th><th>Fleets</th><th></th></tr></thead>
-        <tbody data-target-rows><tr><td colspan="6" class="text-body-secondary">Loading…</td></tr></tbody>
-    </table>
-</div>
+{% set help %}A target has a base kind (see Admin → Plugins), the attributes of that kind, and extensions of other kinds. Each endpoint (a port that MAST connects to) is checked by a certificate authority, a pinned certificate or host key, or not at all. When the address or a port changes, a pin must be reviewed before MAST connects again. <code>mast targets</code> does the same.{% endset %}
+{% call ui.page_header("Targets", crumbs=[("Admin", "/admin")], help=help) %}
+    <button class="btn btn-sm btn-primary" type="button" data-drawer-add>Add a target</button>
+{% endcall %}
+{{ ui.alerts() }}
+{{ ui.table(["Name", "Kind", "Address", "Trust", "Fleets", ""], body="data-target-rows", name="targets", filter=true) }}
 
-<section class="d-none mt-3" data-trust-panel aria-live="polite">
-    <h2 class="h6" data-trust-title>Trust</h2>
+{% call ui.drawer("trust-drawer", "Trust", title_attr="data-trust-title") %}
+<section data-trust-panel aria-live="polite">
     <p class="small text-body-secondary">MAST connected to each endpoint, without a credential, and shows what it found. Compare it with what the target itself shows (on its console, or by someone you trust) before you pin it: from then on MAST sends credentials only to this certificate or host key.</p>
     <div class="row g-3" data-trust-cards></div>
     <div class="mt-2 d-flex flex-wrap gap-1">
@@ -22,8 +19,9 @@
         <button class="btn btn-sm btn-outline-secondary" type="button" data-trust-close>Close</button>
     </div>
 </section>
+{% endcall %}
 
-<h2 class="h5 mt-4" data-editor-title>Add a target</h2>
+{% call ui.drawer("target-editor", "Add a target", title_attr="data-editor-title") %}
 <form class="row g-2" data-target-form autocomplete="off">
     <input type="hidden" name="original">
     <div class="col-12 col-sm-6 col-lg-3">
@@ -57,7 +55,7 @@
     </div>
 </form>
 
-<section class="d-none mt-3" data-extensions>
+<section class="d-none mt-4" data-extensions>
     <h3 class="h6">Extensions</h3>
     <ul class="list-unstyled small" data-extension-list></ul>
     <form class="row g-2" data-extension-form autocomplete="off">
@@ -73,14 +71,10 @@
         <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="submit">Add the extension</button></div>
     </form>
 </section>
+{% endcall %}
 
-<h2 class="h5 mt-5">Fleets</h2>
-<div class="table-responsive">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Name</th><th>Kind</th><th>Production</th><th>Targets</th><th>Description</th><th></th></tr></thead>
-        <tbody data-fleet-rows></tbody>
-    </table>
-</div>
+<h2 class="h6 mast-section-title">Fleets</h2>
+{{ ui.table(["Name", "Kind", "Production", "Targets", "Description", ""], body="data-fleet-rows", name="fleets") }}
 <form class="row g-2 align-items-end" data-fleet-form autocomplete="off">
     <div class="col-12 col-sm-4 col-lg-3">
         <label class="form-label small" for="f-name">New fleet</label>

@@ -869,7 +869,7 @@ class TestCryptoPage(WebCase):
         self.assertIn("soon", names)
         answer = self.client.get("/api/v1/crypto/export?format=xlsx")
         book = openpyxl.load_workbook(io.BytesIO(answer.data))
-        self.assertEqual(book.sheetnames[0], "Certificates")
+        self.assertEqual(book.sheetnames[:2], ["Summary", "Certificates"])
         answer = self.client.get("/api/v1/crypto/export?format=csv")
         found = list(csv.reader(io.StringIO(answer.get_data(as_text=True))))
         self.assertEqual(sorted(r[2] for r in found[1:]), ["old", "soon"])
@@ -1039,9 +1039,10 @@ class TestCryptoPage(WebCase):
         answer = self.call("POST", "/crypto/schedule",
                            {"credential": "collector", "hour": 3},
                            client=admin)
-        self.assertEqual(answer.get_json(), {"schedule": "crypto-inventory",
-                                             "cron": "0 3 * * *",
-                                             "enabled": True})
+        self.assertEqual({k: answer.get_json()[k]
+                          for k in ("schedule", "cron", "enabled")},
+                         {"schedule": "crypto-inventory",
+                          "cron": "0 3 * * *", "enabled": True})
         self.assertEqual(self.call("POST", "/crypto/schedule",
                                    {"credential": "collector", "hour": 30},
                                    client=admin).status_code, 422)
@@ -1053,6 +1054,81 @@ class TestCryptoPage(WebCase):
         self.assertIsNone(self.call("GET", "/crypto/overview",
                                     client=self.as_role("viewer"))
                           .get_json()["schedules"][0]["credential"])
+
+    def test_each_target_is_read_with_its_own_credential(self):
+        # dp2 has a second credential, bound to it only (as a fleet of
+        # another kind would have its own)
+        credentials.create("dp2-reader", "reader", "Read-0nly-pass",
+                           "collect", ["dp2"], principal=ADMIN)
+        credentials.create("changer", "admin", "Ch4nge-pass-1", "change",
+                           ["dp1", "dp2"], principal=ADMIN)
+        operator = self.as_role("operator")
+        rows = {row["name"]: row for row in self.call(
+            "GET", "/crypto/overview", client=operator)
+            .get_json()["appliances"]}
+        # Only the credentials for collecting that are bound to it; the
+        # only one is chosen, two are left to the user
+        self.assertEqual((rows["dp1"]["credentials"],
+                          rows["dp1"]["credential"]),
+                         (["collector"], "collector"))
+        self.assertEqual((rows["dp2"]["credentials"],
+                          rows["dp2"]["credential"]),
+                         (["collector", "dp2-reader"], None))
+        self.assertEqual(rows["dp1"]["kind"], "datapower")
+        # A viewer is not offered any
+        self.assertIsNone(self.call("GET", "/crypto/overview",
+                                    client=self.as_role("viewer"))
+                          .get_json()["appliances"][0]["credentials"])
+        # One job for each credential, with its targets
+        answer = self.call("POST", "/crypto/run", {"targets": {
+            "dp1": "collector", "dp2": "dp2-reader"}}, client=operator)
+        self.assertEqual(answer.status_code, 202, answer.get_json())
+        found = sorted((jobs.get(i).params["credential"],
+                        jobs.get(i).params["targets"])
+                       for i in answer.get_json()["job_ids"])
+        self.assertEqual(found, [("collector", ["dp1"]),
+                                 ("dp2-reader", ["dp2"])])
+        # A target left without a credential is not read; none at all is
+        # refused, and so is a credential that is not bound to it
+        answer = self.call("POST", "/crypto/run", {"targets": {
+            "dp1": "", "dp2": "collector"}}, client=operator)
+        self.assertEqual(len(answer.get_json()["job_ids"]), 1)
+        self.assertEqual(self.call("POST", "/crypto/run", {"targets": {
+            "dp1": ""}}, client=operator).status_code, 422)
+        self.assertEqual(self.call("POST", "/crypto/run", {"targets": [
+            "dp1"]}, client=operator).status_code, 422)
+        self.assertIn(self.call("POST", "/crypto/run", {"targets": {
+            "dp1": "dp2-reader"}}, client=operator).status_code,
+            (403, 422))
+        # Every day: a schedule for each credential; the old one of every
+        # target is turned off
+        admin = self.as_role("admin")
+        self.call("POST", "/crypto/schedule", {"credential": "collector"},
+                  client=admin)
+        answer = self.call("POST", "/crypto/schedule", {"targets": {
+            "dp1": "collector", "dp2": "dp2-reader"}}, client=admin)
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        found = {s["name"]: s for s in self.call(
+            "GET", "/crypto/overview", client=admin).get_json()["schedules"]}
+        self.assertEqual(
+            {name: (s["enabled"], s["credential"], s["targets"])
+             for name, s in found.items()},
+            {"crypto-inventory": (False, "collector", ["dp1", "dp2"]),
+             "crypto-inventory-collector": (True, "collector", ["dp1"]),
+             "crypto-inventory-dp2-reader": (True, "dp2-reader", ["dp2"])})
+        # The schedule's choice comes back as the choice of each target
+        rows = {row["name"]: row for row in self.call(
+            "GET", "/crypto/overview", client=operator)
+            .get_json()["appliances"]}
+        self.assertEqual(rows["dp2"]["credential"], "dp2-reader")
+        # Moving dp2 to the other credential turns its old schedule off
+        self.call("POST", "/crypto/schedule", {"targets": {
+            "dp1": "collector", "dp2": "collector"}}, client=admin)
+        found = {s["name"]: s for s in self.call(
+            "GET", "/crypto/overview", client=admin).get_json()["schedules"]}
+        self.assertEqual(found["crypto-inventory-collector"]["targets"],
+                         ["dp1", "dp2"])
+        self.assertFalse(found["crypto-inventory-dp2-reader"]["enabled"])
 
     def test_the_pqc_readiness_of_the_overview(self):
         from mast.crypto import probe
@@ -1154,8 +1230,8 @@ class TestCryptoPage(WebCase):
             ["crypto-probe"])
 
     def test_the_status_shows_the_posture(self):
-        """The Status page shows the posture next to the health, as the
-        Appliances page did, to the users who may read the crypto
+        """The Targets page and the page of a target show the posture
+        next to the health, to the users who may read the crypto
         inventory of the target."""
         self.login("viewer")
         rows = {s["target"]: s for s in self.client.get(
@@ -1166,8 +1242,8 @@ class TestCryptoPage(WebCase):
                          "old")
         one = self.client.get("/api/v1/status/dp1").get_json()
         self.assertEqual(one["crypto"]["score"], 29)
-        page = self.client.get("/status/dp1").get_data(as_text=True)
-        self.assertIn("Crypto posture:", page)
+        page = self.client.get("/targets/dp1").get_data(as_text=True)
+        self.assertIn("<dt>Crypto posture</dt>", page)
         # The status, but not the crypto inventory
         from mast import permissions
         from mast.auth import users
@@ -1185,6 +1261,7 @@ class TestCryptoPage(WebCase):
         rows = {s["target"]: s for s in self.client.get(
             "/api/v1/status").get_json()["statuses"]}
         self.assertIsNone(rows["dp1"]["crypto"])
-        page = self.client.get("/status/dp1").get_data(as_text=True)
-        self.assertNotIn("Crypto posture:", page)
+        page = self.client.get("/targets/dp1").get_data(as_text=True)
+        self.assertIn("mast-health-", page)
+        self.assertNotIn("<dt>Crypto posture</dt>", page)
 

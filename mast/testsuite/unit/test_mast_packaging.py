@@ -31,12 +31,12 @@ import mast
 
 # The pages of the web UI of core (a plugin's manifest names its own)
 EXPECTED_WEB_PAGES = (
+    "mast.web.pages.overview:page",
     "mast.web.pages.jobs:page",
-    "mast.web.pages.commands:page",
     "mast.web.pages.targets:page",
-    "mast.web.pages.status:page",
     "mast.web.pages.admin:page",
     "mast.crypto.page:page",
+    "mast.terminal.page:page",
 )
 
 EXPECTED_DAEMON_PLUGINS = {
@@ -47,7 +47,7 @@ EXPECTED_DAEMON_PLUGINS = {
 
 # The packages of core whose pages of the web UI have templates and
 # static files
-PAGE_PACKAGES = ("mast.crypto",)
+PAGE_PACKAGES = ("mast.crypto", "mast.terminal")
 
 
 # The distribution of core (step 1); each plugin is a distribution of
@@ -196,7 +196,11 @@ class TestMASTPackaging(unittest.TestCase):
             for page in manifest.pages)
         for target in pages:
             with self.subTest(page=target):
-                self.assertIsInstance(roots.load(target), Page)
+                page = roots.load(target)
+                # A Page, or a function that makes it
+                if not isinstance(page, Page):
+                    page = page()
+                self.assertIsInstance(page, Page)
 
     def test_every_entry_point_loads(self):
         for name, ep in _entry_points("mastd_plugin").items():

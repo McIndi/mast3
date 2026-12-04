@@ -16,9 +16,10 @@ from mast.cli import Cli, Option, Params, Table, say
 from mast.cli.results import current_identity
 from mast_linux import host as hosts
 from mast_linux import status
+from mast_linux.terminal import Terminal
 
 __all__ = ["cli", "LinuxParams", "get_status", "check_credentials",
-           "collect_crypto"]
+           "collect_crypto", "terminal"]
 
 cli = Cli(
     description="Linux hosts: their status, the test of a credential and "
@@ -193,3 +194,13 @@ mode and size. mast crypto inventory runs this for each Linux host."""
                      error or ""])
     return _Rows(("target", "snapshot", "assets", "problems", "findings",
                   "problem"), rows)
+
+
+@cli.command("terminal", effect="change", exclusive=False, passive=True,
+             internal=True)
+def terminal(params: Terminal):
+    """A session of the Terminal page of the web UI on Linux hosts: its
+lines and the answers of the hosts. The web server records it; it
+cannot be run as a command."""
+    raise RuntimeError("linux.terminal is the record of a session of the "
+                       "Terminal page; only the web server runs it.")

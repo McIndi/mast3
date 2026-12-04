@@ -136,8 +136,9 @@ $("cancel").addEventListener("click", async () => {
 });
 
 // "Edit and run again" opens the form of the command, filled in with the
-// parameters of this job (commands.js, ?from=JOB). Only for a user who may
-// submit, and a command that the Commands page has.
+// parameters of this job, in the command dialog (command-dialog.js,
+// data-run-job). Only for a user who may submit, and a command that can be
+// run from the web UI.
 async function offerRerun(job) {
     if (!job || !me.may.submit) return;
     try {
@@ -146,7 +147,7 @@ async function offerRerun(job) {
         return;
     }
     const link = $("rerun");
-    link.href = "/commands?from=" + encodeURIComponent(jobId) + "#" + encodeURIComponent(job.command);
+    link.dataset.runJob = jobId;
     link.classList.remove("d-none");
 }
 

@@ -1,5 +1,83 @@
-/* The few styles of the web UI that Bootstrap does not have. The Content
-   Security Policy allows no inline style, so every style is here. */
+/* The styles of the web UI that Bootstrap does not have. The Content
+   Security Policy allows no inline style, so every style is here. The
+   shared pieces of the pages (templates/_components.html and
+   static/js/components.js) are styled in the first part; plugins use the
+   same classes. */
+
+/* Density: a smaller body text, so that tables show more rows */
+:root {
+    --bs-body-font-size: 0.875rem;
+    --mast-topbar-height: 3rem;
+    --mast-sidebar-width: 12.5rem;
+    --mast-gap: 1rem;
+}
+
+/* The frame: the top bar, the sidebar and the content */
+.mast-topbar { position: sticky; top: 0; z-index: 1030; min-height: var(--mast-topbar-height); padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.mast-topbar .navbar-brand { font-size: 1.1rem; }
+.mast-body { display: flex; min-height: calc(100vh - var(--mast-topbar-height)); }
+.mast-content { flex: 1 1 auto; min-width: 0; }
+.mast-main { padding: var(--mast-gap) 1.25rem; }
+
+.mast-sidebar .offcanvas-body { flex-direction: column; padding: 0.5rem; }
+.mast-sidebar .nav-link { padding: 0.3rem 0.65rem; border-radius: var(--bs-border-radius); color: var(--bs-body-color); }
+.mast-sidebar .nav-link:hover, .mast-sidebar .nav-link:focus-visible { background-color: var(--bs-secondary-bg); }
+.mast-sidebar .nav-link.active { background-color: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); font-weight: 600; }
+.mast-nav-group > .nav { margin: 0.1rem 0 0.35rem 0.85rem; padding-left: 0.35rem; border-left: 1px solid var(--bs-border-color); }
+@media (min-width: 768px) {
+    .mast-sidebar {
+        flex: 0 0 var(--mast-sidebar-width); width: var(--mast-sidebar-width);
+        position: sticky; top: var(--mast-topbar-height); height: calc(100vh - var(--mast-topbar-height));
+        overflow-y: auto; border-right: 1px solid var(--bs-border-color); background-color: var(--bs-tertiary-bg);
+    }
+}
+
+/* The header of a page: breadcrumbs, title, actions, and its help */
+.mast-page-header { margin-bottom: 0.75rem; }
+.mast-page-header .breadcrumb { margin-bottom: 0.15rem; font-size: 0.8125rem; }
+.mast-page-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-height: 2rem; }
+.mast-page-title h1 { font-size: 1.25rem; font-weight: 600; margin: 0; }
+.mast-page-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.mast-page-actions .form-select, .mast-page-actions .form-control { width: auto; }
+.mast-help-toggle {
+    width: 1.35rem; height: 1.35rem; padding: 0; line-height: 1; font-size: 0.75rem; font-weight: 700;
+    border: 1px solid var(--bs-border-color); border-radius: 50%; background: none; color: var(--bs-secondary-color);
+}
+.mast-help-toggle:hover, .mast-help-toggle[aria-expanded="true"] { color: var(--bs-info-text-emphasis); border-color: var(--bs-info-border-subtle); }
+.mast-help {
+    margin-top: 0.5rem; padding: 0.5rem 0.75rem; max-width: 80ch; font-size: 0.8125rem;
+    border-left: 3px solid var(--bs-info-border-subtle); background-color: var(--bs-tertiary-bg);
+}
+.mast-help p:last-child { margin-bottom: 0; }
+
+/* A part of a page */
+.mast-section { margin-top: 1.5rem; }
+.mast-section > h2 { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
+
+/* Tables: numbers in columns, a header that stays when the table scrolls */
+.mast-table-wrap { overflow-x: auto; margin-bottom: var(--mast-gap); border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); }
+.mast-table-wrap.mast-scroll { overflow-y: auto; max-height: calc(100vh - 14rem); }
+.mast-table { margin-bottom: 0; font-variant-numeric: tabular-nums; }
+.mast-table > thead > tr > th {
+    position: sticky; top: 0; z-index: 1; white-space: nowrap;
+    font-size: 0.8125rem; font-weight: 600; background-color: var(--bs-tertiary-bg);
+}
+.mast-table > tbody > tr:last-child > td { border-bottom-width: 0; }
+mast-time { white-space: nowrap; }
+mast-table { display: block; margin-bottom: var(--mast-gap); }
+mast-table > .mast-table-wrap { margin-bottom: 0; }
+.mast-table-filter { max-width: 18rem; margin-bottom: 0.5rem; }
+.mast-table-count { font-size: 0.75rem; color: var(--bs-secondary-color); margin-top: 0.2rem; }
+.mast-table-count:empty { display: none; }
+
+/* The target bar: one line until it is opened */
+.mast-targetbar > summary { list-style: none; cursor: pointer; padding: 0.3rem 1.25rem; font-size: 0.8125rem; }
+.mast-targetbar > summary::-webkit-details-marker { display: none; }
+.mast-targetbar > summary::before { content: "\25B8"; display: inline-block; width: 1em; color: var(--bs-secondary-color); }
+.mast-targetbar[open] > summary::before { content: "\25BE"; }
+.mast-targetbar > form { padding: 0 1.25rem 0.5rem; }
+
+/* Pages that are not part of the app: log in, set up */
 .mast-narrow { max-width: 28rem; }
 
 .mast-pre {
@@ -14,12 +92,30 @@
 
 .mast-events { max-height: 22rem; overflow-y: auto; min-height: 3rem; }
 
-.mast-command-list { max-height: 70vh; overflow-y: auto; }
-@media (max-width: 767.98px) {
-    .mast-command-list { max-height: 30vh; border-bottom: 1px solid var(--bs-border-color); }
+/* The command dialog (command-dialog.js): a list of commands in columns,
+   each with the first line of what it does */
+.mast-command-dialog .modal-title { font-size: 1.1rem; margin: 0; }
+.mast-command-dialog .mast-targetbar { padding: 0.5rem 1rem; }
+.mast-command-search { flex: 1 1 18rem; }
+.mast-command-list { columns: 2 22rem; column-gap: 1.5rem; }
+.mast-command-group {
+    break-after: avoid; font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.03em; color: var(--bs-secondary-color); margin: 0.75rem 0 0.25rem;
+}
+.mast-command-group:first-child { margin-top: 0; }
+.mast-command-item {
+    display: block; width: 100%; text-align: start; break-inside: avoid;
+    padding: 0.3rem 0.5rem; border: 0; border-radius: var(--bs-border-radius);
+    background: none; color: var(--bs-body-color);
+}
+.mast-command-item:hover, .mast-command-item:focus-visible { background-color: var(--bs-tertiary-bg); }
+.mast-command-name { display: block; font-weight: 500; }
+.mast-command-doc {
+    display: block; font-size: 0.8em; color: var(--bs-secondary-color);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-.mast-help { white-space: pre-wrap; }
+.mast-help-text { white-space: pre-wrap; }
 
 .mast-target-chip .btn-close { font-size: 0.6rem; }
 
@@ -31,11 +127,11 @@
 .mast-result pre { white-space: pre-wrap; word-break: break-word; }
 
 .mast-sort { background: none; border: 0; padding: 0; font-weight: 600; color: inherit; }
-.mast-sort[aria-sort="ascending"]::after { content: " \25B2"; font-size: 0.7em; }
-.mast-sort[aria-sort="descending"]::after { content: " \25BC"; font-size: 0.7em; }
+th[aria-sort="ascending"] > .mast-sort::after { content: " \25B2"; font-size: 0.7em; }
+th[aria-sort="descending"] > .mast-sort::after { content: " \25BC"; font-size: 0.7em; }
 .mast-cell { white-space: pre-wrap; word-break: break-word; }
 
-/* The Status page (mast.web.pages.status) */
+/* Health, on the Status pages and wherever a target is shown */
 .mast-health-ok { background-color: var(--bs-success); color: #fff; }
 .mast-health-warn { background-color: var(--bs-warning); color: #000; }
 .mast-health-critical { background-color: var(--bs-danger); color: #fff; }
@@ -44,3 +140,70 @@
 .mast-spark { width: 120px; height: 28px; display: block; }
 .mast-chart { width: 320px; height: 120px; display: block; }
 .mast-chart text { font-size: 9px; fill: currentColor; opacity: 0.7; }
+.mast-section-title { margin-top: 1.5rem; font-weight: 600; }
+
+/* A drawer (the drawer macro): the editor of a row, next to its table.
+   Its form fields take half of its width, or all of it. */
+.mast-drawer.offcanvas-end { --bs-offcanvas-width: min(46rem, 100vw); }
+.mast-drawer .offcanvas-title { font-size: 1.1rem; font-weight: 600; }
+.mast-drawer .row > * { width: 100%; }
+@media (min-width: 576px) {
+    .mast-drawer .row > [class*="col-sm-"], .mast-drawer .row > [class*="col-lg-"], .mast-drawer .row > .col-6 { width: 50%; }
+}
+.mast-drawer .mast-section-title:first-child, .mast-drawer h3:first-child { margin-top: 0; }
+
+/* The alerts of a page (the alerts macro), above the drawers */
+.mast-alerts { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); z-index: 1060; width: min(40rem, calc(100vw - 2rem)); }
+.mast-alerts .alert { margin-bottom: 0.5rem; box-shadow: var(--bs-box-shadow); }
+
+/* Facts (the facts of a target): label over value, in columns */
+.mast-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.6rem 1.5rem; margin-bottom: 1rem; }
+.mast-fact dt { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--bs-secondary-color); }
+.mast-fact dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The filter of the Targets page by health */
+.mast-health-filter { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
+.mast-spark-cell { width: 128px; }
+
+/* The charts of a target fill the width, two or more side by side */
+.mast-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
+.mast-charts figure { margin: 0; }
+.mast-charts .mast-chart { width: 100%; height: auto; }
+
+/* A dashboard (the Overview page): tiles of counts, then cards */
+.mast-stats { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: var(--mast-gap); }
+.mast-stat {
+    display: flex; flex-direction: column; min-width: 7.5rem; padding: 0.5rem 0.85rem;
+    border: 1px solid var(--bs-border-color); border-left-width: 4px; border-radius: var(--bs-border-radius);
+    color: var(--bs-body-color); text-decoration: none; background-color: var(--bs-body-bg);
+}
+a.mast-stat:hover { background-color: var(--bs-tertiary-bg); }
+.mast-stat-value { font-size: 1.5rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.mast-stat-label { font-size: 0.75rem; color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: 0.03em; }
+.mast-stat-ok { border-left-color: var(--bs-success); }
+.mast-stat-warn { border-left-color: var(--bs-warning); }
+.mast-stat-critical { border-left-color: var(--bs-danger); }
+.mast-stat-unreachable { border-left-color: var(--bs-dark); }
+.mast-stat-unknown { border-left-color: var(--bs-secondary); }
+.mast-stat-zero { opacity: 0.55; }
+.mast-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: var(--mast-gap); align-items: start; }
+@media (max-width: 575.98px) { .mast-grid { grid-template-columns: 1fr; } }
+.mast-card .card-header { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; }
+.mast-card .card-header h2 { font-size: 0.95rem; font-weight: 600; margin: 0; }
+.mast-card .card-header h2 a { color: inherit; text-decoration: none; }
+.mast-card .card-header h2 a:hover { text-decoration: underline; }
+.mast-card .card-body { padding: 0.5rem 0.75rem; }
+.mast-card .mast-table-wrap { border: 0; margin-bottom: 0; }
+
+/* Selectable tables and their action bar */
+.mast-table .mast-select { width: 2rem; }
+.mast-actionbar {
+    position: sticky; top: calc(var(--mast-topbar-height) + 0.25rem); z-index: 3;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+    padding: 0.4rem 0.75rem; margin-bottom: 0.5rem;
+    border: 1px solid var(--bs-primary-border-subtle); border-radius: var(--bs-border-radius);
+    background-color: var(--bs-primary-bg-subtle);
+}
+.mast-actionbar[hidden] { display: none; }
+.mast-fleet { padding: 0.6rem 0; border-bottom: 1px solid var(--bs-border-color); }
+.mast-fleet:first-child { padding-top: 0; }

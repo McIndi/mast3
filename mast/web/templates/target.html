@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% import "_components.html" as ui %}
+{% block title %}{{ name }} · Targets · MAST{% endblock %}
+{% block scripts %}{% if status and may_history %}<script type="module" src="{{ url_for('static', filename='js/status-target.js') }}"></script>{% endif %}{% endblock %}
+{% block content %}
+{% set kind = (row.kind if row else status.kind) %}
+{% set fleets = (row.fleets if row else status.fleets) %}
+{% set after %}{% if status %}{{ ui.health(status.health) }} {% endif %}<span class="small text-body-secondary">{{ kind }}{% if fleets %} · {{ fleets|join(", ") }}{% endif %}</span>{% endset %}
+<div data-target="{{ name }}">
+{% call ui.page_header(name, crumbs=[("Targets", "/targets")], after_title=after) %}
+    <a class="btn btn-sm btn-outline-secondary" href="/jobs?appliance={{ name|urlencode }}">Jobs</a>
+    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ name }}" data-run-kinds="{{ (row.is_a if row else [kind])|join(' ') }}">Run a command</button>{% endif %}
+    {% if nav_pages|selectattr("name", "equalto", "admin")|list %}<a class="btn btn-sm btn-outline-secondary" href="/admin/targets?targets.q={{ name|urlencode }}">Edit</a>{% endif %}
+{% endcall %}
+</div>
+{{ ui.alerts(notice=false) }}
+
+<dl class="mast-facts">
+    {% if row %}
+    {% call ui.fact("Address") %}<span class="font-monospace">{{ row.address }}</span>{% endcall %}
+    {% if row.extensions %}{% call ui.fact("Extensions") %}{{ row.extensions|join(", ") }}{% endcall %}{% endif %}
+    {% call ui.fact("Last collection") %}{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(row.last_collection) }}{% endcall %}
+    {% call ui.fact("Crypto inventory") %}{% if row.inventory %}{{ row.inventory.completeness or "" }} · {{ ui.time(row.inventory.collected_at) }}{% else %}<span class="text-body-secondary">none</span>{% endif %}{% endcall %}
+    {% for item in row.status if item.provider != "core" %}{% call ui.fact(item.provider) %}{{ item.summary or "" }}{% endcall %}{% endfor %}
+    {% endif %}
+    {% if status %}
+    {% if status.reasons %}{% call ui.fact("Why") %}{{ status.reasons|join("; ") }}{% endcall %}{% endif %}
+    {% call ui.fact("Polled") %}{{ ui.time(status.collected_at) }}{% if status.polled_by %} <span class="text-body-secondary">by {{ status.polled_by }}, every {{ status.every_minutes }} min{% if status.credential %}, with {{ status.credential }}{% endif %}</span>{% endif %}{% endcall %}
+    {% if status.last_ok_at and status.last_ok_at != status.collected_at %}{% call ui.fact("Last read") %}{{ ui.time(status.last_ok_at) }}{% endcall %}{% endif %}
+    {% if status.crypto %}{% call ui.fact("Crypto posture") %}{{ ui.posture(status.crypto) }}{% endcall %}{% endif %}
+    {% for fact_name, value in (status.facts or {})|dictsort %}{% call ui.fact(fact_name) %}{{ value }}{% endcall %}{% endfor %}
+    {% endif %}
+    {% if row and row.errors %}{% call ui.fact("Errors") %}<span class="text-danger">{% for error in row.errors %}<div>{{ error }}</div>{% endfor %}</span>{% endcall %}{% endif %}
+</dl>
+
+{% if status %}
+{% if may_history %}
+<div class="mast-section">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <h2 class="h6 mb-0 me-auto">Charts</h2>
+        <label class="small text-body-secondary" for="s-hours">Range</label>
+        <select class="form-select form-select-sm w-auto" id="s-hours" data-hours>
+            <option value="1" selected>1 hour</option><option value="6">6 hours</option><option value="24">1 day</option>
+            <option value="168">7 days</option><option value="744">31 days</option><option value="2160">90 days</option><option value="9600">400 days</option>
+        </select>
+    </div>
+    <div class="mast-charts" data-charts></div>
+</div>
+{% endif %}
+{% if panel %}<section class="mast-section" aria-label="Detail of the plugin">{{ panel }}</section>{% endif %}
+{% endif %}
+{% if may_submit %}{{ ui.command_dialog() }}{% endif %}
+{% endblock %}

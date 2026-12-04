@@ -1,15 +1,15 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Job {{ job_id[:8] }} · MAST{% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/job.js') }}"></script>{% endblock %}
 {% block content %}
 <div data-job-id="{{ job_id }}">
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <a href="/jobs" class="btn btn-sm btn-outline-secondary">All jobs</a>
-        <h1 class="h4 mb-0 me-auto">Job <code>{{ job_id[:8] }}</code> <span class="badge" data-status></span></h1>
-        <a class="btn btn-sm btn-outline-primary d-none" data-rerun>Edit and run again</a>
+    {% set status %}<span class="badge" data-status></span>{% endset %}
+    {% call ui.page_header("Job " ~ job_id[:8], crumbs=[("Jobs", "/jobs")], after_title=status) %}
+        <button class="btn btn-sm btn-outline-primary d-none" type="button" data-rerun>Edit and run again</button>
         <button class="btn btn-sm btn-outline-danger d-none" type="button" data-cancel>Cancel</button>
-    </div>
-    <div class="alert alert-danger d-none" role="alert" data-error></div>
+    {% endcall %}
+    {{ ui.alerts(notice=false) }}
     <dl class="row small mb-3" data-summary></dl>
     <div class="row g-3">
         <div class="col-12 col-xl-4">
@@ -37,4 +37,5 @@
         </div>
     </div>
 </div>
+{% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}

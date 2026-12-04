@@ -1,32 +1,111 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Targets · MAST{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/target-list.js') }}"></script>{% endblock %}
 {% block content %}
-<h1 class="h4">Targets</h1>
-<p class="small text-body-secondary">Each registered target that you may see: its kind, its fleets, its last collection (the crypto inventory, and the status of its plugin), and its errors. A collection older than {{ stale_hours }} hours is stale. An admin adds targets in Admin → Targets.</p>
+{% set help %}<p>Each target that you may see, or whose status you may read, worst health first. <strong>Health</strong> comes from its last poll and the thresholds of the fleet that polls it: <em>unreachable</em> when the last poll failed, <em>unknown</em> when it was never polled, or not for three intervals of its fleet (a day, for a target that no fleet polls). Admin → Monitoring sets how each fleet is polled.</p>
+<p><strong>Updated</strong> is its last collection: the status, the crypto inventory, and what its plugin says. One older than {{ stale_hours }} hours is stale. An admin adds targets in Admin → Targets. The page refreshes every minute.</p>{% endset %}
+{% call ui.page_header("Targets", help=help) %}
+    <span class="small text-body-secondary" data-updated aria-live="polite"></span>
+    {% if may_list_fleets %}<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#fleet-drawer">Fleets</button>{% endif %}
+    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="">Run a command</button>{% endif %}
+    {% if fleets %}
+    <select class="form-select form-select-sm" data-fleet aria-label="Fleet">
+        <option value="">All fleets</option>
+        {% for fleet in fleets %}<option>{{ fleet }}</option>{% endfor %}
+    </select>
+    {% endif %}
+{% endcall %}
+{{ ui.alerts() }}
 {% if not rows %}
 <p class="text-body-secondary" data-no-targets>There are no targets that you may see.</p>
 {% else %}
-<div class="table-responsive">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Target</th><th>Kind</th><th>Address</th><th>Fleets</th><th>Last collection</th><th>Crypto inventory</th><th>Status</th><th>Errors</th></tr></thead>
-        <tbody data-target-rows>
-        {% for row in rows %}
-            <tr data-target="{{ row.name }}">
-                <td class="font-monospace">{{ row.name }}</td>
-                <td>{{ row.kind }}{% if row.extensions %} <span class="small text-body-secondary">+ {{ row.extensions|join(", ") }}</span>{% endif %}</td>
-                <td class="font-monospace small">{{ row.address }}</td>
-                <td>{{ row.fleets|join(", ") or "—" }}</td>
-                <td data-freshness="{{ row.freshness }}">
-                    {% if row.freshness == "never" %}<span class="badge text-bg-secondary">never</span>
-                    {% else %}<span class="badge {{ "text-bg-success" if row.freshness == "fresh" else "text-bg-warning" }}">{{ row.freshness }}</span> <span class="small">{{ row.last_collection }}</span>{% endif %}
-                </td>
-                <td class="small">{% if row.inventory %}{{ row.inventory.completeness or "" }} · {{ row.inventory.collected_at }}{% else %}—{% endif %}</td>
-                <td class="small">{% for item in row.status %}<div><span class="text-body-secondary">{{ item.provider }}:</span> {{ item.summary or "" }}</div>{% else %}—{% endfor %}</td>
-                <td class="small text-danger">{% for error in row.errors %}<div>{{ error }}</div>{% endfor %}</td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
+{% if may_status %}
+<div class="mast-health-filter" role="group" aria-label="Show the targets of a health" data-refresh="health-counts">
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="" aria-pressed="true">All <span class="badge text-bg-secondary">{{ rows|length }}</span></button>
+    {% set problems = rows|selectattr("health")|rejectattr("health", "equalto", "ok")|list|length %}
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="problems" aria-pressed="false">Not ok <span class="badge text-bg-secondary">{{ problems }}</span></button>
+    {% for health in healths %}{% if counts[health] %}
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="{{ health }}" aria-pressed="false">{{ ui.health(health) }} {{ counts[health] }}</button>
+    {% endif %}{% endfor %}
 </div>
 {% endif %}
+{% set selectable = may_fleets.change or may_fleets.add or may_submit %}
+{% if selectable %}
+{% call ui.action_bar("targets") %}
+    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-selection="targets">Run a command…</button>{% endif %}
+    {% if may_fleets.change or may_fleets.add %}
+    <div class="dropdown">
+        <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Add to fleet</button>
+        <ul class="dropdown-menu" data-add-to-fleet></ul>
+    </div>
+    {% endif %}
+    {% if may_fleets.change %}
+    <div class="dropdown">
+        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Remove from fleet</button>
+        <ul class="dropdown-menu" data-remove-from-fleet></ul>
+    </div>
+    {% endif %}
+{% endcall %}
+{% endif %}
+{% call ui.table(["Target", "Health", "Why", "Values", "Last day", "Crypto", "Kind", "Fleets", "Updated", "Errors"],
+                 body='data-target-rows data-refresh="target-rows"' ~ (' data-history' if may_history else ''), name="targets", filter=true, selectable=selectable) %}
+    {% for row in rows %}
+    <tr data-target="{{ row.name }}" data-health="{{ row.health or '' }}" data-fleets="{{ row.fleets|join(' ') }}" data-is-a="{{ row.is_a|join(' ') }}">
+        <td><a href="/targets/{{ row.name|urlencode }}" class="font-monospace">{{ row.name }}</a></td>
+        <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
+        <td class="small">{{ row.reasons|join("; ") }}</td>
+        <td class="small">{{ row.readings }}{% for item in row.plugins %}{% if row.readings or not loop.first %}<br>{% endif %}<span class="text-body-secondary">{{ item.provider }}:</span> {{ item.summary or "" }}{% endfor %}</td>
+        <td class="mast-spark-cell"{% if row.chart and row.polled_at %} data-spark='{{ row.chart|tojson }}'{% endif %}></td>
+        <td data-sort="{{ row.crypto.score if row.crypto else -1 }}">{{ ui.posture(row.crypto) }}</td>
+        <td>{{ row.kind }}{% if row.extensions %} <span class="small text-body-secondary">+ {{ row.extensions|join(", ") }}</span>{% endif %}</td>
+        <td class="small">{{ row.fleets|join(", ") or "—" }}</td>
+        {% set updated = row.last_collection or row.polled_at %}
+        <td class="small" data-freshness="{{ row.freshness or '' }}">{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(updated) }}</td>
+        <td class="small text-danger">{% for error in row.errors %}<div>{{ error }}</div>{% endfor %}</td>
+    </tr>
+    {% endfor %}
+{% endcall %}
+{{ ui.auto_refresh(60) }}
+{% endif %}
+
+{% if may_list_fleets %}
+{% call ui.drawer("fleet-drawer", "Fleets") %}
+<div data-fleet-editor data-may-add="{{ 1 if may_fleets.add else '' }}" data-may-update="{{ 1 if may_fleets.change else '' }}" data-may-remove="{{ 1 if may_fleets.remove else '' }}">
+    <p class="small text-body-secondary">A fleet is a named group of targets of one kind: commands, polling and permissions can name it. Select targets in the table to add them to a fleet or take them out.</p>
+    <div class="mast-fleet-list" data-fleet-list><p class="small text-body-secondary">Loading…</p></div>
+    {% if may_fleets.add %}
+    <h3 class="h6 mast-section-title">New fleet</h3>
+    <form class="row g-2" data-fleet-form autocomplete="off">
+        <div class="col-sm-6">
+            <label class="form-label small" for="f-name">Name</label>
+            <input class="form-control form-control-sm" id="f-name" name="name" required>
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label small" for="f-kind">Kind of its targets</label>
+            <select class="form-select form-select-sm" id="f-kind" name="kind" required>
+                {% for kind in kinds %}<option>{{ kind }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-12">
+            <label class="form-label small" for="f-description">Description</label>
+            <input class="form-control form-control-sm" id="f-description" name="description">
+        </div>
+        <div class="col-12">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="f-production" name="production">
+                <label class="form-check-label small" for="f-production">Production</label>
+            </div>
+            <div class="form-check d-none" data-with-selection>
+                <input class="form-check-input" type="checkbox" id="f-members" name="with_selection" checked>
+                <label class="form-check-label small" for="f-members">With the selected targets: <span data-selection-names></span></label>
+            </div>
+        </div>
+        <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Add the fleet</button></div>
+    </form>
+    {% endif %}
+</div>
+{% endcall %}
+{% endif %}
+{% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}

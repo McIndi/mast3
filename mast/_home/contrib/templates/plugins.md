@@ -164,6 +164,55 @@ loaded only when they are needed. The monitors of the DataPower
 (`mast_datapower.status.monitor`) and Linux (`mast_linux.monitor`)
 plugins are examples.
 
+# A terminal on its targets
+
+The Terminal page of core opens an SSH shell on several targets at
+once. To give it the targets of a kind, give the kind a shell: a
+subclass of `mast.terminal.shell.Shell`, named by `Kind.terminal`
+(`module:attribute`). An extension of a kind has the shell of the kind
+that it extends, unless it gives its own. A session has the targets of
+one shell.
+
+    :::python
+    import re
+    from mast.terminal.shell import Shell, ShellOption
+
+    class AcmeShell(Shell):
+        # Its job records a session: an internal command of the plugin,
+        # of effect change (see below). Who may run it may open a terminal
+        command = "acme.terminal"
+        targets_param = "targets"
+        # Fields of the page that it takes, in self.options
+        options = (ShellOption("partition", "Partition", "common"),)
+
+        def connect(self, timeout):
+            # Log in (self.login: username, password or identity), with
+            # the pinned host key of the registry (mast.trust)
+            self.client = ...
+            self.channel = self.client.invoke_shell()
+            return self.read(timeout)    # the banner and the prompt
+
+        def finished(self, output):
+            # Where an answer ends: the prompt
+            return output.rstrip().endswith(">") or super().finished(output)
+
+`Shell` sends the lines, reads the answers (until `finished`, or
+`quiet_seconds` without output), sends Ctrl-C and closes. The page
+keeps the passwords out of the job, the transcripts and the logs; a
+shell must not log what it sends either. The command of the shell is an
+internal one that raises when it is run (`internal=True, passive=True,
+exclusive=False`), so that it is never offered or scheduled:
+
+    :::python
+    @cli.command("terminal", effect="change", exclusive=False,
+                 passive=True, internal=True)
+    def terminal(params: TerminalParams):
+        """A session of the Terminal page on Acme devices."""
+        raise RuntimeError("only the web server records it")
+
+`mast_linux.terminal` is a short example; `mast_datapower.ssh.shell`
+logs in to a CLI that asks for the user name itself.
+
 # Commands
 
 The commands are the commands of a `mast.cli.Cli` whose provider is the

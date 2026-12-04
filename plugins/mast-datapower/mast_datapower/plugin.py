@@ -59,6 +59,7 @@ DATAPOWER = Kind(
         Attribute("retry_interval", "int",
                   help="The seconds between retries of a request."),
     ),
+    terminal="mast_datapower.ssh.shell:DataPowerShell",
     endpoints=(
         Endpoint("soma", "tls", "soma_port", "XML management interface"),
         Endpoint("ssh", "ssh", "ssh_port", "SSH"),
@@ -145,5 +146,4 @@ manifest = Manifest(
         params="mast_datapower.crypto.inventory:child_params",
         ports="mast_datapower.crypto.ports:ports",
         support="mast_datapower.crypto.pqc:support"),),
-    monitors=(MONITOR,),
-    pages=("mast_datapower.ssh.page:page",))
+    monitors=(MONITOR,))

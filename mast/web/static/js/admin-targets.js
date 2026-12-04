@@ -1,7 +1,7 @@
 // Admin -> Targets: the targets and the fleets of the registry
 // (/api/v1/targets, /api/v1/fleets), made from the kinds of the plugins
 // (/api/v1/kinds).
-import {api, el, showError, when} from "./api.js";
+import {api, el, showError, when, conceal, reveal} from "./api.js";
 
 const rows = document.querySelector("[data-target-rows]");
 const fleetRows = document.querySelector("[data-fleet-rows]");
@@ -157,7 +157,7 @@ function edit(target) {
     saveButton.textContent = target ? "Save" : "Add";
     cancelEdit.classList.toggle("d-none", !target);
     showExtensions();
-    if (target) form.scrollIntoView({behavior: "smooth"});
+    if (target) reveal(form);
 }
 
 form.addEventListener("submit", async (event) => {
@@ -179,9 +179,13 @@ form.addEventListener("submit", async (event) => {
         }
         done = await act(api.post("/targets", data), "Added " + name + ".");
     }
-    if (done) edit(null);
+    if (done) {
+        edit(null);
+        conceal(form);
+    }
 });
-cancelEdit.addEventListener("click", () => edit(null));
+cancelEdit.addEventListener("click", () => { edit(null); conceal(form); });
+document.querySelector("[data-drawer-add]").addEventListener("click", () => { edit(null); reveal(form); });
 
 // The extensions of the target that is edited
 function showExtensions() {
@@ -312,17 +316,16 @@ function trustCard(target, trust, found) {
 }
 
 function closeTrust() {
-    trustPanel.classList.add("d-none");
+    conceal(trustPanel);
     trusting = null;
 }
 
 async function openTrust(target) {
     trusting = target;
-    trustPanel.querySelector("[data-trust-title]").textContent = "Trust of " + target.name;
+    document.querySelector("[data-trust-title]").textContent = "Trust of " + target.name;
     trustCards.replaceChildren(el("div", {className: "col-12 small text-body-secondary"}, "Connecting…"));
     pinConfirm.disabled = true;
-    trustPanel.classList.remove("d-none");
-    trustPanel.scrollIntoView({behavior: "smooth"});
+    reveal(trustPanel);
     showError(errorBox, null);
     try {
         const found = await api.post("/targets/" + encodeURIComponent(target.name) + "/pin/preview", {});
@@ -428,7 +431,8 @@ async function refresh() {
             rows.append(el("tr", {}, el("td", {colSpan: 6, className: "text-body-secondary"},
                 "No targets yet. Add one below, or import hosts.conf and environments.conf with mast targets import.")));
         }
-        fleetRows.replaceChildren(...fleets.map(fleetRow));
+        fleetRows.replaceChildren(...(fleets.length ? fleets.map(fleetRow)
+            : [el("tr", {}, el("td", {colSpan: 6, className: "text-body-secondary"}, "No fleets yet."))]));
         if (editing) showExtensions();
     } catch (error) {
         showError(errorBox, error);

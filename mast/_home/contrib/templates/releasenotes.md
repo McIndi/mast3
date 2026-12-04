@@ -13,6 +13,29 @@ are the changes of 3.x that 4.0 also has.
 
 ## Changes that need your attention
 
+* **No Commands page.** A command runs from **Run a command**, a
+dialog of the Targets page (for the selected targets), the page of a
+target, the Crypto page and a job (**Edit and run again**). It lists
+only the commands that take every selected target, finds one by its
+name or what it does, and has the target bar and the form of the
+Commands page. The links of the Commands page (`/commands?appliance=`,
+`?from=JOB`) open it. Fleets are changed on the Targets page too:
+select targets, then add them to a fleet, take them out, or make a new
+fleet with them.
+
+* **The Terminal page is part of core** and works on Linux hosts too.
+A plugin gives the shell of each of its kinds (`Kind.terminal`, a
+`mast.terminal.shell.Shell`); DataPower's logs in to the domain of the
+page, Linux's opens the login shell of the user. A session has targets
+of one kind. Its routes are `/api/v1/terminal/sessions` (not
+`/api/v1/ssh/...`), and take `targets`, `target` and `options` (not
+`appliances`, `appliance` and `domain`). On Linux hosts it needs the
+new command `linux.terminal` (its effect is change): give it with the
+new group `linux-operator`. In `ssh.conf`,
+`max_appliances_per_session` is now `max_targets_per_session` (the old
+name is still read). The job of a DataPower session was always
+`datapower.terminal`.
+
 * **A new license.** MAST 4.0.0 and later, and its DataPower and Linux
 plugins, are licensed under the Business Source License 1.1, not the
 GPLv3. Evaluation and personal use are free, and so is production use

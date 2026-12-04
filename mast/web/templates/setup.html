@@ -1,12 +1,10 @@
 {% extends "base.html" %}
+{% import "_components.html" as ui %}
 {% block title %}Set up MAST{% endblock %}
 {% block content %}
-<section class="card mast-narrow mx-auto">
-    <div class="card-body">
-        <h1 class="h4">MAST has no users yet</h1>
+{% call ui.narrow_card("MAST has no users yet") %}
         <p>Add the first admin on the MAST host, in the MAST home:</p>
         <pre class="mast-pre">mast users add -u NAME -r admin</pre>
         <p>Then reload this page and log in.</p>
-    </div>
-</section>
+{% endcall %}
 {% endblock %}

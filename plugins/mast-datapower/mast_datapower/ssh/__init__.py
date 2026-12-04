@@ -7,9 +7,9 @@
 # Copyright 2015-2024, McIndi Solutions, All rights reserved.
 """
 mast ssh: the DataPower CLI over SSH, on several appliances at once:
-`mast datapower ssh` on the command line (`__main__`), and the Terminal page of
-the web UI (`page`, `sessions`), whose sessions are jobs of the command
-`ssh.terminal` (`terminal`).
+`mast datapower ssh` on the command line (`interactive`), and the shell of
+the Terminal page of the web UI (`shell`; the page is `mast.terminal`), whose
+sessions are jobs of the command `datapower.terminal` (`terminal`).
 """
 from mast_datapower.plugin import __version__  # noqa: F401
 

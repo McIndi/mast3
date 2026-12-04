@@ -1,4 +1,4 @@
-// The status of one target: a chart of each of its metrics over the range
+// The charts of the page of a target: a chart of each of its metrics over the range
 // that is chosen (/api/v1/status/<target>/history).
 import {api, el, showError} from "./api.js";
 import {chart, format} from "./status-chart.js";
@@ -34,7 +34,7 @@ async function draw() {
         const limits = metrics.find((m) => m.name === metric.name) || {};
         const values = answer.points.map((p) => p[metric.name]).filter((v) => v !== null && v !== undefined);
         const last = values.length ? format(values[values.length - 1]) + metric.unit : "no data";
-        return el("figure", {className: "me-4 mb-3"},
+        return el("figure", {},
             el("figcaption", {className: "small text-body-secondary"},
                metric.title + ": " + last + " (" + by + (answer.period === "sample" ? "" : ", " + metric.rollup) + ")"),
             chart(answer.points, metric.name, {

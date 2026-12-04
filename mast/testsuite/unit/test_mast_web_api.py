@@ -22,6 +22,8 @@ import shutil
 import unittest
 from unittest import mock
 
+import flask
+
 from mast import jobs, permissions
 from mast.auth import users
 from mast.cli import Cli, Option, Params, Table, Text
@@ -66,7 +68,7 @@ def make_cli():
 
 
 # The pages of core (the plugins add their own)
-CORE_PAGES = ("targets", "crypto", "jobs", "commands", "admin")
+CORE_PAGES = ("targets", "crypto", "jobs", "admin")
 
 
 def core_pages(me):
@@ -144,16 +146,14 @@ class TestApiAccess(ApiCase):
         self.assertEqual(me["name"], "operator")
         self.assertIn("conformance-operator", me["groups"])
         self.assertEqual(me["csrf_token"], self.token())
-        self.assertEqual(core_pages(me),
-                         ["targets", "crypto", "jobs", "commands"])
+        self.assertEqual(core_pages(me), ["targets", "crypto", "jobs"])
         self.assertTrue(me["may"]["submit"])
         self.assertFalse(me["may"]["cancel-any"])
 
     def test_the_pages_of_each_role(self):
         expected = {"viewer": ["targets", "crypto", "jobs"],
-                    "operator": ["targets", "crypto", "jobs", "commands"],
-                    "admin": ["targets", "crypto", "jobs", "commands",
-                              "admin"]}
+                    "operator": ["targets", "crypto", "jobs"],
+                    "admin": ["targets", "crypto", "jobs", "admin"]}
         for role, pages in expected.items():
             with self.subTest(role=role):
                 client = self.app.test_client()
@@ -167,7 +167,8 @@ class TestPages(ApiCase):
     def test_the_core_registers_its_pages(self):
         found = {page.name: page for page in load_pages()}
         self.assertEqual(found["jobs"].requires, "own-jobs")
-        self.assertEqual(found["commands"].requires, "submit")
+        # Commands run from a dialog of the pages, not a page of their own
+        self.assertNotIn("commands", found)
         self.assertEqual(found["admin"].requires, "core.list-users")
         self.assertLess(found["jobs"].order, found["admin"].order)
 
@@ -230,9 +231,7 @@ class TestPages(ApiCase):
         self.assertEqual(client.get("/admin/permissions").status_code, 403)
 
     def test_a_page_refuses_a_lower_role(self):
-        cases = (("viewer", "/jobs", 200), ("viewer", "/commands", 403),
-                 ("viewer", "/admin/users", 403),
-                 ("operator", "/commands", 200),
+        cases = (("viewer", "/jobs", 200), ("viewer", "/admin/users", 403),
                  ("operator", "/admin/users", 403),
                  ("admin", "/admin/users", 200))
         for role, path, status in cases:
@@ -243,19 +242,37 @@ class TestPages(ApiCase):
 
     def test_home_goes_to_the_first_page(self):
         self.login("viewer")
-        # The Targets page of core comes first: it needs no plugin
-        self.assertEqual(self.client.get("/").location, "/targets")
+        # The Overview page of core comes first: it needs no plugin
+        self.assertEqual(self.client.get("/").location, "/overview")
+
+    def test_the_overview_shows_what_needs_a_look(self):
+        self.login("admin")
+        page = self.client.get("/overview")
+        self.assertEqual(page.status_code, 200)
+        text = page.get_data(as_text=True)
+        self.assertIn("<h1>Overview</h1>", text)
+        self.assertIn("Running and waiting", text)
+        self.assertIn("Failed lately", text)
+        self.assertIn("<mast-refresh", text)
+        # A user without a group sees no page, and not this one
+        from mast.auth import users
+        users.add("no-groups", PASSWORD, [])
+        users.set_password("no-groups", PASSWORD)
+        self.login("no-groups")
+        self.assertEqual(self.client.get("/overview").status_code, 403)
 
     def test_the_navigation_shows_only_allowed_pages(self):
         self.login("operator")
         page = self.client.get("/jobs").get_data(as_text=True)
-        self.assertIn('href="/commands"', page)
+        self.assertIn('href="/targets"', page)
+        # Commands are run from a dialog, not a page of their own
+        self.assertNotIn('href="/commands"', page)
         self.assertNotIn('href="/admin', page)
 
     def test_every_page_loads_its_scripts_as_modules(self):
         self.login("admin")
         for path, script in (("/jobs", "jobs.js"), ("/jobs/" + "0" * 32, "job.js"),
-                             ("/commands", "commands.js"),
+                             ("/targets", "target-list.js"),
                              ("/admin/users", "admin-users.js")):
             with self.subTest(path=path):
                 page = self.client.get(path).get_data(as_text=True)
@@ -267,11 +284,64 @@ class TestPages(ApiCase):
                 self.assertEqual(
                     self.client.get("/static/js/" + name).status_code, 200)
 
-    def test_the_commands_page_has_the_target_bar(self):
+    def test_the_command_dialog_has_the_target_bar(self):
         self.login("operator")
-        page = self.client.get("/commands").get_data(as_text=True)
+        page = self.client.get("/targets").get_data(as_text=True)
         self.assertIn('id="target-bar"', page)
         self.assertIn("data-target-password", page)
+        # Closed, the bar still shows that the TLS check is off
+        summary = page[page.index("<summary"):page.index("</summary>")]
+        self.assertIn("data-target-no-check-warning", summary)
+
+    def test_the_sidebar_lists_the_pages_and_the_admin_sections(self):
+        self.login("admin")
+        page = self.client.get("/admin/users").get_data(as_text=True)
+        sidebar = page[page.index('id="mast-nav"'):page.index("</nav>", page.index('id="mast-nav"'))]
+        for path in ("/jobs", "/admin/users", "/admin/targets", "/admin/plugins"):
+            with self.subTest(path=path):
+                self.assertIn('href="{}"'.format(path), sidebar)
+        # The page that is shown is marked, and only it
+        self.assertIn('class="nav-link active" aria-current="page" href="/admin/users"', sidebar)
+        self.assertEqual(sidebar.count('aria-current="page"'), 1)
+        # The user menu stays in the top bar
+        top = page[:page.index('id="mast-nav"')]
+        self.assertIn('action="/logout"', top)
+        self.assertIn("data-theme-cycle", top)
+
+    def test_the_pages_share_one_header(self):
+        self.login("admin")
+        for path, title in (("/jobs", "Jobs"), ("/targets", "Targets"),
+                            ("/admin/users", "Users"),
+                            ("/admin/targets", "Targets"),
+                            ("/admin/plugins", "Plugins")):
+            with self.subTest(path=path):
+                page = self.client.get(path).get_data(as_text=True)
+                self.assertIn('<header class="mast-page-header">', page)
+                self.assertIn("<h1>{}</h1>".format(title), page)
+        # Help is there, but hidden until it is asked for
+        page = self.client.get("/admin/targets").get_data(as_text=True)
+        self.assertIn('class="collapse" id="mast-page-help"', page)
+
+    def test_a_page_of_a_plugin_can_use_the_components(self):
+        with self.app.test_request_context():
+            html = flask.render_template_string(
+                '{% import "_components.html" as ui %}'
+                '{{ ui.table(["A", "B"], body="data-rows") }}'
+                '{{ ui.time("2026-12-03T10:00:00+00:00") }}{{ ui.time(none) }}'
+                '{{ ui.health("warn") }}')
+        self.assertIn('<tbody data-rows><tr><td colspan="2"', html)
+        # It sorts (and with a name keeps its sort in the URL) by default
+        self.assertIn("<mast-table>", html)
+        with self.app.test_request_context():
+            options = flask.render_template_string(
+                '{% import "_components.html" as ui %}'
+                '{{ ui.table(["A"], name="jobs", filter=true) }}'
+                '{{ ui.table(["B"], sortable=false) }}')
+        self.assertIn('<mast-table name="jobs" filter>', options)
+        self.assertEqual(options.count("<mast-table"), 1)
+        self.assertIn('<mast-time datetime="2026-12-03T10:00:00+00:00">', html)
+        self.assertIn(">never</span>", html)
+        self.assertIn('class="badge mast-health-warn"', html)
 
 
 class TestBootstrap(unittest.TestCase):
@@ -502,6 +572,17 @@ class TestJobsApi(ApiCase):
         self.assertEqual(ids("?mine=1"), [mine])
         self.assertEqual(ids("?command=test.look"), [look])
         self.assertEqual(ids("?appliance=dp2"), [theirs])
+        # Part of a name, any case, or a pattern with * and ?
+        self.assertEqual(ids("?appliance=dp"), [look, theirs, mine])
+        self.assertEqual(ids("?appliance=DP*"), [look, theirs, mine])
+        self.assertEqual(ids("?appliance=dp?"), [look, theirs, mine])
+        self.assertEqual(ids("?appliance=*3"), [look])
+        self.assertEqual(ids("?appliance=p*"), [])
+        self.assertEqual(ids("?command=look"), [look])
+        self.assertEqual(ids("?command=test.*"), [look, theirs, mine])
+        # % and _ are only themselves
+        self.assertEqual(ids("?appliance=%25"), [])
+        self.assertEqual(ids("?command=test_"), [])
         self.assertEqual(ids("?status=succeeded"), [mine])
         self.assertEqual(ids("?status=succeeded&status=queued"),
                          [look, theirs, mine])
@@ -943,7 +1024,33 @@ class TestConnectivity(ApiCase):
 
     def test_the_target_bar_has_the_button(self):
         self.login("operator")
-        for path in ("/commands",):
+        # In the command dialog of the Targets page, and on the Terminal
+        for path in ("/targets", "/terminal"):
             with self.subTest(path=path):
                 page = self.client.get(path).get_data(as_text=True)
                 self.assertIn("data-target-test", page)
+
+    def test_commands_run_from_a_dialog(self):
+        self.login("operator")
+        for path in ("/targets", "/crypto", "/jobs/" + "0" * 32):
+            with self.subTest(path=path):
+                page = self.client.get(path).get_data(as_text=True)
+                self.assertIn('id="mast-command-dialog"', page)
+                self.assertIn("js/command-dialog.js", page)
+                # One target bar: the dialog's
+                self.assertEqual(page.count('id="target-bar"'), 1)
+        page = self.client.get("/targets").get_data(as_text=True)
+        self.assertIn('data-run-selection="targets"', page)
+        self.assertIn('data-run-category="crypto"',
+                      self.client.get("/crypto").get_data(as_text=True))
+        # The links of the old Commands page open it
+        answer = self.client.get("/commands?appliance=dp1&from=abc&x=1")
+        self.assertEqual(answer.status_code, 301)
+        self.assertEqual(answer.location,
+                         "/targets?run=&appliance=dp1&from=abc")
+        # A viewer runs nothing: no dialog
+        self.client.get("/logout")
+        self.login("viewer")
+        page = self.client.get("/targets").get_data(as_text=True)
+        self.assertNotIn("mast-command-dialog", page)
+        self.assertNotIn("data-run-command", page)

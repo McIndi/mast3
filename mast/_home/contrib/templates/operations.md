@@ -438,11 +438,12 @@ poll.
     ./mast status history -a dp1 -H 168 -m cpu_1m
     ./mast status export --format csv --since 2026-12-01 > status.csv
 
-The web UI has the **Status** page: the health of each target by fleet,
-with a chart of the last day and its crypto posture (the score and the
-certificate that expires first, for the users who may read its crypto
-inventory), and a page for each target with the charts of its metrics
-from an hour to 400 days and the detail of its plugin. The Targets page shows the health too. The API has
+In the web UI, the **Targets** page has the health of each target,
+worst first, with a chart of the last hour and its crypto posture (the
+score and the certificate that expires first, for the users who may read
+its crypto inventory). The page of each target has the charts of its
+metrics, of the last hour unless another range is chosen (up to 400
+days), and the detail of its plugin. The API has
 `GET /api/v1/status`, `GET /api/v1/status/<target>` and
 `GET /api/v1/status/<target>/history?hours=N&metric=NAME`, and for the
 settings `GET /api/v1/monitoring`, `PUT /api/v1/monitoring/<fleet>` and
@@ -522,8 +523,15 @@ the one of `--snapshot ID`) to a file:
 
     :::bash
     ./mast crypto export -f cbom      # CycloneDX 1.6 JSON
-    ./mast crypto export -f xlsx      # a sheet each: certificates, keys, ...
-    ./mast crypto export -f csv -a prod-dp1
+    ./mast crypto export -f xlsx      # a summary, then a sheet each: certificates, keys, ...
+    ./mast crypto export -f csv -a prod-dp1   # the certificates only
+
+The first sheet of the xlsx, **Summary**, has a row for each snapshot:
+its target, when it was read, whether it is complete (and the problems
+when it is not), and how many rows each sheet has of it. A sheet without
+rows is not a failure: a target may have no certificates, and a Linux
+host has none until its `cert_sources` or `tls_endpoints` name where they
+are.
 
 The export reads only the normalized records of the inventory, so it is
 the same for every kind of target. Every asset has `mast:target`, its
@@ -729,7 +737,7 @@ the fleets (named groups of targets) are in the job database, the
 *registry*. Manage them with `mast targets` and `mast fleets` on the
 MAST server (it needs no login), or as an admin in the web UI under
 Admin → Targets. Everybody who can log in can see them; the target bar
-of the Commands page suggests their names.
+of the command dialog suggests their names.
 
 A target has a **kind**, which a plugin gives (`mast plugins kinds`):
 a DataPower appliance is a `datapower`. The kind says which settings
@@ -935,8 +943,8 @@ now: once a host takes only SSH keys,
 refuse a password credential on it (its bindings stay), and
 `--any-credential-type` undoes that.
 * The purpose `collect` is for a DataPower user that may only read: it
-is used only by commands whose effect is `read` (the Commands page and
-`--help` say "This command only reads"). Some of these read secrets:
+is used only by commands whose effect is `read` (the command dialog
+and `--help` say that it only reads). Some of these read secrets:
 `get-file` can download the files in `cert:`, and `normal-backup` and
 `export` the configuration. Bind a `collect` credential only to the
 appliances whose files and configuration its users may read. The
@@ -965,8 +973,8 @@ bindings, `update` a new description or purpose, `delete` removes it.
 * `uses -n NAME` lists the jobs that used it, and `audit` every change
 that an admin made. Neither has a secret in it.
 
-In the web UI, the target bar of the Commands page offers the stored
-credentials that can be used on all of its appliances. With one chosen,
+In the web UI, the target bar of the command dialog offers the stored
+credentials that can be used on all of its targets. With one chosen,
 the form sends its name and no password.
 
 The passwords are encrypted in the job database with the keys in
@@ -1068,18 +1076,25 @@ parameters (secrets as `********`), its progress as it runs, its
 result as a table that can be sorted and filtered, its child jobs,
 and its downloads. An operator can cancel their own jobs, an admin
 any job.
-* **Commands** (operator): every command, with a form made from its
-options. The target bar at the top holds the appliances and the
-credentials for the next command. A list of what is configured on the
-appliances (the domains, for example) is asked from them with those
-credentials; with a stored credential, that is a short job of
-`system.list-objects`, which the Jobs page shows like any other. The browser keeps only the names
-of the appliances (in the tab, until it is closed); a password stays
-in the page and is sent only when you run a command. Running a
-command opens its job. **Test** checks the login to each appliance
-(see "Testing the login to the appliances").
-* **Terminal** (operator): the DataPower CLI of the appliances of the
-target bar, side by side (see "The Terminal page").
+* **Run a command** (operator), on the Targets page (for the targets
+that are selected), the page of a target, the Crypto page and a job
+(**Edit and run again**): a dialog that finds a command by its name or
+what it does (only those that take every selected target), with a form
+made from its options. Its target bar holds the targets and the
+credentials. A list of what is configured on the targets (the domains,
+for example) is asked from them with those credentials; with a stored
+credential, that is a short job of `datapower.list-objects`, which the
+Jobs page shows like any other. The browser keeps only the names of
+the targets (in the tab, until it is closed); a password stays in the
+page and is sent only when you run a command. Running a command starts
+its job, and the dialog links to it. **Test** checks the login to each
+target (see "Testing the login to the appliances"). The links of the
+Commands page of rc2 (`/commands?appliance=...`) open the dialog.
+* **Fleets** (on the Targets page): select targets to add them to a
+fleet or take them out, or make a new fleet with them; the Fleets
+drawer adds, changes and removes fleets.
+* **Terminal** (operator): an SSH shell on the targets of the target
+bar, side by side (see "The Terminal page").
 * **Admin → Users** (admin): add a user with a temporary password and
 their groups, change their groups, disable, enable, set a new
 temporary password, and delete. An admin cannot change their own
@@ -1101,18 +1116,16 @@ the same login and the CSRF token, so it is not yet meant for scripts.
 
 1. Log in. Until there is a user, the page says how to add the first
 admin on the MAST server.
-2. As an admin, add or import the appliances (Admin → Targets), pin
-each one, turn on "Collect status", and store a credential for
-collecting (Admin → Credentials). Test it there. Then start the polling
-on the **Appliances** page, which shows the status of each appliance
-from then on. The **Targets** page, the first, shows every target that
-you may see, of any kind: its fleets, when it was last collected (the
-crypto inventory, and the status of its plugin), whether that is fresh
-(within 25 hours) and its errors.
-3. As an operator, open **Commands**. Choose the appliances or an
-environment in the target bar at the top, and a stored credential (or
-type a user name and a password). Find a command by name or by its
-plugin; its form shows its options. **Run** opens its job.
+2. As an admin, add or import the targets (Admin → Targets), pin each
+one, put them in fleets, and store a credential for collecting (Admin →
+Credentials). Test it there. Then poll a fleet (Admin → Monitoring):
+the **Targets** page shows the health of each target from then on,
+worst first, and each target has a page with its charts. The
+**Overview**, the first page, shows what needs a look.
+3. As an operator, select targets on the **Targets** page and **Run a
+command**. Choose a stored credential in the target bar of the dialog
+(or type a user name and a password). Find a command by its name or
+what it does; its form shows its options. **Run** starts its job.
 4. **Jobs** shows the job as it runs, then its result as a table that
 you can sort and filter, and its downloads. The filters find the jobs
 of an appliance, a command, a schedule or your own. **Edit and run
@@ -1122,37 +1135,48 @@ files again.
 5. As an admin, turn a command that you run often into a schedule
 (Admin → Schedules). Its jobs run while a worker runs, without
 anybody logged in.
-6. As an operator, open **Terminal** for the DataPower CLI of the
-appliances of the target bar, side by side (see "The Terminal page").
+6. As an operator, open **Terminal** for an SSH shell on the targets
+of the target bar, side by side (see "The Terminal page").
 
 ## The Terminal page
 
-The **Terminal** page opens an SSH session to the DataPower CLI of each
-appliance of the target bar, in one pane each (a grid on a wide screen,
-tabs on a phone). A line goes to every pane that is ticked, and the
+The **Terminal** page opens an SSH shell on each target of the target
+bar, in one pane each (a grid on a wide screen, tabs on a phone): the
+DataPower CLI on an appliance (logged in to the **Domain** of the page),
+a shell on a Linux host. A session has targets of one kind; open one
+for the appliances and one for the hosts. A line goes to every pane
+that is ticked, and the
 answers come side by side. Up and Down go through the lines sent;
 **Ctrl-C** (or the button) stops a line that is still running. Each
 pane has **Download transcript** and, when it lost its connection,
 **Reconnect**. A reload of the page attaches to its session again.
 
-* **Who:** a terminal can change anything, so it is for operators and
-admins only; a viewer does not see the page. An operator types a user
-name and a password in the target bar. An admin may also choose a
-stored credential of purpose `change`, bound to every appliance and
-only on appliances whose SSH host key is pinned (Admin → Targets).
-* **Each session is a job** (`ssh.terminal`) that the web server runs
-itself: the Jobs page shows each line (`> line`) and each answer, and
+* **Who:** a terminal can change anything, so it needs the command of
+the shell of the kind: `datapower.terminal` for appliances (the group
+`datapower-operator`), `linux.terminal` for Linux hosts (the group
+`linux-operator`); the page is for the users who may run one of them.
+A user types a user name and a password in the target bar. An admin
+may also choose a stored credential of purpose `change` (a password,
+or an SSH key for a Linux host), bound to every target and only on
+targets whose SSH host key is pinned (Admin → Targets).
+* **Each session is a job** (`datapower.terminal`, `linux.terminal`)
+that the web server runs itself: the Jobs page shows each line (`> line`) and each answer, and
 the whole transcript when the session ends. **Cancel** there closes the
 session. The jobs are passive: a terminal does not hold up a
-deployment on the same appliance, and what is typed in it runs
+deployment on the same target, and what is typed in it runs
 alongside the jobs.
 * **Passwords:** the password of the login, and a line typed while an
-appliance asks for a password (the input becomes a password field),
+target asks for a password (the input becomes a password field),
 are `********` in the job, the transcripts and the logs.
+* **Linux:** the shell is the login shell of the user, without colours
+(`TERM=dumb`), with a prompt that MAST sets (`user@host:dir$`) to know
+where an answer ends. A program that asks for something else is
+answered after two quiet seconds; full-screen programs (`top`, `vi`)
+do not work in a pane.
 * **Limits** (`[ssh]` in `ssh.conf`): a session closes after 15
 idle minutes (`idle_minutes`) and after 8 hours (`max_hours`); a user
 has at most 3 open (`max_sessions_per_user`), each of at most 20
-appliances (`max_appliances_per_session`); one line runs at most 120
+targets (`max_targets_per_session`); one line runs at most 120
 seconds (`command_timeout`). It also closes when its user logs out or
 gets a new password, and when the web server stops.
 * The sessions live in the web server process: run one web server for
@@ -1162,14 +1186,14 @@ each MAST home (`mast web`, or `mastd`).
 On the command line, `mast datapower ssh` does the same in one terminal. With a
 stored credential (`mast datapower ssh -a dp1 --credential NAME`: purpose
 `change`, pinned SSH host keys), its session is recorded as an
-`ssh.terminal` job too, with each line and each use of the credential.
+`datapower.terminal` job too, with each line and each use of the credential.
 
     :::bash
     ./mast datapower ssh -a dp1 -a dp2 --credential changer
 
 ## Testing the login to the appliances
 
-**Test** in the target bar (on the Commands and Terminal pages) asks
+**Test** in the target bar (of the command dialog and the Terminal page) asks
 whether MAST can log in to each appliance of the bar with the typed or
 the stored credential: to its XML management interface (it reads the
 firmware version) and to its SSH (it logs in and out). It changes

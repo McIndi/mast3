@@ -1,0 +1,202 @@
+{#- The shared pieces of every page, so that the pages of core and of the
+    plugins look the same. Import them with
+    {% import "_components.html" as ui %}
+    and their behaviour is in static/js/components.js (loaded by base.html).
+
+    Markup that a macro takes (help, after_title) is made with a set block:
+    {% set help %}A <code>mast</code> command.{% endset %} -#}
+
+{#- The title of the page, its breadcrumbs ((title, path) pairs), what follows
+    the title (after_title: a badge, a kind), and help that is hidden until
+    asked for. What the call block holds goes to the right: the filters and
+    the buttons of the page. -#}
+{% macro page_header(title, crumbs=(), help=none, after_title=none) -%}
+<header class="mast-page-header">
+    {% if crumbs %}<nav aria-label="breadcrumb"><ol class="breadcrumb">
+        {% for crumb_title, path in crumbs %}<li class="breadcrumb-item"><a href="{{ path }}">{{ crumb_title }}</a></li>{% endfor %}
+        <li class="breadcrumb-item active" aria-current="page">{{ title }}</li>
+    </ol></nav>{% endif %}
+    <div class="mast-page-title">
+        <h1>{{ title }}</h1>
+        {% if after_title %}{{ after_title }}{% endif %}
+        {% if help %}<button class="mast-help-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#mast-page-help"
+                aria-expanded="false" aria-controls="mast-page-help" title="About this page">?</button>{% endif %}
+        {% if caller is defined %}<div class="mast-page-actions">{{ caller() }}</div>{% endif %}
+    </div>
+    {% if help %}<div class="collapse" id="mast-page-help"><div class="mast-help">{{ help }}</div></div>{% endif %}
+</header>
+{%- endmacro %}
+
+{#- The boxes where a page's script shows an error and a notice -#}
+{#- They float at the bottom of the window, above a drawer, so that the
+    answer to a form in a drawer is seen; a notice goes after a few
+    seconds. -#}
+{% macro alerts(notice=true) -%}
+<div class="mast-alerts">
+<div class="alert alert-danger d-none" role="alert" data-error></div>
+{% if notice %}<div class="alert alert-success d-none" role="status" data-notice></div>{% endif %}
+</div>
+{%- endmacro %}
+
+{#- A part of a page, with its heading; the call block is its body -#}
+{% macro section(title, id=none, attrs="") -%}
+<section class="mast-section"{% if id %} id="{{ id }}"{% endif %} {{ attrs }}>
+    <h2>{{ title }}</h2>
+    {{ caller() }}
+</section>
+{%- endmacro %}
+
+{#- A table. `body` is the attributes (markup of the template, never data)
+    of its tbody that a script fills (data-user-rows); until then it shows `empty`. Rows can also come from
+    the call block. scroll: the table scrolls inside the page, under a
+    header that stays. It sorts by a click on a header (<mast-table>, in
+    components.js), unless sortable is false (rows that belong together);
+    filter adds a filter box; name keeps the sort and the filter in the
+    URL; selectable adds a column of checkboxes (see action_bar). A
+    header "" is a column of buttons. -#}
+{% macro table(headers, body=none, empty="Loading…", scroll=false, classes="", name=none, filter=false, sortable=true, selectable=false) -%}
+{% if sortable %}<mast-table{% if name %} name="{{ name }}"{% endif %}{% if filter %} filter{% endif %}{% if selectable %} selectable{% endif %}>{% endif %}
+<div class="mast-table-wrap{% if scroll %} mast-scroll{% endif %}">
+    <table class="table table-sm table-hover align-middle mast-table {{ classes }}">
+        <thead><tr>{% for header in headers %}<th scope="col">{{ header }}</th>{% endfor %}</tr></thead>
+        <tbody{% if body %} {{ body|safe }}{% endif %}>
+            {%- if caller is defined %}{{ caller() }}{% else %}<tr><td colspan="{{ headers|length }}" class="text-body-secondary">{{ empty }}</td></tr>{% endif -%}
+        </tbody>
+    </table>
+</div>
+{% if sortable %}</mast-table>{% endif %}
+{%- endmacro %}
+
+{#- A time: relative ("5 min ago"), with the exact time on hover -#}
+{% macro time(iso, empty="never") -%}
+{% if iso %}<mast-time datetime="{{ iso }}">{{ iso }}</mast-time>{% else %}<span class="text-body-secondary">{{ empty }}</span>{% endif %}
+{%- endmacro %}
+
+{#- The health of a target: ok, warn, critical, unreachable or unknown -#}
+{% macro health(value) -%}
+<span class="badge mast-health-{{ value }}">{{ value }}</span>
+{%- endmacro %}
+
+{#- A small card for one page that is not part of the app (log in, set up) -#}
+{% macro narrow_card(title) -%}
+<section class="card mast-narrow mx-auto mt-4">
+    <div class="card-body">
+        <h1 class="h4">{{ title }}</h1>
+        {{ caller() }}
+    </div>
+</section>
+{%- endmacro %}
+
+{#- A drawer that slides in from the right, next to the table that it
+    edits: the editor of a row, or a panel about it (Test, Trust, Uses).
+    The call block is its body. A script opens it with reveal(node) and
+    closes it with conceal(node) (components.js), where node is anything
+    inside it; a button opens it with data-bs-toggle="offcanvas"
+    data-bs-target="#ID". -#}
+{% macro drawer(id, title, title_attr="") -%}
+<aside class="offcanvas offcanvas-end mast-drawer" id="{{ id }}" tabindex="-1" aria-labelledby="{{ id }}-title"
+       data-bs-backdrop="false" data-bs-scroll="true">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title" id="{{ id }}-title" {{ title_attr }}>{{ title }}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+        {{ caller() }}
+    </div>
+</aside>
+{%- endmacro %}
+
+{#- One fact in a grid of facts (<dl class="mast-facts">): its label, and
+    the call block as its value -#}
+{% macro fact(label) -%}
+<div class="mast-fact"><dt>{{ label }}</dt><dd>{{ caller() }}</dd></div>
+{%- endmacro %}
+
+{#- The crypto posture of a target (mast.web.api.with_crypto): its score,
+    and the certificate that expires first -#}
+{% macro posture(crypto) -%}
+{% if crypto %}
+{% set tone = "text-bg-success" if crypto.score >= 90 else ("text-bg-warning" if crypto.score >= 60 else "text-bg-danger") %}
+<span class="text-nowrap"><a href="/crypto#findings" class="badge text-decoration-none {{ tone }}" title="Posture score, from the crypto inventory">{{ crypto.score }}</a>
+{% if crypto.nearest_expiry %} <span class="small" title="The certificate that expires first: {{ crypto.nearest_expiry.name }}{% if crypto.nearest_expiry.domain %} ({{ crypto.nearest_expiry.domain }}){% endif %}">expires {{ time(crypto.nearest_expiry.not_after) }}</span>{% endif %}</span>
+{% else %}<span class="text-body-secondary">—</span>{% endif %}
+{%- endmacro %}
+
+{#- The page fetches itself again each `seconds` and takes the new content
+    of each element with data-refresh="ID" (the rows of a table, a count),
+    so that the server alone draws them (components.js). -#}
+{% macro auto_refresh(seconds=60) -%}
+<mast-refresh every="{{ seconds }}"></mast-refresh>
+{%- endmacro %}
+
+{#- A card of a dashboard: its title (a link with href), and the call
+    block as its body -#}
+{% macro card(title, href=none, count=none) -%}
+<section class="card mast-card">
+    <div class="card-header">
+        <h2>{% if href %}<a href="{{ href }}">{{ title }}</a>{% else %}{{ title }}{% endif %}</h2>
+        {% if count is not none %}<span class="badge text-bg-secondary">{{ count }}</span>{% endif %}
+    </div>
+    <div class="card-body">{{ caller() }}</div>
+</section>
+{%- endmacro %}
+
+{#- A number with its label, as a link: a tile of a dashboard -#}
+{% macro stat(label, value, href=none, tone="") -%}
+<a class="mast-stat {{ tone }}"{% if href %} href="{{ href }}"{% endif %}>
+    <span class="mast-stat-value">{{ value }}</span>
+    <span class="mast-stat-label">{{ label }}</span>
+</a>
+{%- endmacro %}
+
+{#- The actions on the selected rows of a selectable table (table(...,
+    selectable=true, name=NAME)): shown while rows are selected; the call
+    block holds the buttons and menus. -#}
+{% macro action_bar(table_name) -%}
+<div class="mast-actionbar" data-actions-for="{{ table_name }}" hidden>
+    <span class="fw-semibold" data-selected-count></span>
+    {{ caller() }}
+    <button type="button" class="btn btn-sm btn-link ms-auto" data-clear-selection>Clear the selection</button>
+</div>
+{%- endmacro %}
+
+{#- The dialog that runs a command (static/js/command-dialog.js): find a
+    command, fill in its form, run it. Its target bar holds the targets and
+    how to log in. A page that has it has no target bar of its own. A
+    button opens it:
+      data-run-command="ID"           with that command (or "" to choose)
+      data-run-targets="dp1 dp2"      with these targets
+      data-run-selection="NAME"       with the rows selected in
+                                      <mast-table name="NAME"> (their data-is-a
+                                      keeps the commands to those that fit)
+      data-run-category="crypto"      the commands of a category first
+      data-run-job="ID"               filled in from a job ("Edit and run
+                                      again")
+    ?run=COMMAND (and ?appliance=, ?from=JOB) opens it when the page loads. -#}
+{% macro command_dialog() -%}
+<div class="modal fade mast-command-dialog" id="mast-command-dialog" tabindex="-1" aria-labelledby="mast-command-title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="btn btn-sm btn-link px-0 me-2 d-none" data-command-back>&larr; Commands</button>
+                <h2 class="modal-title" id="mast-command-title" data-command-title>Run a command</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            {% include "targetbar.html" %}
+            <div class="modal-body">
+                <div class="alert alert-danger d-none" role="alert" data-command-error></div>
+                <div data-command-picker>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <input class="form-control form-control-sm mast-command-search" type="search" placeholder="Find a command: its name or what it does" aria-label="Find a command" data-command-search>
+                        <select class="form-select form-select-sm w-auto" aria-label="Section" data-command-section></select>
+                    </div>
+                    <p class="small text-body-secondary mb-2" data-command-fit></p>
+                    <div class="mast-command-list" data-command-list><p class="small text-body-secondary">Loading…</p></div>
+                </div>
+                <div data-command-form hidden></div>
+            </div>
+        </div>
+    </div>
+</div>
+<script type="module" src="{{ url_for('static', filename='js/command-dialog.js') }}"></script>
+{%- endmacro %}

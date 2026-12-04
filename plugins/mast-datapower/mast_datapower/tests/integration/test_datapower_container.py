@@ -604,14 +604,16 @@ if __name__ == "__main__":
 
 
 class TestTerminal(ContainerTestCase):
-    """A session of the Terminal page (mast_datapower.ssh.sessions) to
-    the container: two lines, the transcript, the job."""
+    """A session of the Terminal page (mast.terminal.sessions, with the
+    DataPower shell) to the container: two lines, the transcript, the
+    job."""
 
     def test_a_session(self):
         import types
 
         from mast import jobs
-        from mast_datapower.ssh import sessions
+        from mast.terminal import sessions
+        from mast_datapower.ssh.shell import DataPowerShell
         from mast.jobs import db
         from mast.jobs.auth import Principal
         from mast_datapower.tests.integration.container import PASSWORD, USERNAME
@@ -619,18 +621,22 @@ class TestTerminal(ContainerTestCase):
         self.addCleanup(db.configure, None)
         container = self.container
 
-        class Shell(sessions.DataPowerShell):
+        class Shell(DataPowerShell):
             # The container's DataPower (its mapped ports), with the
             # credentials of the session
-            def __init__(self, name, username, password):
-                self.name = name
-                self.warnings = []
-                self._dp = container.datapower()
-                self._dp.credentials = "{}:{}".format(username, password)
-                self._dp._warn_host_key = self.warnings.append
+            def connect(self, timeout):
+                dp = container.datapower()
+                dp.credentials = "{}:{}".format(self.login.username,
+                                                self.login.password)
+                dp._warn_host_key = self.warnings.append
+                try:
+                    return dp.ssh_connect(domain=self.options["domain"],
+                                          timeout=timeout)
+                finally:
+                    self.client = getattr(dp, "_ssh", None)
+                    self.channel = getattr(dp, "_ssh_conn", None)
 
-        manager = sessions.SessionManager(shell_factory=Shell,
-                                          sweep_seconds=3600)
+        manager = sessions.SessionManager(sweep_seconds=3600)
         self.addCleanup(manager.close_all)
         owner = types.SimpleNamespace(id=1, name="integration",
                                       session_epoch=1)
@@ -641,8 +647,8 @@ class TestTerminal(ContainerTestCase):
         from mast.auth import users
         users.add("integration", "a long test password",
                   ["viewer", "operator", "datapower-operator"])
-        session = manager.open(owner, Principal("integration"),
-                               ["dp-term"],
+        session = manager.open(owner, Principal("integration"), Shell,
+                               [registry.by_name("dp-term")],
                                credentials=[USERNAME + ":" + PASSWORD])
         pane = session.panes["dp-term"]
         self.assertTrue(pane.connected, pane.error)

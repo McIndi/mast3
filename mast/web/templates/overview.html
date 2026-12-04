@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% import "_components.html" as ui %}
+{% block title %}Overview · MAST{% endblock %}
+{% block content %}
+{% set help %}What needs a look: the health of the targets, the targets that need attention (not ok, or a collection older than a day), the jobs that run or wait and the newest that failed, and the certificates that expire within {{ expiry_days }} days. Each part shows only what you may see. The page refreshes every minute.{% endset %}
+{{ ui.page_header("Overview", help=help) }}
+
+<div data-refresh="overview">
+{% if sees_targets %}
+<div class="mast-stats" aria-label="Health of the targets">
+    {{ ui.stat("targets", total, "/targets") }}
+    {% if has_status %}
+    {% for health in healths %}
+    {{ ui.stat(health, counts[health], "/targets?health=" ~ health, "mast-stat-" ~ health ~ (" mast-stat-zero" if not counts[health] else "")) }}
+    {% endfor %}
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="mast-grid">
+    {% if sees_targets %}
+    {% call ui.card("Needs attention", href="/targets?health=problems", count=attention|length ~ ("+" if more_attention else "")) %}
+        {% if attention %}
+        {% call ui.table(["Target", "Health", "Why", "Updated"], sortable=false) %}
+            {% for row in attention %}
+            <tr>
+                <td><a class="font-monospace" href="/targets/{{ row.name|urlencode }}">{{ row.name }}</a></td>
+                <td>{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
+                <td class="small">{{ row.reasons|join("; ") or row.errors|join("; ") }}</td>
+                <td class="small">{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(row.last_collection or row.polled_at) }}</td>
+            </tr>
+            {% endfor %}
+        {% endcall %}
+        {% else %}<p class="text-body-secondary mb-0">Nothing: every target is ok.</p>{% endif %}
+    {% endcall %}
+    {% endif %}
+
+    {% if jobs is not none %}
+    {% call ui.card("Running and waiting", href="/jobs", count=jobs.active|length) %}
+        {% if jobs.active %}
+        {% call ui.table(["Job", "Status", "Command", "Since"], sortable=false) %}
+            {% for job in jobs.active %}
+            <tr><td><a href="/jobs/{{ job.id }}"><code>{{ job.id[:8] }}</code></a></td><td><span class="badge text-bg-{{ 'primary' if job.status == 'running' else 'secondary' }}">{{ job.status }}</span></td><td class="small">{{ job.command }}</td><td class="small">{{ ui.time(job.started_at or job.created_at) }}</td></tr>
+            {% endfor %}
+        {% endcall %}
+        {% else %}<p class="text-body-secondary mb-0">No job runs or waits.</p>{% endif %}
+    {% endcall %}
+
+    {% call ui.card("Failed lately", href="/jobs", count=jobs.failed|length) %}
+        {% if jobs.failed %}
+        {% call ui.table(["Job", "Status", "Command", "Finished"], sortable=false) %}
+            {% for job in jobs.failed %}
+            <tr><td><a href="/jobs/{{ job.id }}"><code>{{ job.id[:8] }}</code></a></td><td><span class="badge text-bg-{{ 'warning' if job.status == 'partial' else 'danger' }}">{{ job.status }}</span></td><td class="small">{{ job.command }}</td><td class="small">{{ ui.time(job.finished_at or job.created_at) }}</td></tr>
+            {% endfor %}
+        {% endcall %}
+        {% else %}<p class="text-body-secondary mb-0">No job failed.</p>{% endif %}
+    {% endcall %}
+    {% endif %}
+
+    {% if sees_targets %}
+    {% call ui.card("Certificates that expire within " ~ expiry_days ~ " days", href="/crypto", count=expiring|length) %}
+        {% if expiring %}
+        {% call ui.table(["Target", "Certificate", "Expires"], sortable=false) %}
+            {% for item in expiring %}
+            <tr><td><a class="font-monospace" href="/targets/{{ item.target|urlencode }}">{{ item.target }}</a></td><td class="small">{{ item.name }}{% if item.domain %} <span class="text-body-secondary">({{ item.domain }})</span>{% endif %}</td><td class="small{% if item.expired %} text-danger{% endif %}">{{ ui.time(item.not_after) }}</td></tr>
+            {% endfor %}
+        {% endcall %}
+        {% else %}<p class="text-body-secondary mb-0">None that you may see.</p>{% endif %}
+    {% endcall %}
+    {% endif %}
+</div>
+</div>
+{{ ui.auto_refresh(60) }}
+{% endblock %}

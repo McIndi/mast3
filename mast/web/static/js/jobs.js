@@ -1,6 +1,6 @@
 // The Jobs page: the newest jobs, with filters, refreshed every few
 // seconds; and the workers.
-import {api, el, showError, statusBadge, when} from "./api.js";
+import {api, el, showError, statusBadge, time} from "./api.js";
 
 const rows = document.querySelector("[data-job-rows]");
 const filters = document.querySelector("[data-job-filters]");
@@ -45,7 +45,7 @@ async function refresh() {
                 el("td", {}, job.command),
                 el("td", {className: "small"}, job.targets.join(" ")),
                 el("td", {className: "small"}, job.submitted_by),
-                el("td", {className: "small text-nowrap"}, when(job.created_at))));
+                el("td", {className: "small"}, time(job.created_at))));
         }
         more.classList.toggle("d-none", answer.jobs.length < limit);
         const hidden = answer.hidden_scheduled || 0;
@@ -70,7 +70,7 @@ async function refreshWorkers() {
         const list = el("ul", {className: "list-unstyled mb-0"});
         for (const worker of answer.workers) {
             list.append(el("li", {}, el("code", {}, worker.id), " on ", worker.hostname,
-                ", ", worker.concurrency, " at a time, last seen ", when(worker.last_seen_at)));
+                ", ", worker.concurrency, " at a time, last seen ", time(worker.last_seen_at)));
         }
         workersBox.append(list);
     } catch (error) {

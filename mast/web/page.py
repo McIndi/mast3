@@ -30,6 +30,45 @@ navigation for the users that `requires` lets through
 blueprint from other users. The
 blueprint has the templates, the static files and the routes of the
 page, including its JSON routes under `/api/v1/<name>/...`.
+
+**Writing a page.** Every page, of core or of a plugin, is made of the
+same pieces, so that they all look and behave the same. A template
+extends `base.html` (the top bar, the sidebar) and imports the macros
+of `_components.html`:
+
+    :::jinja
+    {% extends "base.html" %}
+    {% import "_components.html" as ui %}
+    {% block content %}
+    {% set help %}What the page is for; hidden until asked.{% endset %}
+    {% call ui.page_header("Things", help=help) %}
+        <button class="btn btn-sm btn-primary" data-bs-toggle="offcanvas"
+                data-bs-target="#thing-editor">Add a thing</button>
+    {% endcall %}
+    {{ ui.alerts() }}
+    {{ ui.table(["Name", "State", ""], body="data-thing-rows",
+                name="things", filter=true) }}
+    {% call ui.drawer("thing-editor", "Add a thing") %}<form>...</form>{% endcall %}
+    {% endblock %}
+
+* `page_header`: breadcrumbs, the title, what follows it (a badge),
+the actions of the page (its call block) and its help.
+* `alerts`: the error and the notice of the page's script
+(`[data-error]`, `[data-notice]`), above everything.
+* `table`: a table that sorts, filters (`filter`) and keeps both in the
+URL (`name`); `dataTable()` of `components.js` makes the same from a
+script.
+* `drawer`: an editor or a panel beside the table; `reveal(node)` and
+`conceal(node)` open and close it from a script.
+* `section`, `card`, `stat`, `fact` (in a `<dl class="mast-facts">`),
+`time`, `health`, `posture`, `auto_refresh`, `narrow_card`.
+
+A script is a module that imports from `/static/js/api.js` (the JSON
+API, `el()`, `time()`, `reveal()`, ...), which brings the custom
+elements of `components.js`: `<mast-time>`, `<mast-table>`,
+`<mast-refresh>`. The Content Security Policy allows no inline style
+or script: styles go in a stylesheet of the blueprint, and use the
+classes of `mast-web.css` and Bootstrap first.
 """
 from dataclasses import dataclass, field
 
@@ -49,12 +88,12 @@ MAX_ROW_ID = 2 ** 63 - 1
 
 # The pages of core, `module:attribute` of each Page
 CORE_PAGES = (
+    "mast.web.pages.overview:page",
     "mast.web.pages.jobs:page",
-    "mast.web.pages.commands:page",
     "mast.web.pages.targets:page",
-    "mast.web.pages.status:page",
     "mast.web.pages.admin:page",
     "mast.crypto.page:page",
+    "mast.terminal.page:page",
 )
 
 
@@ -71,7 +110,8 @@ class Page(object):
     * `order`: Its place in the navigation; lower comes first.
     * `requires`: What a user must be allowed to see it: an action of
     `mast.jobs.auth.authorize`, such as a command id
-    (`datapower.terminal`, `core.list-users`) or `read` (the jobs).
+    (`datapower.terminal`, `core.list-users`) or `read` (the jobs), or
+    a tuple of them, of which any one is enough.
     * `blueprint`: The `flask.Blueprint` with its routes.
     * `nav`: Its sub-pages, as `(title, path)` pairs.
     * `own_checks`: The endpoints (`blueprint.function`) of the page
@@ -81,7 +121,7 @@ class Page(object):
     name: str
     title: str
     order: int
-    requires: str
+    requires: object
     blueprint: flask.Blueprint
     nav: tuple = field(default_factory=tuple)
     own_checks: tuple = field(default_factory=tuple)
@@ -92,7 +132,14 @@ class Page(object):
     def visible_to(self, principal):
         """Whether `principal` may see the page."""
         from mast.jobs import auth
-        return principal is not None and auth.may(principal, self.requires)
+        return principal is not None and any(
+            auth.may(principal, action) for action in self.actions)
+
+    @property
+    def actions(self):
+        """The actions of `requires`, as a tuple"""
+        return (self.requires,) if isinstance(self.requires, str) \
+            else tuple(self.requires)
 
     @property
     def path(self):
@@ -112,7 +159,7 @@ def _guard(page):
             return None
         if flask.request.path.startswith("/api/"):
             return flask.jsonify({"error": "This page needs {}.".format(
-                page.requires)}), 403
+                " or ".join(page.actions))}), 403
         flask.abort(403)
     return check
 
@@ -208,7 +255,10 @@ def _load(target):
         page = page()
     if not isinstance(page, Page):
         raise TypeError("{} is not a mast.web.page.Page".format(target))
-    if not isinstance(page.requires, str) or not page.requires:
+    actions = (page.requires,) if isinstance(page.requires, str) \
+        else page.requires
+    if not isinstance(actions, tuple) or not actions or not all(
+            isinstance(action, str) and action for action in actions):
         raise ValueError("{}: requires {!r} is not an action".format(
             target, page.requires))
     return page

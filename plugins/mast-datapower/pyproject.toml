@@ -50,5 +50,4 @@ include-package-data = false
 # The files that the plugin gives a home (mast setup install): the SOMA
 # specs, its configuration and the scripts of contrib
 "mast_datapower" = ["_home/**/*", "_home/**/.*", "tests/data/*/*"]
-"mast_datapower.ssh" = ["templates/*", "static/*"]
 "mast_datapower.status" = ["templates/*", "static/*"]

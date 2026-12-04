@@ -6,11 +6,12 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-_module_: `mast_datapower.ssh.sessions`
+_module_: `mast.terminal.sessions`
 
-The sessions of the Terminal page: SSH to the DataPower CLI of several
-appliances at once. One line goes to all of them (or some), and their
-answers sit side by side.
+The sessions of the Terminal page: an SSH shell on several targets at
+once. One line goes to all of them (or some), and their answers sit
+side by side. The shell of each target is that of its kind
+(`mast.terminal.shell`); a session has the targets of one shell.
 
 A `TerminalSession` lives in the web server process (`SessionManager`).
 It belongs to the user who opened it: every call checks the owner, and
@@ -27,20 +28,21 @@ a disable);
 One web server process for each MAST home is the supported setup: a
 second one would not see the sessions of the first.
 
-**Each session is a job** (`ssh.terminal`), for the record. The web
-server submits it reserved for itself and takes it at once, and keeps
-it with heartbeats while the session is open: a web server that dies
-leaves the job `lost` after one lease. Each line is a job event
-(`> line`), and so is each appliance's answer (`[appliance] output`).
-The job ends with the whole transcript as its result. The job is
-passive and not exclusive: an open terminal does not hold up a
+**Each session is a job** of the command of its shell
+(`Shell.command`: `datapower.terminal`, `linux.terminal`), for the
+record. The web server submits it reserved for itself and takes it at
+once, and keeps it with heartbeats while the session is open: a web
+server that dies leaves the job `lost` after one lease. Each line is a
+job event (`> line`), and so is each target's answer (`[target]
+output`). The job ends with the whole transcript as its result. The job
+is passive and not exclusive: an open terminal does not hold up a
 deployment, and what is typed in it can run alongside a job on the same
-appliance.
+target.
 
-**Secrets:** the password of the login, and every line typed while an
-appliance asks for a password, are replaced by `********` in the job
+**Secrets:** the password of the login, and every line typed while a
+target asks for a password, are replaced by `********` in the job
 events, the result and the transcripts. Such a line is never logged:
-the shell here does not write the lines it sends to the log.
+the shell does not write the lines it sends to the log.
 """
 import re
 import secrets
@@ -52,23 +54,19 @@ from datetime import datetime, timezone
 
 from mast.cli.results import strip_ansi
 from mast.logging import make_logger
+from mast.terminal.shell import Login, is_password_prompt
 
 __all__ = ["SessionManager", "TerminalSession", "Pane", "Line",
-           "DataPowerShell", "Settings", "settings", "NoSuchSession",
-           "TooManySessions", "COMMAND", "is_password_prompt", "clean"]
+           "Settings", "settings", "NoSuchSession",
+           "TooManySessions", "is_password_prompt", "clean"]
 
-COMMAND = "datapower.terminal"
 SECRET = "********"
 # How long a request waits for the answers of a line before it returns
 # with the ones that are done (the others are fetched later)
 WAIT_SECONDS = 2.0
 
-_PASSWORD_PROMPT = re.compile(
-    r"(password|passphrase)[^\n]*:\s*$|enter password\s*$", re.I)
-
-
 def _log():
-    return make_logger("mast_datapower.ssh")
+    return make_logger("mast.terminal")
 
 
 def clean(text):
@@ -77,33 +75,34 @@ def clean(text):
     return strip_ansi(text or "").replace("\r", "")
 
 
-def is_password_prompt(output):
-    """True if the last line of `output` asks for a password."""
-    lines = [line for line in (output or "").splitlines() if line.strip()]
-    return bool(lines) and bool(_PASSWORD_PROMPT.search(lines[-1].strip()))
-
-
 @dataclass
 class Settings(object):
     idle_minutes: int = 15
     max_hours: int = 8
     max_sessions_per_user: int = 3
-    max_appliances_per_session: int = 20
+    max_targets_per_session: int = 20
     command_timeout: int = 120
     connect_timeout: int = 30
 
 
 def settings():
-    """The `Settings` of `[ssh]` in `ssh.conf`. A value that is not a
+    """The `Settings` of `[ssh]` in `ssh.conf` (`max_targets_per_session`
+    is also read as `max_appliances_per_session`). A value that is not a
     whole number above 0 is ignored (the default stays)."""
     from mast.config import get_config
     config = get_config("ssh.conf")
     found = Settings()
+    # The name of 4.0.0-rc2: only a local file can have it now, so it
+    # wins over the default of the new name
+    old = {"max_targets_per_session": "max_appliances_per_session"}
     for name in vars(found):
-        if not config.has_option("ssh", name):
+        key = name
+        if name in old and config.has_option("ssh", old[name]):
+            key = old[name]
+        if not config.has_option("ssh", key):
             continue
         try:
-            value = int(config.get("ssh", name))
+            value = int(config.get("ssh", key))
             if value < 1:
                 raise ValueError(value)
         except ValueError:
@@ -122,99 +121,12 @@ class TooManySessions(ValueError):
     """The user has `max_sessions_per_user` sessions open."""
 
 
-# The shell of one appliance
-# ==========================
-
-class DataPowerShell(object):
-    """
-    _class_: `mast_datapower.ssh.sessions.DataPowerShell`
-
-    The DataPower CLI of one appliance over SSH, with the checks of
-    `mast_datapower.datapower.DataPower.ssh_connect` (the pinned host
-    key of the registry). `run` sends a line and reads the answer
-    without logging either, so that a password typed at a prompt is not
-    in a log.
-    """
-
-    def __init__(self, name, username, password):
-        from mast_datapower.datapower import DataPower
-        self.name = name
-        self.warnings = []
-        self._dp = DataPower(name, "{}:{}".format(username, password))
-        # A host key that is not checked is said in the pane, not on the
-        # standard output of the web server
-        self._dp._warn_host_key = self.warnings.append
-
-    def connect(self, domain, timeout):
-        """Log in. Returns the banner and the first prompt."""
-        return self._dp.ssh_connect(domain=domain, timeout=timeout)
-
-    def _channel(self):
-        return getattr(self._dp, "_ssh_conn", None)
-
-    def connected(self):
-        client = getattr(self._dp, "_ssh", None)
-        transport = client.get_transport() if client is not None else None
-        return bool(transport and transport.is_active())
-
-    def run(self, line, timeout):
-        """Send `line` and return what the appliance answers, up to its
-        next prompt. Raises `TimeoutError` after `timeout` seconds."""
-        channel = self._channel()
-        if channel is None or not self.connected():
-            raise ConnectionError("not connected")
-        channel.sendall(line + "\n")
-        deadline = time.monotonic() + timeout
-        output = ""
-        while True:
-            if channel.recv_ready():
-                output += channel.recv(4096).decode("utf-8", "replace")
-                continue
-            if output and _finished(output):
-                # A last look: the prompt may not be the end
-                time.sleep(0.05)
-                if not channel.recv_ready():
-                    return output
-                continue
-            if channel.closed or not self.connected():
-                return output
-            if time.monotonic() > deadline:
-                raise TimeoutError(
-                    "no prompt after {} seconds".format(timeout))
-            time.sleep(0.05)
-
-    def interrupt(self):
-        """Send Ctrl-C."""
-        channel = self._channel()
-        if channel is not None:
-            channel.send("\x03")
-
-    def close(self):
-        client = getattr(self._dp, "_ssh", None)
-        if client is not None:
-            client.close()
-
-
-def _finished(output):
-    """True if `output` ends with a prompt of the DataPower CLI (the
-    tests of `DataPower.ssh_finished_command`)."""
-    lines = output.replace("\r", "").splitlines()
-    last = lines[-1].strip() if lines else ""
-    lower = output.strip().lower()
-    return (last.endswith("#") or "Goodbye" in output
-            or "nter new password" in output
-            or bool(re.match(r".*?\[y/n\]", last))
-            or lower.endswith("login:") or lower.endswith("password:")
-            or lower.endswith("domain (? for all):")
-            or is_password_prompt(output))
-
-
 # A session
 # =========
 
 @dataclass
 class Pane(object):
-    """One appliance of a session."""
+    """One target of a session."""
     name: str
     shell: object = None
     connected: bool = False
@@ -239,18 +151,18 @@ class Line(object):
     """One line sent to some panes, and their answers."""
     number: int
     text: str
-    appliances: list
+    targets: list
     results: dict = field(default_factory=dict)
     done: threading.Condition = field(default_factory=threading.Condition)
 
     def finished(self):
         return all(r["done"] for r in self.results.values())
 
-    def json(self, appliance=None):
+    def json(self, target=None):
         results = {name: dict(result) for name, result in self.results.items()
-                   if appliance is None or name == appliance}
+                   if target is None or name == target}
         return {"number": self.number, "line": self.text,
-                "appliances": list(self.appliances), "results": results,
+                "targets": list(self.targets), "results": results,
                 "finished": all(r["done"] for r in results.values())}
 
 
@@ -260,7 +172,7 @@ def _now():
 
 class TerminalSession(object):
     """
-    _class_: `mast_datapower.ssh.sessions.TerminalSession`
+    _class_: `mast.terminal.sessions.TerminalSession`
 
     An open terminal: its id (made here), its owner (user id, name and
     session epoch), its panes, its lines, and its job.
@@ -286,6 +198,11 @@ class TerminalSession(object):
         # principal of the queue, for a reconnect
         self.credential = None
         self.principal = None
+        # The shell of its targets, the values of its options, and its
+        # targets by name
+        self.shell = None
+        self.options = {}
+        self.targets = {}
 
     # Secrets
     def add_secret(self, value):
@@ -312,12 +229,12 @@ class TerminalSession(object):
     def json(self):
         return {"id": self.id, "job_id": self.job_id,
                 "opened_at": self.opened_at.isoformat(),
-                "appliances": [p.json() for p in self.panes.values()],
+                "targets": [p.json() for p in self.panes.values()],
                 "lines": len(self.lines)}
 
-    def transcript(self, appliance=None):
-        """The transcript of one appliance, or of all of them."""
-        names = [appliance] if appliance else list(self.panes)
+    def transcript(self, target=None):
+        """The transcript of one target, or of all of them."""
+        names = [target] if target else list(self.panes)
         parts = []
         for name in names:
             pane = self.panes[name]
@@ -334,17 +251,17 @@ class TerminalSession(object):
 
 class SessionManager(object):
     """
-    _class_: `mast_datapower.ssh.sessions.SessionManager`
+    _class_: `mast.terminal.sessions.SessionManager`
 
-    The open sessions of this process. `shell_factory(name, username,
-    password)` makes the shell of one appliance (a `DataPowerShell` by
-    default; the tests give a fake). `clock` is `time.monotonic` by
-    default.
+    The open sessions of this process. `shell_factory(target, login,
+    options)` makes the shell of one target (the shell that a session
+    is opened with, by default; the tests give a fake). `clock` is
+    `time.monotonic` by default.
     """
 
     def __init__(self, shell_factory=None, clock=None, settings_=None,
                  sweep_seconds=10.0, worker_id=None):
-        self.shell_factory = shell_factory or DataPowerShell
+        self.shell_factory = shell_factory
         self.clock = clock or time.monotonic
         self._settings = settings_
         self.sweep_seconds = sweep_seconds
@@ -391,16 +308,18 @@ class SessionManager(object):
         return None
 
     # Opening one
-    def open(self, user, principal, names, credentials=None,
-             credential=None, domain="default"):
+    def open(self, user, principal, shell, targets, credentials=None,
+             credential=None, options=None):
         """
         Open a session of `user` (a `mast.auth.users.UserInfo`; the
-        job is submitted as `principal`) to the appliances `names`,
-        with `credentials` (`["user:password"]`, one for all or one
-        for each) or the stored credential `credential`. The page
-        checks who may use what before it calls this. Each appliance
-        connects in parallel; one that fails does not stop the others.
-        Returns the `TerminalSession`. Raises `TooManySessions`.
+        job is submitted as `principal`) with the `Shell` class `shell`
+        on `targets` (`mast.registry.Target`s), with `credentials`
+        (`["user:password"]`, one for all or one for each) or the stored
+        credential `credential`, and the values of the shell's
+        `options`. The page checks who may use what before it calls
+        this. Each target connects in parallel; one that fails does not
+        stop the others. Returns the `TerminalSession`. Raises
+        `TooManySessions`.
         """
         from mast import jobs
         if len(self.list(user)) >= self.settings.max_sessions_per_user:
@@ -408,10 +327,11 @@ class SessionManager(object):
                 "You have {} terminal sessions open, the most that one user "
                 "may have. Close one first.".format(
                     self.settings.max_sessions_per_user))
-        params = {"appliances": list(names)}
+        names = [target.name for target in targets]
+        params = {shell.targets_param: list(names)}
         if credential:
             params["credential"] = credential
-        job_id = jobs.submit(COMMAND, params, principal=principal,
+        job_id = jobs.submit(shell.command, params, principal=principal,
                              reserved_for=self.worker_id, passive=True)
         claimed = jobs.claim(self.worker_id, job_id=job_id)
         if claimed != job_id:
@@ -422,6 +342,9 @@ class SessionManager(object):
         session = TerminalSession(user, job_id, names, self.clock)
         session.credential = credential or None
         session.principal = principal
+        session.shell = shell
+        session.options = dict(options or {})
+        session.targets = {target.name: target for target in targets}
         with self._lock:
             self._sessions[session.id] = session
         logins = self._logins(session, names, credentials, credential,
@@ -430,7 +353,7 @@ class SessionManager(object):
             user.name, ", ".join(names)))
         threads = [threading.Thread(
             target=self._connect,
-            args=(session, session.panes[name], logins[name], domain,
+            args=(session, session.panes[name], logins[name],
                   bool(credential)), daemon=True) for name in names]
         for thread in threads:
             thread.start()
@@ -446,35 +369,37 @@ class SessionManager(object):
         return session
 
     def _logins(self, session, names, credentials, credential, principal):
-        """`{name: (username, password)}`, and the passwords become
-        secrets of the session. A stored credential is opened here, and
-        each appliance's use of it is recorded with the job."""
+        """`{name: Login}`, and the passwords become secrets of the
+        session. A stored credential (a password or an SSH key) is
+        opened here, and each target's use of it is recorded with the
+        job."""
         found = {}
         if credential:
-            from mast.credentials import store
             for name in names:
-                found[name] = store._open(credential, name, session.job_id,
-                                          principal.name)
+                found[name] = _stored_login(credential, name, session.job_id,
+                                            principal.name)
         else:
             credentials = list(credentials or [])
             for index, name in enumerate(names):
                 text = credentials[index if len(credentials) > 1 else 0]
                 username, _, password = text.partition(":")
-                found[name] = (username, password)
-        for username, password in found.values():
-            session.add_secret(password)
+                found[name] = Login(username, password)
+        for login in found.values():
+            session.add_secret(login.password)
+            if login.identity is not None:
+                session.add_secret(login.identity.passphrase)
         return found
 
-    def _connect(self, session, pane, login, domain, stored):
+    def _connect(self, session, pane, login, stored):
         from mast.cli.results import stored_credential
-        username, password = login
         try:
             # With a stored credential, a connection that does not check
             # the host key is refused (mast.trust)
             with stored_credential(True) if stored else nullcontext():
-                pane.shell = self.shell_factory(pane.name, username, password)
-                banner = pane.shell.connect(domain,
-                                            self.settings.connect_timeout)
+                factory = self.shell_factory or session.shell
+                pane.shell = factory(session.targets[pane.name], login,
+                                     session.options)
+                banner = pane.shell.connect(self.settings.connect_timeout)
             pane.warnings = list(getattr(pane.shell, "warnings", []))
             pane.banner = session.redact(clean(banner))
             pane.connected = True
@@ -488,9 +413,8 @@ class SessionManager(object):
                 pane.name, pane.error))
             self._close_shell(pane)
 
-    def reconnect(self, session_id, user, name, credentials=None,
-                  domain="default"):
-        """Connect one appliance of the session again. A session with a
+    def reconnect(self, session_id, user, name, credentials=None):
+        """Connect one target of the session again. A session with a
         stored credential uses it again; one with typed credentials
         needs them again (`credentials`)."""
         session = self.get(session_id, user)
@@ -506,16 +430,16 @@ class SessionManager(object):
         pane.error = None
         pane.connected = False
         pane.password_prompt = False
-        self._connect(session, pane, login, domain, bool(credential))
+        self._connect(session, pane, login, bool(credential))
         return pane
 
     # Lines
     def send(self, session_id, user, text, names=None, wait=None):
         """
-        Send the line `text` to the appliances `names` of the session
+        Send the line `text` to the targets `names` of the session
         (all of its connected ones if None), each in its own thread.
         Waits up to `wait` seconds (`WAIT_SECONDS`) and returns the `Line`: the answers
-        of the appliances that are done, and `done: False` for the
+        of the targets that are done, and `done: False` for the
         others (`line()` gets them later).
 
         If one of them asks for a password, the line is a secret: it is
@@ -572,7 +496,7 @@ class SessionManager(object):
             pane.password_prompt = is_password_prompt(output)
             if not pane.shell.connected():
                 pane.connected = False
-                pane.error = error or "the appliance closed the session"
+                pane.error = error or "the target closed the session"
             pane.busy = False
         self._event(session, "[{}] {}".format(
             pane.name, output if not error else "{}\n{}".format(output, error)))
@@ -583,17 +507,17 @@ class SessionManager(object):
                           connected=pane.connected)
             line.done.notify_all()
 
-    def line(self, session_id, user, number, appliance=None):
+    def line(self, session_id, user, number, target=None):
         """The `Line` `number` (from 1) of the session."""
         session = self.get(session_id, user)
         if not 1 <= number <= len(session.lines):
             raise NoSuchSession(number)
-        if appliance is not None and appliance not in session.panes:
-            raise NoSuchSession(appliance)
+        if target is not None and target not in session.panes:
+            raise NoSuchSession(target)
         return session.lines[number - 1]
 
     def interrupt(self, session_id, user, names=None):
-        """Send Ctrl-C to the appliances `names` that are running a
+        """Send Ctrl-C to the targets `names` that are running a
         line. Returns their names."""
         session = self.get(session_id, user)
         sent = []
@@ -744,3 +668,17 @@ def _may_cancel_any(user):
     sessions, which are jobs."""
     from mast import permissions
     return permissions.decide(user.name, "x", "mast/core/cancel-job").allowed
+
+
+def _stored_login(credential, name, job_id, principal):
+    """The `Login` of the stored credential `credential` on the target
+    `name`: a password, or an SSH key. Its use is recorded with the
+    job."""
+    from mast.cli.results import SSHIdentity
+    from mast.credentials import store
+    kind, username, secret = store.open_secret(credential, name, job_id,
+                                               principal)
+    if kind == store.SSH_KEY:
+        return Login(username, identity=SSHIdentity(
+            username, secret.get("private_key"), secret.get("passphrase")))
+    return Login(username, secret.get("password"))

@@ -149,7 +149,7 @@ class Command(object):
     as `mast datapower collect-status`. Only with `exclusive=False`.
     * `internal`: True for a command whose jobs a part of MAST makes
     and runs itself (the Terminal page's `datapower.terminal`, a record
-    of a session). The Commands page does not offer it, and it cannot be
+    of a session). The command dialog does not offer it, and it cannot be
     submitted through the web API or scheduled.
     * `interactive`: True for a command that needs a terminal (`mast
     datapower ssh`). It runs only on the command line.

@@ -617,8 +617,10 @@ def list_jobs():
     _function_: `mast.web.api.list_jobs()`
 
     The newest jobs first. Filters (all optional): `status` (repeat it
-    for several), `mine=1`, `command`, `appliance`, `schedule` (the
-    name of a schedule), `scheduled` (`yes` for only the jobs of
+    for several), `mine=1`, `command` and `appliance` (text that the
+    command id or a target name contains, ignoring case; with `*` and
+    `?`, a pattern of the whole of it: `dp*`), `schedule` (the name of
+    a schedule), `scheduled` (`yes` for only the jobs of
     schedules, `no` for only those that people submitted), `before`
     (an ISO time, for the next page) and `limit` (50 by default).
 
@@ -653,8 +655,10 @@ def list_jobs():
     filters = dict(
         status=args.getlist("status") or None,
         submitted_by=who.name if args.get("mine") in ("1", "true") else None,
-        command=args.get("command") or None,
-        appliance=args.get("appliance") or None,
+        # Text that the command or a target contains, or a pattern
+        # with * and ?
+        command_like=args.get("command", "").strip() or None,
+        appliance_like=args.get("appliance", "").strip() or None,
         schedule_id=schedule_id)
     found = queue.list_jobs(limit=limit, principal=who, before=before,
                             scheduled=scheduled, **filters)

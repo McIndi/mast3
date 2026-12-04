@@ -879,10 +879,16 @@ class TestExport(InventoryCase):
             elif name == "xlsx":
                 book = openpyxl.load_workbook(path)
                 self.assertEqual(book.sheetnames,
-                                 ["Certificates", "Keys", "Credentials",
-                                  "TLS profiles", "Listeners", "Files",
-                                  "Findings"])
+                                 ["Summary", "Certificates", "Keys",
+                                  "Credentials", "TLS profiles",
+                                  "Listeners", "Files", "Findings"])
                 self.assertEqual(book["Certificates"].max_row, 4)
+                # The summary says what each sheet has of the snapshot
+                head, row = list(book["Summary"].values)
+                summary = dict(zip(head, row))
+                self.assertEqual((summary["Target"], summary["Snapshot"],
+                                  summary["Certificates"]),
+                                 ("dp1", self.first, 3))
             else:
                 with open(path, newline="") as fin:
                     found = list(csv.reader(fin))
