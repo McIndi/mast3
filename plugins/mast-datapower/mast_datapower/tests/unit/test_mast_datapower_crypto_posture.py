@@ -1130,6 +1130,44 @@ class TestCryptoPage(WebCase):
                          ["dp1", "dp2"])
         self.assertFalse(found["crypto-inventory-dp2-reader"]["enabled"])
 
+    def test_a_daily_inventory_reads_the_targets_added_later(self):
+        """A schedule of the page holds no list of targets: it reads the
+        targets that its credential is bound to on the day it runs, but
+        not those that the user read with another credential."""
+        from mast.crypto.inventory import Inventory
+        from mast.jobs import schedules
+        credentials.create("dp2-reader", "reader", "Read-0nly-pass",
+                           "collect", ["dp2"], principal=ADMIN)
+        admin = self.as_role("admin")
+        answer = self.call("POST", "/crypto/schedule", {"targets": {
+            "dp1": "collector", "dp2": "dp2-reader"}}, client=admin)
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        params = schedules.get("crypto-inventory-collector").params
+        self.assertEqual((params["targets"], params["exclude"]),
+                         ([], ["dp2"]))
+        # Next month: dp3, bound to the credential
+        registry.add("dp3", "datapower", "10.0.0.3")
+        credentials.rebind("collector", ["dp1", "dp2", "dp3"],
+                           principal=ADMIN)
+        self.assertEqual(Inventory(**params).targets, ["dp1", "dp3"])
+        found = {s["name"]: s for s in self.call(
+            "GET", "/crypto/overview", client=admin).get_json()["schedules"]}
+        self.assertEqual(found["crypto-inventory-collector"]["targets"],
+                         ["dp1", "dp3"])
+        self.assertEqual(found["crypto-inventory-dp2-reader"]["targets"],
+                         ["dp2"])
+        # Its job reads dp3 too
+        fired = schedules.fire_due([datetime(2026, 12, 5, 2, 0,
+                                             tzinfo=timezone.utc)])
+        job = jobs.get(fired["crypto-inventory-collector"])
+        self.assertEqual(job.params["targets"], ["dp1", "dp3"])
+        # Of every target, with the credential alone: those it is bound to
+        self.call("POST", "/crypto/schedule", {"credential": "collector"},
+                  client=admin)
+        params = schedules.get("crypto-inventory").params
+        self.assertEqual(params["targets"], [])
+        self.assertEqual(Inventory(**params).targets, ["dp1", "dp2", "dp3"])
+
     def test_the_pqc_readiness_of_the_overview(self):
         from mast.crypto import probe
         dp1 = registry.by_name("dp1").id
@@ -1228,6 +1266,22 @@ class TestCryptoPage(WebCase):
         self.assertEqual([s["name"] for s in self.call(
             "GET", "/crypto/probes", client=operator).get_json()["schedules"]],
             ["crypto-probe"])
+        # It probes the targets of the day it runs
+        from mast.jobs import schedules
+        self.assertEqual(schedules.get("crypto-probe").params["appliances"],
+                         [])
+        # One of an earlier version, with the targets of its day, gets
+        # them back when it is turned on again
+        db_params = dict(schedules.get("crypto-probe").params,
+                         appliances=["dp1"])
+        from mast.jobs.models import Schedule
+        with db.session() as session:
+            session.scalars(select(Schedule).where(
+                Schedule.name == "crypto-probe")).one().params = db_params
+        self.call("POST", "/crypto/probe-schedule", {},
+                  client=self.as_role("admin"))
+        self.assertEqual(schedules.get("crypto-probe").params["appliances"],
+                         [])
 
     def test_the_status_shows_the_posture(self):
         """The Targets page and the page of a target show the posture
