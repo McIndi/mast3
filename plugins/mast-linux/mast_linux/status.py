@@ -156,3 +156,36 @@ def describe_uptime(seconds):
     days, minutes = divmod(minutes, 24 * 60)
     hours, minutes = divmod(minutes, 60)
     return "{}d {}h {}m".format(days, hours, minutes)
+
+
+# The groups whose members can become root: by sudo (wheel, sudo,
+# admin), or as good as root (docker, lxd, incus-admin, disk)
+ADMIN_GROUPS = ("root", "wheel", "sudo", "admin", "docker", "lxd",
+                "incus-admin", "disk")
+
+
+def privileges(text):
+    """
+    _function_: `mast_linux.status.privileges(text)`
+
+    Whether the user of MAST can change the host, from the output of
+    the operation `privileges`: `(True, why)` if it is root, is in a
+    group of `ADMIN_GROUPS`, or can write a system file such as
+    /etc/sudoers; `(False, "")` if none of those; `(None, "")` if the
+    output cannot be read. A sudo rule that names the user alone, in a
+    file that it cannot read, is not seen.
+    """
+    lines = [line.strip() for line in (text or "").split("\n")
+             if line.strip()]
+    if len(lines) < 2 or not lines[0].isdigit():
+        return None, ""
+    if lines[0] == "0":
+        return True, "it is root"
+    groups = [g for g in lines[1].split() if g in ADMIN_GROUPS]
+    if groups:
+        return True, "it is in the group " + ", ".join(groups)
+    files = [line.split(" ", 1)[1] for line in lines[2:]
+             if line.startswith("writable ")]
+    if files:
+        return True, "it can write " + ", ".join(files)
+    return False, ""
