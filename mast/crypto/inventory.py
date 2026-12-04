@@ -31,6 +31,34 @@ from mast.crypto.cli import section as cli
 __all__ = ["Inventory", "inventory", "collector_of", "child_params"]
 
 
+def _default_targets(credential, exclude):
+    """The targets of an inventory that names none, as they are now:
+    every registered target that has a collector, or with a stored
+    `credential` those that it is bound to; without those of
+    `exclude`."""
+    from mast import registry
+    bound = None
+    if credential:
+        from mast.credentials import store
+        try:
+            bound = set(store.bound_targets(credential))
+        except store.CredentialError:
+            # Said by the checks of the credential, with their words
+            bound = None
+    skip = {name.strip().lower() for name in exclude}
+    found = [t.name for t in registry.list_targets()
+             if collector_of(t) is not None
+             and (bound is None or t.name in bound)
+             and t.name.lower() not in skip]
+    if not found:
+        raise ValueError(
+            "there is no registered target that a collector can read{}; "
+            "give the targets".format(
+                " and that the credential {} is bound to".format(credential)
+                if bound is not None else ""))
+    return found
+
+
 class Inventory(Params):
     """
     _class_: `mast.crypto.inventory.Inventory`
@@ -41,7 +69,13 @@ class Inventory(Params):
     targets: list[str] = Option(
         default_factory=list, short="a", widget="appliances", target=True,
         help="The registered targets and fleets to read. The default is "
-             "every registered target that has a collector.")
+             "every registered target that has a collector; with a stored "
+             "credential, those that it is bound to. A schedule without "
+             "targets reads the targets of the day it runs.")
+    exclude: list[str] = Option(
+        default_factory=list, short="x",
+        help="Targets not to read, when no targets are given: so that a "
+             "schedule reads the targets added later, but not these.")
     credentials: list[str] = Option(
         default_factory=list, short="c", widget="credentials", secret=True,
         help="username:password: one for all the targets, or one for each "
@@ -70,8 +104,7 @@ class Inventory(Params):
     @classmethod
     def _names(cls, data):
         """`appliances` and `domains` are the names of 3.x and of the
-        first schedules of 4.0. With no targets: every registered target
-        that has a collector."""
+        first schedules of 4.0. With no targets: `_default_targets`."""
         if not isinstance(data, dict):
             return data
         data = dict(data)
@@ -81,13 +114,8 @@ class Inventory(Params):
                 if not data.get(new):
                     data[new] = value
         if not data.get("targets"):
-            from mast import registry
-            found = [t.name for t in registry.list_targets()
-                     if collector_of(t) is not None]
-            if not found:
-                raise ValueError("there is no registered target that a "
-                                 "collector can read; give the targets")
-            data["targets"] = found
+            data["targets"] = _default_targets(data.get("credential"),
+                                               data.get("exclude") or ())
         return data
 
     @field_validator("workers")
