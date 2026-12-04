@@ -66,7 +66,7 @@ The listeners of the appliances (18443, 18444) are not published: the probe does
 | Appliance | Image tag | SOMA | WebGUI | SSH |
 |---|---|---|---|---|
 | dp1 | 11.0.0.3 (11.0 LTS) | 15550 | 19090 | 12222 |
-| dp2 | 10.6.4.0 (10.6 LTS) | 25550 | 29090 | 22222 |
+| dp2 | 10.6.4.0 (10.6 CD) | 25550 | 29090 | 22222 |
 
 | Linux host | SSH | NGINX (TLS) |
 |---|---|---|
@@ -83,6 +83,7 @@ Other tags worth testing when a change touches the management API: 10.6.6.0 (fir
 - `mast users` reads the password with getpass, so it cannot be piped. MAST refuses a password under 12 characters or equal to the user name.
 - CPU status is empty until Statistics is enabled in the default domain.
 - `build` and `lab.sh linux` set up the status polling (`mast monitoring list`); the schedules run only while mastd runs (`lab.sh up`, or `./mast daemon start` in the home). The Status page is at http://127.0.0.1:5088/status.
+- A Linux host made by an earlier `lab.sh` publishes only SSH. `linux`, `up` and `build` make it again with the TLS port and pin its new host key; `up` and `build` also seed it again, after `linux` run `seed-crypto`.
 - The first status read of an appliance that was idle for a long time can time out (15 seconds); the next poll reads it.
 
 Put new gotchas in this file.
