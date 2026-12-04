@@ -751,3 +751,62 @@ class TestMastSsh(TerminalCase):
         self.assertFalse(sessions.is_password_prompt(banner))
         self.assertNotIn("Welcome", clock)
         self.assertIn("10:00:00", clock)
+
+    def test_a_shell_without_a_terminal(self):
+        # From the lab: DataPower 10.6.4 in a container ends the
+        # connection when a terminal is asked for (it cannot chown
+        # /dev/pts), and paramiko raises EOFError. MAST logs in again
+        # and opens a shell without a terminal.
+        import sys
+        from mast_datapower.datapower import DataPower
+        module = sys.modules["mast_datapower.datapower.DataPower"]
+        calls = []
+
+        class Channel(object):
+            def __init__(self):
+                self.sent = []
+                self.out = [b"Unauthorized access prohibited.\nlogin: "]
+
+            def invoke_shell(self):
+                calls.append("shell")
+
+            def recv_ready(self):
+                return bool(self.out)
+
+            def recv(self, size):
+                return self.out.pop(0)
+
+            def sendall(self, text):
+                self.sent.append(text)
+                self.out.append({
+                    "admin\n": b"Password: ",
+                    PASSWORD + "\n": b"\nWelcome\n\nidg# "}.get(
+                        text, b"\nidg# "))
+
+        class Client(object):
+            def set_missing_host_key_policy(self, policy):
+                pass
+
+            def connect(self, *args, **kwargs):
+                calls.append("connect")
+
+            def close(self):
+                calls.append("close")
+
+            def get_transport(self):
+                return mock.Mock(open_session=Channel)
+
+            def invoke_shell(self):
+                calls.append("terminal")
+                raise EOFError()
+
+        appliance = DataPower("dp1", "admin:" + PASSWORD)
+        with mock.patch.object(module.paramiko, "SSHClient", Client), \
+                mock.patch.object(DataPower, "ssh_is_connected",
+                                  return_value=True):
+            banner = appliance.ssh_connect(timeout=10)
+        self.assertEqual(calls, ["connect", "terminal", "close", "connect",
+                                 "shell"])
+        self.assertEqual(appliance._ssh_conn.sent,
+                         ["admin\n", PASSWORD + "\n"])
+        self.assertTrue(banner.strip().endswith("idg#"), banner)
