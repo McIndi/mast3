@@ -141,6 +141,18 @@ class Result(unittest.TestCase):
                          [["web1", "eth0", "ipv4", "10.0.0.1/24"]])
         self.assertIn("<h3>Routes</h3>", result.html())
 
+    def test_a_network_read_in_part(self):
+        """A Linux host without ip: its listening ports, and the reason
+        why there are no addresses and routes, which fails."""
+        found = network.made(listening=[{"port": 22}], now=T0)
+        found["error"] = "ip is not installed: install iproute2"
+        result = network.NetworkResult({"web1": found})
+        self.assertEqual(result.outcomes(), [False])
+        text = result.text()
+        self.assertIn("Problems", text)
+        self.assertIn("install iproute2", text)
+        self.assertIn("22", text)
+
 
 if __name__ == "__main__":
     unittest.main()
