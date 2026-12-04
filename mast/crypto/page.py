@@ -181,6 +181,23 @@ class _Records(object):
         self.keys = by_asset(CryptoKeyDetails)
         self.tls = by_asset(CryptoTLS)
         self.endpoints = by_asset(CryptoEndpoint)
+        # Whether each listener really listens: its state, or else the
+        # network of its target
+        from . import listening
+        target_of = dict(session.execute(
+            select(CryptoSnapshot.id, CryptoSnapshot.target_id)
+            .where(CryptoSnapshot.id.in_(ids))).all())
+        networks = listening.networks_of(target_of.values())
+        self.listening = {}
+        for asset in self.assets.values():
+            if asset.role != "listener":
+                continue
+            endpoint = self.endpoints.get(asset.id)
+            self.listening[asset.id] = listening.verdict(
+                asset.state, asset.state_reason,
+                endpoint.address if endpoint else None,
+                endpoint.port if endpoint else None,
+                networks.get(target_of.get(asset.snapshot_id)))
         self.uses, self.used_by = {}, {}
         for relation in session.scalars(
                 select(CryptoRelation)
@@ -231,13 +248,18 @@ def _detail(records, asset):
     return ""
 
 
-def _asset_json(asset, appliance=None, via=None):
-    return {"id": asset.id, "domain": asset.scope,
-            "class": asset.native_class or asset.role, "name": asset.name,
-            "role": asset.role, "state": asset.state,
-            "state_reason": asset.state_reason,
-            "kind": KINDS.get(asset.role, "user"), "appliance": appliance,
-            "via": via}
+def _asset_json(asset, appliance=None, via=None, records=None):
+    found = {"id": asset.id, "domain": asset.scope,
+             "class": asset.native_class or asset.role, "name": asset.name,
+             "role": asset.role, "state": asset.state,
+             "state_reason": asset.state_reason,
+             "kind": KINDS.get(asset.role, "user"), "appliance": appliance,
+             "via": via}
+    if records is not None and asset.id in records.listening:
+        # A listener: whether it really listens (mast.crypto.listening)
+        found["listening"], found["listening_why"] = \
+            records.listening[asset.id]
+    return found
 
 
 def _cert_json(cert):
@@ -577,7 +599,8 @@ def _breaks(records, start, depth=BREAK_DEPTH):
 
     def node(asset_id, via, seen):
         asset = assets.get(asset_id)
-        item = _asset_json(asset, via=via) if asset else {"id": asset_id,
+        item = _asset_json(asset, via=via, records=records) if asset \
+            else {"id": asset_id,
                                                           "via": via}
         if len(seen) >= depth or asset_id in seen:
             item["children"] = []
@@ -640,10 +663,12 @@ def one_asset(asset_id):
         native = asset.native or {}
 
         def links(table):
-            return [_asset_json(records.assets[i], via=v) for i, v in sorted(
+            return [_asset_json(records.assets[i], via=v, records=records)
+                    for i, v in sorted(
                 table.get(asset.id, ())) if i in records.assets]
         answer = dict(
-            _asset_json(asset, appliance.name if appliance else None),
+            _asset_json(asset, appliance.name if appliance else None,
+                        records=records),
             native=native.get("attrs") if "attrs" in native else native,
             facts_missing=asset.facts_missing or {},
             listen=None if endpoint is None or endpoint.port is None

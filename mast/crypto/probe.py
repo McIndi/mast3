@@ -294,10 +294,13 @@ def targets_of(target, snapshot_id=None):
 
 def _listeners(target, snapshot_id):
     """The endpoints of the snapshot whose listener has a TLS server,
-    and is not disabled: at the address of the target, unless the
-    endpoint has an IP address of its own."""
+    and listens (not disabled, not down; `mast.crypto.listening`): at the
+    address of the target, unless the endpoint has an IP address of its
+    own."""
+    from mast.crypto.listening import network_of, verdict
     from mast.jobs import db
     found = []
+    network = network_of(target.id)
     with db.session(write=False) as session:
         assets = {a.id: a for a in session.scalars(select(CryptoAsset).where(
             CryptoAsset.snapshot_id == snapshot_id))}
@@ -307,6 +310,10 @@ def _listeners(target, snapshot_id):
             asset = assets.get(endpoint.asset_id)
             if asset is None or endpoint.tls_id is None or \
                     endpoint.port is None or asset.state == "disabled":
+                continue
+            # Nothing listens there (mast.crypto.listening)
+            if verdict(asset.state, asset.state_reason, endpoint.address,
+                       endpoint.port, network)[0] is False:
                 continue
             found.append((host_of(endpoint.address, target.address),
                           endpoint.port, {

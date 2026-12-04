@@ -52,8 +52,10 @@ def ports(appliance, snapshot_id):
 
 
 def _listeners(appliance, snapshot_id, found):
+    from mast.crypto.listening import network_of, verdict
     from mast.crypto.probe import host_of
     from mast.jobs import db
+    network = network_of(appliance.id)
     with db.session(write=False) as session:
         assets = {a.id: a for a in session.scalars(select(CryptoAsset).where(
             CryptoAsset.snapshot_id == snapshot_id))}
@@ -71,6 +73,11 @@ def _listeners(appliance, snapshot_id, found):
             endpoint = endpoints.get(asset.id)
             if endpoint is None or endpoint.port is None or \
                     asset.state == "disabled":
+                continue
+            # A handler that is down listens on nothing: a peer cannot
+            # reach it, and the probe would only wait on it
+            if verdict(asset.state, asset.state_reason, endpoint.address,
+                       endpoint.port, network)[0] is False:
                 continue
             if asset.id not in tls and asset.native_class not in MGMT_CLASSES:
                 continue

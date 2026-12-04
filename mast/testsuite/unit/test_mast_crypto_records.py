@@ -223,6 +223,39 @@ class TestProbeTargets(SqliteCase):
             ("10.0.0.9", 5432, "management", "The TLS port"),
             ("10.9.9.9", 8443, "listener", "own:8443")])
 
+    def test_a_listener_that_does_not_listen_is_not_probed(self):
+        from mast.crypto import probe
+        from mast.jobs import db
+        from mast.status import network
+        from mast.status.models import MonitorLatest
+        target = registry.add("db2", "endpoint", "10.0.0.8",
+                              attributes={"port": 5432})
+        writer.write(target.id, collected(
+            assets=collected()["assets"] + [
+                {"key": "down", "role": "listener", "name": "down:9443",
+                 "state": "down",
+                 "state_reason": "Cannot install without a service."},
+                {"key": "gone", "role": "listener", "name": "gone:7443"}],
+            endpoints=[
+                {"asset": "l", "address": "0.0.0.0", "port": 443,
+                 "tls": "t"},
+                {"asset": "down", "address": "0.0.0.0", "port": 9443,
+                 "tls": "t"},
+                {"asset": "gone", "address": "0.0.0.0", "port": 7443,
+                 "tls": "t"}]))
+        ports = sorted(p for _, p, _ in probe.targets_of(target)[0])
+        # Down: not probed; not known (no network): probed
+        self.assertEqual(ports, [443, 5432, 7443])
+        # The network of its status says that nothing listens on 7443
+        with db.session() as session:
+            session.add(MonitorLatest(
+                target_id=target.id, ok=True, values={},
+                collected_at=datetime.now(timezone.utc),
+                detail={"network": network.made(listening=[
+                    {"port": 443}, {"port": 5432}])}))
+        ports = sorted(p for _, p, _ in probe.targets_of(target)[0])
+        self.assertEqual(ports, [443, 5432])
+
 
 class TestWriterPostgres(PostgresMixin, TestWriter):
     pass

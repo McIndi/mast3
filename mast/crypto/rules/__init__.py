@@ -438,8 +438,11 @@ class View(object):
     def __init__(self, snapshot,
                  appliance_name="", production=False, settings=None,
                  probes=None, assets=(), certificates=(), keys=(), tls=(),
-                 endpoints=(), relations=()):
+                 endpoints=(), relations=(), network=None):
         self.snapshot = snapshot
+        # The network of the target from its status polls, or None
+        # (mast.status.network): whether a listener really listens
+        self.network = network
         self.kind = getattr(snapshot, "kind", None)
         self.firmware = snapshot.firmware
         self.probes = list(probes or [])
@@ -519,8 +522,10 @@ class View(object):
                 name = target.name
                 production = _in_production(target)
                 break
+        from mast.crypto.listening import network_of
         return cls(snapshot, appliance_name=name, production=production,
-                   settings=settings, probes=list(probes.values()), **found)
+                   settings=settings, probes=list(probes.values()),
+                   network=network_of(target_id), **found)
 
     # The normalized records
 
@@ -543,9 +548,27 @@ class View(object):
     def label(self, asset):
         return "{} {}".format(asset.native_class or asset.role, asset.name)
 
+    def listening(self, asset):
+        """`(listening, why)` of a listener (`mast.crypto.listening`):
+        True, False or None (not known)."""
+        from mast.crypto.listening import verdict
+        endpoint = self.endpoints.get(asset.id)
+        return verdict(asset.state, asset.state_reason,
+                       endpoint.address if endpoint else None,
+                       endpoint.port if endpoint else None, self.network)
+
     def describe_users(self, asset, limit=3):
-        """The assets that use `asset`, in words."""
-        users = sorted({self.label(u) for u in self.linked_to(asset)})
+        """The assets that use `asset`, in words. A listener that does
+        not listen says so."""
+        def label(user):
+            text = self.label(user)
+            if user.role == "listener":
+                if user.state == "disabled":
+                    text += " (disabled)"
+                elif self.listening(user)[0] is False:
+                    text += " (not listening)"
+            return text
+        users = sorted({label(u) for u in self.linked_to(asset)})
         if not users:
             return "nothing in the configuration refers to it"
         text = ", ".join(users[:limit])

@@ -668,6 +668,11 @@ class TestExport(InventoryCase):
         self.assertIn({"name": "mast:class", "value": "CryptoKey"},
                       by_name["lab-old-key"]["properties"])
         self.assertEqual(by_name["lab-https"]["type"], "application")
+        # Whether the listener really listens (mast.crypto.listening)
+        listening = [p["value"] for p in by_name["lab-https"]["properties"]
+                     if p["name"] == "mast:listening"]
+        self.assertEqual(len(listening), 1)
+        self.assertIn(listening[0], ("yes", "no", "unknown"))
         dependencies = {d["ref"]: d["dependsOn"] for d in document["dependencies"]}
         self.assertEqual(dependencies["dp1/cryptolab/HTTPSSourceProtocolHandler/"
                                       "lab-https"],
@@ -883,6 +888,7 @@ class TestExport(InventoryCase):
                                   "Credentials", "TLS profiles",
                                   "Listeners", "Files", "Findings"])
                 self.assertEqual(book["Certificates"].max_row, 4)
+                self.assertIn("Listening", next(book["Listeners"].values))
                 # The summary says what each sheet has of the snapshot
                 head, row = list(book["Summary"].values)
                 summary = dict(zip(head, row))
