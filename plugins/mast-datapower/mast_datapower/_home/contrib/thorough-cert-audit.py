@@ -3,7 +3,7 @@
 """
 import re
 import os
-import OpenSSL
+from cryptography import x509
 import openpyxl
 from mast.util import require_optional
 
@@ -16,6 +16,34 @@ from mast.logging import make_logger
 import xml.etree.cElementTree as etree
 import mast_datapower.datapower as datapower
 from getconfig import main as getconfig
+
+
+# The forms that these scripts printed before (with pyOpenSSL)
+_SAN_PREFIX = {"DNSName": "DNS", "IPAddress": "IP Address",
+               "RFC822Name": "email", "UniformResourceIdentifier": "URI"}
+
+
+def _name(name):
+    """A subject or an issuer as CN=x;O=y."""
+    return ";".join("{}={}".format(a.rfc4514_attribute_name, a.value)
+                    for a in name)
+
+
+def _sans(cert):
+    """The subject alternative names as DNS:a, IP Address:b."""
+    try:
+        found = cert.extensions.get_extension_for_class(
+            x509.SubjectAlternativeName).value
+    except x509.ExtensionNotFound:
+        return ""
+    return ", ".join("{}:{}".format(
+        _SAN_PREFIX.get(type(n).__name__, type(n).__name__), n.value)
+        for n in found)
+
+
+def _asn1_time(when):
+    """A time in the ASN.1 form: 20260101000000Z."""
+    return when.strftime("%Y%m%d%H%M%SZ")
 
 
 logger = make_logger("mast.crypto-audit")
@@ -196,29 +224,16 @@ def cert_audit(appliances=[],
                     "-----BEGIN CERTIFICATE-----\n" +\
                     _contents +\
                     "\n-----END CERTIFICATE-----\n"
-                _cert = OpenSSL.crypto.load_certificate(
-                    OpenSSL.crypto.FILETYPE_PEM,
-                    certificate)
-                subject = "'{}'".format(
-                    ";".join(
-                        ["=".join(x)
-                         for x in _cert.get_subject().get_components()]))
-                sans = []
-                ext_count = _cert.get_extension_count()
-                for i in range(0, ext_count):
-                    ext = _cert.get_extension(i)
-                    if 'subjectAltName' in str(ext.get_short_name()):
-                        sans.append(ext.__str__())
-                sans = "\n".join(sans)
-                issuer = "'{}'".format(
-                    ";".join(
-                        ["=".join(x)
-                         for x in _cert.get_issuer().get_components()]))
+                _cert = x509.load_pem_x509_certificate(
+                    certificate.encode())
+                subject = "'{}'".format(_name(_cert.subject))
+                sans = _sans(_cert)
+                issuer = "'{}'".format(_name(_cert.issuer))
                 row.extend(
                     [subject,
                     sans,
-                     _cert.get_notBefore(),
-                     _cert.get_notAfter(),
+                     _asn1_time(_cert.not_valid_before_utc),
+                     _asn1_time(_cert.not_valid_after_utc),
                      issuer])
                 ws.append(row)
                 sleep(delay)
