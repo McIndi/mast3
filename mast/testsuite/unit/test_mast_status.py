@@ -867,6 +867,17 @@ class TestMonitoringSettings(MonitoringCase):
 
 
 class TestTheApi(WebCase):
+    def let_list(self, user, *paths):
+        """Let `user` see the fleet lab and its targets in the lists (P1:
+        read-status alone shows nothing)."""
+        name = user + "-lists"
+        permissions.add_set(name, [
+            {"path": "mast/core/" + path, "allow": ["r", "x"],
+             "scope": {"fleets": ["lab"]}}
+            for path in paths or ("list-targets", "list-fleets")])
+        permissions.add_group(name, sets=[name])
+        permissions.add_member(name, user)
+
     def setUp(self):
         super().setUp()
         for name in ("dev1", "dev2"):
@@ -939,12 +950,22 @@ class TestTheApi(WebCase):
         self.assertEqual(self.client.get("/fleets/nothing").status_code, 404)
         self.assertEqual(self.client.get("/fleets?fleet=lab").location,
                          "/fleets/lab")
-        # A user who may not list the fleets sees the fleets of the
-        # targets whose status they may read
+        # Reading the status of a fleet's targets does not show the
+        # fleet (P1): a rule on list-fleets scoped to it does
         self.login("lab-viewer")
+        self.assertEqual(self.client.get("/fleets/lab").status_code, 404)
+        self.let_list("lab-viewer")
         page = self.client.get("/fleets/lab")
         self.assertEqual(page.status_code, 200)
         self.assertIn('data-target="dev1"', page.get_data(as_text=True))
+        # A fleet that a rule covers, with no member that the user sees
+        registry.fleet_add("other", "device", members=["dev2"])
+        permissions.add_rule("lab-viewer-lists", {
+            "path": "mast/core/list-fleets", "allow": ["x"],
+            "scope": {"fleets": ["other"]}})
+        text = self.client.get("/fleets/other").get_data(as_text=True)
+        self.assertNotIn('data-target="dev2"', text)
+        self.assertIn("No member that you may see.", text)
 
     def test_bad_arguments(self):
         self.login("viewer")
@@ -985,9 +1006,22 @@ class TestTheApi(WebCase):
             headers={"X-CSRF-Token": self.token()}).status_code, 404)
         found = self.client.get("/api/v1/monitoring").get_json()
         self.assertEqual([s["fleet"] for s in found["settings"]], ["lab"])
+        self.assertEqual(found["settings"][0]["credential"], "poller")
         self.login("viewer")
-        self.assertEqual(self.client.get("/api/v1/monitoring").status_code,
-                         200)
+        found = self.client.get("/api/v1/monitoring")
+        self.assertEqual(found.status_code, 200)
+        # Not one whose polling the viewer may change: no credential
+        self.assertIsNone(found.get_json()["settings"][0]["credential"])
+        # Nor a fleet that the user does not see
+        self.login("lab-viewer")
+        permissions.add_rule("lab-status", {
+            "path": "mast/core/list-monitoring", "allow": ["x"]})
+        self.assertEqual(self.client.get("/api/v1/monitoring").get_json()[
+            "settings"], [])
+        self.let_list("lab-viewer", "list-fleets")
+        self.assertEqual([s["fleet"] for s in self.client.get(
+            "/api/v1/monitoring").get_json()["settings"]], ["lab"])
+        self.login("viewer")
         self.assertEqual(self.client.put(
             "/api/v1/monitoring/lab", json={"every": 1},
             headers={"X-CSRF-Token": self.token()}).status_code, 403)
@@ -998,6 +1032,32 @@ class TestTheApi(WebCase):
         self.assertEqual(self.client.delete(
             "/api/v1/monitoring/lab",
             headers={"X-CSRF-Token": self.token()}).status_code, 404)
+
+    def test_the_lists_of_a_scoped_user(self):
+        """The API and the command line list only the targets and fleets
+        that a rule on list-targets and list-fleets shows (P1)."""
+        import mast.status
+        from mast.registry import cli
+        registry.fleet_add("other", "device", members=["dev1", "dev2"])
+        self.login("lab-viewer")
+        self.let_list("lab-viewer")
+        found = self.client.get("/api/v1/targets").get_json()["targets"]
+        self.assertEqual([t["name"] for t in found], ["dev1"])
+        found = self.client.get("/api/v1/fleets").get_json()["fleets"]
+        self.assertEqual([(f["name"], f["members"]) for f in found],
+                         [("lab", ["dev1"])])
+        with mock.patch.object(mast.status, "current_principal",
+                               return_value=principal_of("lab-viewer")):
+            self.assertEqual([r[0] for r in cli.list_targets(
+                cli.ListTargets()).rows], ["dev1"])
+            self.assertEqual([(r[0], r[3]) for r in cli.fleet_list(
+                cli.Params()).rows], [("lab", "dev1")])
+            with self.assertRaises(SystemExit):
+                cli.show(cli.NameParams(name="dev2"))
+        self.login("viewer")
+        found = self.client.get("/api/v1/fleets").get_json()["fleets"]
+        self.assertEqual([(f["name"], f["members"]) for f in found],
+                         [("lab", ["dev1"]), ("other", ["dev1", "dev2"])])
 
     def test_the_admin_page(self):
         self.login("admin")
@@ -1053,12 +1113,16 @@ class TestTheApi(WebCase):
         self.assertEqual(self.client.get("/status").location, "/targets")
         self.assertEqual(self.client.get("/status/dev2").location,
                          "/targets/dev2")
-        # A user who may read the status of some targets, and not list
-        # the targets, sees those
+        # A user who may only read the status of some targets sees no
+        # target in the lists (P1)
         self.login("lab-viewer")
         page = self.client.get("/targets")
         self.assertEqual(page.status_code, 200)
-        text = page.get_data(as_text=True)
+        self.assertIn("data-no-targets", page.get_data(as_text=True))
+        self.assertEqual(self.client.get("/targets/dev1").status_code, 404)
+        # With list-targets scoped to their fleet, those
+        self.let_list("lab-viewer", "list-targets")
+        text = self.client.get("/targets").get_data(as_text=True)
         self.assertIn('data-target="dev1"', text)
         self.assertNotIn('data-target="dev2"', text)
         self.assertEqual(self.client.get("/targets/dev2").status_code, 404)

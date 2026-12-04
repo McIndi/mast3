@@ -287,20 +287,27 @@ class TestCliAndApiDecideAlike(DecideAlikeCase):
 
 
 # The status (step 15): who reads it, and who sets the polling of a fleet
+# They see every target (P1), and read the status of some
+_SEE = {"path": "mast/core/list-targets", "allow": ["x"],
+        "scope": {"all": True}}
+
 STATUS_SCENARIOS = {
     "nobody": [],
     "lab-status": [
+        _SEE,
         {"path": "mast/core/list-status", "allow": ["r", "x"]},
         {"path": "mast/core/show-status", "allow": ["r", "x"]},
         {"path": "mast/core/read-status", "allow": ["r"],
          "scope": {"fleets": ["lab"]}}],
     "all-status": [
+        _SEE,
         {"path": "mast/core/list-status", "allow": ["r", "x"]},
         {"path": "mast/core/show-status", "allow": ["r", "x"]},
         {"path": "mast/core/read-status", "allow": ["r"],
          "scope": {"all": True}}],
     # The commands, but no status to read
     "no-read": [
+        _SEE,
         {"path": "mast/core/list-status", "allow": ["r", "x"]},
         {"path": "mast/core/show-status", "allow": ["r", "x"]}],
     # The owner of the polling of a fleet must be able to run its polls
@@ -391,6 +398,11 @@ class TestStatusDecidedAlike(DecideAlikeCase):
                     self.assertIn(by_api, (200, 403, 404))
                     self.assertEqual(by_api == 200, status == 0, "CLI")
                     self.assertEqual(by_api == 200, by_page, "web")
+                    if _SEE in STATUS_SCENARIOS[user] and by_api != 200:
+                        # Seen, but its status is not for this user
+                        self.assertIn("You may not read its status",
+                                      client.get("/targets").get_data(
+                                          as_text=True))
                     self.assertEqual(by_api == 200, name in expected)
             with self.subTest(user=user, listed=True):
                 answer = call("GET", "/status")

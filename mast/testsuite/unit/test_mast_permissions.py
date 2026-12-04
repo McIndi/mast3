@@ -388,6 +388,159 @@ class TestDecisionsPostgres(PostgresMixin, TestDecisions):
     pass
 
 
+def _rule(path, allow="x", deny="", scope=None):
+    rule = {"path": "mast/core/" + path, "allow": list(allow),
+            "deny": list(deny)}
+    if scope is not None:
+        rule["scope"] = scope
+    return rule
+
+
+class TestWhoSeesWhat(PermissionsCase):
+    """P1 of docs/design/mast-4.0.0-plan.md: a target shows in the lists
+    for a rule on list-targets scoped to it, to one of its fleets or to
+    all; a fleet for a rule on list-fleets scoped to it or to all."""
+
+    def names(self, ids, fleets=False):
+        found = registry.fleet_list() if fleets else registry.list_targets()
+        return sorted(t.name for t in found if t.id in ids)
+
+    def test_the_targets_that_a_user_sees(self):
+        lab = {"fleets": ["lab"]}
+        cases = (
+            ("unscoped", [_rule("list-targets")], []),
+            ("all", [_rule("list-targets", scope={"all": True})],
+             ["dp1", "dp2", "dp3"]),
+            ("a target", [_rule("list-targets", scope={"targets": ["dp3"]})],
+             ["dp3"]),
+            ("a fleet", [_rule("list-targets", scope=lab)], ["dp1", "dp2"]),
+            ("a wildcard", [{"path": "mast/core/*", "allow": ["x"],
+                             "scope": lab}], ["dp1", "dp2"]),
+            ("a scoped denial", [
+                _rule("list-targets", scope={"all": True}),
+                _rule("list-targets", allow="", deny="x",
+                      scope={"targets": ["dp1"]})], ["dp2", "dp3"]),
+            ("an unscoped denial", [
+                _rule("list-targets", scope={"all": True}),
+                _rule("list-targets", allow="", deny="x")], []),
+            ("r is not x", [_rule("list-targets", allow="r",
+                                  scope={"all": True})], []),
+            ("a command only", [{"path": "mast/conformance/*",
+                                 "allow": ["x"], "scope": {"all": True}}],
+             []),
+            ("read-status only", [_rule("read-status", allow="r",
+                                        scope={"all": True})], []))
+        for n, (label, rules, expected) in enumerate(cases):
+            with self.subTest(label):
+                user = "user{}".format(n)
+                users.add(user, PASSWORD, [])
+                self.user_in("set{}".format(n), rules, user)
+                self.assertEqual(self.names(
+                    permissions.visible_targets(user)), expected)
+
+    def test_the_fleets_that_a_user_sees(self):
+        registry.fleet_add("other", "device", members=["dp3"])
+        cases = (
+            ("unscoped", [_rule("list-fleets")], []),
+            ("all", [_rule("list-fleets", scope={"all": True})],
+             ["lab", "other"]),
+            ("a fleet", [_rule("list-fleets", scope={"fleets": ["lab"]})],
+             ["lab"]),
+            # A fleet is not seen through its targets
+            ("a target", [_rule("list-fleets", scope={"targets": ["dp3"]})],
+             []),
+            ("a list of targets", [_rule("list-targets",
+                                         scope={"all": True})], []),
+            ("an unscoped denial", [
+                _rule("list-fleets", scope={"all": True}),
+                _rule("list-fleets", allow="", deny="x")], []))
+        for n, (label, rules, expected) in enumerate(cases):
+            with self.subTest(label):
+                user = "user{}".format(n)
+                users.add(user, PASSWORD, [])
+                self.user_in("set{}".format(n), rules, user)
+                self.assertEqual(self.names(
+                    permissions.visible_fleets(user), fleets=True), expected)
+
+    def test_the_seed_sets_and_mast_itself(self):
+        # alice is a viewer: every target and fleet
+        self.assertEqual(self.names(permissions.visible_targets("alice")),
+                         ["dp1", "dp2", "dp3"])
+        self.assertEqual(self.names(permissions.visible_fleets("alice"),
+                                    fleets=True), ["lab"])
+        self.assertIsNone(permissions.visible_target_ids(None))
+        # The groups of a plugin see what they may run
+        users.add("carol", PASSWORD, [])
+        permissions.add_member("conformance-reader", "carol")
+        self.assertEqual(self.names(permissions.visible_targets("carol")),
+                         ["dp1", "dp2", "dp3"])
+
+    def test_an_unscoped_list_rule(self):
+        self.assertTrue(permissions.unscoped_listing(_rule("list-targets")))
+        self.assertTrue(permissions.unscoped_listing(
+            {"path": "mast/core/*", "allow": ["r", "x"]}))
+        for rule in (_rule("list-fleets", scope={"all": True}),
+                     _rule("list-targets", allow="r"),
+                     _rule("list-jobs")):
+            with self.subTest(rule=rule):
+                self.assertFalse(permissions.unscoped_listing(rule))
+
+
+class TestTheUpgradeTo0009(PermissionsCase):
+    """Revision 0009 scopes the unscoped list rules to all, so that an
+    upgraded home shows each user what it showed before."""
+
+    def test_the_lists_stay_as_they_were(self):
+        from mast.jobs import schemas
+        from sqlalchemy import text
+        schemas.downgrade(db.engine(), "0008")
+        self.addCleanup(schemas.upgrade, db.engine())
+        old = [
+            ("viewer-like", [_rule("list-targets", allow="rx"),
+                             _rule("list-fleets", allow="rx"),
+                             _rule("read-status", allow="r")]),
+            ("wild", [{"path": "mast/core/*", "allow": ["r", "x"]}]),
+            ("runner", [{"path": "mast/conformance/*", "allow": ["x"],
+                         "scope": {"fleets": [1]}}]),
+            ("denier", [_rule("list-targets", allow="", deny="x")])]
+        with db.engine().begin() as connection:
+            for name, rules in old:
+                connection.execute(text(
+                    "INSERT INTO permission_sets (name, description, rules, "
+                    "updated_by, updated_at) VALUES (:n, '', :r, 'alice', "
+                    "CURRENT_TIMESTAMP)"), {"n": name, "r": json.dumps(rules)})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            schemas.upgrade(db.engine())
+        out = out.getvalue()
+        sets = {s.name: s for s in permissions.list_sets()}
+        rules = [r.json(names=False) for r in sets["viewer-like"].rules]
+        self.assertEqual([r.get("scope") for r in rules],
+                         [{"all": True}, {"all": True}, None])
+        self.assertIn("viewer-like: scoped to all targets and fleets: "
+                      "mast/core/list-targets, mast/core/list-fleets", out)
+        # The wildcard keeps no scope, and gets the two rules
+        rules = [r.json(names=False) for r in sets["wild"].rules]
+        self.assertEqual([(r["path"], r.get("scope")) for r in rules], [
+            ("mast/core/*", None),
+            ("mast/core/list-targets", {"all": True}),
+            ("mast/core/list-fleets", {"all": True})])
+        # A denial does not change
+        self.assertEqual(sets["denier"].rules[0].scope, None)
+        self.assertNotIn("denier", out)
+        # A set that runs commands where it sees nothing is said
+        self.assertIn("The permission set runner runs commands on fleets "
+                      "#1", out)
+        self.assertNotIn("conformance-reader", out)
+        users.add("dave", PASSWORD, [])
+        permissions.add_group("old", sets=["viewer-like", "wild"])
+        permissions.add_member("old", "dave")
+        self.assertEqual(self.names(permissions.visible_targets("dave")),
+                         ["dp1", "dp2", "dp3"])
+
+    names = TestWhoSeesWhat.names
+
+
 class TestCommandLine(PermissionsCase):
 
     def run_cli(self, *args):
@@ -449,6 +602,17 @@ class TestCommandLine(PermissionsCase):
                 self.assertIn(message, err)
         code, out, _ = self.run_cli("list")
         self.assertRegex(out, r"lab-reader +3 +lab-ops +Read the lab")
+
+    def test_an_unscoped_list_rule_warns(self):
+        self.run_cli("add", "-n", "lists")
+        code, out, _ = self.run_cli("add-rule", "-n", "lists", "-p",
+                                    "mast/core/list-targets", "--allow", "x")
+        self.assertEqual(code, 0)
+        self.assertIn("shows no target or fleet in it", out)
+        code, out, _ = self.run_cli("add-rule", "-n", "lists", "-p",
+                                    "mast/core/list-targets", "--allow", "x",
+                                    "--fleet", "lab")
+        self.assertNotIn("Warning", out)
 
 
 class TestApi(WebCase):

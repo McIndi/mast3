@@ -65,7 +65,7 @@
     {% for row in rows %}
     <tr data-target="{{ row.name }}" data-health="{{ row.health or '' }}" data-is-a="{{ row.is_a|join(' ') }}">
         <td><a href="/targets/{{ row.name|urlencode }}" class="font-monospace">{{ row.name }}</a></td>
-        <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
+        <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary"{% if row.status_hidden %} title="You may not read its status"{% endif %}>—</span>{% endif %}</td>
         <td class="small">{{ row.reasons|join("; ") }}</td>
         <td class="small">{{ row.readings }}</td>
         <td class="mast-spark-cell"{% if row.chart and row.polled_at %} data-spark='{{ row.chart|tojson }}'{% endif %}></td>

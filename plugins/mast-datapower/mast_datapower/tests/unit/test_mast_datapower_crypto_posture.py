@@ -1254,6 +1254,8 @@ class TestCryptoPage(WebCase):
             {"path": "mast/core/list-status", "allow": ["r", "x"]},
             {"path": "mast/core/show-status", "allow": ["r", "x"]},
             {"path": "mast/core/read-status", "allow": ["r"],
+             "scope": {"all": True}},
+            {"path": "mast/core/list-targets", "allow": ["x"],
              "scope": {"all": True}}])
         permissions.add_group("status-only", sets=["status-only"])
         permissions.add_member("status-only", "status-only")

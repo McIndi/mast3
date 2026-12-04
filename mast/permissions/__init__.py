@@ -76,8 +76,16 @@ __all__ = [
     "remove_group", "get_group", "list_groups", "grant", "revoke",
     "add_member", "remove_member", "groups_of", "rules_of", "decide",
     "check_command", "decide_at", "ROLE_GROUPS", "sync_plugin_groups", "may_run_any",
-    "set_groups",
+    "set_groups", "LIST_TARGETS", "LIST_FLEETS", "visible_targets",
+    "visible_fleets", "visible_target_ids", "visible_fleet_ids",
+    "unscoped_listing",
 ]
+
+# The paths whose rules say which targets and which fleets a user sees in
+# the lists (P1 of docs/design/mast-4.0.0-plan.md): only a rule scoped to
+# a target, to one of its fleets or to all covers it
+LIST_TARGETS = "mast/core/list-targets"
+LIST_FLEETS = "mast/core/list-fleets"
 
 CAPABILITIES = ("r", "w", "x")
 
@@ -114,14 +122,18 @@ SEED = {
                    {"path": "mast/core/" + name, "allow": ["r", "x"]}
                    for name in ("list-jobs", "show-job", "follow-job",
                                 "list-workers", "list-schedules",
-                                "list-targets", "show-target",
-                                "list-fleets", "list-plugins",
+                                "show-target", "list-plugins",
                                 "list-kinds", "crypto-posture",
                                 "crypto-rules", "crypto-exceptions",
                                 "crypto-export", "list-status",
                                 "show-status", "status-history",
                                 "export-status", "list-monitoring")),
                    {"path": "mast/core/read-status", "allow": ["r"],
+                    "scope": {"all": True}},
+                   # Which targets and fleets the lists show (P1)
+                   {"path": "mast/core/list-targets", "allow": ["x"],
+                    "scope": {"all": True}},
+                   {"path": "mast/core/list-fleets", "allow": ["x"],
                     "scope": {"all": True}},
                    {"path": "mast/core/crypto-inventory", "allow": ["r"],
                     "scope": {"all": True}},
@@ -982,6 +994,106 @@ def decide_at(user, capability, path, where, rules, label=None):
     return Decision(user=user, capability=capability, path=path,
                     target=label, allowed=bool(allowed) and not denied,
                     allowed_by=tuple(allowed), denied_by=tuple(denied))
+
+
+def visible_targets(user, rules=None):
+    """
+    _function_: `mast.permissions.visible_targets(user, rules=None)`
+
+    The ids of the targets that the user `user` sees in the lists: those
+    that an allow rule of `x` on `LIST_TARGETS`, scoped to the target, to
+    one of its fleets or to all, covers, and no denial covers (a denial
+    with no scope covers every target). A rule with no scope allows
+    nothing. Rules on other paths (read-status, commands) make no target
+    visible.
+    """
+    from mast import registry
+    rules = rules_of(user) if rules is None else rules
+    fleets = {f.name: f.id for f in registry.fleet_list()}
+    found = set()
+    for target in registry.list_targets():
+        where = (target.id, [fleets[f] for f in target.fleets
+                             if f in fleets])
+        if decide_at(user, "x", LIST_TARGETS, where, rules,
+                     target.name).allowed:
+            found.add(target.id)
+    return found
+
+
+def _covers_fleet(scope, fleet_id):
+    if not scope:
+        return False
+    return bool(scope.get("all")) or fleet_id in scope.get("fleets", ())
+
+
+def visible_fleets(user, rules=None):
+    """
+    _function_: `mast.permissions.visible_fleets(user, rules=None)`
+
+    The ids of the fleets that the user `user` sees in the lists: those
+    that an allow rule of `x` on `LIST_FLEETS`, scoped to the fleet (by
+    name) or to all, covers, and no denial covers (a denial with no scope
+    covers every fleet). The members of a visible fleet that a user may
+    see are those of `visible_targets`.
+    """
+    from mast import registry
+    rules = rules_of(user) if rules is None else rules
+    found = set()
+    for fleet in registry.fleet_list():
+        allowed = denied = False
+        for match in rules:
+            rule = match.rule
+            if not path_matches(rule.path, LIST_FLEETS):
+                continue
+            if "x" in rule.deny and (rule.scope is None or _covers_fleet(
+                    rule.scope, fleet.id)):
+                denied = True
+            if "x" in rule.allow and _covers_fleet(rule.scope, fleet.id):
+                allowed = True
+        if allowed and not denied:
+            found.add(fleet.id)
+    return found
+
+
+def _principal_ids(principal, function):
+    if principal is None or getattr(principal, "system", False):
+        return None
+    return function(principal.acts_for)
+
+
+def visible_target_ids(principal):
+    """
+    _function_: `mast.permissions.visible_target_ids(principal)`
+
+    `visible_targets` of the user that `principal` (a
+    `mast.jobs.auth.Principal`) acts for; None (every target) for MAST
+    itself.
+    """
+    return _principal_ids(principal, visible_targets)
+
+
+def visible_fleet_ids(principal):
+    """
+    _function_: `mast.permissions.visible_fleet_ids(principal)`
+
+    `visible_fleets` of the user that `principal` acts for; None (every
+    fleet) for MAST itself.
+    """
+    return _principal_ids(principal, visible_fleets)
+
+
+def unscoped_listing(rule):
+    """
+    _function_: `mast.permissions.unscoped_listing(rule)`
+
+    True when `rule` (a `Rule` or a dict) allows `x` on `LIST_TARGETS` or
+    `LIST_FLEETS` with no scope: it lets one ask for the list, but shows
+    nothing in it (`mast permissions add-rule` warns).
+    """
+    rule = check_rule(rule)
+    return rule.scope is None and "x" in rule.allow and any(
+        path_matches(rule.path, path) for path in (LIST_TARGETS,
+                                                   LIST_FLEETS))
 
 
 def check_command(user, command_id, targets=()):

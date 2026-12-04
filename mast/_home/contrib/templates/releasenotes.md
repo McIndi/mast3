@@ -13,6 +13,23 @@ are the changes of 3.x that 4.0 also has.
 
 ## Changes that need your attention
 
+* **One rule for who sees what.** A target shows in the lists (the
+web pages, the target bar, `mast targets list` and `show`, the API)
+only for a rule on `mast/core/list-targets` scoped to it, to one of its
+fleets or to all; a fleet only for a rule on `mast/core/list-fleets`
+scoped to it or to all, with only the members that you see. A rule on
+those paths without a scope now shows nothing (`mast permissions
+add-rule` warns), and a rule on `read-status` or on commands shows no
+target. `mast jobs upgrade-db` (core revision `0009`) gives the
+unscoped rules on those two paths the scope of all targets, so each
+user sees what they saw before, and prints each set that it changed. It
+also prints each set that runs commands on targets that none of its
+rules shows: add a `list-targets` rule with the same scope to it. The
+groups of the plugins see every target and fleet
+(`mast.plugins.SEE_ALL`). `GET /api/v1/monitoring` gives only the
+fleets that you see, and the name of the credential only for a fleet
+whose polling you may change.
+
 * **No Commands page.** A command runs from **Run a command**, a
 dialog of the Targets page (for the selected targets), the page of a
 target, the Crypto page and a job (**Edit and run again**). It lists

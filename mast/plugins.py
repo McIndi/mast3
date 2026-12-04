@@ -63,7 +63,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
-__all__ = ["Manifest", "Kind", "Group", "Collector", "Monitor", "Metric",
+__all__ = ["SEE_ALL", "Manifest", "Kind", "Group", "Collector", "Monitor", "Metric",
            "Migrations", "Failure", "GROUP", "API", "APIS",
            "CORE_KINDS", "COLLECT_CRYPTO", "COLLECT_STATUS",
            "TEST_CREDENTIALS", "ROLLUPS", "monitors", "monitor_of",
@@ -346,6 +346,18 @@ class Monitor(object):
         return None
 
 
+# The rules that let the members of a group see every target and every
+# fleet in the lists (`mast.permissions.visible_targets`): a group of a
+# plugin adds them to its rules, so that its members see what they may
+# run
+SEE_ALL = (
+    {"path": "mast/core/list-targets", "allow": ["x"],
+     "scope": {"all": True}},
+    {"path": "mast/core/list-fleets", "allow": ["x"],
+     "scope": {"all": True}},
+)
+
+
 @dataclass(frozen=True)
 class Group(object):
     """
@@ -602,12 +614,15 @@ def _groups_problem(manifest):
                     set(rule) - {"path", "allow", "deny", "scope"}:
                 return "a rule of the group {} is not {{path, allow, deny, " \
                        "scope}}".format(group.name)
+            if rule in SEE_ALL:
+                # The one rule of core that a group may have
+                continue
             path = rule.get("path")
             if not isinstance(path, str) or not path.startswith(own) or \
                     not _LAST.match(path[len(own):]) or path == own:
                 return "the group {} has the path {!r}, which is not one of " \
-                       "the plugin's own ({}NAME)".format(
-                           group.name, path, own)
+                       "the plugin's own ({}NAME) or of " \
+                       "mast.plugins.SEE_ALL".format(group.name, path, own)
             given = list(rule.get("allow") or []) + list(rule.get("deny") or [])
             if not given or any(c not in ("r", "w", "x") for c in given):
                 return "a rule of the group {} allows or denies something " \

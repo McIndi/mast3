@@ -20,10 +20,10 @@ panel of its plugin (`mast.plugins.Monitor.panel`). It needs no page of
 a plugin: a Linux-only installation has it too. `/status` and
 `/status/<name>` lead to them.
 
-A user sees every target if a rule lets them list the targets
-(`mast/core/list-targets`) with no scope or the scope of all targets,
-but not one that a denial covers; with rules of narrower scopes, the
-targets that those cover.
+A user sees a target if a rule on `mast/core/list-targets`, scoped to
+the target, to one of its fleets or to all, covers it, and no denial
+does (`mast.permissions.visible_targets`). A rule with no scope shows
+nothing.
 
 A user who may list the status (`core.list-status`) but not the targets
 sees the targets whose status they may read, and only that.
@@ -42,7 +42,7 @@ from sqlalchemy import select
 from mast.logging import make_logger
 from mast.web.page import Page
 
-__all__ = ["page", "overview", "rows", "STALE_HOURS"]
+__all__ = ["page", "overview", "rows", "visible_fleet_names", "STALE_HOURS"]
 
 blueprint = flask.Blueprint("targets_page", __name__)
 
@@ -79,31 +79,31 @@ def freshness(when, now):
     return "fresh" if hours <= STALE_HOURS else "stale"
 
 
-# The path whose rules say which targets a user sees
-_PATH = "mast/core/list-targets"
-
-
 def _visible(who, targets):
-    """The targets that `who` may see: every one if a rule lets them list
-    the targets with no scope (or the scope of all targets), but not one
-    that a denial covers; else those that the scopes of their rules
-    cover."""
+    """The targets that `who` may see in the lists
+    (`mast.permissions.visible_target_ids`)."""
     from mast import permissions
-    if getattr(who, "system", False):
-        return list(targets)
-    user = who.acts_for
-    rules = permissions.rules_of(user)
-    everywhere = any(
-        permissions.path_matches(m.rule.path, _PATH)
-        and "x" in m.rule.allow
-        and (m.rule.scope is None or m.rule.scope.get("all"))
-        for m in rules)
-    found = []
-    for target in targets:
-        decision = permissions.decide(user, "x", _PATH, target.name, rules)
-        if decision.allowed or (everywhere and not decision.denied_by):
-            found.append(target)
-    return found
+    ids = permissions.visible_target_ids(who)
+    return list(targets) if ids is None else [t for t in targets
+                                              if t.id in ids]
+
+
+def visible_fleet_names(who):
+    """
+    _function_: `mast.web.pages.targets.visible_fleet_names(who)`
+
+    The names of the fleets that `who` may see
+    (`mast.permissions.visible_fleet_ids`); None for every fleet.
+    """
+    from mast import permissions, registry
+    ids = permissions.visible_fleet_ids(who)
+    if ids is None:
+        return None
+    return {f.name for f in registry.fleet_list() if f.id in ids}
+
+
+def _shown(fleets, names):
+    return sorted(f for f in fleets if names is None or f in names)
 
 
 def _inventories(target_ids):
@@ -186,11 +186,14 @@ def overview(who, now=None):
     from mast import plugins, registry
     now = now or _now()
     targets = _visible(who, registry.list_targets())
+    fleet_names = visible_fleet_names(who)
     kinds = list(plugins.kinds())
     inventories = _inventories([t.id for t in targets])
     statuses = _statuses(targets)
     for name, found in _core_statuses(who, targets).items():
         statuses[name] = found + statuses.get(name, [])
+    from mast.status import readable_targets, store
+    readable = readable_targets(who)
     rows = []
     for target in targets:
         inventory = inventories.get(target.id)
@@ -212,7 +215,7 @@ def overview(who, now=None):
             # Every kind that it is (its base kind, its extensions and
             # the kinds that those extend): the fleets it may be in
             "is_a": [kind for kind in kinds if registry.is_a(target, kind)],
-            "fleets": sorted(target.fleets),
+            "fleets": _shown(target.fleets, fleet_names),
             "last_collection": _iso(last),
             "freshness": freshness(last, now),
             "inventory": None if inventory is None else {
@@ -223,6 +226,11 @@ def overview(who, now=None):
                         "ok": s.get("ok"),
                         "collected_at": _iso(s.get("collected_at"))}
                        for provider, s in status],
+            # Polled, but its status is not for this user: "—", not
+            # "never"
+            "status_hidden": readable is not None
+            and target.id not in readable
+            and store.monitor_for(target) is not None,
             "errors": errors})
     return rows
 
@@ -278,23 +286,18 @@ def rows(who, now=None):
     _function_: `mast.web.pages.targets.rows(who, now=None)`
 
     The rows of the Targets page for the principal `who`: each target
-    that they may see (`overview`) or whose status they may read, with
-    `health` (None without a status), `reasons`, `readings` (its values), `chart` (the
-    metric of the sparkline), `crypto`, `polled_at` and `plugins` (what
-    the plugins say), worst health first.
+    that they may see (`overview`; a rule on read-status alone shows no
+    target), with `health` (None without a status, or with one that they
+    may not read: `status_hidden`), `reasons`, `readings` (its values),
+    `chart` (the metric of the sparkline), `crypto`, `polled_at` and
+    `plugins` (what the plugins say), worst health first.
     """
     listed = {row["name"]: row for row in overview(who, now)} \
         if _may(who, "core.list-targets") else {}
     statuses = _statuses_of(who)
     found = []
-    for name in set(listed) | set(statuses):
+    for name, row in listed.items():
         status = statuses.get(name)
-        row = listed.get(name) or {
-            "name": name, "kind": status["kind"], "extensions": [],
-            "address": None, "is_a": [status["kind"]],
-            "fleets": sorted(status["fleets"]),
-            "last_collection": None, "freshness": None, "inventory": None,
-            "status": [], "errors": []}
         charted = _charted(status) if status else None
         row = dict(row, health=status["health"] if status else None,
                    reasons=status["reasons"] if status else [],
@@ -336,13 +339,22 @@ def targets_page():
     return flask.render_template(
         "targets.html", rows=found, stale_hours=STALE_HOURS,
         counts=counts, healths=HEALTH_ORDER,
-        fleets=sorted({f for row in found for f in row["fleets"]} | (
-            {fleet.name for fleet in registry.fleet_list()}
-            if _may(who, "core.list-fleets") else set())),
+        fleets=sorted(_fleet_choices(who)),
         may_status=_may(who, "core.list-status"),
         may_history=_may(who, "core.status-history"),
         may_fleets=fleets, may_list_fleets=_may(who, "core.list-fleets"),
         kinds=sorted(_fleet_kinds()))
+
+
+def _fleet_choices(who):
+    """The fleets of the filter of the Targets page: those that `who`
+    may see"""
+    from mast import registry
+    if not _may(who, "core.list-fleets"):
+        return set()
+    names = visible_fleet_names(who)
+    return {f.name for f in registry.fleet_list()
+            if names is None or f.name in names}
 
 
 def _fleet_kinds():
@@ -389,12 +401,11 @@ def target_page(name):
     """
     _function_: `mast.web.pages.targets.target_page(name)`
 
-    The page of one target: what the registry says of it (for a user who
-    may see it), its status with the charts of its metrics, its network
+    The page of one target that the user may see: what the registry says
+    of it, its status with the charts of its metrics, its network
     (`mast.status.network`, if its monitor reads it) and the panel of its
     plugin (for a user who may read its status), and links to its
-    jobs and its commands. 404 for a target that the user may neither
-    see nor read the status of.
+    jobs and its commands. 404 for a target that the user may not see.
 
     Exposed at: `/targets/<name>` via GET
     """
@@ -411,6 +422,9 @@ def target_page(name):
     if _may(who, "core.list-targets") and _visible(who, [target]):
         row = next((r for r in overview(who) if r["name"] == target.name),
                    None)
+    if row is None:
+        # Not one that the user sees: as for a name that does not exist
+        flask.abort(404)
     status = panel = None
     if _may(who, "core.show-status"):
         readable = _status_target(name)
@@ -418,8 +432,6 @@ def target_page(name):
             status = with_crypto(store.statuses({readable.id}), who)[0]
             _, monitor = store.monitor_for(readable)
             panel = _panel(readable, monitor, status["detail"])
-    if row is None and status is None:
-        flask.abort(404)
     return flask.render_template(
         "target.html", name=target.name, row=row, status=status,
         panel=panel, stale_hours=STALE_HOURS,

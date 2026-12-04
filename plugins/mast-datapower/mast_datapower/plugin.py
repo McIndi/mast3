@@ -26,6 +26,7 @@ except PackageNotFoundError:
 # its distribution's dependency
 CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
+    SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
     Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor)
 
@@ -88,12 +89,13 @@ GROUPS = (
           "Some of them read secrets: get-file, normal-backup and export "
           "download files and configuration.",
           tuple({"path": "mast/datapower/" + name, "allow": ["r", "x"],
-                 "scope": {"all": True}} for name in READ_COMMANDS)),
+                 "scope": {"all": True}} for name in READ_COMMANDS)
+          + SEE_ALL),
     Group("datapower-operator",
           "Run every DataPower command, also those that change the "
           "appliances, on every appliance.",
           ({"path": "mast/datapower/*", "allow": ["r", "w", "x"],
-            "scope": {"all": True}},)),
+            "scope": {"all": True}},) + SEE_ALL),
 )
 
 # The status of an appliance, for the status monitoring of core
