@@ -37,9 +37,11 @@ any of them again (see "Upgrades" in the Operator's Guide).
 
 * **Lower bounds for the dependencies** (step 14). Installed with pip,
 MAST needs at least the versions that it is tested with, for example
-SQLAlchemy 2.0.31, cryptography 43, paramiko 3.4.1, Flask 3.0 and
+SQLAlchemy 2.0.31, cryptography 50.0.2, paramiko 3.4.1, Flask 3.0 and
 CherryPy 18.10. The installers and images are unchanged: they have the
-versions of `uv.lock`.
+versions of `uv.lock`. The DataPower plugin no longer needs pyOpenSSL:
+the contrib scripts `cert-recurse.py` and `thorough-cert-audit.py` read
+certificates with cryptography, and print what they printed before.
 
 * **`git-deploy` is gone**, with `service-config.conf`, its lock and its
 guide. Deploy from your own pipeline with the commands of `mast
