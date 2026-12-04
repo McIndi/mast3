@@ -39,15 +39,13 @@ ALL = {"all": True}
 
 
 def _matches(pattern, path):
-    # As mast.permissions.path_matches: a segment * matches one segment,
-    # a final * the rest
-    left, right = pattern.split("/"), path.split("/")
-    for n, segment in enumerate(left):
-        if segment == "*" and n == len(left) - 1:
-            return True
-        if n >= len(right) or (segment != "*" and segment != right[n]):
-            return False
-    return len(left) == len(right)
+    # As mast.permissions.path_matches when this was written: a final *
+    # matches the rest of the last segment (mast/core/* and
+    # mast/core/list-* both match mast/core/list-targets)
+    if pattern.endswith("*"):
+        prefix = pattern[:-1]
+        return path.startswith(prefix) and "/" not in path[len(prefix):]
+    return pattern == path
 
 
 def _rules(value):

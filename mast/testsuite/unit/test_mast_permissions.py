@@ -500,6 +500,9 @@ class TestTheUpgradeTo0009(PermissionsCase):
                              _rule("list-fleets", allow="rx"),
                              _rule("read-status", allow="r")]),
             ("wild", [{"path": "mast/core/*", "allow": ["r", "x"]}]),
+            ("prefix", [{"path": "mast/core/list-*", "allow": ["x"]}]),
+            ("other-prefix", [{"path": "mast/core/list-j*",
+                               "allow": ["x"]}]),
             ("runner", [{"path": "mast/conformance/*", "allow": ["x"],
                          "scope": {"fleets": [1]}}]),
             ("denier", [_rule("list-targets", allow="", deny="x")])]
@@ -525,6 +528,12 @@ class TestTheUpgradeTo0009(PermissionsCase):
             ("mast/core/*", None),
             ("mast/core/list-targets", {"all": True}),
             ("mast/core/list-fleets", {"all": True})])
+        # So does a prefix that matches the two paths, and not one that
+        # matches neither
+        self.assertEqual([r.path for r in sets["prefix"].rules], [
+            "mast/core/list-*", "mast/core/list-targets",
+            "mast/core/list-fleets"])
+        self.assertEqual(len(sets["other-prefix"].rules), 1)
         # A denial does not change
         self.assertEqual(sets["denier"].rules[0].scope, None)
         self.assertNotIn("denier", out)
