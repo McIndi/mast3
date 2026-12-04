@@ -30,12 +30,13 @@ Only the person running the lab can accept that license. If you are an agent, ne
    - makes the first admin, the service account `labops` (`mast users add-first-admin --service`), in the group `datapower-operator` too: run MAST as it with `./mast --as labops ...` in the home,
    - stores two credentials: `lab-admin` (may change the appliances) and `lab-read` (a DataPower user that may only read), and tests `lab-read`,
    - polls the status of the fleet `lab` every 5 minutes with `lab-read` (`mast monitoring set`),
-   - then does what `lab.sh linux` does (below).
+   - then does what `lab.sh linux` does (below), and seeds the crypto of every target (`lab.sh seed-crypto`, see Crypto inventory and probe).
 
    `build` can run again: it skips each registration step that an earlier run finished. Options can come before or after the command.
 2. `lab.sh up --accept-datapower-license` starts the appliances and mastd (web UI on http://127.0.0.1:5088). For the web UI, a person adds a user: `./mast --as labops users add -u NAME -g viewer -g operator -g admin -g datapower-operator` (it reads the password interactively).
 3. `lab.sh linux` starts and registers only the Linux hosts, and needs no DataPower license (the home must exist): it builds the image `localhost/mast-lab-linux`, starts `mast-lab-linux1` and `mast-lab-linux2`, registers them (`-k linux`) and pins their host keys, makes the fleet `lab-linux`, stores the credential `lab-linux` (user `mast`), puts `labops` in `linux-reader`, tests the credential, and polls the fleet every 5 minutes.
-4. `lab.sh status`, `lab.sh down` (nothing is lost), `lab.sh destroy` (removes the containers and the home).
+4. `lab.sh seed-crypto` makes the crypto artifacts of every target again.
+5. `lab.sh status`, `lab.sh down` (nothing is lost), `lab.sh destroy` (removes the containers and the home).
 
 When a step changes the schema, stop mastd and run `./mast jobs upgrade-db` in the home (this is how rc2's database was moved to rc3), or rebuild the lab.
 
@@ -48,7 +49,17 @@ From the lab home:
 - `./mast --as labops crypto inventory -a lab --credential lab-read`
 - `./mast --as labops crypto probe -a lab` (needs no credential)
 
-The appliances start with only their default crypto objects. There is no 4.0 script yet that loads test crypto objects (weak, expiring and expired certificates, legacy TLS profiles). If a test needs them, write it as a step after `build` in `lab.sh`, not as a separate script.
+- `./mast --as labops crypto inventory -a lab-linux --credential lab-linux`
+- `./mast --as labops crypto probe -a lab-linux` (the NGINX of each host)
+- `./mast --as labops crypto posture`
+
+`build` ends with `lab.sh seed-crypto`, which gives every target crypto artifacts (`scripts/seed_crypto.py`, with the Python of the lab home). Run it again to make them all again, for example after the expiry dates moved on. The targets must be running. It makes:
+
+- the certificates and keys with openssl in a throwaway container of the Linux image (OpenSSL 3.5): the OpenSSL of a newer host refuses SHA-1 signatures. A root CA (EC P-384) and an issuing CA (RSA 3072) sign most of them.
+- on dp1 and dp2, the domain `lab-crypto` (made again on each run, with admin/admin): the CA chain in a validation credential, a password alias, a web identity with a TLS 1.2/1.3 server profile and an HTTPS listener (18443), and a certificate that expires soon. dp1 also has an expired certificate (IgnoreExpiration on) whose key has a plaintext password, and an RSA 1024 SHA-1 identity served by a TLS 1.0/1.1 profile with CBC ciphers (listener 18444). dp2 also has a partner's SHA-1 RSA 1024 CA in a TLS 1.1 client profile, and a file that no object uses.
+- on linux1 and linux2, the files in `/etc/ssl/lab`: a CA bundle, the web certificate that NGINX serves on 8443 (published on 38443 and 48443), and on linux1 expiring, expired and RSA 1024 SHA-1 certificates with a key that every user can read. linux2 has an ML-DSA-65 certificate, a SHA-1 certificate in DER, and `/etc/ssl/lab-locked`, which the user `mast` cannot read. `seed-crypto` sets `cert_sources` and `tls_endpoints` on the hosts.
+
+The listeners of the appliances (18443, 18444) are not published: the probe does not reach them, the inventory reads them from the configuration. The posture leaves the signature of a self-signed certificate alone, so the SHA-1 leaves are signed by the issuing CA.
 
 ## Ports
 
@@ -57,10 +68,10 @@ The appliances start with only their default crypto objects. There is no 4.0 scr
 | dp1 | 11.0.0.3 (11.0 LTS) | 15550 | 19090 | 12222 |
 | dp2 | 10.6.4.0 (10.6 LTS) | 25550 | 29090 | 22222 |
 
-| Linux host | SSH |
-|---|---|
-| linux1 | 32222 |
-| linux2 | 42222 |
+| Linux host | SSH | NGINX (TLS) |
+|---|---|---|
+| linux1 | 32222 | 38443 |
+| linux2 | 42222 | 48443 |
 
 Both Linux hosts are containers on the same machine, so they show the same load and memory.
 
