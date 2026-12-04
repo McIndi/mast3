@@ -67,8 +67,11 @@ def metric_summary(statuses):
     Each metric of the members' `statuses` (of `mast.status.store
     .statuses`), in the order of their monitor: `title`, `unit`, `count`
     (the members that gave it), `min`, `avg`, `max`, `worst` (the member
-    with the worst value, by `lower_is_worse`) and `health` of that value
-    against the thresholds (`ok`, `warn` or `critical`).
+    whose value is worst against its own thresholds: those of the fleet
+    that polls it, which may differ between members; then by
+    `lower_is_worse`) and `health` of that value (`ok`, `warn` or
+    `critical`). `warn` and `critical` are the thresholds when every
+    member has the same, else None with `mixed` True.
     """
     order, found = [], {}
     for status in statuses:
@@ -79,12 +82,13 @@ def metric_summary(statuses):
                     "name": metric["name"], "title": metric["title"],
                     "unit": metric.get("unit") or "",
                     "lower_is_worse": metric.get("lower_is_worse", False),
-                    "warn": metric.get("warn"),
-                    "critical": metric.get("critical"), "values": []}
+                    "values": []}
                 order.append(metric["name"])
             if metric["value"] is not None:
-                item["values"].append((float(metric["value"]),
-                                       status["target"]))
+                item["values"].append((
+                    float(metric["value"]), status["target"],
+                    metric.get("warn"), metric.get("critical")))
+    rank = {"ok": 0, "warn": 1, "critical": 2}
     summary = []
     for name in order:
         item = found[name]
@@ -92,13 +96,18 @@ def metric_summary(statuses):
         if not values:
             continue
         lower = item["lower_is_worse"]
-        worst = min(values) if lower else max(values)
-        numbers = [v for v, _ in values]
+        judged = [(_health(v, w, c, lower), v, target)
+                  for v, target, w, c in values]
+        health, value, target = max(judged, key=lambda j: (
+            rank[j[0]], -j[1] if lower else j[1]))
+        limits = {(w, c) for _, _, w, c in values}
+        warn, critical = next(iter(limits)) if len(limits) == 1 \
+            else (None, None)
+        numbers = [v for v, _, _, _ in values]
         summary.append(dict(
             item, count=len(values), min=min(numbers), max=max(numbers),
-            avg=sum(numbers) / len(numbers), worst=worst[1],
-            health=_health(worst[0], item["warn"], item["critical"],
-                           lower)))
+            avg=sum(numbers) / len(numbers), worst=target, health=health,
+            warn=warn, critical=critical, mixed=len(limits) > 1))
     return summary
 
 
