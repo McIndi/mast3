@@ -52,7 +52,7 @@ __all__ = [
     "create", "replace_secret", "update", "rebind", "delete_credential",
     "list_credentials", "get", "uses", "audit_events", "rotate_key",
     "PASSWORD", "SSH_KEY", "TYPES", "open_secret",
-    "record_test", "bound_to", "check_use", "check_targets",
+    "record_test", "bound_to", "bound_targets", "check_use", "check_targets",
 ]
 
 COLLECT = "collect"
@@ -715,6 +715,20 @@ def bound_to(name, appliance):
         return False
     with db.session(write=False) as session:
         return found.id in _bound_ids(session, _record(session, name))
+
+
+def bound_targets(name):
+    """
+    _function_: `mast.credentials.store.bound_targets(name)`
+
+    Return the names of the registered targets that the credential
+    `name` is bound to now, directly or through a fleet, sorted. Raises
+    `UnknownCredential`.
+    """
+    from mast import registry
+    with db.session(write=False) as session:
+        ids = _bound_ids(session, _record(session, name))
+    return sorted(t.name for t in registry.list_targets() if t.id in ids)
 
 
 def check_targets(name, appliances):

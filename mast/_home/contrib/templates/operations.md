@@ -762,7 +762,8 @@ again. A probe counts for a snapshot if it is at most 8 days older
 (`[pqc] probe_max_age_days`).
 * The **TLS probe** tab of the Crypto page shows the newest probe of
 each appliance; an operator can run it, and an admin can make the
-schedule `crypto-probe` (Sundays at 03:00). The **PQC readiness** card
+schedule `crypto-probe` (Sundays at 03:00), which probes the targets
+that are registered on the day it runs. The **PQC readiness** card
 of the Overview shows each appliance at three levels: the firmware
 (can it?), the profiles (are they configured?) and the probe (do the
 peers get it?).
@@ -1098,7 +1099,11 @@ findings of each appliance, the certificate that expires first, the
 date of its last snapshot, and a chart of the certificates that expire
 in the next 12 months. An operator can run the inventory now with a
 stored credential for collecting (it opens the job), and an admin can
-make it run every day. **Inventory**: the certificates, keys,
+make it run every day. A daily schedule holds no list of targets: each
+day it reads the targets that its credential is bound to then, but not
+those that you chose to read with another credential or not at all
+(`mast crypto inventory --exclude`), so a target that you register and
+bind later is read without changing the schedule. **Inventory**: the certificates, keys,
 identities and trust stores, TLS profiles, password aliases and files
 of the newest snapshots, to filter. An asset opens to show its role and
 state, its certificate, its key, what its TLS profile can negotiate
