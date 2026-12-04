@@ -113,9 +113,14 @@ class Inventory(Params):
                 value = data.pop(old)
                 if not data.get(new):
                     data[new] = value
+        exclude = data.get("exclude") or ()
+        if isinstance(exclude, str):
+            # One name, as Params takes it for a list (it makes it a list
+            # after this validator)
+            exclude = data["exclude"] = [exclude]
         if not data.get("targets"):
             data["targets"] = _default_targets(data.get("credential"),
-                                               data.get("exclude") or ())
+                                               exclude)
         return data
 
     @field_validator("workers")
