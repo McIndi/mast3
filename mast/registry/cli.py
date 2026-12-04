@@ -218,6 +218,15 @@ def remove(params: NameParams):
     return Text("Removed {}.".format(params.name))
 
 
+def _seen(targets):
+    """The targets that the user of this command may see
+    (`mast.permissions.visible_targets`)."""
+    from mast import permissions
+    from mast.status import current_principal
+    visible = permissions.visible_target_ids(current_principal())
+    return [t for t in targets if visible is None or t.id in visible]
+
+
 class ListTargets(Params):
     kind: str | None = Option(
         None, short="k", help="Only the targets of this kind (or of a kind "
@@ -226,11 +235,13 @@ class ListTargets(Params):
 
 @targets.command("list", effect="read", id="list-targets")
 def list_targets(params: ListTargets):
-    """List the targets, with the trust of each endpoint. CHANGED: the
+    """List the targets that you may see, with the trust of each endpoint
+    (a rule on mast/core/list-targets scoped to the target, to one of its
+    fleets or to all shows it). CHANGED: the
     last connection found another certificate or host key than the
     pinned one. REVIEW: the address or a port changed, and the pin must
     be reviewed."""
-    found = registry.list_targets(params.kind)
+    found = _seen(registry.list_targets(params.kind))
     if not found:
         return Text("There are no targets. Add one with mast targets add, or "
                     "import hosts.conf and environments.conf with mast "
@@ -258,7 +269,11 @@ def show(params: NameParams):
     """Show a target: its id, kind, address, revision, attributes (with
     the defaults of its kind), extensions, the trust of each endpoint and
     its fleets."""
-    return Text(_show(_do(registry.get, params.name)))
+    target = _do(registry.get, params.name)
+    if not _seen([target]):
+        # Not one that the user sees: as for a name that does not exist
+        _fail("There is no target {}.".format(params.name))
+    return Text(_show(target))
 
 
 class Extend(NameParams):
@@ -583,13 +598,21 @@ def fleet_remove(params: FleetParams):
 
 @fleets.command("list", effect="read", id="list-fleets")
 def fleet_list(params: Params):
-    """List the fleets."""
-    found = registry.fleet_list()
+    """List the fleets that you may see, with the targets that you may
+    see in each."""
+    from mast import permissions
+    from mast.status import current_principal
+    who = current_principal()
+    visible = permissions.visible_fleet_ids(who)
+    found = [f for f in registry.fleet_list()
+             if visible is None or f.id in visible]
     if not found:
         return Text("There are no fleets.")
+    names = {t.name for t in _seen(registry.list_targets())}
     return Table(("Name", "Kind", "Production", "Targets", "Description"),
                  [(f.name, f.kind, "yes" if f.production else "",
-                   " ".join(f.members), f.description) for f in found])
+                   " ".join(m for m in f.members if m in names),
+                   f.description) for f in found])
 
 
 class Import(Params):

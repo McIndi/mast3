@@ -455,7 +455,10 @@ The status of a target is read by the users with `r` on
 `mast/core/read-status` for the target or one of its fleets. The sets
 `viewer` and `admin` read every target; a set of your own can read only
 some fleets. The command line, the API and the web UI make the same
-decision: a target whose status you may not read is not found.
+decision: a target whose status you may not read is not found. A target
+that you see (`mast/core/list-targets`) but whose status you may not
+read shows "—" in place of its health, with the title "You may not read
+its status".
 
 ### The Fleets page
 
@@ -1374,8 +1377,24 @@ commands on targets needs a scope, `--all-targets`, `-t TARGET` or
 `--fleet FLEET`: without one it grants no target (a denial without one
 applies to all). A renamed target or fleet stays in scope.
 
+**Who sees what.** A user sees a target in the lists (the Targets,
+Fleets and Overview pages, the target bar, `mast targets list` and
+`show`, `GET /api/v1/targets`) when a rule on `mast/core/list-targets`
+allows `x` with a scope that covers it: the target, one of its fleets,
+or all targets. A fleet shows when a rule on `mast/core/list-fleets`
+covers it (`--fleet` or `--all-targets`), with only the members that
+the user sees. A rule on those paths without a scope shows nothing, and
+`add-rule` warns. Rules on commands or on `read-status` do not show a
+target: give a set that runs commands on a fleet a `list-targets` rule
+for the same fleet. A target that you do not see is not found, as if it
+did not exist. The sets `viewer` and `admin`, and the groups of the
+plugins, see every target and fleet. What runs does not change: a job
+or a schedule is decided by the rules of its command.
+
     :::bash
     ./mast permissions add -n lab-reader -d "Read the lab"
+    ./mast permissions add-rule -n lab-reader -p mast/core/list-targets \
+        --allow x --fleet lab
     ./mast permissions add-rule -n lab-reader -p 'mast/datapower/list-*' \
         --allow rx --fleet lab
     ./mast permissions add-rule -n lab-reader -p mast/credentials/dp-reader \

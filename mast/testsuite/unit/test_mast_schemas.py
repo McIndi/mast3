@@ -333,9 +333,9 @@ class TestPluginTables(SchemaCase):
     def test_a_plugin_that_needs_a_newer_core(self):
         db.engine()
         self.install(widgets=Migrations(WIDGETS.location, WIDGETS.tables,
-                                        "0002", core="0009"))
+                                        "0002", core="0010"))
         self.reopen()
-        self.assertIn("revision 0009", plugins.failure("widgets").reason)
+        self.assertIn("revision 0010", plugins.failure("widgets").reason)
         self.assertNotIn("test_widgets", self.tables())
 
     def test_core_is_not_taken_below_what_a_plugin_needs(self):

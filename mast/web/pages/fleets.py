@@ -17,10 +17,11 @@ that a member that differs shows; and the addresses of each); their
 crypto posture and the certificates that expire first; and Run a
 command, filled in with the fleet.
 
-A user sees the fleets that they may list (`core.list-fleets`), and of
-a fleet only the members that they may see on the Targets page
-(`mast.web.pages.targets.rows`); its status and network only for the
-members whose status they may read.
+A user sees the fleets that a rule on `mast/core/list-fleets` covers
+(`mast.permissions.visible_fleets`), and of a fleet only the members
+that they may see on the Targets page (`mast.web.pages.targets.rows`);
+its status and network only for the members whose status they may
+read.
 
 * `GET /fleets`: the first fleet that the user may see.
 * `GET /fleets/<name>`: the page of the fleet.
@@ -43,20 +44,21 @@ def _may(who, action):
     return who is not None and auth.may(who, action)
 
 
-def fleets_of(who, rows):
+def fleets_of(who):
     """
-    _function_: `mast.web.pages.fleets.fleets_of(who, rows)`
+    _function_: `mast.web.pages.fleets.fleets_of(who)`
 
-    The fleets that `who` may see, by name: every fleet if they may list
-    the fleets, else the fleets of the targets that they see (`rows`, of
-    `mast.web.pages.targets.rows`).
+    The fleets that `who` may see, by name: those that a rule on
+    `mast/core/list-fleets` covers (`mast.permissions.visible_fleets`),
+    if they may list the fleets at all.
     """
     from mast import registry
-    found = {f.name: f for f in registry.fleet_list()}
-    if _may(who, "core.list-fleets"):
-        return found
-    names = {name for row in rows for name in row["fleets"]}
-    return {name: fleet for name, fleet in found.items() if name in names}
+    from mast.web.pages.targets import visible_fleet_names
+    if not _may(who, "core.list-fleets"):
+        return {}
+    names = visible_fleet_names(who)
+    return {f.name: f for f in registry.fleet_list()
+            if names is None or f.name in names}
 
 
 def metric_summary(statuses):
@@ -228,7 +230,7 @@ def history(who, name, hours):
     from mast.status import readable_targets, store
     from mast.web.pages.targets import rows
     every_row = rows(who)
-    if name not in fleets_of(who, every_row):
+    if name not in fleets_of(who):
         return None
     members = {row["name"] for row in every_row if name in row["fleets"]}
     limits = {s["target"]: {m["name"]: (m.get("warn"), m.get("critical"))
@@ -268,9 +270,8 @@ def fleets_page():
     """
     from urllib.parse import quote
     from mast.web.auth import principal
-    from mast.web.pages.targets import rows
     who = principal()
-    found = fleets_of(who, rows(who))
+    found = fleets_of(who)
     wanted = flask.request.args.get("fleet")
     if wanted in found or (found and not wanted):
         return flask.redirect("/fleets/" + quote(
@@ -294,12 +295,11 @@ def fleet_page(name):
     from mast.web.auth import principal
     from mast.web.pages.targets import HEALTH_ORDER, STALE_HOURS, rows
     who = principal()
-    every_row = rows(who)
-    found = fleets_of(who, every_row)
+    found = fleets_of(who)
     fleet = found.get(name)
     if fleet is None:
         flask.abort(404)
-    members = [row for row in every_row if name in row["fleets"]]
+    members = [row for row in rows(who) if name in row["fleets"]]
     statuses = []
     if _may(who, "core.list-status"):
         names = {row["name"] for row in members}

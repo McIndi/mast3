@@ -190,7 +190,9 @@ class AddRule(SetParams):
 def add_rule(params: AddRule):
     """Add a rule to the end of a permission set. A rule that allows a
     command on targets needs a scope (--all-targets, -t or --fleet): one
-    without grants no target."""
+    without grants no target. So does a rule on mast/core/list-targets or
+    mast/core/list-fleets: one without a scope shows nothing in the
+    lists (it warns)."""
     scopes = [bool(params.all_targets), bool(params.target),
               bool(params.fleet)]
     if sum(scopes) > 1:
@@ -202,9 +204,15 @@ def add_rule(params: AddRule):
         rule["scope"] = {"targets": params.target}
     elif params.fleet:
         rule["scope"] = {"fleets": params.fleet}
-    return Text("Updated " + _show_set(_do(
+    text = "Updated " + _show_set(_do(
         permissions.add_rule, params.name, rule,
-        principal=cli_principal())))
+        principal=cli_principal()))
+    if permissions.unscoped_listing(rule):
+        text += ("\nWarning: a rule on mast/core/list-targets or "
+                 "mast/core/list-fleets without a scope lets one ask for "
+                 "the list, but shows no target or fleet in it. Give "
+                 "--all-targets, -t or --fleet.")
+    return Text(text)
 
 
 class RemoveRule(SetParams):

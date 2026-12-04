@@ -23,6 +23,7 @@ except PackageNotFoundError:
 # its distribution's dependency
 CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
+    SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
     Endpoint, Group, Kind, Manifest, Metric, Monitor)
 
@@ -72,12 +73,12 @@ GROUPS = (
     Group("linux-reader",
           "Run the Linux commands that only read, on every host.",
           ({"path": "mast/linux/*", "allow": ["r", "x"],
-            "scope": {"all": True}},)),
+            "scope": {"all": True}},) + SEE_ALL),
     Group("linux-operator",
           "Open a terminal on every host (the Terminal page): a shell "
           "that can change anything.",
           ({"path": "mast/linux/terminal", "allow": ["r", "w", "x"],
-            "scope": {"all": True}},)),
+            "scope": {"all": True}},) + SEE_ALL),
 )
 
 # The status of a host, for the status monitoring of core

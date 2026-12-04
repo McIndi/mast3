@@ -19,7 +19,7 @@
     {% if row %}
     {% call ui.fact("Address") %}<span class="font-monospace">{{ row.address }}</span>{% endcall %}
     {% if row.extensions %}{% call ui.fact("Extensions") %}{{ row.extensions|join(", ") }}{% endcall %}{% endif %}
-    {% call ui.fact("Last collection") %}{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(row.last_collection) }}{% endcall %}
+    {% call ui.fact("Last collection") %}{% if not row.last_collection and row.status_hidden %}<span class="text-body-secondary" title="You may not read its status">—</span>{% else %}{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(row.last_collection) }}{% endif %}{% endcall %}
     {% call ui.fact("Crypto inventory") %}{% if row.inventory %}{{ row.inventory.completeness or "" }} · {{ ui.time(row.inventory.collected_at) }}{% else %}<span class="text-body-secondary">none</span>{% endif %}{% endcall %}
     {% for item in row.status if item.provider != "core" %}{% call ui.fact(item.provider) %}{{ item.summary or "" }}{% endcall %}{% endfor %}
     {% endif %}

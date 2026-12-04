@@ -12,6 +12,7 @@ The manifest of the conformance plugin (see `mast.testsuite.conformance`).
 It imports nothing else of the plugin.
 """
 from mast.plugins import (
+    SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
     Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor)
 
@@ -69,11 +70,12 @@ GROUPS = (
     Group("conformance-reader",
           "Run the conformance commands that only read, on every device.",
           tuple({"path": "mast/conformance/" + name, "allow": ["r", "x"],
-                 "scope": {"all": True}} for name in READ_COMMANDS)),
+                 "scope": {"all": True}} for name in READ_COMMANDS)
+          + SEE_ALL),
     Group("conformance-operator",
           "Run every conformance command, on every device.",
           ({"path": "mast/conformance/*", "allow": ["r", "w", "x"],
-            "scope": {"all": True}},)),
+            "scope": {"all": True}},) + SEE_ALL),
 )
 
 manifest = Manifest(

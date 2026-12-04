@@ -921,15 +921,20 @@ def targets():
     """
     _function_: `mast.web.api.targets()`
 
-    The targets of the registry; with `?kind=KIND`, those of that kind.
+    The targets of the registry that the user may see
+    (`mast.permissions.visible_targets`); with `?kind=KIND`, those of
+    that kind.
 
     Exposed at: `/api/v1/targets` via GET
     """
-    from mast import registry
-    jobs_auth.authorize(principal(), "core.list-targets")
+    from mast import permissions, registry
+    who = principal()
+    jobs_auth.authorize(who, "core.list-targets")
+    visible = permissions.visible_target_ids(who)
     return flask.jsonify({"targets": [
         _target_json(t) for t in registry.list_targets(
-            flask.request.args.get("kind") or None)]})
+            flask.request.args.get("kind") or None)
+        if visible is None or t.id in visible]})
 
 
 def _status_target(name):
@@ -1112,7 +1117,7 @@ def monitoring_list():
             by_kind[kind] = next(i for i, (provider, m) in enumerate(found)
                                  if m is effective[1])
     return flask.jsonify({
-        "settings": [s.json() for s in monitoring.list_settings()],
+        "settings": _monitoring_settings(principal()),
         "intervals": list(monitoring.INTERVALS),
         "monitors": [{
             "provider": provider, "kinds": list(m.kinds),
@@ -1122,6 +1127,27 @@ def monitoring_list():
                         for x in m.metrics]}
             for provider, m in found],
         "monitor_of_kind": by_kind})
+
+
+def _monitoring_settings(who):
+    """The polling of the fleets that `who` may see; the name of the
+    credential only of those whose polling they may change."""
+    from mast import permissions, registry
+    from mast.status import monitoring
+    visible = permissions.visible_fleet_ids(who)
+    ids = {f.name: f for f in registry.fleet_list()}
+    found = []
+    for setting in monitoring.list_settings():
+        fleet = ids.get(setting.fleet)
+        if fleet is None or (visible is not None and fleet.id not in visible):
+            continue
+        item = setting.json()
+        try:
+            monitoring._check_may_manage(who, fleet)
+        except jobs_auth.Denied:
+            item["credential"] = None
+        found.append(item)
+    return found
 
 
 @blueprint.put("/monitoring/<fleet>")
@@ -1448,14 +1474,28 @@ def fleets():
     """
     _function_: `mast.web.api.fleets()`
 
-    The fleets of the registry, with their kinds and members.
+    The fleets of the registry that the user may see
+    (`mast.permissions.visible_fleets`), with their kinds and the members
+    that the user may see.
 
     Exposed at: `/api/v1/fleets` via GET
     """
-    from mast import registry
-    jobs_auth.authorize(principal(), "core.list-fleets")
-    return flask.jsonify({"fleets": [
-        f.model_dump(mode="json") for f in registry.fleet_list()]})
+    from mast import permissions, registry
+    who = principal()
+    jobs_auth.authorize(who, "core.list-fleets")
+    fleets = permissions.visible_fleet_ids(who)
+    targets = permissions.visible_target_ids(who)
+    names = None if targets is None else {
+        t.name for t in registry.list_targets() if t.id in targets}
+    found = []
+    for fleet in registry.fleet_list():
+        if fleets is not None and fleet.id not in fleets:
+            continue
+        item = fleet.model_dump(mode="json")
+        if names is not None:
+            item["members"] = [m for m in item["members"] if m in names]
+        found.append(item)
+    return flask.jsonify({"fleets": found})
 
 
 @blueprint.post("/fleets")
