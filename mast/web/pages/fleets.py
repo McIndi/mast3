@@ -230,7 +230,7 @@ def history(who, name, hours):
     from mast.status import readable_targets, store
     from mast.web.pages.targets import rows
     every_row = rows(who)
-    if name not in fleets_of(who, every_row):
+    if name not in fleets_of(who):
         return None
     members = {row["name"] for row in every_row if name in row["fleets"]}
     limits = {s["target"]: {m["name"]: (m.get("warn"), m.get("critical"))
