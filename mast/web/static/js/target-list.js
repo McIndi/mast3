@@ -21,16 +21,20 @@ function remember(name, value) {
     history.replaceState(history.state, "", url);
 }
 
+// The sparkline of a row shows the last hour: what matters while
+// watching, and enough points soon after the polling starts
+const SPARK_HOURS = 1;
+
 async function sparkline(cell) {
     const found = JSON.parse(cell.dataset.spark);
     const target = cell.closest("tr").dataset.target;
     try {
         const answer = await api.get("/status/" + encodeURIComponent(target) +
-                                     "/history?hours=24&metric=" + encodeURIComponent(found.metric));
+                                     "/history?hours=" + SPARK_HOURS + "&metric=" + encodeURIComponent(found.metric));
         cell.replaceChildren(chart(answer.points, found.metric, {
-            width: 120, height: 28, className: "mast-spark", now: Date.now(), hours: 24,
-            warn: found.warn, critical: found.critical, label: found.title + ", last day", unit: found.unit}));
-        cell.title = found.title + ", last day";
+            width: 120, height: 28, className: "mast-spark", now: Date.now(), hours: SPARK_HOURS,
+            warn: found.warn, critical: found.critical, label: found.title + ", last hour", unit: found.unit}));
+        cell.title = found.title + ", last hour";
     } catch (error) {
         cell.replaceChildren();
     }

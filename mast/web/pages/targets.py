@@ -11,7 +11,7 @@ _module_: `mast.web.pages.targets`
 The Targets page of the web UI (step 11 of docs/design/mast-4.0.md),
 which is also the Status page (step 15d): each target that the user may
 see or whose status they may read, in one table: its health and why,
-its values and a sparkline of the last day, its crypto posture, its
+its values and a sparkline of the last hour, its crypto posture, its
 kind, its fleets, its last collection (the crypto inventory of core,
 and what each plugin says of it, `mast.plugins.Manifest.status`) and
 its errors. Each target has a page of its own (`/targets/<name>`): its
