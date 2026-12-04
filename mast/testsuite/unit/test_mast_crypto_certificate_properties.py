@@ -130,7 +130,11 @@ class KeyAlgorithms(unittest.TestCase):
         # MLDSA65PublicKey, the class of cryptography
         from cryptography import x509
         from cryptography.hazmat.primitives import serialization
-        from cryptography.hazmat.primitives.asymmetric import mldsa
+        try:
+            from cryptography.hazmat.primitives.asymmetric import mldsa
+        except ImportError:
+            # The lowest supported cryptography (43) has no ML-DSA
+            self.skipTest("this cryptography cannot make ML-DSA keys")
         from cryptography.x509.oid import NameOID
         key = mldsa.MLDSA65PrivateKey.generate()
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,
