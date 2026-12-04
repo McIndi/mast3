@@ -863,7 +863,7 @@ class TestCryptoPage(WebCase):
         self.assertIn("soon", names)
         answer = self.client.get("/api/v1/crypto/export?format=xlsx")
         book = openpyxl.load_workbook(io.BytesIO(answer.data))
-        self.assertEqual(book.sheetnames[0], "Certificates")
+        self.assertEqual(book.sheetnames[:2], ["Summary", "Certificates"])
         answer = self.client.get("/api/v1/crypto/export?format=csv")
         found = list(csv.reader(io.StringIO(answer.get_data(as_text=True))))
         self.assertEqual(sorted(r[2] for r in found[1:]), ["old", "soon"])

@@ -18,9 +18,11 @@ native record, only its class (`mast:class`).
 stores, passwords, TLS servers and clients, listeners, services and
 files, what the TLS probe saw on each port, and the findings of the
 posture rules as `vulnerabilities`.
-* `xlsx`: one sheet each for the certificates, the keys, the
-identities and trust stores, the TLS profiles, the listeners, the
-files and the findings (`SHEETS`).
+* `xlsx`: first a summary of each snapshot (its target, when, whether
+it is complete and why not, and how many rows each sheet has of it),
+then one sheet each for the certificates, the keys, the identities and
+trust stores, the TLS profiles, the listeners, the files and the
+findings (`SHEETS`).
 * `csv`: the certificates.
 
 Nothing secret is in a snapshot, so nothing secret is in an export.
@@ -42,8 +44,8 @@ from mast.cli.widgets import OUT_FILE
 
 from mast.crypto.cli import section as cli
 
-__all__ = ["load", "cbom", "rows", "render", "write_xlsx", "write_csv",
-           "export", "FORMATS", "SHEETS"]
+__all__ = ["load", "cbom", "rows", "summary_rows", "render", "write_xlsx",
+           "write_csv", "export", "FORMATS", "SHEETS", "SUMMARY"]
 
 FORMATS = {"cbom": ".cdx.json", "xlsx": ".xlsx", "csv": ".csv"}
 
@@ -683,13 +685,51 @@ def rows(snapshots):
     return found
 
 
+# The first sheet of the xlsx: what each snapshot holds, so that a sheet
+# without rows is explained (a target without certificates, or one that
+# was not read in full)
+SUMMARY = ("Target", "Kind", "Snapshot", "Collected", "Completeness") \
+    + tuple(SHEETS) + ("Problems",)
+
+
+def _problem_text(problem):
+    if not isinstance(problem, dict):
+        return str(problem)
+    where = "/".join(str(part) for part in (problem.get("scope"),
+                                            problem.get("object")) if part)
+    reason = str(problem.get("reason") or "")
+    return "{}: {}".format(where, reason) if where else reason
+
+
+def summary_rows(snapshots, found=None):
+    """The rows of the summary: one for each snapshot, with how many rows
+    of each sheet of `SHEETS` (as `rows` gives them, `found`) are of it."""
+    found = rows(snapshots) if found is None else found
+    result = []
+    for snap in snapshots:
+        row = snap["snapshot"]
+        result.append(
+            [snap["target"], snap["kind"] or "", row.id,
+             _iso(row.collected_at) or "", row.completeness or ""]
+            + [sum(1 for item in found[name] if item[0] == snap["target"])
+               for name in SHEETS]
+            + ["; ".join(_problem_text(p) for p in row.problems or ())])
+    return result
+
+
 def write_xlsx(snapshots, path):
-    """Write the sheets of `SHEETS` to `path` (a file name or a binary
-    file)."""
+    """Write the summary (`SUMMARY`) and the sheets of `SHEETS` to `path`
+    (a file name or a binary file)."""
     import openpyxl
     book = openpyxl.Workbook()
     book.remove(book.active)
-    for name, values in rows(snapshots).items():
+    found = rows(snapshots)
+    summary = book.create_sheet("Summary")
+    summary.append(list(SUMMARY))
+    for row in summary_rows(snapshots, found):
+        summary.append(row)
+    summary.freeze_panes = "A2"
+    for name, values in found.items():
         sheet = book.create_sheet(name)
         sheet.append(list(SHEETS[name]))
         for row in values:

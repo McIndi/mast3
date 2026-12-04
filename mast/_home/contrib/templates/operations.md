@@ -523,8 +523,15 @@ the one of `--snapshot ID`) to a file:
 
     :::bash
     ./mast crypto export -f cbom      # CycloneDX 1.6 JSON
-    ./mast crypto export -f xlsx      # a sheet each: certificates, keys, ...
-    ./mast crypto export -f csv -a prod-dp1
+    ./mast crypto export -f xlsx      # a summary, then a sheet each: certificates, keys, ...
+    ./mast crypto export -f csv -a prod-dp1   # the certificates only
+
+The first sheet of the xlsx, **Summary**, has a row for each snapshot:
+its target, when it was read, whether it is complete (and the problems
+when it is not), and how many rows each sheet has of it. A sheet without
+rows is not a failure: a target may have no certificates, and a Linux
+host has none until its `cert_sources` or `tls_endpoints` name where they
+are.
 
 The export reads only the normalized records of the inventory, so it is
 the same for every kind of target. Every asset has `mast:target`, its
