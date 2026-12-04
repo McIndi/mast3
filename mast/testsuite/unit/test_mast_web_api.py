@@ -572,6 +572,17 @@ class TestJobsApi(ApiCase):
         self.assertEqual(ids("?mine=1"), [mine])
         self.assertEqual(ids("?command=test.look"), [look])
         self.assertEqual(ids("?appliance=dp2"), [theirs])
+        # Part of a name, any case, or a pattern with * and ?
+        self.assertEqual(ids("?appliance=dp"), [look, theirs, mine])
+        self.assertEqual(ids("?appliance=DP*"), [look, theirs, mine])
+        self.assertEqual(ids("?appliance=dp?"), [look, theirs, mine])
+        self.assertEqual(ids("?appliance=*3"), [look])
+        self.assertEqual(ids("?appliance=p*"), [])
+        self.assertEqual(ids("?command=look"), [look])
+        self.assertEqual(ids("?command=test.*"), [look, theirs, mine])
+        # % and _ are only themselves
+        self.assertEqual(ids("?appliance=%25"), [])
+        self.assertEqual(ids("?command=test_"), [])
         self.assertEqual(ids("?status=succeeded"), [mine])
         self.assertEqual(ids("?status=succeeded&status=queued"),
                          [look, theirs, mine])

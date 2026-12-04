@@ -618,10 +618,30 @@ def find(prefix, principal=SYSTEM):
     raise JobNotFound(prefix)
 
 
+def _like(column, text):
+    """A condition that `column` matches `text`, ignoring case. Plain
+    text matches anywhere in it (`dp` finds dp1 and dp2); with `*` (any
+    characters) or `?` (one) it is a pattern of the whole value (`dp*`).
+    The other characters stand for themselves."""
+    escaped = text.lower().replace("\\", "\\\\").replace(
+        "%", "\\%").replace("_", "\\_")
+    pattern = escaped.replace("*", "%").replace("?", "_")
+    if "*" not in text and "?" not in text:
+        pattern = "%" + pattern + "%"
+    return func.lower(column).like(pattern, escape="\\")
+
+
 def _filtered(query, status=None, submitted_by=None, command=None,
               appliance=None, before=None, parent_id=None,
-              schedule_id=None, scheduled=None):
+              schedule_id=None, scheduled=None, command_like=None,
+              appliance_like=None):
     """`query` with the filters of `list_jobs`."""
+    if command_like:
+        query = query.where(_like(Job.command, command_like))
+    if appliance_like:
+        query = query.where(Job.id.in_(
+            select(JobTarget.job_id).where(
+                _like(JobTarget.appliance, appliance_like))))
     if status is not None:
         statuses = [status] if isinstance(status, str) else list(status)
         query = query.where(Job.status.in_(statuses))
@@ -645,11 +665,13 @@ def _filtered(query, status=None, submitted_by=None, command=None,
 
 def list_jobs(status=None, limit=50, principal=SYSTEM, submitted_by=None,
               command=None, appliance=None, before=None, parent_id=None,
-              schedule_id=None, scheduled=None):
+              schedule_id=None, scheduled=None, command_like=None,
+              appliance_like=None):
     """
     _function_: `mast.jobs.queue.list_jobs(status=None, limit=50,
     principal=SYSTEM, submitted_by=None, command=None, appliance=None,
-    before=None, parent_id=None, schedule_id=None, scheduled=None)`
+    before=None, parent_id=None, schedule_id=None, scheduled=None,
+    command_like=None, appliance_like=None)`
 
     Return the newest jobs first, as a list of `JobInfo`: those that
     `principal` may read and those that it submitted (only those, without
@@ -666,13 +688,18 @@ def list_jobs(status=None, limit=50, principal=SYSTEM, submitted_by=None,
     * `scheduled`: True for only the jobs that a schedule submitted,
     False for only the others (those that people submitted). The
     default is both.
+    * `command_like`, `appliance_like`: Text that their command, or one
+    of their targets, contains, ignoring case; with `*` (any characters)
+    or `?` (one), a pattern of the whole of it (`dp` or `dp*` finds dp1
+    and dp2).
     """
     reader, owner = _reader_of(principal)
     query = _filtered(
         select(Job).order_by(Job.created_at.desc(), Job.id),
         status=status, submitted_by=submitted_by, command=command,
         appliance=appliance, before=before, parent_id=parent_id,
-        schedule_id=schedule_id, scheduled=scheduled)
+        schedule_id=schedule_id, scheduled=scheduled,
+        command_like=command_like, appliance_like=appliance_like)
     with db.session(write=False) as session:
         if reader is None or reader.everything:
             return [_info(session, job) for job in
