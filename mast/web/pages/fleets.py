@@ -187,6 +187,11 @@ def _crypto_summary(rows, now):
             counts[severity] = counts.get(severity, 0) + count
     worst = min(scored, key=lambda row: row["crypto"]["score"]) \
         if scored else None
+    from mast.crypto.rules import SEVERITIES
+    # Worst first
+    counts = [(s, counts[s]) for s in SEVERITIES if counts.get(s)] + [
+        (s, n) for s, n in sorted(counts.items())
+        if s not in SEVERITIES and n]
     return {"scored": len(scored), "counts": counts,
             "worst": None if worst is None else {
                 "target": worst["name"], "crypto": worst["crypto"]},

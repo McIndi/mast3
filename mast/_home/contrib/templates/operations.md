@@ -455,6 +455,20 @@ The status of a target is read by the users with `r` on
 some fleets. The command line, the API and the web UI make the same
 decision: a target whose status you may not read is not found.
 
+### The Fleets page
+
+The **Fleets** page shows one fleet as a whole: choose it at the top.
+It has the fleet's kind and polling, the health of its members, each
+metric over the members (the lowest, the average, the highest, and the
+member that is worst against the thresholds), the members as on the
+Targets page, their network and their crypto posture. In the network,
+each listening port and each route lists the members that have it; one
+that is not on every member is marked, so a member that was set up
+differently shows. **Run a command on FLEET** opens the command dialog
+with the fleet as its target; select members to run on some of them.
+The page shows the fleets that you may list, and only the members that
+you may see.
+
 ### The network of a target
 
 The page of a target also shows its network: its IP addresses, its
