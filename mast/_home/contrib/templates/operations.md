@@ -455,6 +455,25 @@ The status of a target is read by the users with `r` on
 some fleets. The command line, the API and the web UI make the same
 decision: a target whose status you may not read is not found.
 
+### The network of a target
+
+The page of a target also shows its network: its IP addresses, its
+routes and the ports where it listens (with the service of each on an
+appliance). The polls read it every 15 minutes, not at each poll, and a
+failed poll keeps the last one; if only the network could not be read,
+the page says why above its tables. To read it now:
+
+    :::bash
+    ./mast linux get-network -a web1 --credential web-key
+    ./mast datapower get-network -a dp1 --credential dp-read
+
+A Linux host needs `ip` (iproute2 or BusyBox) for its addresses and
+routes; its listening ports come from `/proc/net`, so they work without
+it, but they do not name the program that listens. An appliance's
+read-only user (see "A DataPower user that may only read") can read all
+three. The network is part of the status: a user who may read the status
+of a target sees it.
+
 ### History and retention
 
 Each poll is kept as a sample, and summed up by hour and by day. The
@@ -840,7 +859,8 @@ Back up the database (see "Backups") to keep the registry.
 A Linux host is a target of the kind `linux`. MAST logs in over SSH,
 with a password or a stored SSH key, and runs only fixed operations
 (`cat /etc/os-release`, `uname -r`, `cat /proc/uptime`, `/proc/loadavg`
-and `/proc/meminfo`): nothing that changes the host, and no sudo.
+and `/proc/meminfo`, and for its network `ip addr`, `ip route` and
+`/proc/net`): nothing that changes the host, and no sudo.
 
     :::bash
     ./mast targets add -n web1 -k linux -A web1.example.com -s ssh_port=22

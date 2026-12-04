@@ -62,6 +62,43 @@ PROVIDERS = {
         "<FreeTemporary>250</FreeTemporary><TotalTemporary>1000"
         "</TotalTemporary><FreeInternal>800</FreeInternal>"
         "</FilesystemStatus>"),
+    # As dp1 of the lab gives them (11.0.0.3)
+    "IPAddressStatus": "".join(
+        "<IPAddressStatus><Name>{}</Name><Index>1</Index><IPVersion>{}"
+        "</IPVersion><PrefixLength>{}</PrefixLength><IP>{}</IP>"
+        "</IPAddressStatus>".format(*row) for row in (
+            ("lo", "ipv4", 8, "127.0.0.1"), ("lo", "ipv6", 128, "::1"),
+            ("eth0", "ipv4", 20, "172.19.62.224"),
+            ("eth0", "ipv6", 64, "fe80::54c0:9eff:fe09:54e2"))),
+    "RoutingStatus3": "".join(
+        "<RoutingStatus3><IPType>{}</IPType><Destination>{}</Destination>"
+        "<PrefixLength>{}</PrefixLength><InterfaceType>Ethernet"
+        "</InterfaceType><MacInterface>eth0</MacInterface><GatewayIPType>{}"
+        "</GatewayIPType><Gateway>{}</Gateway><Metric>{}</Metric>"
+        "</RoutingStatus3>".format(*row) for row in (
+            ("ipv4", "0.0.0.0", 0, "ipv4", "172.19.48.1", 100),
+            ("ipv4", "172.19.48.0", 20, "ipv4", "0.0.0.0", 100),
+            ("ipv6", "::", 0, "ipv6", "fe80::1", 1024))),
+    "RoutingStatus2": (
+        "<RoutingStatus2><Destination>0.0.0.0/0</Destination>"
+        "<MacInterface>eth0</MacInterface><VlanName/>"
+        "<Gateway>10.0.0.254</Gateway><Metric>0</Metric></RoutingStatus2>"
+        "<RoutingStatus2><Destination>10.0.0.0/24</Destination>"
+        "<MacInterface>eth0</MacInterface><VlanName>vlan7</VlanName>"
+        "<Gateway>0.0.0.0</Gateway><Metric>0</Metric></RoutingStatus2>"),
+    "TCPTable": "".join(
+        "<TCPTable><localIP>{}</localIP><localPort>{}</localPort>"
+        "<remoteIP>{}</remoteIP><remotePort>{}</remotePort><state>{}"
+        "</state><serviceDomain>{}</serviceDomain><serviceClass/>"
+        "<serviceName>{}</serviceName></TCPTable>".format(*row) for row in (
+            ("0.0.0.0", 5550, "0.0.0.0", 0, "listen", "default",
+             "xml-mgmt"),
+            ("0.0.0.0", 9090, "0.0.0.0", 0, "listen", "default",
+             "web-mgmt"),
+            ("10.0.0.1", 443, "0.0.0.0", 0, "listen", "app", "api-gw"),
+            ("127.0.0.1", 16379, "0.0.0.0", 0, "listen", "", ""),
+            ("10.0.0.1", 5550, "10.0.0.9", 51234, "established",
+             "default", "xml-mgmt"))),
 }
 
 
@@ -120,6 +157,10 @@ class FakeAppliance(object):
             raise self.fail
         if provider == "ObjectStatus":
             return Response(OBJECTS.get(domain, ""))
+        if provider == "RoutingStatus3" and self.old_firmware:
+            import urllib.error
+            raise urllib.error.HTTPError("https://dp1:5550/", 500,
+                                         "no such provider", {}, None)
         if provider == "FirmwareVersion3" and self.old_firmware:
             raise self.old_firmware if isinstance(
                 self.old_firmware, Exception) else RuntimeError(
@@ -162,7 +203,7 @@ class TestPoll(SqliteCase):
         # Only the domains that are up are asked for their objects
         self.assertEqual([c for c in appliance.calls if c[0] == "ObjectStatus"],
                          [("ObjectStatus", "default"), ("ObjectStatus", "app")])
-        self.assertEqual(set(detail), {"domains", "objects_down",
+        self.assertEqual(set(detail), {"network", "domains", "objects_down",
                                        "statistics", "objects_checked_at"})
         self.assertEqual(detail["statistics"], "disabled")
 
@@ -180,6 +221,72 @@ class TestPoll(SqliteCase):
                        now=T0 + timedelta(minutes=16), delay=0,
                        object_status_minutes=15)
         self.assertIn(("ObjectStatus", "app"), later.calls)
+
+    def test_the_network(self):
+        detail = collector.poll(FakeAppliance("dp1"), now=T0,
+                                delay=0)["detail"]
+        network = detail["network"]
+        self.assertEqual(network["read_at"], T0.isoformat())
+        self.assertIsNone(network["error"])
+        self.assertEqual(
+            [(a["interface"], a["address"], a["prefix"])
+             for a in network["addresses"]],
+            [("eth0", "172.19.62.224", 20),
+             ("eth0", "fe80::54c0:9eff:fe09:54e2", 64),
+             ("lo", "127.0.0.1", 8), ("lo", "::1", 128)])
+        # The default route first; a route on the link has no gateway
+        self.assertEqual(
+            [(r["destination"], r["gateway"], r["interface"], r["metric"])
+             for r in network["routes"]],
+            [("0.0.0.0/0", "172.19.48.1", "eth0", 100),
+             ("172.19.48.0/20", None, "eth0", 100),
+             ("::/0", "fe80::1", "eth0", 1024)])
+        # Only what listens, with the domain and the name of its service
+        self.assertEqual(
+            [(p["address"], p["port"], p["service"])
+             for p in network["listening"]],
+            [("10.0.0.1", 443, "app/api-gw"),
+             ("0.0.0.0", 5550, "default/xml-mgmt"),
+             ("0.0.0.0", 9090, "default/web-mgmt"),
+             ("127.0.0.1", 16379, None)])
+
+    def test_the_network_is_read_less_often(self):
+        first = collector.poll(FakeAppliance("dp1"), now=T0, delay=0)
+        again = FakeAppliance("dp1")
+        values = collector.poll(again, previous=first["detail"],
+                                now=T0 + timedelta(minutes=5), delay=0)
+        self.assertNotIn(("TCPTable", "default"), again.calls)
+        self.assertEqual(values["detail"]["network"],
+                         first["detail"]["network"])
+        later = FakeAppliance("dp1")
+        collector.poll(later, previous=values["detail"],
+                       now=T0 + timedelta(minutes=15), delay=0)
+        self.assertIn(("TCPTable", "default"), later.calls)
+
+    def test_a_network_that_cannot_be_read_keeps_the_status(self):
+        appliance = FakeAppliance("dp1")
+        real = appliance.get_status
+
+        def get_status(provider, domain="default"):
+            if provider == "TCPTable":
+                raise RuntimeError("Authentication failure")
+            return real(provider, domain)
+        appliance.get_status = get_status
+        values = collector.poll(appliance, now=T0, delay=0)
+        self.assertEqual(values["firmware"], "IDG.11.0.0.3")
+        network = values["detail"]["network"]
+        self.assertEqual(network["error"],
+                         "RuntimeError: Authentication failure")
+        self.assertEqual(network["addresses"], [])
+
+    def test_the_network_of_older_firmware(self):
+        network = collector.read_network(
+            FakeAppliance("dp1", old_firmware=True), delay=0, now=T0)
+        self.assertEqual(
+            [(r["family"], r["destination"], r["gateway"], r["interface"])
+             for r in network["routes"]],
+            [("ipv4", "0.0.0.0/0", "10.0.0.254", "eth0"),
+             ("ipv4", "10.0.0.0/24", None, "vlan7")])
 
     def test_older_firmware(self):
         values = collector.poll(FakeAppliance("dp1", old_firmware=True),
@@ -331,9 +438,12 @@ class TestCollect(CollectCase):
         self.assertEqual(dp1.facts["firmware"], "IDG.11.0.0.3")
         self.assertEqual(dp1.facts["uptime_seconds"], 489072)
         self.assertEqual(set(dp1.detail), {
-            "domains", "objects_down", "statistics", "objects_checked_at"})
-        # Each request waits at most the timeout of the poll
-        self.assertEqual(self.appliances["dp1"].timeout, 15)
+            "network", "domains", "objects_down", "statistics",
+            "objects_checked_at"})
+        # Each request waits at most the timeout of the poll: the last
+        # one gets what is left of it
+        self.assertLessEqual(self.appliances["dp1"].timeout, 15)
+        self.assertGreaterEqual(self.appliances["dp1"].timeout, 10)
         self.assertFalse(dp2.ok)
         self.assertEqual(dp2.error, "RuntimeError: the appliance is away")
         with db.session(write=False) as session:

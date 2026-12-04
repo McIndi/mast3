@@ -18,8 +18,8 @@ from mast_linux import host as hosts
 from mast_linux import status
 from mast_linux.terminal import Terminal
 
-__all__ = ["cli", "LinuxParams", "get_status", "check_credentials",
-           "collect_crypto", "terminal"]
+__all__ = ["cli", "LinuxParams", "get_status", "get_network",
+           "check_credentials", "collect_crypto", "terminal"]
 
 cli = Cli(
     description="Linux hosts: their status, the test of a credential and "
@@ -119,6 +119,27 @@ def get_status(params: LinuxParams):
             rows.append([target.name, "", "", "", "", "", _problem(exc)])
     return _Rows(("target", "os", "kernel", "uptime", "load", "memory",
                   "problem"), rows)
+
+
+@cli.command("get-network", effect="read", exclusive=False)
+def get_network(params: LinuxParams):
+    """The network of each host now: its IP addresses, its main routing
+    tables (ip addr and ip route) and the ports where it listens
+    (/proc/net). It needs no privilege on the host and changes nothing.
+    The page of a host shows the same, from its status polls. A host that
+    cannot be read is a failure (exit status 1)."""
+    from mast.status.network import NetworkResult
+    from mast_linux import network
+    found, problems = {}, {}
+    for target, username, password, identity in _logins(params):
+        say("Reading the network of {}".format(target.name))
+        try:
+            with hosts.connect(target, username, password, identity,
+                               warn=say) as host:
+                found[target.name] = network.read(host)
+        except Exception as exc:
+            problems[target.name] = _problem(exc)
+    return NetworkResult(found, problems)
 
 
 @cli.command("check-credentials", effect="read", exclusive=False)

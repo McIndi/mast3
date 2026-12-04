@@ -57,6 +57,13 @@ OUTPUTS = {
     # The user of the fake server is not root, in no admin group, and
     # can write no system file
     hosts.OPERATIONS["privileges"]: "1000\nops users\n",
+    hosts.OPERATIONS["network"]: (
+        "#arch\nx86_64\n#addr\n"
+        "2: eth0    inet 10.0.0.5/24 brd 10.0.0.255 scope global eth0\n"
+        "#route4\ndefault via 10.0.0.1 dev eth0 metric 100\n#route6\n"
+        "#tcp\n  sl  local_address rem_address   st\n"
+        "   0: 00000000:0016 00000000:0000 0A 00000000:00000000\n"
+        "#tcp6\n#udp\n#udp6\n"),
 }
 
 
@@ -297,6 +304,23 @@ class LinuxCase(CredentialsCase):
 
 class TestCommands(LinuxCase):
 
+    def test_get_network(self):
+        self.pin()
+        result = commands.get_network(targets=["web1"],
+                                      credentials=["ops:secret"])
+        self.assertEqual(result.outcomes(), [True])
+        self.assertEqual(result.networks["web1"]["addresses"][0]["address"],
+                         "10.0.0.5")
+        self.assertIn("10.0.0.5/24", result.text())
+        self.assertLessEqual(set(self.server.commands), set(OUTPUTS))
+
+    def test_get_network_of_a_host_that_cannot_be_read(self):
+        self.pin()
+        result = commands.get_network(targets=["web1"],
+                                      credentials=["ops:wrong"])
+        self.assertEqual(result.outcomes(), [False])
+        self.assertIn("web1", result.problems)
+
     def test_get_status_with_a_password(self):
         self.pin()
         result = commands.get_status(targets=["web1"],
@@ -386,6 +410,15 @@ class TestMonitor(LinuxCase):
                 "os": "Fedora Linux 45 (Server Edition)",
                 "kernel": "7.3.4-300.fc45.x86_64",
                 "uptime_seconds": 273845, "cpus": 4})
+            # And its network, for the page of the host
+            network = latest.detail["network"]
+            self.assertIsNone(network["error"])
+            self.assertEqual([a["address"] for a in network["addresses"]],
+                             ["10.0.0.5"])
+            self.assertEqual([r["gateway"] for r in network["routes"]],
+                             ["10.0.0.1"])
+            self.assertEqual([p["port"] for p in network["listening"]],
+                             [22])
 
     def test_the_timeout_covers_the_whole_read(self):
         """Operations that are each quick enough but too slow together:

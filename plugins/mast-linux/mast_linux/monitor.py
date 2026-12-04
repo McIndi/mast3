@@ -15,7 +15,10 @@ swap and the free space of `/`, with its OS, its kernel and how long it
 has run. It logs in over SSH and runs only the fixed operations of
 `mast_linux.host` (`os-release`, `kernel`, `uptime`, `loadavg`,
 `meminfo`, `nproc` and `df-root`), as `mast linux get-status` does. Its metrics are in the manifest
-(`mast_linux.plugin.MONITOR`).
+(`mast_linux.plugin.MONITOR`). Every `mast.status.network.EVERY_MINUTES`
+it also reads the network (the operation `network`, see
+`mast_linux.network`) into the detail, which core shows on the page of
+the host.
 """
 __all__ = ["read"]
 
@@ -39,7 +42,9 @@ def read(target, login, timeout, previous):
     """
     import time
     from mast.status import Reading
+    from mast.status import network as networks
     from mast_linux import host as hosts
+    from mast_linux import network
     from mast_linux import status
     deadline = time.monotonic() + timeout
 
@@ -73,6 +78,8 @@ def read(target, login, timeout, previous):
         swap_total, swap_free = status.swap(meminfo)
         cpus = status.nproc(run("nproc"))
         free = status.df_free_pct(run("df-root"))
+        found = networks.read(previous,
+                              lambda: network.parse(run("network")))
     used = None if total is None or available is None else total - available
     swap_used = None if swap_total is None or swap_free is None \
         else swap_total - swap_free
@@ -89,4 +96,5 @@ def read(target, login, timeout, previous):
         facts={"os": release.get("PRETTY_NAME") or release.get("NAME"),
                "kernel": kernel or None,
                "uptime_seconds": int(up) if up is not None else None,
-               "cpus": cpus})
+               "cpus": cpus},
+        detail={"network": found})
