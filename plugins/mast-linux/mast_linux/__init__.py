@@ -16,6 +16,8 @@ a command line that a user gives, and never uses sudo.
 
 * `mast linux get-status`: the identity of the OS (`/etc/os-release`,
 read as data), the kernel, the uptime, the load averages and the memory.
+* `mast linux get-network`: the IP addresses, the main routing tables
+and the listening ports (`mast_linux.network`).
 * `mast linux check-credentials`: whether a credential logs in; `mast
 credentials test` runs it for a stored credential on a Linux host.
 

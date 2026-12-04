@@ -31,6 +31,11 @@ give is None. DataPower answers `CPUUsage` only while `Statistics` is
 enabled in the `default` domain (it is disabled out of the box); the
 state of `Statistics` is kept in `detail`, so that the Status page can
 say why the CPU is unknown.
+
+Every `mast.status.network.EVERY_MINUTES` a poll also reads the network
+(`read_network`: `IPAddressStatus`, `RoutingStatus3` or `RoutingStatus2`
+on older firmware, and the listening ports of `TCPTable`) into
+`detail["network"]`, which core shows on the page of the appliance.
 """
 import re
 import time
@@ -42,7 +47,8 @@ from pydantic import field_validator, model_validator
 from mast.cli import Option
 from mast_datapower.plugin_utils.params import ApplianceParams, timeout_option
 
-__all__ = ["cli", "Collect", "collect", "poll", "parse_uptime"]
+__all__ = ["cli", "Collect", "collect", "poll", "parse_uptime",
+           "read_network"]
 
 from mast_datapower.provider import cli as _provider  # noqa: E402
 
@@ -170,6 +176,59 @@ class _Poller(object):
                 "model": model, "serial": _text(entry, "Serial")}
 
 
+def _network(poller, now):
+    """The network of the appliance (`mast.status.network.made`)."""
+    from mast.status import network
+    addresses = [{"interface": _text(e, "Name"),
+                  "family": _text(e, "IPVersion"),
+                  "address": _text(e, "IP"),
+                  "prefix": _text(e, "PrefixLength")}
+                 for e in poller.entries("IPAddressStatus")]
+    try:
+        found = poller.entries("RoutingStatus3")
+    except urllib.error.HTTPError:
+        # Older firmware has no RoutingStatus3
+        found = None
+    if found is None:
+        routes = [{"destination": _text(e, "Destination"),
+                   "gateway": _text(e, "Gateway"),
+                   "interface": _text(e, "VlanName")
+                   or _text(e, "MacInterface"),
+                   "metric": _text(e, "Metric")}
+                  for e in poller.entries("RoutingStatus2")]
+    else:
+        routes = [{"family": _text(e, "IPType"),
+                   "destination": _text(e, "Destination"),
+                   "prefix": _text(e, "PrefixLength"),
+                   "gateway": _text(e, "Gateway"),
+                   "interface": _text(e, "MacInterface"),
+                   "metric": _text(e, "Metric")}
+                  for e in found]
+    listening = []
+    for e in poller.entries("TCPTable"):
+        if _text(e, "state") != "listen":
+            continue
+        service = "/".join(part for part in (
+            _text(e, "serviceDomain"), _text(e, "serviceName")) if part)
+        listening.append({"protocol": "tcp", "address": _text(e, "localIP"),
+                          "port": _text(e, "localPort"),
+                          "service": service or None})
+    return network.made(addresses, routes, listening, now=now)
+
+
+def read_network(appliance, delay=0.1, now=None):
+    """
+    _function_: `mast_datapower.status.collector.read_network(appliance,
+    delay=0.1, now=None)`
+
+    The network of one appliance (a `DataPower`) now, in the shape of
+    `mast.status.network`: its IP addresses, its routes, and its
+    listening TCP ports with the domain and the name of the service of
+    each (`default/xml-mgmt`). Raises what the appliance raises.
+    """
+    return _network(_Poller(appliance, delay), now or _now())
+
+
 def _objects_down(entries, domain):
     return [{"class": _text(e, "Class"), "name": _text(e, "Name"),
              "domain": domain, "event_code": _text(e, "EventCode")}
@@ -179,17 +238,21 @@ def _objects_down(entries, domain):
 
 
 def poll(appliance, previous=None, now=None, delay=0.1,
-         object_status_minutes=15):
+         object_status_minutes=15, network_minutes=None):
     """
     _function_: `mast_datapower.status.collector.poll(appliance,
-    previous=None, now=None, delay=0.1, object_status_minutes=15)`
+    previous=None, now=None, delay=0.1, object_status_minutes=15,
+    network_minutes=None)`
 
     Ask one appliance (a `DataPower`) for its status. Return the values
     of `VALUES` and `detail`. Raises what the appliance raises.
 
     `previous` is the `detail` of the last poll: the objects of a domain
-    that is not asked this time are taken from it.
+    that is not asked this time are taken from it, and so is the network
+    until it is due again (every `network_minutes`, by default
+    `mast.status.network.EVERY_MINUTES`).
     """
+    from mast.status import network
     now = now or _now()
     poller = _Poller(appliance, delay)
     values = poller.firmware()
@@ -245,6 +308,9 @@ def poll(appliance, previous=None, now=None, delay=0.1,
         if d["admin_state"] == "enabled" and d["op_state"] != "up")
     values["objects_down"] = len(down)
     values["detail"] = {
+        "network": network.read(
+            previous, lambda: _network(poller, now), now=now,
+            minutes=network_minutes or network.EVERY_MINUTES),
         "domains": sorted(domains, key=lambda d: d["name"] or ""),
         "objects_down": down,
         # The admin state of Statistics in default: without it, no CPU

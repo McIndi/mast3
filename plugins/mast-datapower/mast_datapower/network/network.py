@@ -197,6 +197,30 @@ support RoutingStatus3."""
     return Table(header or ["Appliance"], rows, history(env))
 
 
+@logged("mast_datapower.network")
+@cli.command("get-network", effect="read", group="network config",
+             exclusive=False)
+def get_network(params: ApplianceParams):
+    """The network of each appliance now: its IP addresses
+(IPAddressStatus), its routes (RoutingStatus3, or RoutingStatus2 on older
+firmware) and the TCP ports where it listens, with the domain and the
+service of each (TCPTable). The page of an appliance shows the same, from
+its status polls. An appliance that cannot be read is a failure."""
+    from mast.status.network import NetworkResult
+    from mast_datapower.status.collector import read_network
+    env = params.environment()
+    found, problems = {}, {}
+    for appliance in env.each():
+        say("Reading the network of {}".format(appliance.hostname))
+        try:
+            found[appliance.hostname] = read_network(appliance)
+        except Exception as exc:
+            text = str(exc).splitlines()[0] if str(exc) else ""
+            problems[appliance.hostname] = "{}: {}".format(
+                type(exc).__name__, text[:200]).rstrip(": ")
+    return NetworkResult(found, problems, history(env))
+
+
 class EthernetInterfaceResults(ActionResults):
     """The configuration of an ethernet interface on each appliance.
     The web GUI shows one row for each setting."""

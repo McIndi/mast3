@@ -47,6 +47,40 @@
     <div class="mast-charts" data-charts></div>
 </div>
 {% endif %}
+{% set network = status.detail.network if status.detail is mapping else none %}
+{% if network %}
+<section class="mast-section" id="network" aria-labelledby="network-title">
+    <div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
+        <h2 class="h6 mb-0" id="network-title">Network</h2>
+        <span class="small text-body-secondary">read {{ ui.time(network.read_at) }}, every {{ network_minutes }} min</span>
+    </div>
+    {% if network.error %}<p class="small text-danger mb-2">{{ network.error }}</p>{% endif %}
+    {% if network.truncated %}<p class="small text-body-secondary mb-2">Only the first {{ network_rows }} of each list are kept.</p>{% endif %}
+    <div class="row g-3">
+        <div class="col-xl-4">
+            <h3 class="h6 small text-body-secondary">IP addresses</h3>
+            {% call ui.table(["Interface", "Family", "Address"]) %}
+            {% for a in network.addresses %}<tr><td>{{ a.interface }}</td><td>{{ a.family }}</td><td class="font-monospace">{{ a.address }}{% if a.prefix is not none %}/{{ a.prefix }}{% endif %}</td></tr>
+            {% else %}<tr><td colspan="3" class="text-body-secondary">none</td></tr>{% endfor %}
+            {% endcall %}
+        </div>
+        <div class="col-xl-4">
+            <h3 class="h6 small text-body-secondary">Routes</h3>
+            {% call ui.table(["Destination", "Gateway", "Interface", "Metric"]) %}
+            {% for r in network.routes %}<tr><td class="font-monospace">{{ r.destination }}</td><td class="font-monospace">{{ r.gateway or "—" }}</td><td>{{ r.interface }}</td><td>{{ r.metric if r.metric is not none else "" }}</td></tr>
+            {% else %}<tr><td colspan="4" class="text-body-secondary">none</td></tr>{% endfor %}
+            {% endcall %}
+        </div>
+        <div class="col-xl-4">
+            <h3 class="h6 small text-body-secondary">Listening ports</h3>
+            {% call ui.table(["Protocol", "Address", "Port", "Service"]) %}
+            {% for p in network.listening %}<tr><td>{{ p.protocol }}</td><td class="font-monospace">{{ p.address }}</td><td>{{ p.port }}</td><td>{{ p.service or "" }}</td></tr>
+            {% else %}<tr><td colspan="4" class="text-body-secondary">none</td></tr>{% endfor %}
+            {% endcall %}
+        </div>
+    </div>
+</section>
+{% endif %}
 {% if panel %}<section class="mast-section" aria-label="Detail of the plugin">{{ panel }}</section>{% endif %}
 {% endif %}
 {% if may_submit %}{{ ui.command_dialog() }}{% endif %}

@@ -463,9 +463,10 @@ const objectDialog = q("[data-object-dialog]");
 
 function objectLink(item) {
     const text = item.class + " " + item.name + (item.via ? " (" + item.via + ")" : "") +
-        (item.state === "disabled" ? " — disabled" : "");
+        (item.state === "disabled" ? " — disabled" : item.listening === false ? " — not listening" : "");
     if (!item.id) return el("span", {}, text);
     const link = el("button", {type: "button", className: "btn btn-link btn-sm p-0 text-start"}, text);
+    if (item.listening === false) link.title = item.listening_why;
     link.addEventListener("click", () => openObject(item.id));
     return link;
 }
@@ -504,6 +505,9 @@ async function openObject(id) {
     const parts = [facts([["Target", item.appliance], ["Domain", item.domain], ["Role", item.role],
                           ["State", item.state + (item.state_reason ? ": " + item.state_reason : "")],
                           ["Listens on", item.listen],
+                          ["Listening", item.listening === undefined ? null
+                              : (item.listening === true ? "yes" : item.listening === false ? "no" : "not known") +
+                                (item.listening === true ? "" : ": " + item.listening_why)],
                           ["Snapshot", item.snapshot.id + " of " + when(item.snapshot.collected_at)],
                           ["Not known", missing]])];
     if (item.cert) {

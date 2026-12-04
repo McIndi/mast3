@@ -46,6 +46,18 @@ OPERATIONS = {
     "privileges": "id -u; id -Gn; for f in /etc/passwd /etc/shadow "
                   "/etc/sudoers /etc/sudoers.d; do test -w $f && "
                   "echo writable $f; done; true",
+    # The network (mast_linux.network): the machine (the byte order of
+    # /proc/net), the addresses and the main routing tables if `ip` is
+    # there (iproute2 and BusyBox print these alike), then the sockets.
+    # It needs no privilege and changes nothing.
+    "network": "echo '#arch'; uname -m; "
+               "if command -v ip >/dev/null 2>&1; then "
+               "echo '#addr'; ip -o addr show; "
+               "echo '#route4'; ip -4 route show; "
+               "echo '#route6'; ip -6 route show 2>/dev/null; "
+               "else echo '#no-ip'; fi; "
+               "for f in tcp tcp6 udp udp6; do echo \"#$f\"; "
+               "cat /proc/net/$f 2>/dev/null; done; true",
 }
 
 # The operations on one path (`Host.run_on`). None of them sends the

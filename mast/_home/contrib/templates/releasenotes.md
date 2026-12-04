@@ -612,6 +612,20 @@ kernel, uptime and CPU count. DataPower is monitored as before: CPU,
 memory, load, temporary space, domains and objects that are down, and
 its firmware, model, serial and uptime.
 
+* **The network of each target** (rc4): the page of a target shows its
+IP addresses, its routes and the ports where it listens, from its
+status polls (read again every 15 minutes, and kept when a poll
+fails). `mast linux get-network` and `mast datapower get-network` read
+them now. A Linux host runs one more fixed operation (`ip -o addr
+show`, `ip -4 route show`, `ip -6 route show` and `/proc/net`, with no
+privilege); an appliance is asked `IPAddressStatus`, `RoutingStatus3`
+(or `RoutingStatus2`) and `TCPTable`, which says the domain and the
+service of each port. Core shows the same three tables for any kind
+whose monitor reads them (`mast.status.network`). Whoever may read the
+status of a target sees its network: the listening ports and routes
+tell an attacker much about it, so scope `mast/core/read-status` to the
+fleets that each group needs.
+
 ## Fixed
 
 * **A schedule without targets now reads the targets of the day it

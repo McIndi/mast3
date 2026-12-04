@@ -71,8 +71,8 @@ class TestDeclarations(unittest.TestCase):
                          if c.name.startswith("get-"))
         self.assertEqual(matched, [
             "get-config", "get-encrypted-filesystem", "get-error-reports",
-            "get-file", "get-filestore", "get-pmr-info", "get-status",
-            "get-temporary-filesystem"])
+            "get-file", "get-filestore", "get-network", "get-pmr-info",
+            "get-status", "get-temporary-filesystem"])
 
     def test_datapower_commands_take_datapower_targets(self):
         for command in registry.commands("datapower"):
@@ -155,7 +155,9 @@ class TestV3Names(unittest.TestCase):
         targets = set(v3.COMMANDS.values())
         new = [c.id for c in registry.commands("datapower")
                if c.id not in targets]
-        self.assertEqual(new, ["datapower.ssh"])
+        # New in 4.x: the SSH shell, and the network of an appliance
+        self.assertEqual(sorted(new), ["datapower.get-network",
+                                       "datapower.ssh"])
 
     def test_renamed_parameters_exist(self):
         for old, renames in v3.PARAMETERS.items():

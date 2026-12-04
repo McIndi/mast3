@@ -154,6 +154,24 @@ class TestNetworkCommands(unittest.TestCase):
         self.assertEqual(["dp1", "a", "80", "False"], result.rows[0])
         self.assertEqual(["dp2", "b", "443", "True"], result.rows[-1])
 
+    def test_get_network(self):
+        from mast.status.network import made
+
+        def read(appliance):
+            if appliance.hostname == "dp2":
+                raise urllib.error.URLError("refused")
+            return made(addresses=[{"interface": "eth0",
+                                    "address": "10.0.0.5", "prefix": 24}],
+                        listening=[{"port": 5550,
+                                    "service": "default/xml-mgmt"}])
+        with mock.patch(
+                "mast_datapower.status.collector.read_network", read):
+            result, messages = self.call(network.get_network)
+        self.assertEqual(result.outcomes(), [True, False])
+        self.assertIn("default/xml-mgmt", result.text())
+        self.assertIn("URLError", result.problems["dp2"])
+        self.assertIn("request: x", result.history)
+
     def test_display_routing_table(self):
         result, _ = self.call(network.display_routing_table)
         self.assertEqual(
@@ -338,7 +356,7 @@ class TestNetworkCommands(unittest.TestCase):
         self.assertIn("0 to 255", err.getvalue())
 
     def test_no_command_takes_a_web_parameter(self):
-        self.assertEqual(16, len(cli.commands))
+        self.assertEqual(17, len(cli.commands))
         for command in cli.commands.values():
             self.assertIsNotNone(command.model, command.name)
             self.assertNotIn("web", command.model.model_fields)

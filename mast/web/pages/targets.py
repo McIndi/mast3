@@ -390,15 +390,16 @@ def target_page(name):
     _function_: `mast.web.pages.targets.target_page(name)`
 
     The page of one target: what the registry says of it (for a user who
-    may see it), its status with the charts of its metrics and the panel
-    of its plugin (for a user who may read its status), and links to its
+    may see it), its status with the charts of its metrics, its network
+    (`mast.status.network`, if its monitor reads it) and the panel of its
+    plugin (for a user who may read its status), and links to its
     jobs and its commands. 404 for a target that the user may neither
     see nor read the status of.
 
     Exposed at: `/targets/<name>` via GET
     """
     from mast import registry
-    from mast.status import store
+    from mast.status import network, store
     from mast.web.api import _status_target, with_crypto
     from mast.web.auth import principal
     who = principal()
@@ -422,6 +423,7 @@ def target_page(name):
     return flask.render_template(
         "target.html", name=target.name, row=row, status=status,
         panel=panel, stale_hours=STALE_HOURS,
+        network_minutes=network.EVERY_MINUTES, network_rows=network.MAX_ROWS,
         may_history=status is not None
         and _may(who, "core.status-history"))
 

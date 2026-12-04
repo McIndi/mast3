@@ -153,9 +153,12 @@ def load(snapshot=None, targets=(), readable=None):
     probes = {}
     for result in latest_results({s["snapshot"].target_id for s in found}):
         probes.setdefault(result["target_id"], []).append(result)
+    from mast.crypto.listening import networks_of
+    networks = networks_of({s["snapshot"].target_id for s in found})
     for snap in found:
         snap["findings"] = findings_of([snap["snapshot"].id])
         snap["probes"] = probes.get(snap["snapshot"].target_id, [])
+        snap["network"] = networks.get(snap["snapshot"].target_id)
     return found
 
 
@@ -213,6 +216,16 @@ class _Snapshot(object):
         """The names of the assets that `asset` is linked to by `types`."""
         return ", ".join(sorted({self.assets[i].name for i, t in
                                  self.uses.get(asset.id, ()) if t in types}))
+
+    def listening(self, asset):
+        """"yes", "no" or "unknown": whether a listener really listens
+        (`mast.crypto.listening`)."""
+        from mast.crypto.listening import verdict
+        endpoint = self.snap["endpoints"].get(asset.id)
+        found, _ = verdict(asset.state, asset.state_reason,
+                           _get(endpoint, "address"), _get(endpoint, "port"),
+                           self.snap.get("network"))
+        return {True: "yes", False: "no"}.get(found, "unknown")
 
     def properties(self, asset, **more):
         found = [{"name": "mast:target", "value": self.target}]
@@ -456,6 +469,8 @@ def cbom(snapshots, now=None):
                 if endpoint is not None and endpoint.port is not None:
                     more["listen"] = "{}:{}".format(endpoint.address or "",
                                                     endpoint.port)
+                if asset.role == "listener":
+                    more["listening"] = view.listening(asset)
                 component.update({"type": "application",
                                   "properties": view.properties(asset, **more)})
             components.append(component)
@@ -602,8 +617,8 @@ SHEETS = {
     "TLS profiles": ("Target", "Scope", "Class", "Name", "Role", "State",
                      "Protocols", "Ciphers", "Groups", "Peer authenticated",
                      "Presents", "Trusts", "Used by"),
-    "Listeners": ("Target", "Scope", "Class", "Name", "State", "Address",
-                  "Port", "TLS profile"),
+    "Listeners": ("Target", "Scope", "Class", "Name", "State", "Listening",
+                  "Address", "Port", "TLS profile"),
     "Files": ("Target", "Scope", "File", "Used by"),
     "Findings": ("Target", "Scope", "Object", "Rule", "Severity", "Finding",
                  "Remediation", "Exception"),
@@ -667,7 +682,8 @@ def rows(snapshots):
                 profile = view.assets.get(_get(endpoint, "tls_id"))
                 port = _get(endpoint, "port")
                 found["Listeners"].append(head + [
-                    asset.name, asset.state, _get(endpoint, "address") or "",
+                    asset.name, asset.state, view.listening(asset),
+                    _get(endpoint, "address") or "",
                     "" if port is None else port,
                     profile.name if profile else ""])
             elif asset.role == "file":

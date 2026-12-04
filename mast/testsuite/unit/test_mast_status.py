@@ -1040,6 +1040,28 @@ class TestTheApi(WebCase):
         self.assertTrue(found[0]["expired"])
         self.assertFalse(found[1]["expired"])
 
+    def test_the_page_of_a_target_shows_its_network(self):
+        from mast.status import network
+        found = network.made(
+            addresses=[{"interface": "eth0", "address": "10.0.0.5",
+                        "prefix": 24}],
+            routes=[{"destination": "default", "gateway": "10.0.0.1",
+                     "interface": "eth0", "metric": 100}],
+            listening=[{"port": 5550, "service": "<default>/xml-mgmt"}])
+        with db.session() as session:
+            latest = session.get(MonitorLatest, registry.get("dev2").id)
+            latest.detail = dict(latest.detail or {}, network=found)
+        self.login("viewer")
+        text = self.client.get("/targets/dev2").get_data(as_text=True)
+        self.assertIn('id="network"', text)
+        for part in ("10.0.0.5/24", "0.0.0.0/0", "10.0.0.1", "5550"):
+            self.assertIn(part, text)
+        # What the target says is text, not markup
+        self.assertIn("&lt;default&gt;/xml-mgmt", text)
+        # A target whose monitor reads no network has no such part
+        self.assertNotIn('id="network"', self.client.get(
+            "/targets/dev1").get_data(as_text=True))
+
     def test_a_panel_that_fails_is_left_out(self):
         self.login("viewer")
         with mock.patch.object(device_monitor, "panel",
