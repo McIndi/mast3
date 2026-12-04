@@ -301,8 +301,22 @@ def _schedules(command=COMMAND):
         return [{"name": row.name, "enabled": row.enabled, "cron": row.cron,
                  "credential": (row.params or {}).get("credential")
                  if may else None,
-                 "targets": list((row.params or {}).get("targets") or ())
-                 if may else None} for row in rows]
+                 "targets": _targets_of(row) if may else None}
+                for row in rows]
+
+
+def _targets_of(row):
+    """The targets that a schedule of the page reads if it runs now: its
+    own, or those that the inventory finds (every target, those of its
+    credential)."""
+    params = row.params or {}
+    if params.get("targets") or params.get("appliances"):
+        return list(params.get("targets") or params.get("appliances"))
+    from .inventory import Inventory
+    try:
+        return list(Inventory(**params).targets)
+    except Exception:
+        return []
 
 
 def _usable(targets):
@@ -998,8 +1012,10 @@ def schedule():
 
     Read the targets each day at `hour` (2 by default): for each stored
     credential of `targets` (`{target: credential}`), the schedule
-    `crypto-inventory-CREDENTIAL` with its targets is made, or changed
-    and enabled. The schedules of the page that are left without
+    `crypto-inventory-CREDENTIAL` is made, or changed and enabled: it
+    reads the targets that the credential is bound to on the day it runs,
+    but not those that `targets` gives another credential or none
+    (`exclude`), so that a target bound to it later is read too. The schedules of the page that are left without
     targets, and the old `crypto-inventory` of every target, are turned
     off. With `credential` alone: `crypto-inventory`, of every target.
     Admins only.
@@ -1026,7 +1042,10 @@ def schedule():
             params = {"credential": credential}
             name = SCHEDULE
             if targets:
-                params["targets"] = targets
+                # Not the targets of today: those of the credential each
+                # day, but not those that are read with another one or
+                # not at all
+                params["exclude"] = _left_out(credential, targets)
                 name = "{}-{}".format(SCHEDULE, credential)
             made.append(_set_schedule(name, params, cron_text, who))
         if "targets" in body:
@@ -1048,17 +1067,28 @@ def schedule():
         "enabled": made[0].enabled})
 
 
+def _left_out(credential, targets):
+    """The targets that `credential` is bound to now and that are not in
+    `targets`: those that its schedule must not read."""
+    from mast.credentials import store
+    try:
+        bound = store.bound_targets(credential)
+    except store.CredentialError:
+        return []
+    chosen = {name.lower() for name in targets}
+    return [name for name in bound if name.lower() not in chosen]
+
+
 def _set_schedule(name, params, cron_text, who):
     from mast.jobs import schedules
     try:
         schedules.get(name, principal=who)
     except schedules.UnknownSchedule:
-        targets = params.get("targets")
         return schedules.add(
             name, COMMAND, params, cron_text, principal=who,
-            description="The crypto inventory of {}, for the Crypto "
-                        "page".format(", ".join(targets) if targets
-                                      else "every target"))
+            description="The crypto inventory of the targets that {} is "
+                        "bound to, for the Crypto page".format(
+                            params.get("credential")))
     return schedules.update(name, principal=who, cron_text=cron_text,
                             params=params, enabled=True)
 
@@ -1146,8 +1176,10 @@ def probe_schedule():
                 description="The TLS probe of every appliance, for the "
                             "Crypto page")
         else:
+            # params: a schedule of an earlier version holds the targets
+            # of the day it was made
             info = schedules.update(PROBE_SCHEDULE, principal=who,
-                                    enabled=True)
+                                    params={}, enabled=True)
     except schedules.ScheduleError as exc:
         return _error(422, str(exc))
     except Forbidden as exc:
