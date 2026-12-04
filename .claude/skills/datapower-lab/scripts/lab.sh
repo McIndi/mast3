@@ -142,6 +142,9 @@ LINUX_IMAGE=localhost/mast-lab-linux:latest
 
 container() { echo "mast-lab-$1"; }
 
+# The Linux hosts that linux_up made again: their host keys changed
+RECREATED=()
+
 linux_up() {
   local context="$REPO/plugins/mast-linux/mast_linux/tests/integration/linux"
   if ! podman image exists "$LINUX_IMAGE"; then
@@ -149,6 +152,15 @@ linux_up() {
   fi
   for line in "${LINUX_HOSTS[@]}"; do
     read -r name ssh tls <<<"$line"
+    # A host from an earlier lab.sh publishes only SSH. A port cannot be
+    # added to a container, so make it again (it has nothing to keep:
+    # seed-crypto writes its files again)
+    if podman container exists "$(container "$name")" &&
+       ! podman port "$(container "$name")" 8443/tcp >/dev/null 2>&1; then
+      echo "$name does not publish TLS on $tls: making it again"
+      podman rm -f "$(container "$name")" >/dev/null
+      RECREATED+=("$name")
+    fi
     if ! podman container exists "$(container "$name")"; then
       podman create --name "$(container "$name")" --hostname "$name" \
         --env "MAST_PASSWORD=$LINUX_PASSWORD" \
@@ -187,6 +199,9 @@ linux_register() {
     if ! lab_mast targets show -n "$name" >/dev/null 2>&1; then
       lab_mast targets add -n "$name" -k linux -A 127.0.0.1 \
         -s "ssh_port=$ssh" --notes "lab: Alpine with OpenSSH"
+      lab_mast targets pin -n "$name" --yes
+    elif [[ " ${RECREATED[*]} " == *" $name "* ]]; then
+      # A new container has a new host key: pin it again
       lab_mast targets pin -n "$name" --yes
     fi
   done
@@ -344,6 +359,11 @@ case "$COMMAND" in
   up)
     appliances_up
     linux_up
+    if [ "${#RECREATED[@]}" -gt 0 ]; then
+      # Pin the new host keys, and give the new hosts their files
+      linux_register
+      seed_crypto
+    fi
     daemon start
     echo "Web UI: http://127.0.0.1:$WEB_PORT"
     ;;
@@ -353,6 +373,10 @@ case "$COMMAND" in
     fi
     linux_up
     linux_register
+    if [ "${#RECREATED[@]}" -gt 0 ]; then
+      # seed-crypto needs the appliances too, which may be stopped
+      echo "Made ${RECREATED[*]} again: run lab.sh seed-crypto to seed them."
+    fi
     ;;
   seed-crypto)
     if [ ! -f "$MARKER" ] || [ ! -x "$MAST" ]; then
