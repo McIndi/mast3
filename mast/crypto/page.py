@@ -36,10 +36,15 @@ snapshot that worked of each appliance as a download, as
 * `GET /api/v1/crypto/snapshots?appliance=NAME`: the snapshots of an
 appliance, and `GET /api/v1/crypto/diff?from=ID&to=ID` what changed
 between two of them.
-* `POST /api/v1/crypto/run`: `{credential}`, an operator runs the
-inventory now with a stored credential for collecting.
-* `POST /api/v1/crypto/schedule`: `{credential}`, an admin makes (or
-changes) the schedule `crypto-inventory`, which runs it each day.
+* `POST /api/v1/crypto/run`: `{targets: {TARGET: CREDENTIAL}}`, an
+operator runs the inventory now, each target with a stored credential
+for collecting that is bound to it: one job for each credential.
+(`{credential}` alone runs every target with that one.)
+* `POST /api/v1/crypto/schedule`: `{targets: {TARGET: CREDENTIAL},
+hour}`, an admin makes (or changes) a schedule for each credential,
+`crypto-inventory-CREDENTIAL`, which reads its targets each day. The
+schedules of the page that no target uses any more, and the old
+`crypto-inventory` of every target, are turned off.
 * `GET /api/v1/crypto/probes`: the newest TLS probe of each port.
 `POST /api/v1/crypto/probe`: an operator probes every appliance now
 (no credential needed). `POST /api/v1/crypto/probe-schedule`: an admin
@@ -270,9 +275,52 @@ def _schedules(command=COMMAND):
     with db.session(write=False) as session:
         rows = session.scalars(select(Schedule).where(
             Schedule.command == command).order_by(Schedule.name))
+        may = _may("submit")
         return [{"name": row.name, "enabled": row.enabled, "cron": row.cron,
                  "credential": (row.params or {}).get("credential")
-                 if _may("submit") else None} for row in rows]
+                 if may else None,
+                 "targets": list((row.params or {}).get("targets") or ())
+                 if may else None} for row in rows]
+
+
+def _usable(targets):
+    """The stored credentials for collecting that the user of the request
+    may use on each target, `{name: [credential names]}`: those bound to
+    the target. Empty when the store cannot be read."""
+    from mast.credentials import store
+    from mast.jobs import auth
+    from mast.web.auth import principal
+    who = principal()
+    try:
+        every = [c for c in store.list_credentials()
+                 if c.purpose == store.COLLECT]
+    except store.CredentialError:
+        return {target.name: [] for target in targets}
+    found = {}
+    for target in targets:
+        bound = {c.name for c in store.list_credentials([target.name])}
+        found[target.name] = [
+            c.name for c in every if c.name in bound and auth.may(
+                who, "use-credential", resource=c.name,
+                targets=[target.name])]
+    return found
+
+
+def _chosen(usable, schedules):
+    """The credential of each target, `{name: credential or None}`: that
+    of the enabled schedule that reads it, else the only one that fits,
+    else none (the user chooses)."""
+    by_schedule = {}
+    for item in schedules:
+        if item["enabled"] and item["credential"]:
+            for name in item["targets"] or ():
+                by_schedule.setdefault(name, item["credential"])
+    found = {}
+    for name, names in usable.items():
+        wanted = by_schedule.get(name)
+        found[name] = wanted if wanted in names else (
+            names[0] if len(names) == 1 else None)
+    return found
 
 
 def _support(target, firmware):
@@ -401,11 +449,18 @@ def overview():
                 "domain": asset.scope, "name": asset.name,
                 "asset_id": asset.id, "state": asset.state,
                 "subject": cert.subject, "not_after": _iso(cert.not_after)})
+    schedules = _schedules()
+    may_run = _may("submit")
+    usable = _usable(appliances.values()) if may_run else {}
+    chosen = _chosen(usable, schedules) if may_run else {}
     rows = []
     for appliance in appliances.values():
         snapshot = last.get(newest.get(appliance.id))
         rows.append({
-            "name": appliance.name, "environments": list(appliance.fleets),
+            "name": appliance.name, "kind": appliance.kind,
+            "environments": list(appliance.fleets),
+            "credentials": usable.get(appliance.name),
+            "credential": chosen.get(appliance.name),
             "last": None if snapshot is None else {
                 "id": snapshot.id, "collected_at": _iso(snapshot.collected_at),
                 "ok": snapshot.ok, "error": snapshot.error,
@@ -415,9 +470,9 @@ def overview():
     return flask.jsonify({
         "now": now.isoformat(), "appliances": rows, "expiring": expiring,
         "self_checks": posture.counts(checks),
-        "schedules": _schedules(), "pqc": _readiness(appliances, latest),
+        "schedules": schedules, "pqc": _readiness(appliances, latest),
         "exportable": bool(latest),
-        "may": {"run": _may("submit"), "schedule": _may("core.add-schedule"),
+        "may": {"run": may_run, "schedule": _may("core.add-schedule"),
                 "exceptions": _may(posture.MANAGE)}})
 
 
@@ -840,8 +895,10 @@ def run_now():
     """
     _function_: `mast.crypto.page.run_now()`
 
-    Run the inventory of every registered appliance now, with the
-    stored credential `credential`. Operators and admins.
+    Run the inventory now: `targets` maps each target to the stored
+    credential for collecting to read it with, and each credential is
+    one job of its targets. With `credential` alone, every registered
+    target is read with it. Operators and admins.
 
     Exposed at: `/api/v1/crypto/run` via POST
     """
@@ -849,17 +906,54 @@ def run_now():
 
     from mast import jobs
     from mast.web.auth import principal
-    credential = _credential(json_object())
-    if not credential:
-        return _error(422, "Choose a stored credential for collecting.")
+    body = json_object()
+    groups = _groups(body)
+    if isinstance(groups, tuple):
+        return groups
+    ids = []
     try:
-        job_id = jobs.submit(COMMAND, {"credential": credential},
-                             principal=principal())
+        for credential, targets in groups.items():
+            params = {"credential": credential}
+            if targets:
+                params["targets"] = targets
+            ids.append(jobs.submit(COMMAND, params, principal=principal()))
     except Forbidden as exc:
-        return _error(403, str(exc))
+        return _error(403, _started(ids, str(exc)))
     except (ValidationError, ValueError) as exc:
-        return _error(422, _first_error(exc))
-    return flask.jsonify({"job_id": job_id}), 202
+        return _error(422, _started(ids, _first_error(exc)))
+    return flask.jsonify({"job_ids": ids, "job_id": ids[0]}), 202
+
+
+def _started(ids, message):
+    """`message`, saying which jobs were started before it."""
+    if not ids:
+        return message
+    return "{} (started already: {})".format(message, ", ".join(ids))
+
+
+def _groups(body):
+    """The targets of each credential in `body`, `{credential: [targets]}`
+    (`[]`: every target), or the error to answer."""
+    mapping = body.get("targets")
+    if mapping is None:
+        credential = _credential(body)
+        if not credential:
+            return _error(422, "Choose a stored credential for collecting "
+                               "for each target.")
+        return {credential: []}
+    if not isinstance(mapping, dict) or not all(
+            isinstance(k, str) and isinstance(v, str)
+            for k, v in mapping.items()):
+        return _error(422, "targets maps each target to a stored "
+                           "credential.")
+    groups = {}
+    for target, credential in sorted(mapping.items()):
+        if target.strip() and credential.strip():
+            groups.setdefault(credential.strip(), []).append(target.strip())
+    if not groups:
+        return _error(422, "Choose a stored credential for collecting "
+                           "for at least one target.")
+    return groups
 
 
 def _first_error(exc):
@@ -877,9 +971,12 @@ def schedule():
     """
     _function_: `mast.crypto.page.schedule()`
 
-    Make (or change, and enable) the schedule `crypto-inventory`, which
-    runs the inventory of every registered appliance each day at
-    `hour` (2 by default) with the stored credential `credential`.
+    Read the targets each day at `hour` (2 by default): for each stored
+    credential of `targets` (`{target: credential}`), the schedule
+    `crypto-inventory-CREDENTIAL` with its targets is made, or changed
+    and enabled. The schedules of the page that are left without
+    targets, and the old `crypto-inventory` of every target, are turned
+    off. With `credential` alone: `crypto-inventory`, of every target.
     Admins only.
 
     Exposed at: `/api/v1/crypto/schedule` via POST
@@ -887,36 +984,58 @@ def schedule():
     from mast.jobs import schedules
     from mast.web.auth import principal
     body = json_object()
-    credential = _credential(body)
+    groups = _groups(body)
+    if isinstance(groups, tuple):
+        return groups
     try:
         hour = int(body.get("hour", 2))
     except (TypeError, ValueError):
         hour = -1
-    if not credential:
-        return _error(422, "Choose a stored credential for collecting.")
     if not 0 <= hour <= 23:
         return _error(422, "The hour is from 0 to 23.")
     cron_text = "0 {} * * *".format(hour)
-    params = {"credential": credential}
     who = principal()
+    made = []
     try:
-        try:
-            schedules.get(SCHEDULE, principal=who)
-        except schedules.UnknownSchedule:
-            info = schedules.add(
-                SCHEDULE, COMMAND, params, cron_text, principal=who,
-                description="The crypto inventory of every appliance, for "
-                            "the Crypto page")
-        else:
-            info = schedules.update(SCHEDULE, principal=who,
-                                    cron_text=cron_text, params=params,
-                                    enabled=True)
+        for credential, targets in groups.items():
+            params = {"credential": credential}
+            name = SCHEDULE
+            if targets:
+                params["targets"] = targets
+                name = "{}-{}".format(SCHEDULE, credential)
+            made.append(_set_schedule(name, params, cron_text, who))
+        if "targets" in body:
+            names = {info.name for info in made}
+            for item in _schedules():
+                if item["enabled"] and item["name"] not in names and (
+                        item["name"] == SCHEDULE
+                        or item["name"].startswith(SCHEDULE + "-")):
+                    schedules.update(item["name"], principal=who,
+                                     enabled=False)
     except schedules.ScheduleError as exc:
         return _error(422, str(exc))
     except Forbidden as exc:
         return _error(403, str(exc))
-    return flask.jsonify({"schedule": info.name, "cron": info.cron,
-                          "enabled": info.enabled})
+    return flask.jsonify({
+        "schedules": [{"name": info.name, "cron": info.cron,
+                       "enabled": info.enabled} for info in made],
+        "schedule": made[0].name, "cron": made[0].cron,
+        "enabled": made[0].enabled})
+
+
+def _set_schedule(name, params, cron_text, who):
+    from mast.jobs import schedules
+    try:
+        schedules.get(name, principal=who)
+    except schedules.UnknownSchedule:
+        targets = params.get("targets")
+        return schedules.add(
+            name, COMMAND, params, cron_text, principal=who,
+            description="The crypto inventory of {}, for the Crypto "
+                        "page".format(", ".join(targets) if targets
+                                      else "every target"))
+    return schedules.update(name, principal=who, cron_text=cron_text,
+                            params=params, enabled=True)
 
 
 # The TLS probe

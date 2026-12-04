@@ -171,18 +171,22 @@ function timeline(expiring, now) {
     return svg;
 }
 
-async function showRunForm(answer) {
+// The inventory box: who runs it, and for an operator a stored credential
+// for collecting for each target (those bound to it), from which "Run
+// inventory now" makes one job for each credential and "every day" one
+// schedule for each credential
+function showRunForm(answer) {
     const box = q("[data-run]");
     const text = q("[data-run-text]");
-    const form = q("[data-run-form]");
+    const details = q("[data-run-details]");
     const daily = q("[data-run-daily]");
     const enabled = answer.schedules.filter((s) => s.enabled);
     const parts = [];
     if (!answer.appliances.length) {
         parts.push("There are no targets with a crypto collector yet. An admin adds them in Admin → Targets.");
     } else if (enabled.length) {
-        parts.push("The schedule " + enabled.map((s) => s.name + " (" + s.cron + ")").join(", ") +
-                   " runs the inventory.");
+        parts.push("Scheduled: " + enabled.map((s) => s.name + " (" + s.cron + " UTC" +
+            (s.targets && s.targets.length ? ", " + s.targets.join(", ") : "") + ")").join("; ") + ".");
     } else {
         parts.push("No schedule runs the inventory yet.");
     }
@@ -195,40 +199,74 @@ async function showRunForm(answer) {
     }
     text.textContent = parts.join(" ");
     box.classList.remove("d-none");
+    details.classList.toggle("d-none", !answer.appliances.length);
     if (!answer.appliances.length) return;
-    form.classList.remove("d-none");
-    daily.classList.toggle("d-none", !(answer.may.schedule && !enabled.length));
-    const select = form.elements.credential;
-    if (select.options.length) return;
-    try {
-        const found = (await api.get("/credentials")).credentials.filter((c) => c.purpose === "collect");
-        if (!found.length) {
-            text.textContent = parts.join(" ") + " There is no stored credential for collecting: an admin adds one in Admin → Credentials.";
-            form.classList.add("d-none");
-            return;
-        }
-        const preferred = (enabled[0] || answer.schedules[0] || {}).credential;
-        for (const credential of found) {
-            select.append(el("option", {value: credential.name, selected: credential.name === preferred}, credential.name));
-        }
-    } catch (error) {
-        text.textContent = error.message;
+    // Open while nothing runs it; a choice that is being made stays
+    if (!details.dataset.drawn) details.open = !enabled.length;
+    daily.classList.toggle("d-none", !answer.may.schedule);
+    const body = q("[data-run-targets]");
+    const before = Object.fromEntries([...body.querySelectorAll("select")].map((s) => [s.name, s.value]));
+    const unbound = [];
+    body.replaceChildren(...[...answer.appliances].sort((a, b) => a.name.localeCompare(b.name)).map((target) => {
+        const names = target.credentials || [];
+        if (!names.length) unbound.push(target.name);
+        const chosen = Object.prototype.hasOwnProperty.call(before, target.name)
+            ? before[target.name] : (target.credential || "");
+        const select = el("select", {className: "form-select form-select-sm w-auto", name: target.name,
+                                     disabled: !names.length, "aria-label": "Stored credential for " + target.name},
+            el("option", {value: ""}, names.length ? "Do not read it now" : "None is bound to it"),
+            ...names.map((name) => el("option", {value: name, selected: name === chosen}, name)));
+        return el("tr", {}, el("td", {}, target.name), el("td", {className: "text-body-secondary"}, target.kind || ""),
+                  el("td", {}, select));
+    }));
+    details.dataset.drawn = "yes";
+    const note = q("[data-run-unbound]");
+    note.textContent = unbound.length
+        ? "No stored credential for collecting is bound to " + unbound.join(", ") +
+          ": an admin adds one, or binds one to them, in Admin → Credentials."
+        : "";
+    note.classList.toggle("d-none", !unbound.length);
+}
+
+// The chosen credential of each target that has one
+function chosenTargets() {
+    const found = {};
+    for (const select of q("[data-run-targets]").querySelectorAll("select")) {
+        if (select.value) found[select.name] = select.value;
     }
+    return found;
 }
 
 q("[data-run-form]").addEventListener("submit", async (event) => {
     event.preventDefault();
+    const targets = chosenTargets();
+    if (!Object.keys(targets).length) {
+        failed(new Error("Choose a stored credential for at least one target."));
+        return;
+    }
     try {
-        const answer = await api.post("/crypto/run", {credential: event.target.elements.credential.value});
-        window.location.assign("/jobs/" + encodeURIComponent(answer.job_id));
+        const answer = await api.post("/crypto/run", {targets});
+        if (answer.job_ids.length === 1) {
+            window.location.assign("/jobs/" + encodeURIComponent(answer.job_id));
+            return;
+        }
+        showError(errorBox, null);
+        q("[data-run-text]").replaceChildren("Started " + answer.job_ids.length + " jobs, one for each credential: ",
+            ...answer.job_ids.flatMap((id, index) => [index ? ", " : "",
+                el("a", {href: "/jobs/" + encodeURIComponent(id)}, el("code", {}, id.slice(0, 8)))]), ".");
     } catch (error) {
         failed(error);
     }
 });
 
 q("[data-run-daily]").addEventListener("click", async () => {
+    const targets = chosenTargets();
+    if (!Object.keys(targets).length) {
+        failed(new Error("Choose a stored credential for at least one target."));
+        return;
+    }
     try {
-        await api.post("/crypto/schedule", {credential: q("[data-run-form]").elements.credential.value, hour: 2});
+        await api.post("/crypto/schedule", {targets, hour: 2});
         showError(errorBox, null);
         loadOverview();
     } catch (error) {

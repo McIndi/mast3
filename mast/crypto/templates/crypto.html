@@ -31,16 +31,20 @@
 <section id="v-overview" role="tabpanel" data-view="overview" class="d-none">
     <div class="alert alert-info d-none" data-run>
         <div data-run-text></div>
-        <form class="row g-2 align-items-end mt-1 d-none" data-run-form>
-            <div class="col-12 col-sm-5">
-                <label class="form-label small mb-0" for="r-credential">Stored credential for collecting</label>
-                <select class="form-select form-select-sm" id="r-credential" name="credential" required></select>
-            </div>
-            <div class="col-12 col-sm-7 d-flex flex-wrap gap-2">
-                <button class="btn btn-sm btn-primary" type="submit" data-run-now>Run inventory now</button>
-                <button class="btn btn-sm btn-outline-primary d-none" type="button" data-run-daily>Run it every day at 02:00</button>
-            </div>
-        </form>
+        <details class="mt-2 d-none" data-run-details>
+            <summary class="small">Run the inventory: a stored credential for collecting for each target</summary>
+            <form class="mt-2" data-run-form>
+                <table class="table table-sm align-middle mb-2 mast-run-targets">
+                    <thead><tr><th scope="col">Target</th><th scope="col">Kind</th><th scope="col">Stored credential for collecting</th></tr></thead>
+                    <tbody data-run-targets></tbody>
+                </table>
+                <p class="small mb-2 d-none" data-run-unbound></p>
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-sm btn-primary" type="submit" data-run-now>Run inventory now</button>
+                    <button class="btn btn-sm btn-outline-primary d-none" type="button" data-run-daily>Run it every day at 02:00</button>
+                </div>
+            </form>
+        </details>
     </div>
     {{ ui.table(["Target", "Score", "Findings", "Nearest expiry", "Last snapshot"], body="data-posture", name="posture", classes="mast-crypto-table") }}
     <div class="row g-3">
