@@ -249,7 +249,11 @@ def _services(poller, domain):
     provider (older firmware)."""
     try:
         entries = poller.entries("ServicesStatusPlus", domain=domain)
+    except urllib.error.HTTPError:
+        # It answered, with an error (an HTTPError is an OSError too)
+        return None
     except OSError:
+        # It did not answer: asking more would wait as long again
         raise
     except Exception:
         return None

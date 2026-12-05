@@ -170,7 +170,10 @@ class FakeAppliance(object):
             return Response(OBJECTS.get(domain, ""))
         if provider == "ServicesStatusPlus":
             if self.old_firmware:
-                raise RuntimeError("no such provider")
+                # As a real appliance refuses it
+                import urllib.error
+                raise urllib.error.HTTPError("https://dp1:5550/", 500,
+                                             "no such provider", {}, None)
             return Response(SERVICES.get(domain, ""))
         if provider == "RoutingStatus3" and self.old_firmware:
             import urllib.error
