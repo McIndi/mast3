@@ -1230,3 +1230,33 @@ class TestCliParity(ApiCase):
         self.assertEqual(self.api_post("/jobs/prune", {"dry_run": True})
                          .status_code, 403)
         self.assertEqual(self.get("/targets-export-3x").status_code, 403)
+
+
+class TestHelp(ApiCase):
+    """Every view of a page explains itself with a "?" (ui.tab_panel's
+    help), and every page has its help."""
+
+    PATHS = ("/overview", "/targets", "/targets/dp1", "/fleets", "/jobs",
+             "/jobs/" + "0" * 32, "/admin/users", "/admin/targets",
+             "/admin/credentials", "/admin/permissions", "/admin/schedules",
+             "/admin/monitoring", "/admin/plugins")
+
+    def test_each_view_and_page_has_help(self):
+        self.login("admin")
+        for path in self.PATHS:
+            with self.subTest(path=path):
+                answer = self.client.get(path)
+                if answer.status_code == 302:
+                    continue
+                self.assertEqual(answer.status_code, 200)
+                page = answer.get_data(as_text=True)
+                self.assertTrue('id="mast-page-help"' in page, path)
+                self.assertEqual(page.count("data-tab-panel="),
+                                 page.count('class="mast-panel-help"'))
+
+    def test_the_icons_are_shipped(self):
+        css = open(os.path.join(WEB, "static", "css", "mast-web.css")).read()
+        for name in re.findall(r'url\("\.\./icons/([a-z]+)\.svg"\)', css):
+            with self.subTest(icon=name):
+                self.assertTrue(os.path.exists(os.path.join(
+                    WEB, "static", "icons", name + ".svg")))

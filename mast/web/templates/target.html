@@ -6,8 +6,9 @@
 {% set kind = (row.kind if row else status.kind) %}
 {% set fleets = (row.fleets if row else status.fleets) %}
 {% set after %}{% if status %}{{ ui.health(status.health) }} {% endif %}<span class="small text-body-secondary">{{ kind }}{% if fleets %} · {{ ui.refs("fleet", fleets) }}{% endif %}</span>{% endset %}
+{% set help %}One target: its health from its newest status poll, then what MAST knows of it (its address, its last collection, its crypto inventory, what its plugin reports). The views below show its charts, its network, the detail of its plugin and its jobs. Edit changes it in Admin → Targets.{% endset %}
 <div data-target="{{ name }}">
-{% call ui.page_header(name, crumbs=[("Targets", "/targets")], after_title=after) %}
+{% call ui.page_header(name, crumbs=[("Targets", "/targets")], after_title=after, help=help) %}
     <a class="btn btn-sm btn-outline-secondary" href="/jobs?target={{ name|urlencode }}">Jobs</a>
     {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ name }}" data-run-kinds="{{ (row.is_a if row else [kind])|join(' ') }}">Run a command</button>{% endif %}
     {% if nav_pages|selectattr("name", "equalto", "admin")|list %}<a class="btn btn-sm btn-outline-secondary" href="/admin/targets?targets.q={{ name|urlencode }}">Edit</a>{% endif %}
@@ -19,7 +20,7 @@
     {% if row %}
     {% call ui.fact("Address") %}<span class="font-monospace">{{ row.address }}</span>{% endcall %}
     {% if row.extensions %}{% call ui.fact("Extensions") %}{{ row.extensions|join(", ") }}{% endcall %}{% endif %}
-    {% call ui.fact("Last collection") %}{% if not row.last_collection and row.status_hidden %}<span class="text-body-secondary" title="You may not read its status">—</span>{% else %}{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(row.last_collection) }}{% endif %}{% endcall %}
+    {% call ui.fact("Last collection") %}{% if not row.last_collection and row.status_hidden %}<span class="text-body-secondary" title="You may not read its status">—</span>{% else %}{% if row.freshness == "stale" %}<span class="badge text-bg-warning" data-icon="hourglass">stale</span> {% endif %}{{ ui.time(row.last_collection) }}{% endif %}{% endcall %}
     {% call ui.fact("Crypto inventory") %}{% if row.inventory %}{{ row.inventory.completeness or "" }} · {{ ui.time(row.inventory.collected_at) }}{% else %}<span class="text-body-secondary">none</span>{% endif %}{% endcall %}
     {% for item in row.status if item.provider != "core" %}{% call ui.fact(item.provider) %}{{ item.summary or "" }}{% endcall %}{% endfor %}
     {% endif %}
@@ -30,7 +31,7 @@
     {% if status.crypto %}{% call ui.fact("Crypto posture") %}{{ ui.posture(status.crypto) }}{% endcall %}{% endif %}
     {% for fact_name, value in (status.facts or {})|dictsort %}{% call ui.fact(fact_name) %}{{ value }}{% endcall %}{% endfor %}
     {% endif %}
-    {% if row and row.errors %}{% call ui.fact("Errors") %}<span class="text-danger">{% for error in row.errors %}<div>{{ error }}</div>{% endfor %}</span>{% endcall %}{% endif %}
+    {% if row and row.errors %}{% call ui.fact("Errors") %}{% for error in row.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}{% endcall %}{% endif %}
 </dl>
 
 {% set network = status.detail.network if status and status.detail is mapping else none %}
@@ -43,7 +44,7 @@
 {% if views %}
 {% call ui.tabs(views) %}
 {% if status and may_history %}
-{% call ui.tab_panel("charts") %}
+{% call ui.tab_panel("charts", help="Each value of the status polls over the range that you choose. A dashed line is a threshold of the fleet that polls the target: past it, the health is warn or critical.") %}
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
         <label class="small text-body-secondary ms-auto" for="s-hours">Range</label>
         <select class="form-select form-select-sm w-auto" id="s-hours" data-hours>
@@ -55,7 +56,7 @@
 {% endcall %}
 {% endif %}
 {% if network %}
-{% call ui.tab_panel("network") %}
+{% call ui.tab_panel("network", help="What the target reported at its last network read: its IP addresses, its routes and the ports that listen. Only the first rows of a long list are kept.") %}
     <p class="small text-body-secondary mb-2">Read {{ ui.time(network.read_at) }}, every {{ network_minutes }} min.</p>
     {% if network.error %}<p class="small text-danger mb-2">{{ network.error }}</p>{% endif %}
     {% if network.truncated %}<p class="small text-body-secondary mb-2">Only the first {{ network_rows }} of each list are kept.</p>{% endif %}
@@ -85,10 +86,10 @@
 {% endcall %}
 {% endif %}
 {% if status and panel %}
-{% call ui.tab_panel("detail") %}{{ panel }}{% endcall %}
+{% call ui.tab_panel("detail", help="What the plugin of this kind of target reports from its last poll: the parts that only it knows, such as the domains of an appliance.") %}{{ panel }}{% endcall %}
 {% endif %}
 {% if sees_jobs %}
-{% call ui.tab_panel("jobs") %}{{ ui.job_list("target=" ~ name|urlencode) }}{% endcall %}
+{% call ui.tab_panel("jobs", help="The newest jobs that ran on this target, also those that schedules started. The link below opens all of them on the Jobs page.") %}{{ ui.job_list("target=" ~ name|urlencode) }}{% endcall %}
 {% endif %}
 {% endcall %}
 {% endif %}

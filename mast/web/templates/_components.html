@@ -10,6 +10,25 @@
     the title (after_title: a badge, a kind), and help that is hidden until
     asked for. What the call block holds goes to the right: the filters and
     the buttons of the page. -#}
+{#- A "?" that opens a short help in a popover (components.js); text is
+    plain text, about names what it explains -#}
+{#- The status of a job, as statusBadge() of api.js draws it: a tone and
+    an icon for each status -#}
+{% macro job_status(status) -%}
+{% set look = {"queued": ("secondary", "clock"), "running": ("primary", "play"), "succeeded": ("success", "check"),
+               "partial": ("warning", "alert"), "failed": ("danger", "x"), "cancelled": ("dark", "slash"),
+               "lost": ("danger", "plug")}.get(status, ("secondary", "minus")) %}
+<span class="badge text-bg-{{ look[0] }}" data-icon="{{ look[1] }}">{{ status }}</span>
+{%- endmacro %}
+
+{% macro help(text, about="") -%}
+{{ ui_help(text, about) }}
+{%- endmacro %}
+
+{% macro ui_help(text, about="") -%}
+<button type="button" class="mast-help-tip" data-mast-help="{{ text }}"{% if about %} data-mast-help-title="{{ about }}"{% endif %} aria-label="Help{% if about %}: {{ about }}{% endif %}">?</button>
+{%- endmacro %}
+
 {% macro page_header(title, crumbs=(), help=none, after_title=none) -%}
 <header class="mast-page-header">
     {% if crumbs %}<nav aria-label="breadcrumb"><ol class="breadcrumb">
@@ -39,9 +58,9 @@
 {%- endmacro %}
 
 {#- A part of a page, with its heading; the call block is its body -#}
-{% macro section(title, id=none, attrs="") -%}
+{% macro section(title, id=none, attrs="", help=none) -%}
 <section class="mast-section"{% if id %} id="{{ id }}"{% endif %} {{ attrs }}>
-    <h2>{{ title }}</h2>
+    <h2>{{ title }}{% if help %}{{ ui_help(help, title) }}{% endif %}</h2>
     {{ caller() }}
 </section>
 {%- endmacro %}
@@ -93,7 +112,7 @@
 
 {#- The health of a target: ok, warn, critical, unreachable or unknown -#}
 {% macro health(value) -%}
-<span class="badge mast-health-{{ value }}">{{ value }}</span>
+<span class="badge mast-health-{{ value }}" data-term="{{ 'health:critical' if value == 'critical' else value }}">{{ value }}</span>
 {%- endmacro %}
 
 {#- A small card for one page that is not part of the app (log in, set up) -#}
@@ -112,12 +131,13 @@
     closes it with conceal(node) (components.js), where node is anything
     inside it; a button opens it with data-bs-toggle="offcanvas"
     data-bs-target="#ID". -#}
-{% macro drawer(id, title, title_attr="") -%}
+{% macro drawer(id, title, title_attr="", help=none) -%}
 <aside class="offcanvas offcanvas-end mast-drawer" id="{{ id }}" tabindex="-1" aria-labelledby="{{ id }}-title"
        data-bs-backdrop="false" data-bs-scroll="true">
     <div class="offcanvas-header">
         <h2 class="offcanvas-title" id="{{ id }}-title" {{ title_attr }}>{{ title }}</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        {% if help %}{{ ui_help(help, title) }}{% endif %}
+        <button type="button" class="btn-close ms-auto" data-bs-dismiss="offcanvas" aria-label="Close"></button>
     </div>
     <div class="offcanvas-body">
         {{ caller() }}
@@ -143,8 +163,9 @@
 {#- One view of tabs: its id is one of the items of tabs(); the call
     block is its content. attrs: more attributes (markup of the template,
     never data). -#}
-{% macro tab_panel(id, attrs="") -%}
+{% macro tab_panel(id, attrs="", help=none) -%}
 <section class="mast-tab-panel" role="tabpanel" id="mast-panel-{{ id }}" aria-labelledby="mast-tab-{{ id }}" data-tab-panel="{{ id }}" tabindex="0" {{ attrs }}>
+    {% if help %}<span class="mast-panel-help">{{ ui_help(help, "This view") }}</span>{% endif %}
     {{ caller() }}
 </section>
 {%- endmacro %}
@@ -181,11 +202,11 @@
 
 {#- A card of a dashboard: its title (a link with href), and the call
     block as its body -#}
-{% macro card(title, href=none, count=none) -%}
+{% macro card(title, href=none, count=none, help=none) -%}
 <section class="card mast-card">
     <div class="card-header">
-        <h2>{% if href %}<a href="{{ href }}">{{ title }}</a>{% else %}{{ title }}{% endif %}</h2>
-        {% if count is not none %}<span class="badge text-bg-secondary">{{ count }}</span>{% endif %}
+        <h2>{% if href %}<a href="{{ href }}">{{ title }}</a>{% else %}{{ title }}{% endif %}{% if help %}{{ ui_help(help, title) }}{% endif %}</h2>
+        {% if count is not none %}<span class="badge text-bg-secondary mast-count">{{ count }}</span>{% endif %}
     </div>
     <div class="card-body">{{ caller() }}</div>
 </section>

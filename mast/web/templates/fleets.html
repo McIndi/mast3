@@ -27,7 +27,7 @@
 {% else %}
 <div data-fleet="{{ fleet.name }}">
 <dl class="mast-facts" data-refresh="fleet-facts">
-    {% call ui.fact("Kind") %}{{ fleet.kind }}{% if fleet.production %} <span class="badge text-bg-danger">production</span>{% endif %}{% endcall %}
+    {% call ui.fact("Kind") %}{{ fleet.kind }}{% if fleet.production %} <span class="badge text-bg-danger" data-icon="shield">production</span>{% endif %}{% endcall %}
     {% if fleet.description %}{% call ui.fact("Description") %}{{ fleet.description }}{% endcall %}{% endif %}
     {% call ui.fact("Members") %}{{ rows|length }}{% endcall %}
     {% if may_status %}{% call ui.fact("Health") %}{% for health in healths %}{% if counts[health] %}{{ ui.health(health) }} {{ counts[health] }} {% endif %}{% endfor %}{% if not counts.values()|sum %}<span class="text-body-secondary">—</span>{% endif %}{% endcall %}{% endif %}
@@ -42,7 +42,7 @@
 {% set _ = views.append(("crypto", "Crypto")) %}
 {% if nav_pages|selectattr("name", "equalto", "jobs")|list %}{% set _ = views.append(("jobs", "Jobs")) %}{% endif %}
 {% call ui.tabs(views) %}
-{% call ui.tab_panel("members") %}
+{% call ui.tab_panel("members", help="Each target of the fleet, worst health first. Select some to run a command on them only.") %}
 {% if may_submit %}
 {% call ui.action_bar("fleet-members") %}
     <button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-selection="fleet-members">Run a command…</button>
@@ -59,7 +59,7 @@
         <td class="mast-spark-cell"{% if row.chart and row.polled_at %} data-spark='{{ row.chart|tojson }}'{% endif %}></td>
         <td data-sort="{{ row.crypto.score if row.crypto else -1 }}">{{ ui.posture(row.crypto) }}</td>
         {% set updated = row.last_collection or row.polled_at %}
-        <td class="small">{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(updated) }}</td>
+        <td class="small">{% if row.freshness == "stale" %}<span class="badge text-bg-warning" data-icon="hourglass">stale</span> {% endif %}{{ ui.time(updated) }}</td>
     </tr>
     {% else %}
     <tr><td colspan="7" class="text-body-secondary">No member that you may see.</td></tr>
@@ -68,7 +68,7 @@
 {% endcall %}
 
 {% if may_status and may_history %}
-{% call ui.tab_panel("charts") %}
+{% call ui.tab_panel("charts", help="A line for each member that you may read. Point at a chart, or focus it and use the arrow keys, to read the value of every member at that time.") %}
 {# Drawn by fleet-chart.js, again on each refresh: not a refresh part #}
 <div data-fleet-charts="{{ fleet.name }}">
     <div class="d-flex align-items-center gap-2 mb-2">
@@ -84,7 +84,7 @@
 {% endcall %}
 {% endif %}
 
-{% call ui.tab_panel("metrics") %}
+{% call ui.tab_panel("metrics", help="Each metric over the members: the lowest, the average, the highest, and the worst member, against the thresholds of the fleet. A metric that only some members report says which.") %}
 {# Always there, so that a refresh fills it when the first poll comes #}
 <div data-refresh="fleet-metrics">
 {% if metrics %}
@@ -107,7 +107,7 @@
 {% endcall %}
 
 {% if may_status %}
-{% call ui.tab_panel("network") %}
+{% call ui.tab_panel("network", help="Each listening port and route, with the members that have it: one that is not on every member is marked, so a member that differs shows.") %}
 <div data-refresh="fleet-network">
 {% if not network.read %}
 <p class="small text-body-secondary">No member has a network yet: it comes from the status polls of a monitor that reads it.</p>
@@ -142,7 +142,7 @@
 {% endcall %}
 {% endif %}
 
-{% call ui.tab_panel("crypto") %}
+{% call ui.tab_panel("crypto", help="The crypto inventory of the members: how many have one, the open findings by severity, and the certificates that expire first. The Crypto page has the detail.") %}
 <div data-refresh="fleet-crypto">
 {% if crypto.scored %}
 <p class="small mb-2">{{ crypto.scored }} of {{ rows|length }} members have a crypto inventory. Open findings:
@@ -161,7 +161,7 @@
 {% endcall %}
 
 {% if nav_pages|selectattr("name", "equalto", "jobs")|list %}
-{% call ui.tab_panel("jobs") %}{{ ui.job_list("fleet=" ~ fleet.name|urlencode) }}{% endcall %}
+{% call ui.tab_panel("jobs", help="The newest jobs that ran on any member of this fleet.") %}{{ ui.job_list("fleet=" ~ fleet.name|urlencode) }}{% endcall %}
 {% endif %}
 {% endcall %}
 </div>

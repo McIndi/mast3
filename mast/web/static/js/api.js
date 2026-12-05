@@ -2,7 +2,7 @@
 // GET sends the CSRF token of the session in the X-CSRF-Token header.
 // It also brings the shared custom elements (components.js) to each page
 // that uses it.
-export {conceal, dataTable, onTab, pageTabs, ref, refs, refUrl, reveal, submitter, time} from "./components.js";
+export {conceal, dataTable, help, onTab, pageTabs, ref, refs, refUrl, reveal, submitter, time} from "./components.js";
 
 export const CSRF = document.querySelector('meta[name="csrf-token"]').content;
 
@@ -94,12 +94,15 @@ export function when(iso) {
     return isNaN(date) ? iso : date.toLocaleString();
 }
 
+// The tone and the icon of each status of a job (ui.job_status of
+// _components.html draws the same)
 const BADGES = {
-    queued: "text-bg-secondary", running: "text-bg-primary",
-    succeeded: "text-bg-success", partial: "text-bg-warning",
-    failed: "text-bg-danger", cancelled: "text-bg-dark", lost: "text-bg-danger",
+    queued: ["text-bg-secondary", "clock"], running: ["text-bg-primary", "play"],
+    succeeded: ["text-bg-success", "check"], partial: ["text-bg-warning", "alert"],
+    failed: ["text-bg-danger", "x"], cancelled: ["text-bg-dark", "slash"], lost: ["text-bg-danger", "plug"],
 };
 
 export function statusBadge(status) {
-    return el("span", {className: "badge " + (BADGES[status] || "text-bg-secondary")}, status);
+    const [tone, icon] = BADGES[status] || ["text-bg-secondary", "minus"];
+    return el("span", {className: "badge " + tone, dataset: {icon: icon}}, status);
 }

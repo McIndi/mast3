@@ -4,7 +4,8 @@
 {% block scripts %}<link rel="stylesheet" href="{{ url_for('crypto_page.static', filename='crypto.css') }}">
 <script type="module" src="{{ url_for('crypto_page.static', filename='crypto.js') }}"></script>{% endblock %}
 {% block content %}
-{% call ui.page_header("Crypto") %}
+{% set help %}What cryptography your targets use, and what to fix. The inventory reads the certificates, keys, TLS profiles and credentials of each target with a credential for collecting; the rules turn it into findings and a score; the TLS probe connects to each TLS port as a peer would. Export gives the inventory as a CBOM, a spreadsheet or a list of certificates.{% endset %}
+{% call ui.page_header("Crypto", help=help) %}
     <span class="small text-body-secondary" data-updated aria-live="polite"></span>
     {% if may_submit %}<button class="btn btn-sm btn-outline-primary" type="button" data-run-command="" data-run-category="crypto">Run a command</button>{% endif %}
     <div class="dropdown" data-export>
@@ -22,7 +23,7 @@
 
 {% call ui.tabs([("overview", "Overview"), ("inventory", "Inventory"), ("findings", "Findings"), ("probe", "TLS probe"), ("history", "History")]) %}
 
-{% call ui.tab_panel("overview") %}
+{% call ui.tab_panel("overview", help="The posture of each target: its score (100 is no open finding; each finding lowers it by its severity), its open findings, its certificate that expires first and its newest inventory. Click a target for its page, a count of findings for the findings.") %}
     <div class="alert alert-info d-none" data-run>
         <div data-run-text></div>
         <details class="mt-2 d-none" data-run-details>
@@ -43,24 +44,24 @@
     {{ ui.table(["Target", "Score", "Findings", "Nearest expiry", "Last snapshot"], body="data-posture", name="posture", classes="mast-crypto-table") }}
     <div class="row g-3">
         <div class="col-12 col-lg-8">
-            {% call ui.card("Certificates that expire in the next 12 months") %}
+            {% call ui.card("Certificates that expire in the next 12 months", help="A bar for each month: how many certificates of the newest inventories expire in it. Below, those that expire first. Renew one before it expires, or the service that uses it stops.") %}
                 <div data-timeline></div>
                 <ul class="list-unstyled small mb-0 mt-2" data-soonest></ul>
             {% endcall %}
         </div>
         <div class="col-12 col-lg-4 d-flex flex-column gap-3">
-            {% call ui.card("PQC readiness") %}
+            {% call ui.card("PQC readiness", help="Post-quantum cryptography: a hybrid key exchange keeps a TLS session secret even from a future quantum computer. Each target is ready when its software, its TLS profiles and the probe all allow it.") %}
                 <p class="small text-body-secondary mb-2">Can each target use hybrid post-quantum key exchange (X25519MLKEM768 and the like): its software or firmware, its TLS profiles, and what the TLS probe saw.</p>
                 <div data-pqc><p class="small mb-0">Loading…</p></div>
             {% endcall %}
-            {% call ui.card("MAST self-checks") %}
+            {% call ui.card("MAST self-checks", help="How MAST itself is set up: whether it checks the certificates of the targets that it connects to, and whether its credentials for collecting only read, were tested, and are still used. Its findings are in the pack MAST self-checks.") %}
                 <p class="small mb-0" data-selfcheck>Loading…</p>
             {% endcall %}
         </div>
     </div>
 {% endcall %}
 
-{% call ui.tab_panel("inventory") %}
+{% call ui.tab_panel("inventory", help="Every object of the newest inventory of each target: certificates, keys, credentials, TLS profiles, password aliases and files. Filter it by text, kind or target. Used by: what refers to the object.") %}
     <div class="row g-2 mb-2">
         <div class="col-12 col-md-5"><input class="form-control form-control-sm" type="search" placeholder="Filter" aria-label="Filter the inventory" data-inv-filter></div>
         <div class="col-6 col-md-3">
@@ -77,7 +78,7 @@
     <div class="form-text" data-inv-count></div>
 {% endcall %}
 
-{% call ui.tab_panel("findings") %}
+{% call ui.tab_panel("findings", help="What the rules found in the newest inventories, grouped by rule, most severe first. A pack is a set of rules: Baseline, MAST self-checks, PQC, CNSA 2.0. Accept a finding with an exception when you will not fix it.") %}
     <div class="row g-2 mb-2 align-items-center">
         <div class="col-6 col-md-3"><select class="form-select form-select-sm" aria-label="Severity" data-f-severity><option value="">Every severity</option></select></div>
         <div class="col-6 col-md-3"><select class="form-select form-select-sm" aria-label="Target" data-f-appliance><option value="">Every target</option></select></div>
@@ -91,12 +92,12 @@
         </div>
     </div>
     <div data-f-groups><p class="text-body-secondary">Loading…</p></div>
-    <h2 class="h6 mt-4">Exceptions</h2>
+    <h2 class="h6 mt-4 d-flex align-items-center">Exceptions{{ ui.help("Each exception names a rule, the targets, domains and objects it covers, the date it ends and why it was made. When it ends, its findings count again.", "Exceptions") }}</h2>
     <p class="small text-body-secondary">An exception accepts the findings of one rule on some objects until it expires, for a reason. Their findings stay here, marked, and do not lower the score.</p>
     {{ ui.table(["Rule", "Target", "Domain", "Objects", "Until", "Reason", "By", ""], body="data-exceptions", name="exceptions", empty="") }}
 {% endcall %}
 
-{% call ui.tab_panel("probe") %}
+{% call ui.tab_panel("probe", help="The newest probe of each TLS port: the protocol and cipher that a peer gets, whether a hybrid post-quantum key exchange is accepted, whether old TLS (1.0, 1.1) is accepted, and the certificate shown. Point at a badge for the detail.") %}
     <div class="alert alert-info d-none" data-p-run>
         <div data-p-run-text></div>
         <div class="d-flex flex-wrap gap-2 mt-2 d-none" data-p-actions>
@@ -108,7 +109,7 @@
     {{ ui.table(["Target", "Port", "What", "Negotiated", "Hybrid PQC", "Classical on TLS 1.3", "Old TLS", "Certificate", "Probed"], body="data-p-rows", name="probes", classes="mast-probe-table") }}
 {% endcall %}
 
-{% call ui.tab_panel("history") %}
+{% call ui.tab_panel("history", help="The inventory snapshots of a target, newest first. Choose two (From and To) and compare them to see what was added, removed or changed between them, and which findings opened and closed.") %}
     <div class="row g-2 mb-2 align-items-end">
         <div class="col-12 col-sm-5">
             <label class="form-label small mb-0" for="h-appliance">Target</label>

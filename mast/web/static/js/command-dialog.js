@@ -124,7 +124,7 @@ if (dialog) {
             const summary = command.doc.split("\n")[0];
             const item = el("button", {type: "button", className: "mast-command-item", dataset: {command: command.id}},
                 el("span", {className: "mast-command-name"}, command.name,
-                   command.effect === "read" ? null : el("span", {className: "badge text-bg-warning ms-2"}, "changes")),
+                   command.effect === "read" ? null : el("span", {className: "badge text-bg-warning ms-2", dataset: {icon: "pencil"}}, "changes")),
                 el("span", {className: "mast-command-doc"}, summary));
             item.addEventListener("click", () => showForm(command));
             list.append(item);

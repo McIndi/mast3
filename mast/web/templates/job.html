@@ -5,17 +5,18 @@
 {% block content %}
 <div data-job-id="{{ job_id }}">
     {% set status %}<span class="badge" data-status></span>{% endset %}
-    {% call ui.page_header("Job " ~ job_id[:8], crumbs=[("Jobs", "/jobs")], after_title=status) %}
+    {% set help %}One job: who submitted it, its command and its targets, what it does now (Progress) and what it found or changed (Result). While it runs, the page follows it. "Edit and run again" opens the command with the same parameters.{% endset %}
+    {% call ui.page_header("Job " ~ job_id[:8], crumbs=[("Jobs", "/jobs")], after_title=status, help=help) %}
         <button class="btn btn-sm btn-outline-primary d-none" type="button" data-rerun>Edit and run again</button>
         <button class="btn btn-sm btn-outline-danger d-none" type="button" data-cancel>Cancel</button>
     {% endcall %}
     {{ ui.alerts(notice=false) }}
     <dl class="row small mb-3" data-summary></dl>
     {% call ui.tabs([("progress", "Progress"), ("result", "Result"), ("parameters", "Parameters"), ("children", "Child jobs"), ("files", "Downloads")]) %}
-    {% call ui.tab_panel("progress") %}
+    {% call ui.tab_panel("progress", help="The events of the job as it runs: each target that it starts and finishes, and the messages of the command. The newest is at the bottom.") %}
         <pre class="mast-pre mast-events" data-events></pre>
     {% endcall %}
-    {% call ui.tab_panel("result") %}
+    {% call ui.tab_panel("result", help="What the command returned when the job finished. History of the result downloads the requests and the responses of the job (or the traceback of a failure), with its secrets removed.") %}
         <div data-result-box>
             <div class="d-flex align-items-center gap-2">
                 <p class="small text-body-secondary mb-0 me-auto" data-result-wait>The result is here when the job has finished.</p>
@@ -24,13 +25,13 @@
             <div data-result class="mt-2"></div>
         </div>
     {% endcall %}
-    {% call ui.tab_panel("parameters") %}
+    {% call ui.tab_panel("parameters", help="The options that the job ran with. A secret option is stored encrypted, is never shown, and is removed when the job finishes.") %}
         <table class="table table-sm small mast-params"><tbody data-params></tbody></table>
     {% endcall %}
-    {% call ui.tab_panel("children") %}
+    {% call ui.tab_panel("children", help="The jobs that this job started, one for each part of its work (a target, a step). Each has its own result.") %}
         <ul class="list-group list-group-flush small" data-children></ul>
     {% endcall %}
-    {% call ui.tab_panel("files") %}
+    {% call ui.tab_panel("files", help="The files that the job made, such as backups and exports. They are deleted with the job, when [retention] of jobs.conf no longer keeps it.") %}
         <ul class="list-unstyled small" data-files></ul>
     {% endcall %}
     {% endcall %}

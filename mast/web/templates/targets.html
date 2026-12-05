@@ -32,12 +32,12 @@
 <p class="text-body-secondary" data-no-targets>There are no targets that you may see.</p>
 {% else %}
 {% call ui.tabs([("targets", "Targets")] + ([("fleets", "Fleets")] if may_list_fleets else [])) %}
-{% call ui.tab_panel("targets") %}
+{% call ui.tab_panel("targets", help="Filter by health with the buttons, by text with the box, by fleet at the top. Select targets to run a command on them or to add them to a fleet. Values are the readings of the last poll; Last day draws one of them.") %}
 {% if may_status %}
 <div class="mast-health-filter" role="group" aria-label="Show the targets of a health" data-refresh="health-counts">
-    <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="" aria-pressed="true">All <span class="badge text-bg-secondary">{{ rows|length }}</span></button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="" aria-pressed="true">All <span class="badge text-bg-secondary mast-count">{{ rows|length }}</span></button>
     {% set problems = rows|selectattr("health")|rejectattr("health", "equalto", "ok")|list|length %}
-    <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="problems" aria-pressed="false">Not ok <span class="badge text-bg-secondary">{{ problems }}</span></button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="problems" aria-pressed="false">Not ok <span class="badge text-bg-secondary mast-count">{{ problems }}</span></button>
     {% for health in healths %}{% if counts[health] %}
     <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="{{ health }}" aria-pressed="false">{{ ui.health(health) }} {{ counts[health] }}</button>
     {% endif %}{% endfor %}
@@ -74,19 +74,19 @@
         <td>{{ row.kind }}{% if row.extensions %} <span class="small text-body-secondary">+ {{ row.extensions|join(", ") }}</span>{% endif %}</td>
         <td class="small">{{ ui.refs("fleet", row.fleets) }}</td>
         {% set updated = row.last_collection or row.polled_at %}
-        <td class="small" data-freshness="{{ row.freshness or '' }}">{% if not updated and row.status_hidden %}<span class="text-body-secondary" title="You may not read its status">—</span>{% else %}{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(updated) }}{% endif %}</td>
-        <td class="small text-danger">{% for error in row.errors %}<div>{{ error }}</div>{% endfor %}</td>
+        <td class="small" data-freshness="{{ row.freshness or '' }}">{% if not updated and row.status_hidden %}<span class="text-body-secondary" title="You may not read its status">—</span>{% else %}{% if row.freshness == "stale" %}<span class="badge text-bg-warning" data-icon="hourglass">stale</span> {% endif %}{{ ui.time(updated) }}{% endif %}</td>
+        <td class="small">{% for error in row.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}</td>
     </tr>
     {% endfor %}
 {% endcall %}
 {% endcall %}
 {% if may_list_fleets %}
-{% call ui.tab_panel("fleets") %}
+{% call ui.tab_panel("fleets", help="The fleets that you may see, with their members. Select targets in the Targets view first to add them to a fleet or take them out.") %}
 <div data-fleet-editor data-may-add="{{ 1 if may_fleets.add else '' }}" data-may-update="{{ 1 if may_fleets.change else '' }}" data-may-remove="{{ 1 if may_fleets.remove else '' }}">
     <p class="small text-body-secondary">A fleet is a named group of targets of one kind: commands, polling and permissions can name it. Select targets in the table to add them to a fleet or take them out.</p>
     <div class="mast-fleet-list" data-fleet-list><p class="small text-body-secondary">Loading…</p></div>
     {% if may_fleets.add %}
-    <h3 class="h6 mast-section-title">New fleet</h3>
+    <h3 class="h6 mast-section-title d-flex align-items-center">New fleet{{ ui.help("A name, and the kind of its targets: only targets of that kind (or of a kind that extends it) can be its members.", "New fleet") }}</h3>
     <form class="row g-2" data-fleet-form autocomplete="off">
         <div class="col-sm-6">
             <label class="form-label small" for="f-name">Name</label>
