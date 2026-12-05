@@ -184,13 +184,21 @@ def firewall(targets, query):
                              "action": "", "proto": "", "port": "",
                              "source": "", "zone": "", "age": _age(s)})
             for rule in rules:
+                source = rule.get("source") or ""
+                place = rule.get("place") or ""
                 rows.append({"target": t.name, "backend": wall.get("backend"),
                              "state": state, "policy": wall.get("policy", ""),
                              "action": rule.get("action", ""),
                              "proto": rule.get("proto", ""),
                              "port": rule.get("port", ""),
-                             "source": rule.get("source", ""),
-                             "zone": rule.get("place") or "", "age": _age(s)})
+                             "source": source, "zone": place, "age": _age(s),
+                             # For Remove, as linux.del-firewall-rule
+                             # takes them: no source for "any", and the
+                             # zone only of firewalld (else it is a chain)
+                             "rule_source": "" if source in ("any", "")
+                             else source,
+                             "rule_zone": place
+                             if wall.get("backend") == "firewalld" else ""})
         return Table((("target", "Target"), ("backend", "Backend"),
                       ("state", "On"), ("policy", "Policy"),
                       ("action", "Rule"), ("proto", "Protocol"),
@@ -334,7 +342,8 @@ VIEWS = (
              Action("linux.disable-firewall", "Turn it off"),
              Action("linux.del-firewall-rule", "Remove",
                     values={"port": "{port}", "protocol": "{proto}",
-                            "source": "{source}"}, row=True)),
+                            "source": "{rule_source}", "zone": "{rule_zone}"},
+                    row=True)),
          help="The firewall of each host (firewalld, ufw, nftables or "
               "iptables) and its rules. With nftables MAST keeps its own "
               "table, inet mast."),

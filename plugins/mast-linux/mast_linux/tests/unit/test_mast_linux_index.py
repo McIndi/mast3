@@ -438,6 +438,16 @@ class TestPage(WebCase):
         self.assertIn("view=packages", answer.location)
         self.assertIn("q=openssl", answer.location)
 
+    def test_remove_a_firewall_rule_as_the_command_takes_it(self):
+        self.login()
+        rows = self.view("firewall")["rows"]
+        self.assertEqual(rows[0]["cells"]["source"], "any")
+        values = [a["values"] for r in rows for a in r["actions"]]
+        self.assertTrue(values)
+        for found in values:
+            # "any" is no source; ufw has no zone
+            self.assertEqual((found["source"], found["zone"]), ("", ""))
+
     def test_every_row_first_then_a_search(self):
         self.login()
         everything = self.view("packages")
