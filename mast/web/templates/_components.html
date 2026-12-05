@@ -314,7 +314,7 @@
         {% for item in items %}<button type="button" class="btn btn-sm btn-outline-secondary" aria-pressed="false" data-view="{{ item.provider }}/{{ item.name }}"{% if item.search %} data-view-search="{{ item.search }}"{% endif %}{% if item.complete %} data-view-complete="{{ item.complete }}"{% endif %}>{% if items|map(attribute="provider")|unique|list|length > 1 %}{{ item.plugin }}: {% endif %}{{ item.title }}</button>
         {% endfor %}
     </div>
-    <form class="row g-2 align-items-end mb-2" data-view-search hidden>
+    <form class="row g-2 align-items-end mb-2" data-view-search-form hidden>
         <div class="col-sm-8 col-lg-5">
             <label class="form-label small mb-0" for="view-search-{{ names|join('-')|default('all', true) }}">Search</label>
             <input class="form-control form-control-sm font-monospace" id="view-search-{{ names|join('-')|default('all', true) }}" name="q" autocomplete="off" aria-describedby="view-search-help-{{ names|join('-')|default('all', true) }}">

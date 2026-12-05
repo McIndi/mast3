@@ -78,7 +78,7 @@ function setUp(container) {
     const single = "viewsSingle" in container.dataset;
     const buttons = [...container.querySelectorAll("[data-view]")];
     const body = container.querySelector("[data-view-body]");
-    const searchForm = container.querySelector("[data-view-search]");
+    const searchForm = container.querySelector("[data-view-search-form]");
     const searchInput = searchForm && searchForm.querySelector("input");
     const searchHelp = container.querySelector("[data-view-search-help]");
     let current = null;
