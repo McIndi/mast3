@@ -6,11 +6,11 @@
 {% set kind = (row.kind if row else status.kind) %}
 {% set fleets = (row.fleets if row else status.fleets) %}
 {% set after %}{% if status %}{{ ui.health(status.health) }} {% endif %}<span class="small text-body-secondary">{{ kind }}{% if fleets %} · {{ ui.refs("fleet", fleets) }}{% endif %}</span>{% endset %}
-{% set help %}One target: its health from its newest status poll, then what MAST knows of it (its address, its last collection, its crypto inventory, what its plugin reports). The views below show its charts, its network, the detail of its plugin and its jobs. Edit changes it in Admin → Targets.{% endset %}
+{% set help %}One target: its health from its newest status poll, then what MAST knows of it (its address, its last collection, its crypto inventory, what its plugin reports). The views below show its charts, its network, the detail of its plugin and its jobs. Edit changes it in Admin → Targets. The Permissions view says which rule gives each thing that one can do with it, and which groups grant it.{% endset %}
 <div data-target="{{ name }}">
 {% call ui.page_header(name, crumbs=[("Targets", "/targets")], after_title=after, help=help) %}
     <a class="btn btn-sm btn-outline-secondary" href="/jobs?target={{ name|urlencode }}">Jobs</a>
-    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ name }}" data-run-kinds="{{ (row.is_a if row else [kind])|join(' ') }}">Run a command</button>{% endif %}
+    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ name }}" data-run-kinds="{{ (row.is_a if row else [kind])|join(' ') }}">Run a command</button>{% else %}{{ ui.no_commands() }}{% endif %}
     {% if nav_pages|selectattr("name", "equalto", "admin")|list %}<a class="btn btn-sm btn-outline-secondary" href="/admin/targets?targets.q={{ name|urlencode }}">Edit</a>{% endif %}
 {% endcall %}
 </div>
@@ -41,6 +41,7 @@
 {% if network %}{% set _ = views.append(("network", "Network")) %}{% endif %}
 {% if status and panel %}{% set _ = views.append(("detail", "Detail")) %}{% endif %}
 {% if sees_jobs %}{% set _ = views.append(("jobs", "Jobs")) %}{% endif %}
+{% set _ = views.append(("permissions", "Permissions")) %}
 {% if views %}
 {% call ui.tabs(views) %}
 {% if status and may_history %}
@@ -91,6 +92,7 @@
 {% if sees_jobs %}
 {% call ui.tab_panel("jobs", help="The newest jobs that ran on this target, also those that schedules started. The link below opens all of them on the Jobs page.") %}{{ ui.job_list("target=" ~ name|urlencode) }}{% endcall %}
 {% endif %}
+{% call ui.tab_panel("permissions", help="Who may do what with this target: for each thing, the rule to grant (scoped to this target), the groups whose permission sets grant it today, and whether you may. mast targets permissions shows the same.") %}{{ ui.relevant_permissions("target", name) }}{% endcall %}
 {% endcall %}
 {% endif %}
 {% if may_submit %}{{ ui.command_dialog() }}{% endif %}

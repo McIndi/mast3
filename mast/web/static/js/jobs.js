@@ -106,7 +106,9 @@ async function loadSchedules() {
     const select = scheduleSelect;
     const wanted = new URLSearchParams(window.location.search).get("schedule") || "";
     try {
-        const found = (await api.get("/schedules")).schedules;
+        // Only a user who may list the schedules asks for their names; the
+        // others keep "People and schedules" and "Every schedule"
+        const found = select.hasAttribute("data-list-schedules") ? (await api.get("/schedules")).schedules : [];
         for (const schedule of found) {
             select.append(el("option", {value: schedule.name}, "Schedule " + schedule.name));
         }

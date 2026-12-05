@@ -78,7 +78,8 @@ __all__ = [
     "check_command", "decide_at", "ROLE_GROUPS", "sync_plugin_groups", "may_run_any",
     "set_groups", "LIST_TARGETS", "LIST_FLEETS", "visible_targets",
     "visible_fleets", "visible_target_ids", "visible_fleet_ids",
-    "unscoped_listing",
+    "unscoped_listing", "command_groups", "allowed_targets",
+    "allowed_target_ids",
 ]
 
 # The paths whose rules say which targets and which fleets a user sees in
@@ -996,6 +997,45 @@ def decide_at(user, capability, path, where, rules, label=None):
                     allowed_by=tuple(allowed), denied_by=tuple(denied))
 
 
+def allowed_targets(user, capability, path, rules=None):
+    """
+    _function_: `mast.permissions.allowed_targets(user, capability, path,
+    rules=None)`
+
+    The ids of the targets on which the user `user` may use `capability`
+    on `path`: those that an allow rule scoped to the target, to one of
+    its fleets or to all covers, and no denial covers. The one function
+    behind who sees which target (`visible_targets`), whose status
+    (`mast.status.readable_targets`) and whose crypto data
+    (`mast.crypto.posture.readable_targets`) one may read.
+    """
+    from mast import registry
+    rules = rules_of(user) if rules is None else rules
+    fleets = {f.name: f.id for f in registry.fleet_list()}
+    found = set()
+    for target in registry.list_targets():
+        where = (target.id, [fleets[f] for f in target.fleets
+                             if f in fleets])
+        if decide_at(user, capability, path, where, rules,
+                     target.name).allowed:
+            found.add(target.id)
+    return found
+
+
+def allowed_target_ids(principal, capability, path):
+    """
+    _function_: `mast.permissions.allowed_target_ids(principal,
+    capability, path)`
+
+    `allowed_targets` for the user that `principal` (a
+    `mast.jobs.auth.Principal`) acts for; None (every target) for MAST
+    itself or no principal.
+    """
+    if principal is None or getattr(principal, "system", False):
+        return None
+    return allowed_targets(principal.acts_for, capability, path)
+
+
 def visible_targets(user, rules=None):
     """
     _function_: `mast.permissions.visible_targets(user, rules=None)`
@@ -1007,17 +1047,7 @@ def visible_targets(user, rules=None):
     nothing. Rules on other paths (read-status, commands) make no target
     visible.
     """
-    from mast import registry
-    rules = rules_of(user) if rules is None else rules
-    fleets = {f.name: f.id for f in registry.fleet_list()}
-    found = set()
-    for target in registry.list_targets():
-        where = (target.id, [fleets[f] for f in target.fleets
-                             if f in fleets])
-        if decide_at(user, "x", LIST_TARGETS, where, rules,
-                     target.name).allowed:
-            found.add(target.id)
-    return found
+    return allowed_targets(user, "x", LIST_TARGETS, rules)
 
 
 def _covers_fleet(scope, fleet_id):
@@ -1122,17 +1152,46 @@ def may_run_any(user):
     _function_: `mast.permissions.may_run_any(user)`
 
     Return True if a rule of the user allows `x` on the commands of a
-    plugin, on some targets: whether the user may run anything at all
-    (for the web UI, before it knows the command).
+    plugin, or on a command of core that runs as a job on targets (mast
+    crypto inventory), on some targets: whether the user may run
+    anything at all (for the web UI, before it knows the command).
     """
-    for match in rules_of(user):
-        rule = match.rule
-        root = rule.path.split("/")[1]
-        if root == "core" or root in RESOURCE_ROOTS:
-            continue
-        if "x" in rule.allow and rule.scope is not None:
-            return True
-    return False
+    core = _core_job_paths()
+    return any(_runs_commands(match.rule, core) for match in rules_of(user))
+
+
+def _core_job_paths():
+    """The paths of the commands of core that run as jobs on targets
+    (mast crypto inventory): those that Run a command offers."""
+    from mast.jobs import registry
+    return [command.path for command in registry.commands("core")
+            if command.queued and (command.targets or command.needs)
+            and not getattr(command, "internal", False)]
+
+
+def _runs_commands(rule, core=()):
+    """True if `rule` lets one run a command of a plugin on some targets,
+    or one of the commands of core whose paths are `core`."""
+    if "x" not in rule.allow or rule.scope is None:
+        return False
+    root = rule.path.split("/")[1]
+    if root == "core":
+        return any(path_matches(rule.path, path) for path in core)
+    return root not in RESOURCE_ROOTS
+
+
+def command_groups():
+    """
+    _function_: `mast.permissions.command_groups()`
+
+    The names of the groups whose permission sets allow `x` on the
+    commands of a plugin, on some targets: the groups that an admin adds
+    a user to so that they may run something (as `may_run_any` asks).
+    """
+    sets = {found.name: found for found in list_sets()}
+    return [group.name for group in list_groups()
+            if any(_runs_commands(rule) for name in group.sets
+                   if name in sets for rule in sets[name].rules)]
 
 
 def set_groups(user, groups):

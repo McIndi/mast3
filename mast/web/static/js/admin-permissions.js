@@ -77,11 +77,28 @@ function drawGroups(groups) {
            }, true)))));
 }
 
+// The first rules of a set, and "+N more" that shows the others
+const SHOWN_RULES = 5;
+
+function ruleList(rules) {
+    const lines = rules.map((rule) => el("div", {}, ruleText(rule)));
+    if (rules.length <= SHOWN_RULES) return lines;
+    const rest = lines.slice(SHOWN_RULES);
+    for (const line of rest) line.hidden = true;
+    const more = el("button", {type: "button", className: "btn btn-sm btn-link p-0"}, "+" + rest.length + " more");
+    more.addEventListener("click", () => {
+        const open = rest[0].hidden;
+        for (const line of rest) line.hidden = !open;
+        more.textContent = open ? "Fewer" : "+" + rest.length + " more";
+    });
+    return [...lines.slice(0, SHOWN_RULES), more];
+}
+
 function drawSets(sets) {
     setRows.replaceChildren(...sets.map((set) => el("tr", {dataset: {set: set.name}},
         el("td", {className: "font-monospace"}, set.name),
         el("td", {className: "small"}, set.description || ""),
-        el("td", {className: "small font-monospace"}, ...set.rules.map((rule) => el("div", {}, ruleText(rule)))),
+        el("td", {className: "small font-monospace"}, ...ruleList(set.rules)),
         el("td", {}, refs("group", set.groups)),
         el("td", {className: "text-end text-nowrap"},
            button("Edit", () => {
@@ -156,6 +173,66 @@ setForm.addEventListener("submit", async (event) => {
     }
 });
 
+// Add a rule: the fields of a rule, added to the end of the JSON of the
+// set. A rule (JSON) pasted into the path field fills in the fields.
+const builder = document.querySelector("[data-rule-builder]");
+if (builder) {
+    const q = (selector) => builder.querySelector(selector);
+    const path = q("[data-rule-path]");
+    const scope = q("[data-rule-scope]");
+    const namesInput = q("[data-rule-names]");
+    const caps = [...builder.querySelectorAll("[data-rule-cap]")];
+    const sync = () => { namesInput.disabled = !scope.value || scope.value === "all"; };
+    scope.addEventListener("change", sync);
+    path.addEventListener("input", () => {
+        const text = path.value.trim();
+        if (!text.startsWith("{")) return;
+        let rule;
+        try { rule = JSON.parse(text); } catch { return; }
+        if (!rule || typeof rule.path !== "string") return;
+        path.value = rule.path;
+        const effect = rule.deny && rule.deny.length && !(rule.allow && rule.allow.length) ? "deny" : "allow";
+        q("[data-rule-effect]").value = effect;
+        const given = rule[effect] || [];
+        for (const box of caps) box.checked = given.includes(box.value);
+        const [key, value] = rule.scope ? Object.entries(rule.scope)[0] : ["", null];
+        scope.value = key || "";
+        namesInput.value = Array.isArray(value) ? value.join(", ") : "";
+        sync();
+    });
+    q("[data-rule-add]").addEventListener("click", () => {
+        showError(errorBox, null);
+        const chosen = caps.filter((box) => box.checked).map((box) => box.value);
+        if (!path.value.trim() || !chosen.length) {
+            showError(errorBox, new Error("A rule has a path and at least one of r, w and x."));
+            return;
+        }
+        const rule = {path: path.value.trim()};
+        rule[q("[data-rule-effect]").value] = chosen;
+        if (scope.value === "all") rule.scope = {all: true};
+        else if (scope.value) {
+            const given = names(namesInput.value);
+            if (!given.length) {
+                showError(errorBox, new Error("Name the " + scope.value + " of the scope, or choose another scope."));
+                return;
+            }
+            rule.scope = {[scope.value]: given};
+        }
+        const box = setForm.elements.rules;
+        let rules;
+        try {
+            rules = box.value.trim() ? JSON.parse(box.value) : [];
+        } catch (error) {
+            showError(errorBox, new Error("The rules below are not JSON: " + error.message));
+            return;
+        }
+        rules.push(rule);
+        box.value = JSON.stringify(rules, null, 2);
+        path.value = "";
+        say("Added the rule " + ruleText(rule) + ". Save stores it.");
+    });
+}
+
 checkForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const f = checkForm.elements;
@@ -218,8 +295,19 @@ effectiveForm.addEventListener("submit", (event) => {
     history.replaceState(history.state, "", url);
     showEffective(user);
 });
-const askedFor = new URLSearchParams(window.location.search).get("user");
-if (askedFor) {
+const query = new URLSearchParams(window.location.search);
+const askedFor = query.get("user");
+// The Why? of the Permissions view of a target or a fleet: the checker,
+// filled in and asked (?user=&command= or &path=&capability=, &targets=)
+if (window.location.hash === "#check" && askedFor && (query.get("command") || query.get("path"))) {
+    const f = checkForm.elements;
+    f.user.value = askedFor;
+    f.command.value = query.get("command") || "";
+    f.path.value = query.get("command") ? "" : query.get("path") || "";
+    if (query.get("capability")) f.capability.value = query.get("capability");
+    f.targets.value = query.get("targets") || "";
+    checkForm.requestSubmit();
+} else if (askedFor) {
     effectiveForm.elements.user.value = askedFor;
     showEffective(askedFor);
 }

@@ -298,7 +298,8 @@ def fleet_page(name):
     found = fleets_of(who)
     fleet = found.get(name)
     if fleet is None:
-        flask.abort(404)
+        flask.abort(404, description="There is no fleet {} that you may "
+                                     "see.".format(name))
     members = [row for row in rows(who) if name in row["fleets"]]
     statuses = []
     if _may(who, "core.list-status"):

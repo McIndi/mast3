@@ -169,6 +169,56 @@ def create_app(server_conf=None, pages=None):
         return flask.Response(str(exc) + "\n", status=400,
                               mimetype="text/plain")
 
+    # One error page in the layout of MAST for the HTML pages (the API
+    # keeps its JSON errors): what happened, and a way back
+    _ERRORS = {
+        403: ("Not allowed", "You may not open this page."),
+        404: ("Not found", "There is no such page, or nothing of that name "
+                           "that you may see."),
+        500: ("Something went wrong", "MAST could not show this page. The "
+                                      "log of the web server has the "
+                                      "detail."),
+    }
+
+    def error_page(code, detail=None):
+        title, message = _ERRORS[code]
+        if _is_api():
+            return api.error(code, detail or message)
+        try:
+            body = flask.render_template("error.html", code=code,
+                                         title=title, message=message,
+                                         detail=detail)
+        except Exception:
+            make_logger("gui").exception("The error page failed")
+            body = "{}: {}\n".format(title, message)
+            return flask.Response(body, status=code, mimetype="text/plain")
+        return body, code
+
+    def _detail(exc):
+        # The description of an abort(403, description=...), not the
+        # default text of werkzeug
+        description = getattr(exc, "description", None)
+        default = type(exc).description if hasattr(type(exc),
+                                                    "description") else None
+        return description if description and description != default \
+            else None
+
+    @app.errorhandler(403)
+    def forbidden(exc):
+        return error_page(403, _detail(exc))
+
+    @app.errorhandler(jobs_auth.Forbidden)
+    def denied(exc):
+        return error_page(403, str(exc) or None)
+
+    @app.errorhandler(404)
+    def not_found(exc):
+        return error_page(404, _detail(exc))
+
+    @app.errorhandler(500)
+    def server_error(exc):
+        return error_page(500)
+
     @app.after_request
     def security_headers(response):
         return security.add_security_headers(
@@ -197,6 +247,15 @@ def create_app(server_conf=None, pages=None):
         who = flask.g.get("mast_principal")
         return who is not None and jobs_auth.may(who, action)
     app.jinja_env.globals["may"] = may
+
+    # command_groups(): the groups that let their members run commands,
+    # for the note of a user who may run none (ui.no_commands)
+    def command_groups():
+        if "mast_command_groups" not in flask.g:
+            from mast import permissions
+            flask.g.mast_command_groups = permissions.command_groups()
+        return flask.g.mast_command_groups
+    app.jinja_env.globals["command_groups"] = command_groups
 
     @app.context_processor
     def template_functions():

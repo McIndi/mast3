@@ -28,9 +28,10 @@ as long as monitoring works for Linux.
 |---|---|---|
 | 4.0.0-rc2 | The fixes of the review of rc1 (F-01 to F-24) and of the audit (#107 to #137) | 1 |
 | 4.0.0-rc3 | Status monitoring in core, Linux first, then DataPower with its history (step 15, 15a to 15f) | 1 |
-| 4.0.0 | rc3, with the fixes that rc3 needs, and no new features | 1 |
+| 4.0.0-rc4 | Who sees what (D28, moved back into 4.0.0), which permission to grant (the Permissions view of a target, `mast targets permissions`), Run a command offering only what one may run, and a round of fixes of the web UI (step 16) | 1 |
+| 4.0.0 | rc4, with the fixes that the demo needs, and no new features | 1 |
 | 4.1 | The audit trail, its export, syslog and webhooks | 2 |
-| 4.2 | Single sign-on with OpenID Connect, and the lists of targets and fleets filtered by what a user may see (D28) | 3 |
+| 4.2 | Single sign-on with OpenID Connect | 3 |
 | 4.2 or 4.3 | Alerts on the health of targets | 4 |
 | Later | Vault, the tools to write a plugin and the list of the public surface (D27), presets to share a fleet, SAML, the MCP server | 5 |
 | 5.0 | A new plugin framework, designed with comments from the community | "MAST 5.0" section |

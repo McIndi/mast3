@@ -19,7 +19,7 @@
         </ul>
     </div>
     {% endif %}
-    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="">Run a command</button>{% endif %}
+    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="">Run a command</button>{% else %}{{ ui.no_commands() }}{% endif %}
     {% if fleets %}
     <select class="form-select form-select-sm" data-fleet aria-label="Fleet">
         <option value="">All fleets</option>

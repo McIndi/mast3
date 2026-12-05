@@ -166,7 +166,7 @@ function openTest(credential) {
     testPanel.querySelector("[data-test-title]").textContent = "Test " + credential.name;
     const select = testForm.elements.appliance;
     select.replaceChildren(...testTargets(credential).map((name) => el("option", {value: name}, name)));
-    testStatus.textContent = select.options.length ? "" : "Bind it to an appliance first.";
+    testStatus.textContent = select.options.length ? "" : "Bind it to a target first.";
     testPanel.classList.remove("d-none");
     reveal(testPanel);
 }
@@ -196,7 +196,7 @@ testForm.addEventListener("submit", async (event) => {
         if (outcome.firmware) parts.push("Firmware " + outcome.firmware + ".");
         if (outcome.problem) parts.push(outcome.problem);
         if (outcome.can_write && answer.credential.purpose === "collect") {
-            parts.push("Warning: its user can change the appliance. Give a credential for collecting a user that may only read.");
+            parts.push("Warning: its user can change the target. Give a credential for collecting a user that may only read.");
         }
         testStatus.replaceChildren(parts.join(" "), " See ", ref("job", started.job_id, "the job"), ".");
     } catch (error) {
@@ -269,7 +269,7 @@ function canChange(credential) {
     if (credential.can_write === null) return "";
     const warn = credential.can_write && credential.purpose === "collect";
     return el("span", {className: "badge " + (warn ? "text-bg-warning" : "text-bg-light"),
-                       title: warn ? "A credential for collecting should not be able to change the appliance." : "",
+                       title: warn ? "A credential for collecting should not be able to change the target." : "",
                        dataset: {term: "write:" + (credential.can_write ? "yes" : "no")}},
               credential.can_write ? "yes" : "no");
 }

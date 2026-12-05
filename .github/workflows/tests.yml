@@ -63,6 +63,23 @@ jobs:
         # (the testpaths of pyproject.toml)
         run: uv run --locked pytest
 
+  # The web UI in a browser: every page as each kind of user, at a wide
+  # and a narrow width, with no error in the console, no failed request
+  # and no page that scrolls sideways (mast/testsuite/integration/
+  # test_web_pages.py). Playwright is only for this test, not a
+  # dependency of MAST.
+  web-pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Install MAST and its dependencies from uv.lock
+        run: uv sync --locked
+      - name: Install Playwright's Firefox
+        run: uv run --locked --with playwright==1.65.3 playwright install --with-deps firefox
+      - name: Crawl the web UI
+        run: uv run --locked --with playwright==1.65.3 pytest mast/testsuite/integration/test_web_pages.py -v
+
   # The oldest and the newest versions of the dependencies that MAST
   # supports (step 14 of docs/design/mast-4.0.md): the lower bounds of
   # the pyproject.toml files on the oldest Python, and the newest

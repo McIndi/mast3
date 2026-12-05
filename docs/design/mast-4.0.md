@@ -64,7 +64,7 @@ A fix to 3.x goes to `version_3` first and is then merged into `main`. When the 
 | D25 | A user sees the status of a target only if a rule lets them read `mast/core/read-status` for it (a scope of targets or fleets). Lists leave out the others, and one target that the user may not see is not found. |
 | D26 | Status can be read on the command line, the API and the web UI, which are documented and decide the same way. The MCP server and the audit export (road map) use the same functions. |
 | D27 | Deferred until after 4.0.0. The core modules, tables and functions that a plugin may use will be listed in the plugin guide, with the tools to write a plugin. The imports of the plugins of MAST today are recorded then as the known set, so that a test fails only on a new import, and what Plugin API 1 lacks goes into the design of the plugin framework of 5.0. 4.0.0 does not wait for it. |
-| D28 | A user sees only the targets and fleets that they may read (Q8): the lists of targets and fleets, the Targets page, the target bar and the choices of the forms leave out the others, as the jobs already do (`job_reader`). A user who may run a command on a target may also see it, so that no one is refused a target that they may work on. The upgrade gives the rules of the groups of an existing installation a scope of every target, so that nobody loses a target. It comes with single sign-on (road map), when many users come from the groups of an identity provider. Presets over fleets and targets, which write ordinary rules, come later. Status is scoped by target from 4.0.0 (D25). |
+| D28 | (4.0.0, step 16) A user sees only the targets and fleets that they may read (Q8): the lists of targets and fleets, the Targets page, the target bar and the choices of the forms leave out the others, as the jobs already do (`job_reader`). A user who may run a command on a target may also see it, so that no one is refused a target that they may work on. The upgrade gives the rules of the groups of an existing installation a scope of every target, so that nobody loses a target. It comes with single sign-on (road map), when many users come from the groups of an identity provider. Presets over fleets and targets, which write ordinary rules, come later. Status is scoped by target from 4.0.0 (D25). |
 
 ## Deferred
 
@@ -595,10 +595,10 @@ Admin → Monitoring.
 * 15f. The documentation: the API reference, "Monitoring" in the
 Operator's Guide, and `Monitor` in the Plugin Author's Guide.
 
-**Not in step 15.** The list of the public surface (D27) and the
-filtering of the lists of targets and fleets (D28) come after 4.0.0, as
-the road map says. Presets that share a fleet with a group in one step
-(`mast access`) come after D28.
+**Not in step 15.** The list of the public surface (D27) comes after
+4.0.0, as the road map says. The filtering of the lists of targets and
+fleets (D28) came back into 4.0.0 as step 16. Presets that share a
+fleet with a group in one step (`mast access`) come later.
 
 **Release:** 4.0.0-rc3 has all of step 15.
 
@@ -609,6 +609,37 @@ the command line, the API and the web UI, which make the same decisions
 (step 14's conformance audit covers `read-status` and
 `manage-monitoring`); an rc2 database upgrades with its DataPower
 history; and core has no DataPower setting.
+
+### Step 16. Who sees what, and which permission to grant (4.0.0-rc4)
+
+The plan is in the notes of the 4.0.0 plan (P1 to P4, decided
+2026-12-04).
+
+* **P1. One rule for who sees what** (D28). A target shows in the lists
+only for `x` on `mast/core/list-targets` scoped to it, to one of its
+fleets or to all; a fleet for `x` on `mast/core/list-fleets` scoped to
+it or to all. Core revision `0009` gives the unscoped rules on those
+paths the scope of all targets. `mast.permissions.allowed_targets` is
+the one function behind the lists, the status (`read-status`) and the
+crypto data (`crypto-inventory`).
+* **P2. Which permission to grant.** `mast.permissions.relevant` gives,
+for a target or a fleet, each thing that one can do with it, its most
+specific rule, the groups that grant it today and whether a user may.
+The Permissions view of the page of a target and of a fleet, `mast
+targets permissions`, `mast fleets permissions` and `GET
+/api/v1/targets/<name>/permissions` show it. It replaces the access
+presets for 4.0.0.
+* **P3. Run a command offers only what one may run** on every selected
+target, and lists the others, greyed, with the rule that each needs.
+* **P4. Any kind of target.** Core says "target"; only a plugin names
+its own targets.
+* **The web round.** The Jobs page asks for the schedules only when it
+may; error pages in the layout of MAST; "target" in core's pages; the
+rules of a set in short, and a rule added with fields; a crawl of every
+page in a browser as each kind of user.
+
+**Release:** 4.0.0-rc4 has all of step 16. 4.0.0 is rc4 with the fixes
+that the demo needs, and no new feature.
 
 ## Open questions
 

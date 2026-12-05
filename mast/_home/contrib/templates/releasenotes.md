@@ -30,6 +30,17 @@ groups of the plugins see every target and fleet
 fleets that you see, and the name of the credential only for a fleet
 whose polling you may change.
 
+* **Run a command offers only what you may run** (rc4). The dialog
+lists the commands that you may run on every selected target; "Show"
+lists the others, greyed, each with the rule that it needs (`GET
+/api/v1/commands?targets=` marks each command `allowed`, with its
+`rule`). The check when a job is submitted does not change. The button
+shows for a user with a rule that lets them run a command of a plugin,
+or a command of core that runs as a job (`mast crypto inventory`), on
+some targets: an admin may now run the crypto commands without a group
+of a plugin. A user who may run nothing sees "You may run no command
+yet", with the groups that grant commands.
+
 * **No Commands page.** A command runs from **Run a command**, a
 dialog of the Targets page (for the selected targets), the page of a
 target, the Crypto page and a job (**Edit and run again**). It lists
@@ -461,6 +472,37 @@ core's tables, the daily rollups first.
 
 ## New
 
+* **Which permission to grant** (rc4). The page of each target and of
+each fleet has a **Permissions** view: each thing that one can do with
+it (see it in the lists, read its status and its crypto inventory, each
+command that takes its kind, its terminal, each stored credential bound
+to it, and for a fleet, change how it is polled), the most specific
+rule that allows it, scoped to it, the groups that grant it today, and
+whether you may. Copy the rule as JSON (for the editor of a permission
+set) or as a line of `mast permissions add-rule`; widen a segment to
+`*` to cover more. An admin can ask about another user, and open the
+checker of Admin → Permissions with the question filled in. The same
+on the command line: `mast targets permissions -n NAME [-u USER] [-o
+json]` and `mast fleets permissions`; and in the API: `GET
+/api/v1/targets/<name>/permissions[?user=]` and `GET
+/api/v1/fleets/<name>/permissions`. Anyone may ask about a target or a
+fleet that they see; another user needs `core.check-permission`.
+
+* **Admin → Permissions** (rc4) shows the first 5 rules of a set and
+"+N more", and adds a rule with fields (path, `r`/`w`/`x`, allow or
+deny, scope) as well as the JSON. A rule copied from the Permissions
+view of a target can be pasted into its first field.
+
+* **Error pages in the layout of MAST** (rc4): 403, 404 and 500 of a
+page say what happened, with a way back; a 403 says what the page needs.
+The API keeps its JSON errors.
+
+* **A crawl of the web UI in a browser** (rc4,
+`mast/testsuite/integration/test_web_pages.py`, a job of the tests on
+GitHub): every page as an admin, an operator, a viewer and a user
+scoped to one fleet, at 1366 and 390 pixels, with no error in the
+console, no failed request and no page that scrolls sideways.
+
 * **A crypto inventory of any kind of target** (step 8a). Each snapshot
 now also keeps normalized records that core understands for every kind
 of target: assets with a role (`certificate`, `private-key`, `identity`,
@@ -659,6 +701,21 @@ listening port and route with the members that have it) and crypto, and
 Run a command filled in with the fleet.
 
 ## Fixed
+
+* **The Jobs page** asks for the schedules only for a user who may list
+them; the others no longer get a 403 on each load (rc4).
+
+* **"Target", not "appliance", in core** (rc4): Admin → Credentials,
+Admin → Schedules and the forms of Run a command. DataPower's own pages
+still say "appliance".
+
+* **The target bar no longer makes a page scroll sideways** by a few
+pixels (rc4).
+
+* **One function says who sees which target** (rc4): the lists of
+targets, the status and the crypto data each ask
+`mast.permissions.allowed_targets` for their own path, in one pass over
+the targets.
 
 * **A schedule without targets now reads the targets of the day it
 runs.** The daily crypto inventory, the weekly TLS probe and a schedule

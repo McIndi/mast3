@@ -90,6 +90,36 @@
         <label class="form-label small" for="p-description">Description</label>
         <input class="form-control form-control-sm" id="p-description" name="description">
     </div>
+    <fieldset class="col-12 mast-rule-builder" data-rule-builder>
+        <legend class="form-label small mb-1">Add a rule {{ ui.help("Fill in the fields and press Add the rule: it goes to the end of the rules below, which Save stores. A rule copied (JSON) from the Permissions view of a target or a fleet can be pasted into the first field.", "A rule") }}</legend>
+        <div class="row g-2 align-items-end">
+            <div class="col-12">
+                <label class="form-label small mb-0" for="r-path">Path, or a rule to paste</label>
+                <input class="form-control form-control-sm font-monospace" id="r-path" data-rule-path placeholder="mast/linux/get-status">
+            </div>
+            <div class="col-auto">
+                <span class="form-label small mb-0 d-block">Capabilities</span>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Capabilities">
+                    {% for c, what in [("r", "reads"), ("w", "changes"), ("x", "runs or uses")] %}<input type="checkbox" class="btn-check" id="r-cap-{{ c }}" value="{{ c }}" data-rule-cap{% if c == "x" %} checked{% endif %}><label class="btn btn-outline-secondary font-monospace" for="r-cap-{{ c }}" title="{{ c }} {{ what }}">{{ c }}</label>{% endfor %}
+                </div>
+            </div>
+            <div class="col-auto">
+                <label class="form-label small mb-0" for="r-effect">Effect</label>
+                <select class="form-select form-select-sm w-auto" id="r-effect" data-rule-effect><option value="allow">allow</option><option value="deny">deny</option></select>
+            </div>
+            <div class="col-auto">
+                <label class="form-label small mb-0" for="r-scope">Scope</label>
+                <select class="form-select form-select-sm w-auto" id="r-scope" data-rule-scope>
+                    <option value="all">all targets</option><option value="targets">targets</option><option value="fleets">fleets</option><option value="">none</option>
+                </select>
+            </div>
+            <div class="col">
+                <label class="form-label small mb-0" for="r-names">Names</label>
+                <input class="form-control form-control-sm" id="r-names" data-rule-names placeholder="dp1, lab" disabled>
+            </div>
+            <div class="col-auto"><button class="btn btn-sm btn-outline-primary" type="button" data-rule-add>Add the rule</button></div>
+        </div>
+    </fieldset>
     <div class="col-12">
         <label class="form-label small" for="p-rules">Rules (JSON)</label>
         <textarea class="form-control form-control-sm font-monospace" id="p-rules" name="rules" rows="6" placeholder='[{"path": "mast/datapower/list-*", "allow": ["x"], "scope": {"all": true}}]'></textarea>

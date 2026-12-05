@@ -129,9 +129,9 @@ function choicesControl(option, id, context) {
     async function fill() {
         const stored = configured ? targets.storedCredential() : null;
         const mine = ++asked;
-        note.textContent = stored ? "Asking the appliances with the stored credential…" : "Loading…";
+        note.textContent = stored ? "Asking the targets with the stored credential…" : "Loading…";
         if (configured && (!targets.appliances().length || (!stored && !targets.credentials().length))) {
-            note.textContent = "Add appliances and credentials to the target bar to choose from what is configured on them, or type a value.";
+            note.textContent = "Add targets and credentials to the target bar to choose from what is configured on them, or type a value.";
             useText(true);
             return;
         }
@@ -156,7 +156,7 @@ function choicesControl(option, id, context) {
                     select.append(el("option", {value: value, selected: true}, value + " (not offered now)"));
                 }
             }
-            note.textContent = configured ? "What every selected appliance has." : "";
+            note.textContent = configured ? "What every selected target has." : "";
             useText(false);
         } catch (error) {
             if (mine !== asked) return;

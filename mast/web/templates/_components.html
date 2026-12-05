@@ -170,6 +170,36 @@
 </section>
 {%- endmacro %}
 
+{#- Where the Run a command button would be, for a user who may run no
+    command: why, and who can change that -#}
+{% macro no_commands() -%}
+{% set groups = command_groups() %}
+{% set admin = may("core.add-group-member") %}
+<span class="small text-body-secondary text-nowrap" data-no-commands>You may run no command yet{{ ui_help("An admin adds you to a group that grants commands" ~ (", such as " ~ groups[:3]|join(" or ") if groups else "") ~ ". The Permissions view of a target says which rule and which groups give each command on it." ~ (" You are an admin: add yourself (or the user) to one in Admin → Users." if admin else ""), "Run a command") }}{% if admin %} <a href="/admin/users">Admin → Users</a>{% endif %}</span>
+{%- endmacro %}
+
+{#- The relevant permissions of a target or a fleet (what is "target" or
+    "fleet"; static/js/relevant.js): each thing one can do with it, the
+    rule, the groups that grant it, and whether you (or, for an admin,
+    another user) may. -#}
+{% macro relevant_permissions(what, name) -%}
+{% set checker = may("core.check-permission") %}
+<div data-relevant data-what="{{ what }}" data-name="{{ name }}" data-may-check="{{ '1' if checker else '0' }}">
+    <p class="small mast-prose">Each thing one can do with this {{ what }}, the most specific rule that allows it, and the groups that grant it today. To give someone one of them, add them to a group of that row, or copy the rule into a permission set. Replace a segment of the path with <code>*</code> to cover more: <code>mast/linux/*</code> for every Linux command.</p>
+    {% if checker %}
+    <form class="d-flex flex-wrap align-items-end gap-2 mb-2" data-relevant-form autocomplete="off">
+        <div><label class="form-label small mb-0" for="relevant-user">Whether this user may</label>
+        <input class="form-control form-control-sm" id="relevant-user" data-relevant-user placeholder="you"></div>
+        <button class="btn btn-sm btn-outline-primary" type="submit">Show</button>
+        <span class="small text-body-secondary">The column May is for <span data-relevant-who></span>.</span>
+    </form>
+    {% endif %}
+    <div class="alert alert-danger d-none" role="alert" data-relevant-error></div>
+    {{ table(["What", "Rule", "Granted by", "May", ""], body="data-relevant-rows", name="relevant", filter=true) }}
+</div>
+<script type="module" src="{{ url_for('static', filename='js/relevant.js') }}"></script>
+{%- endmacro %}
+
 {#- The newest jobs of a filter of /api/v1/jobs, such as
     query="target=dp1" or "fleet=lab" (static/js/job-list.js) -#}
 {% macro job_list(query, limit=25) -%}

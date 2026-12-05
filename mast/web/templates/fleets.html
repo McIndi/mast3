@@ -8,7 +8,7 @@
 {%- endmacro %}
 {% block content %}
 {% set help %}<p>One fleet as a whole. Choose it at the top. <strong>Charts</strong> draws each metric with a line for each member that you may read, over the range that you choose; point at a chart (or focus it and use the arrow keys) to read every member's value at that time. A member keeps its color; past eight members, the others are gray. <strong>Metrics</strong> gives each metric over the members: the lowest, the average, the highest, and the member that is worst, against the thresholds of the fleet that polls it.</p>
-<p><strong>Network</strong> comes from the status polls (read every {{ network_minutes }} minutes): each listening port and each route with the members that have it, so that a member that differs shows; and the addresses of each member, without loopback. <strong>Run a command</strong> runs on the whole fleet; select members to run on some of them. The page refreshes every minute.</p>{% endset %}
+<p><strong>Network</strong> comes from the status polls (read every {{ network_minutes }} minutes): each listening port and each route with the members that have it, so that a member that differs shows; and the addresses of each member, without loopback. <strong>Run a command</strong> runs on the whole fleet; select members to run on some of them. <strong>Permissions</strong> says which rule gives each thing that one can do with the fleet, and which groups grant it. The page refreshes every minute.</p>{% endset %}
 {% set chooser %}{% if fleets %}<select class="form-select form-select-sm w-auto d-inline-block ms-2" data-fleet-choice aria-label="Fleet">
     {% for name in fleets %}<option value="{{ name }}"{% if fleet and name == fleet.name %} selected{% endif %}>{{ name }}</option>{% endfor %}
 </select>{% endif %}{% endset %}
@@ -18,7 +18,7 @@
     <a class="btn btn-sm btn-outline-secondary" href="/targets?fleet={{ fleet.name|urlencode }}">On the Targets page</a>
     <a class="btn btn-sm btn-outline-secondary" href="/jobs?fleet={{ fleet.name|urlencode }}">Jobs</a>
     {% if may_manage %}<a class="btn btn-sm btn-outline-secondary" href="/admin/monitoring">Polling</a>{% endif %}
-    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ fleet.name }}" data-run-kinds="{{ fleet.kind }}">Run a command on {{ fleet.name }}</button>{% endif %}
+    {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ fleet.name }}" data-run-kinds="{{ fleet.kind }}">Run a command on {{ fleet.name }}</button>{% else %}{{ ui.no_commands() }}{% endif %}
     {% endif %}
 {% endcall %}
 {{ ui.alerts() }}
@@ -41,6 +41,7 @@
 {% if may_status %}{% set _ = views.append(("network", "Network")) %}{% endif %}
 {% set _ = views.append(("crypto", "Crypto")) %}
 {% if nav_pages|selectattr("name", "equalto", "jobs")|list %}{% set _ = views.append(("jobs", "Jobs")) %}{% endif %}
+{% set _ = views.append(("permissions", "Permissions")) %}
 {% call ui.tabs(views) %}
 {% call ui.tab_panel("members", help="Each target of the fleet, worst health first. Select some to run a command on them only.") %}
 {% if may_submit %}
@@ -163,6 +164,7 @@
 {% if nav_pages|selectattr("name", "equalto", "jobs")|list %}
 {% call ui.tab_panel("jobs", help="The newest jobs that ran on any member of this fleet.") %}{{ ui.job_list("fleet=" ~ fleet.name|urlencode) }}{% endcall %}
 {% endif %}
+{% call ui.tab_panel("permissions", help="Who may do what with this fleet: for each thing, the rule to grant (scoped to the fleet, so it covers each member, also those added later), the groups that grant it today, and whether you may. mast fleets permissions shows the same.") %}{{ ui.relevant_permissions("fleet", fleet.name) }}{% endcall %}
 {% endcall %}
 </div>
 {{ ui.auto_refresh(60) }}

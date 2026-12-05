@@ -321,11 +321,11 @@ def summary(now=None):
     """
     _function_: `mast.crypto.posture.summary(now=None)`
 
-    The posture of each appliance from its newest snapshot that worked,
-    for the Appliances page and the Crypto page: `{target_id:
-    {snapshot_id, collected_at, score, counts, nearest_expiry}}`. The
-    self-checks of an appliance count in its score. An appliance with
-    no snapshot is not in it.
+    The posture of each target from its newest snapshot that worked,
+    for the Targets page, the page of each target and the Crypto page:
+    `{target_id: {snapshot_id, collected_at, score, counts,
+    nearest_expiry}}`. The self-checks of a target count in its score. A
+    target with no snapshot is not in it.
     """
     from mast import registry
     from mast.jobs import db
@@ -542,20 +542,8 @@ def readable_targets(principal):
     `mast/core/crypto-inventory` for the target. None for every target
     (MAST itself).
     """
-    if principal is None or getattr(principal, "system", False):
-        return None
-    from mast import permissions, registry
-    user = principal.acts_for
-    rules = permissions.rules_of(user)
-    found = set()
-    for target in registry.list_targets():
-        try:
-            if permissions.decide(user, "r", INVENTORY_PATH, target.name,
-                                  rules).allowed:
-                found.add(target.id)
-        except permissions.InvalidRule:
-            pass
-    return found
+    from mast import permissions
+    return permissions.allowed_target_ids(principal, "r", INVENTORY_PATH)
 
 
 def _findings_table(findings):

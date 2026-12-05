@@ -1,6 +1,6 @@
 // Admin -> Schedules: the scheduled jobs (/api/v1/schedules). The parameters
 // of the command come from the same form as in the command dialog; the
-// appliances and the stored credential come from the target bar.
+// targets and the stored credential come from the target bar.
 import {api, el, pageTabs, ref, showError, submitter, when, time} from "./api.js";
 import {buildForm} from "./forms.js";
 import * as targets from "./targets.js";
@@ -58,7 +58,7 @@ function showParams(values) {
     paramsBox.append(el("p", {className: "small mast-help-text mb-2"}, command.doc.split("\n\nParameters:")[0]));
     if (command.effect === "change") {
         paramsBox.append(el("p", {className: "small text-body-secondary mb-2"},
-            "This command can change the appliances: it needs a stored credential for changing."));
+            "This command can change its targets: it needs a stored credential for changing."));
     }
     built = buildForm(command, paramsBox, values || {});
 }
