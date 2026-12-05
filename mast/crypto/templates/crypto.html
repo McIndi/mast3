@@ -20,15 +20,9 @@
 {% endcall %}
 {{ ui.alerts(notice=false) }}
 
-<ul class="nav nav-tabs mb-3" role="tablist">
-    <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" data-tab="overview" aria-controls="v-overview">Overview</button></li>
-    <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" data-tab="inventory" aria-controls="v-inventory">Inventory</button></li>
-    <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" data-tab="findings" aria-controls="v-findings">Findings</button></li>
-    <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" data-tab="probe" aria-controls="v-probe">TLS probe</button></li>
-    <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" data-tab="history" aria-controls="v-history">History</button></li>
-</ul>
+{% call ui.tabs([("overview", "Overview"), ("inventory", "Inventory"), ("findings", "Findings"), ("probe", "TLS probe"), ("history", "History")]) %}
 
-<section id="v-overview" role="tabpanel" data-view="overview" class="d-none">
+{% call ui.tab_panel("overview") %}
     <div class="alert alert-info d-none" data-run>
         <div data-run-text></div>
         <details class="mt-2 d-none" data-run-details>
@@ -64,9 +58,9 @@
             {% endcall %}
         </div>
     </div>
-</section>
+{% endcall %}
 
-<section id="v-inventory" role="tabpanel" data-view="inventory" class="d-none">
+{% call ui.tab_panel("inventory") %}
     <div class="row g-2 mb-2">
         <div class="col-12 col-md-5"><input class="form-control form-control-sm" type="search" placeholder="Filter" aria-label="Filter the inventory" data-inv-filter></div>
         <div class="col-6 col-md-3">
@@ -81,9 +75,9 @@
     </div>
     {{ ui.table(["Target", "Domain", "Class", "Name", "State", "Detail", "Expires", "Used by", "Findings"], body="data-inv-rows", name="inventory") }}
     <div class="form-text" data-inv-count></div>
-</section>
+{% endcall %}
 
-<section id="v-findings" role="tabpanel" data-view="findings" class="d-none">
+{% call ui.tab_panel("findings") %}
     <div class="row g-2 mb-2 align-items-center">
         <div class="col-6 col-md-3"><select class="form-select form-select-sm" aria-label="Severity" data-f-severity><option value="">Every severity</option></select></div>
         <div class="col-6 col-md-3"><select class="form-select form-select-sm" aria-label="Target" data-f-appliance><option value="">Every target</option></select></div>
@@ -100,9 +94,9 @@
     <h2 class="h6 mt-4">Exceptions</h2>
     <p class="small text-body-secondary">An exception accepts the findings of one rule on some objects until it expires, for a reason. Their findings stay here, marked, and do not lower the score.</p>
     {{ ui.table(["Rule", "Target", "Domain", "Objects", "Until", "Reason", "By", ""], body="data-exceptions", name="exceptions", empty="") }}
-</section>
+{% endcall %}
 
-<section id="v-probe" role="tabpanel" data-view="probe" class="d-none">
+{% call ui.tab_panel("probe") %}
     <div class="alert alert-info d-none" data-p-run>
         <div data-p-run-text></div>
         <div class="d-flex flex-wrap gap-2 mt-2 d-none" data-p-actions>
@@ -112,9 +106,9 @@
     </div>
     <p class="small text-body-secondary">The probe connects to the TLS ports of each target as a peer would: the listeners of the newest inventory, and the management ports. It logs in to nothing. Each offer is one handshake: <span class="badge text-bg-success">accepted</span>, <span class="badge text-bg-light text-decoration-line-through">refused</span>, <span class="badge text-bg-danger">old TLS accepted</span>, <span class="badge text-bg-secondary">not tried ?</span> (hover for why).</p>
     {{ ui.table(["Target", "Port", "What", "Negotiated", "Hybrid PQC", "Classical on TLS 1.3", "Old TLS", "Certificate", "Probed"], body="data-p-rows", name="probes", classes="mast-probe-table") }}
-</section>
+{% endcall %}
 
-<section id="v-history" role="tabpanel" data-view="history" class="d-none">
+{% call ui.tab_panel("history") %}
     <div class="row g-2 mb-2 align-items-end">
         <div class="col-12 col-sm-5">
             <label class="form-label small mb-0" for="h-appliance">Target</label>
@@ -124,7 +118,8 @@
     </div>
     {{ ui.table(["From", "To", "Snapshot", "Collected", "Read", "Firmware", "Objects", "Certificates", "Findings"], body="data-h-rows", name="snapshots", empty="") }}
     <div data-h-diff></div>
-</section>
+{% endcall %}
+{% endcall %}
 
 <dialog class="mast-dialog" data-object-dialog aria-labelledby="o-title">
     <div class="d-flex align-items-start gap-2 mb-2">

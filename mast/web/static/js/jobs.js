@@ -1,6 +1,6 @@
 // The Jobs page: the newest jobs, with filters, refreshed every few
 // seconds; and the workers.
-import {api, el, ref, refs, showError, statusBadge, submitter, time} from "./api.js";
+import {api, dataTable, el, pageTabs, ref, refs, showError, statusBadge, submitter, time} from "./api.js";
 
 const rows = document.querySelector("[data-job-rows]");
 const filters = document.querySelector("[data-job-filters]");
@@ -41,6 +41,7 @@ function exactChips() {
                                     "aria-label": "Show the jobs of every " + field});
         clear.addEventListener("click", () => {
             input.value = "";
+            rememberFilters();
             exactChips();
             limit = PAGE;
             refresh();
@@ -87,12 +88,13 @@ async function refreshWorkers() {
             workersBox.append("No worker is running. The web server does the jobs itself.");
             return;
         }
-        const list = el("ul", {className: "list-unstyled mb-0"});
-        for (const worker of answer.workers) {
-            list.append(el("li", {}, el("code", {}, worker.id), " on ", worker.hostname,
-                ", ", worker.concurrency, " at a time, last seen ", time(worker.last_seen_at)));
-        }
-        workersBox.append(list);
+        const table = dataTable(["Worker", "Host", "At a time", "Last seen"]);
+        table.querySelector("tbody").append(...answer.workers.map((worker) => el("tr", {},
+            el("td", {}, el("code", {}, worker.id)), el("td", {}, worker.hostname),
+            el("td", {}, String(worker.concurrency)), el("td", {}, time(worker.last_seen_at)))));
+        workersBox.append(table);
+        workersBox.classList.remove("text-body-secondary", "small");
+        pageTabs().setCount("workers", answer.workers.length);
     } catch (error) {
         workersBox.textContent = error.message;
     }
@@ -106,30 +108,49 @@ async function loadSchedules() {
     try {
         const found = (await api.get("/schedules")).schedules;
         for (const schedule of found) {
-            select.append(el("option", {value: schedule.name, selected: schedule.name === wanted},
-                "Schedule " + schedule.name));
+            select.append(el("option", {value: schedule.name}, "Schedule " + schedule.name));
         }
     } catch (error) {
         // The filter is a help; the page works without it
     }
-    if (!select.querySelector("option[value='" + CSS.escape(wanted) + "']") && wanted) {
-        select.append(el("option", {value: wanted, selected: true}, "Schedule " + wanted));
+    if (wanted && !select.querySelector("option[value='" + CSS.escape(wanted) + "']")) {
+        select.append(el("option", {value: wanted}, "Schedule " + wanted));
+    }
+    select.value = wanted;
+}
+
+// The filters are in the address (?status=failed&target=dp1&mine=1), so
+// that a link, a reload or a bookmark shows the same jobs: they are read
+// when the page loads and written each time that they change.
+function restoreFilters() {
+    const params = new URLSearchParams(window.location.search);
+    for (const field of filters.elements) {
+        if (!field.name || field.name === "schedule") continue;
+        if (field.type === "checkbox") field.checked = params.get(field.name) === field.value;
+        else if (params.has(field.name)) field.value = params.get(field.name);
     }
 }
 
-// ?appliance=TEXT, ?command=..., ?target=NAME, ?fleet=NAME and
-// the other filters of the form start with those values
-for (const [name, value] of new URLSearchParams(window.location.search)) {
-    const field = filters.elements.namedItem(name);
-    if (field && field.tagName === "INPUT" && field.type !== "checkbox") field.value = value;
+function rememberFilters() {
+    const url = new URL(window.location.href);
+    for (const field of filters.elements) {
+        if (!field.name) continue;
+        const value = field.type === "checkbox" ? (field.checked ? field.value : "") : field.value.trim();
+        if (value) url.searchParams.set(field.name, value);
+        else url.searchParams.delete(field.name);
+    }
+    history.replaceState(history.state, "", url);
 }
+
+restoreFilters();
 exactChips();
 
-filters.addEventListener("change", () => { limit = PAGE; refresh(); });
-filters.addEventListener("submit", (event) => { event.preventDefault(); refresh(); });
+filters.addEventListener("change", () => { limit = PAGE; rememberFilters(); refresh(); });
+filters.addEventListener("submit", (event) => { event.preventDefault(); rememberFilters(); refresh(); });
 more.addEventListener("click", () => { limit += PAGE; refresh(); });
 hiddenBox.querySelector("[data-show-scheduled]").addEventListener("click", () => {
     scheduleSelect.value = "*any";
+    rememberFilters();
     limit = PAGE;
     refresh();
 });

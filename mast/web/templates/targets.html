@@ -7,7 +7,6 @@
 <p><strong>Updated</strong> is its last collection: the status, the crypto inventory, and what its plugin says. One older than {{ stale_hours }} hours is stale. An admin adds targets in Admin → Targets. The page refreshes every minute.</p>{% endset %}
 {% call ui.page_header("Targets", help=help) %}
     <span class="small text-body-secondary" data-updated aria-live="polite"></span>
-    {% if may_list_fleets %}<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#fleet-drawer">Fleets</button>{% endif %}
     {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="">Run a command</button>{% endif %}
     {% if fleets %}
     <select class="form-select form-select-sm" data-fleet aria-label="Fleet">
@@ -20,6 +19,8 @@
 {% if not rows %}
 <p class="text-body-secondary" data-no-targets>There are no targets that you may see.</p>
 {% else %}
+{% call ui.tabs([("targets", "Targets")] + ([("fleets", "Fleets")] if may_list_fleets else [])) %}
+{% call ui.tab_panel("targets") %}
 {% if may_status %}
 <div class="mast-health-filter" role="group" aria-label="Show the targets of a health" data-refresh="health-counts">
     <button type="button" class="btn btn-sm btn-outline-secondary" data-health-filter="" aria-pressed="true">All <span class="badge text-bg-secondary">{{ rows|length }}</span></button>
@@ -66,11 +67,9 @@
     </tr>
     {% endfor %}
 {% endcall %}
-{{ ui.auto_refresh(60) }}
-{% endif %}
-
+{% endcall %}
 {% if may_list_fleets %}
-{% call ui.drawer("fleet-drawer", "Fleets") %}
+{% call ui.tab_panel("fleets") %}
 <div data-fleet-editor data-may-add="{{ 1 if may_fleets.add else '' }}" data-may-update="{{ 1 if may_fleets.change else '' }}" data-may-remove="{{ 1 if may_fleets.remove else '' }}">
     <p class="small text-body-secondary">A fleet is a named group of targets of one kind: commands, polling and permissions can name it. Select targets in the table to add them to a fleet or take them out.</p>
     <div class="mast-fleet-list" data-fleet-list><p class="small text-body-secondary">Loading…</p></div>
@@ -106,6 +105,9 @@
     {% endif %}
 </div>
 {% endcall %}
+{% endif %}
+{% endcall %}
+{{ ui.auto_refresh(60) }}
 {% endif %}
 {% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}

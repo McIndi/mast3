@@ -33,27 +33,30 @@
     {% if row and row.errors %}{% call ui.fact("Errors") %}<span class="text-danger">{% for error in row.errors %}<div>{{ error }}</div>{% endfor %}</span>{% endcall %}{% endif %}
 </dl>
 
-{% if status %}
-{% if may_history %}
-<div class="mast-section">
+{% set network = status.detail.network if status and status.detail is mapping else none %}
+{% set sees_jobs = nav_pages|selectattr("name", "equalto", "jobs")|list %}
+{% set views = [] %}
+{% if status and may_history %}{% set _ = views.append(("charts", "Charts")) %}{% endif %}
+{% if network %}{% set _ = views.append(("network", "Network")) %}{% endif %}
+{% if status and panel %}{% set _ = views.append(("detail", "Detail")) %}{% endif %}
+{% if sees_jobs %}{% set _ = views.append(("jobs", "Jobs")) %}{% endif %}
+{% if views %}
+{% call ui.tabs(views) %}
+{% if status and may_history %}
+{% call ui.tab_panel("charts") %}
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <h2 class="h6 mb-0 me-auto">Charts</h2>
-        <label class="small text-body-secondary" for="s-hours">Range</label>
+        <label class="small text-body-secondary ms-auto" for="s-hours">Range</label>
         <select class="form-select form-select-sm w-auto" id="s-hours" data-hours>
             <option value="1" selected>1 hour</option><option value="6">6 hours</option><option value="24">1 day</option>
             <option value="168">7 days</option><option value="744">31 days</option><option value="2160">90 days</option><option value="9600">400 days</option>
         </select>
     </div>
     <div class="mast-charts" data-charts></div>
-</div>
+{% endcall %}
 {% endif %}
-{% set network = status.detail.network if status.detail is mapping else none %}
 {% if network %}
-<section class="mast-section" id="network" aria-labelledby="network-title">
-    <div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
-        <h2 class="h6 mb-0" id="network-title">Network</h2>
-        <span class="small text-body-secondary">read {{ ui.time(network.read_at) }}, every {{ network_minutes }} min</span>
-    </div>
+{% call ui.tab_panel("network") %}
+    <p class="small text-body-secondary mb-2">Read {{ ui.time(network.read_at) }}, every {{ network_minutes }} min.</p>
     {% if network.error %}<p class="small text-danger mb-2">{{ network.error }}</p>{% endif %}
     {% if network.truncated %}<p class="small text-body-secondary mb-2">Only the first {{ network_rows }} of each list are kept.</p>{% endif %}
     <div class="row g-3">
@@ -79,9 +82,15 @@
             {% endcall %}
         </div>
     </div>
-</section>
+{% endcall %}
 {% endif %}
-{% if panel %}<section class="mast-section" aria-label="Detail of the plugin">{{ panel }}</section>{% endif %}
+{% if status and panel %}
+{% call ui.tab_panel("detail") %}{{ panel }}{% endcall %}
+{% endif %}
+{% if sees_jobs %}
+{% call ui.tab_panel("jobs") %}{{ ui.job_list("target=" ~ name|urlencode) }}{% endcall %}
+{% endif %}
+{% endcall %}
 {% endif %}
 {% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}

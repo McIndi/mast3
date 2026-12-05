@@ -323,6 +323,31 @@ class TestPages(ApiCase):
         page = self.client.get("/admin/targets").get_data(as_text=True)
         self.assertIn('class="collapse" id="mast-page-help"', page)
 
+    def test_the_views_of_a_page_are_tabs(self):
+        with self.app.test_request_context():
+            html = flask.render_template_string(
+                '{% import "_components.html" as ui %}'
+                '{% call ui.tabs([("one", "One"), ("two", "Two")], default="two") %}'
+                '{% call ui.tab_panel("one") %}first{% endcall %}'
+                '{% call ui.tab_panel("two") %}second{% endcall %}'
+                '{% endcall %}')
+        self.assertIn('<mast-tabs default="two">', html)
+        # A tab is a link to its hash, which keeps the view in the address
+        self.assertIn('href="#one" id="mast-tab-one" aria-controls="mast-panel-one"', html)
+        self.assertIn('id="mast-panel-two" aria-labelledby="mast-tab-two" data-tab-panel="two"', html)
+        # Without the script, every view is there to read
+        self.assertNotIn("hidden", html)
+        self.login("admin")
+        for path, views in (("/jobs", ("jobs", "workers")),
+                            ("/admin/permissions", ("check", "groups", "sets")),
+                            ("/admin/targets", ("targets", "fleets")),
+                            ("/admin/schedules", ("schedules", "editor")),
+                            ("/admin/plugins", ("plugins", "kinds"))):
+            page = self.client.get(path).get_data(as_text=True)
+            for view in views:
+                with self.subTest(path=path, view=view):
+                    self.assertIn('data-tab-panel="{}"'.format(view), page)
+
     def test_a_name_links_to_its_page_for_whom_may_open_it(self):
         def render(name):
             with self.app.test_request_context():
