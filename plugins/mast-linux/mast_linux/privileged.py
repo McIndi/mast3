@@ -93,9 +93,11 @@ _ERRORS = {DENIED: Denied, UNSUPPORTED: Unsupported, NOT_FOUND: NotFound}
 
 
 def script():
-    """The bytes of the helper, as the plugin ships it."""
+    """The bytes of the helper, as the plugin ships it, with LF line
+    endings (a checkout on Windows may have given it CRLF, which breaks
+    a shell script)."""
     return resources.files("mast_linux").joinpath(
-        "helper", "mast-helper").read_bytes()
+        "helper", "mast-helper").read_bytes().replace(b"\r\n", b"\n")
 
 
 def version_of(text):

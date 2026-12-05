@@ -2,3 +2,10 @@
 # Subresource Integrity, and a checkout on Windows must not change their
 # line endings (it would change their digests).
 mast/web/static/vendor/** -text
+
+# Shell scripts that run on Linux hosts keep LF line endings, also in a
+# checkout on Windows (a CR breaks them): the root helper of the Linux
+# plugin, and the files of the containers of the tests.
+plugins/mast-linux/mast_linux/helper/mast-helper text eol=lf
+plugins/mast-linux/mast_linux/tests/integration/**/*.sh text eol=lf
+plugins/mast-linux/mast_linux/tests/integration/**/Containerfile text eol=lf
