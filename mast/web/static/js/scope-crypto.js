@@ -4,7 +4,7 @@
 //
 //   <div data-scope-crypto data-targets="dp1 dp2" data-run-on="lab"></div>
 //
-// It loads when its tab is first shown.
+// It loads each time its tab is shown.
 import {api, dataTable, el, onTab, ref, time} from "./api.js";
 
 const ORDER = ["critical", "high", "medium", "low", "info"];
@@ -82,10 +82,14 @@ async function load(box) {
     box.replaceChildren(...parts);
 }
 
+// Each time its tab is shown (an inventory that ran since shows), and
+// when the page comes back to the front
 for (const box of document.querySelectorAll("[data-scope-crypto]")) {
     const panel = box.closest("[data-tab-panel]");
-    let done = false;
-    const start = () => { if (!done) { done = true; load(box); } };
-    if (panel) onTab((tab) => { if (tab === panel.dataset.tabPanel) start(); });
-    else start();
+    let shown = !panel;
+    if (panel) onTab((tab) => { shown = tab === panel.dataset.tabPanel; if (shown) load(box); });
+    else load(box);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && shown) load(box);
+    });
 }
