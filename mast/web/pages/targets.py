@@ -414,17 +414,18 @@ def target_page(name):
     from mast.web.api import _status_target, with_crypto
     from mast.web.auth import principal
     who = principal()
+    missing = "There is no target {} that you may see.".format(name)
     try:
         target = registry.get(name)
     except registry.UnknownName:
-        flask.abort(404)
+        flask.abort(404, description=missing)
     row = None
     if _may(who, "core.list-targets") and _visible(who, [target]):
         row = next((r for r in overview(who) if r["name"] == target.name),
                    None)
     if row is None:
         # Not one that the user sees: as for a name that does not exist
-        flask.abort(404)
+        flask.abort(404, description=missing)
     status = panel = None
     if _may(who, "core.show-status"):
         readable = _status_target(name)

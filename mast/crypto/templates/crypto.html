@@ -7,7 +7,7 @@
 {% set help %}What cryptography your targets use, and what to fix. The inventory reads the certificates, keys, TLS profiles and credentials of each target with a credential for collecting; the rules turn it into findings and a score; the TLS probe connects to each TLS port as a peer would. Export gives the inventory as a CBOM, a spreadsheet or a list of certificates.{% endset %}
 {% call ui.page_header("Crypto", help=help) %}
     <span class="small text-body-secondary" data-updated aria-live="polite"></span>
-    {% if may_submit %}<button class="btn btn-sm btn-outline-primary" type="button" data-run-command="" data-run-category="crypto">Run a command</button>{% endif %}
+    {% if may_submit %}<button class="btn btn-sm btn-outline-primary" type="button" data-run-command="" data-run-category="crypto">Run a command</button>{% else %}{{ ui.no_commands() }}{% endif %}
     <div class="dropdown" data-export>
         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown"
                 aria-expanded="false" data-export-button{% if not exportable %} disabled{% endif %}>Export</button>

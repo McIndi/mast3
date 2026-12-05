@@ -215,7 +215,7 @@ def authorize(principal, action, command=None, targets=(), owner=None,
         if command is None:
             if permissions.may_run_any(principal.acts_for):
                 return None
-            raise Denied("{} may not run any command of a plugin".format(
+            raise Denied("{} may not run any command on targets".format(
                 principal.name))
         return _check_command(principal, command, targets)
     if action == "cancel":

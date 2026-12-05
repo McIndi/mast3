@@ -28,3 +28,12 @@ for (const button of document.querySelectorAll("[data-theme-cycle]")) {
     });
 }
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => apply(current()));
+
+// "Back" of the error page: the page before, or the home page when there
+// is none (a link opened in a new tab)
+for (const button of document.querySelectorAll("[data-history-back]")) {
+    button.addEventListener("click", () => {
+        if (window.history.length > 1) window.history.back();
+        else window.location.href = "/";
+    });
+}

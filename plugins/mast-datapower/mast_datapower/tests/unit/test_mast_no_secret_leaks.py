@@ -412,7 +412,8 @@ class TestNoSecretLeaks(WebCase):
             values["name"] = ["leak-fleet"]
         elif rule.startswith("/api/v1/status/") or \
                 rule.startswith("/status/") or \
-                rule.startswith("/targets/"):
+                rule.startswith("/targets/") or \
+                rule.startswith("/api/v1/targets/"):
             values["name"] = ["dp-fake", "dp-changed"]
         elif rule.startswith("/api/v1/crypto/assets/"):
             from mast.crypto.models import CryptoAsset

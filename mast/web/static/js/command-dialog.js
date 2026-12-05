@@ -13,6 +13,10 @@
 //
 // A job that starts stays on this page: the dialog says so, with a link to
 // it. A command that runs at once shows its result in the dialog.
+//
+// It lists only the commands that you may run on all of its targets
+// (/api/v1/commands?targets=, mast.permissions.relevant.commands_for).
+// "Show" lists the others too, greyed, each with the rule that it needs.
 import {api, el, ref, showError} from "./api.js";
 import {buildForm, widgetControl} from "./forms.js";
 import {renderData} from "./datatable.js";
@@ -77,10 +81,26 @@ if (dialog) {
     // ({name: [kinds]}), or null when it does not know them
     let kindsOf = null;
     let category = "";
+    // Whether the commands that you may not run are listed too
+    let showDenied = false;
+    // The targets that the list was decided for
+    let shownFor = "";
+    // {targets: answer of /commands?targets=} for the targets of this page
+    const decided = new Map();
 
-    async function load() {
-        if (commands === null) commands = (await api.get("/commands")).commands;
+    // The commands, each with allowed and the rule it needs, for the
+    // targets that the dialog was opened with
+    async function load(names) {
+        const key = (names || []).join(",");
+        if (!decided.has(key)) {
+            decided.set(key, (await api.get("/commands" + (key ? "?targets=" + encodeURIComponent(key) : ""))).commands);
+        }
+        commands = decided.get(key);
         return commands;
+    }
+
+    function allowed(command) {
+        return command.allowed !== false;
     }
 
     // Whether `command` runs on the targets that the dialog was opened
@@ -108,13 +128,23 @@ if (dialog) {
             : !wanted || (wanted.startsWith("category:") ? inCategory(command, wanted.slice(9))
                                                          : section(command) === wanted));
         list.replaceChildren();
-        if (!shown.length) {
+        const denied = shown.filter((command) => !allowed(command));
+        const listed = showDenied ? shown : shown.filter(allowed);
+        if (denied.length) {
+            const toggle = el("button", {type: "button", className: "btn btn-sm btn-link p-0"}, showDenied ? "Hide them" : "Show");
+            toggle.addEventListener("click", () => { showDenied = !showDenied; drawList(); });
+            list.append(el("p", {className: "small text-body-secondary", dataset: {commandDenied: String(denied.length)}},
+                denied.length + (denied.length === 1 ? " more command that you may not run" : " more commands that you may not run")
+                + (kindsOf && Object.keys(kindsOf).length ? " on these targets" : "") + ": ", toggle));
+        }
+        if (!listed.length) {
             list.append(el("p", {className: "small text-body-secondary"}, needle
-                ? "No command fits “" + search.value.trim() + "”." : "No command fits these targets."));
+                ? "No command fits “" + search.value.trim() + "”."
+                : shown.length ? "You may run none of the commands that fit these targets." : "No command fits these targets."));
             return;
         }
         let heading = null;
-        for (const command of shown) {
+        for (const command of listed) {
             const head = needle || !wanted || wanted.startsWith("category:")
                 ? section(command) : (command.group || "other");
             if (head !== heading) {
@@ -122,6 +152,13 @@ if (dialog) {
                 list.append(el("h3", {className: "mast-command-group"}, head));
             }
             const summary = command.doc.split("\n")[0];
+            if (!allowed(command)) {
+                list.append(el("div", {className: "mast-command-item mast-command-denied", dataset: {command: command.id}},
+                    el("span", {className: "mast-command-name"}, command.name,
+                       el("span", {className: "badge text-bg-secondary ms-2", dataset: {icon: "slash", term: "not allowed"}}, "not allowed")),
+                    el("span", {className: "mast-command-doc"}, "It needs: ", el("code", {className: "user-select-all"}, command.command_line || command.path))));
+                continue;
+            }
             const item = el("button", {type: "button", className: "mast-command-item", dataset: {command: command.id}},
                 el("span", {className: "mast-command-name"}, command.name,
                    command.effect === "read" ? null : el("span", {className: "badge text-bg-warning ms-2", dataset: {icon: "pencil"}}, "changes")),
@@ -137,7 +174,7 @@ if (dialog) {
         picker.hidden = false;
         back.classList.add("d-none");
         title.textContent = "Run a command";
-        const fitting = commands.filter(fits);
+        const fitting = commands.filter(fits).filter(allowed);
         const sections = [...new Set(fitting.map(section))];
         sectionSelect.replaceChildren(el("option", {value: ""}, "All sections"),
             ...(category ? [el("option", {value: "category:" + category}, "Every " + category + " command")] : []),
@@ -145,7 +182,7 @@ if (dialog) {
         sectionSelect.value = category ? "category:" + category : "";
         const names = kindsOf ? Object.keys(kindsOf) : [];
         fit.textContent = names.length
-            ? fitting.length + " commands take " + (names.length === 1 ? names[0] : "all of " + names.join(", ")) + "."
+            ? fitting.length + (fitting.length === 1 ? " command that you may run takes " : " commands that you may run take ") + (names.length === 1 ? names[0] : "all of " + names.join(", ")) + "."
             : "Add the targets in the bar above; the form of each command says what it needs.";
         drawList();
         search.focus();
@@ -210,10 +247,12 @@ if (dialog) {
         showError(errorBox, null);
         kindsOf = options.kinds || null;
         category = options.category || "";
+        showDenied = false;
         if (options.targets) targets.setAppliances(options.targets);
         modal.show();
         try {
-            await load();
+            await load(options.targets);
+            shownFor = (options.targets || []).join(",");
             if (options.job) {
                 const job = await api.get("/jobs/" + encodeURIComponent(options.job));
                 const command = commands.find((c) => c.id === job.command);
@@ -228,6 +267,23 @@ if (dialog) {
             showError(errorBox, error);
         }
     }
+
+    // Targets added to or taken from the bar while the list shows: decide
+    // again for them (the kinds of a target that was added are not known
+    // here, so the list keeps the kinds of those it was opened with)
+    targets.onChange(async () => {
+        const names = targets.appliances();
+        const key = names.join(",");
+        if (picker.hidden || commands === null || key === shownFor) return;
+        shownFor = key;
+        if (kindsOf) kindsOf = Object.fromEntries(Object.entries(kindsOf).filter(([name]) => names.includes(name)));
+        try {
+            await load(names);
+            showPicker();
+        } catch (error) {
+            showError(errorBox, error);
+        }
+    });
 
     back.addEventListener("click", showPicker);
     search.addEventListener("input", drawList);

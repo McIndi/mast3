@@ -202,9 +202,86 @@ def commands():
 
     Every command, with its options (see `mast.web.catalog`).
 
+    With `?targets=a,b` (names of targets and fleets), each command also
+    has `allowed`: whether the user may run it on all of them, and `rule`:
+    the rule that it needs, scoped to them
+    (`mast.permissions.relevant.commands_for`). Without targets,
+    `allowed` says whether some rule lets the user run it somewhere.
+
     Exposed at: `/api/v1/commands` via GET
     """
-    return flask.jsonify({"commands": catalog.all_commands()})
+    from mast.permissions import relevant
+    found = catalog.all_commands()
+    who = principal()
+    if who is None or getattr(who, "system", False):
+        return flask.jsonify({"commands": found})
+    names = [n for n in flask.request.args.get("targets", "").split(",")
+             if n.strip()]
+    visible = _visible_names(who)
+    names = [n.strip() for n in names
+             if visible is None or n.strip() in visible]
+    decided = relevant.commands_for(who.acts_for, names)
+    for item in found:
+        allowed, need = decided.get(item["id"], (True, None))
+        item["allowed"] = allowed
+        if need is not None:
+            item["rule"] = need.rule()
+            item["command_line"] = need.command_line()
+    return flask.jsonify({"commands": found})
+
+
+def _visible_names(who):
+    """The names of the targets and the fleets that `who` sees, or None
+    for all."""
+    from mast import permissions, registry
+    ids = permissions.visible_target_ids(who)
+    if ids is None:
+        return None
+    fleets = permissions.visible_fleet_ids(who) or set()
+    return {t.name for t in registry.list_targets() if t.id in ids} | {
+        f.name for f in registry.fleet_list() if f.id in fleets}
+
+
+def _relevant(what, name):
+    from mast import permissions
+    from mast.permissions import relevant
+    try:
+        needs = relevant.asked(principal(), what, name,
+                               flask.request.args.get("user") or None)
+    except permissions.UnknownName as exc:
+        return error(404, str(exc))
+    return flask.jsonify({what: name,
+                          "user": flask.request.args.get("user") or
+                          principal().acts_for,
+                          "permissions": [n.json() for n in needs]})
+
+
+@blueprint.get("/targets/<name>/permissions")
+def target_permissions(name):
+    """
+    _function_: `mast.web.api.target_permissions(name)`
+
+    What one can do with the target `name`, and for each thing the most
+    specific rule that allows it, the groups that grant it today, and
+    whether the user (or `?user=`, which needs `core.check-permission`)
+    may (`mast.permissions.relevant`). 404 for a target that the user
+    does not see.
+
+    Exposed at: `/api/v1/targets/<name>/permissions` via GET
+    """
+    return _relevant("target", name)
+
+
+@blueprint.get("/fleets/<name>/permissions")
+def fleet_permissions(name):
+    """
+    _function_: `mast.web.api.fleet_permissions(name)`
+
+    As `/targets/<name>/permissions`, for the fleet `name`.
+
+    Exposed at: `/api/v1/fleets/<name>/permissions` via GET
+    """
+    return _relevant("fleet", name)
 
 
 @blueprint.get("/commands/<command_id>")

@@ -61,6 +61,8 @@ PAGES = {
     "core.unpin-target": _TARGETS,
     "core.review-target": _TARGETS,
     "core.export-targets": "/admin/targets#migration",
+    "core.target-permissions": "/targets/<name>#permissions",
+    "core.fleet-permissions": "/fleets/<name>#permissions",
     # mast fleets
     "core.add-fleet": _FLEETS,
     "core.update-fleet": _FLEETS,

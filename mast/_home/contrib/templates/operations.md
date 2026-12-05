@@ -1443,6 +1443,26 @@ back only for those with `r` on its command on all of its targets (see
 "Who a job runs as, and who may read it"). The API has the same under `/api/v1/permission-sets`,
 `/api/v1/groups` and `/api/v1/permissions/check` (admins).
 
+**Which permission to grant.** To give someone one thing on one target
+or fleet, start from the target: its page has a **Permissions** view
+with each thing that one can do with it (see it in the lists, read its
+status and its crypto inventory, each command that takes its kind, its
+terminal, each stored credential bound to it), the most specific rule
+that allows it, the groups that grant it today, and whether you (or, for
+an admin, another user) may. Add the user to one of those groups, or
+copy the rule, as JSON for the editor of Admin → Permissions or as a
+line of `mast permissions add-rule`, and widen a segment to `*` to cover
+more (`mast/linux/*` for every Linux command). The command line has the
+same:
+
+    :::bash
+    ./mast targets permissions -n linux1 -u bob
+    ./mast fleets permissions -n lab -o json
+
+Run a command, in the web UI, lists only the commands that you may run
+on all of its targets; "Show" lists the others with the rule that each
+needs.
+
 ### Examples
 
 Each example is a file for `mast permissions add -n NAME -f FILE`. Put

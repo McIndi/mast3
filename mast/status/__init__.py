@@ -78,20 +78,8 @@ def readable_targets(principal):
     `mast/core/read-status` for the target. None for every target (MAST
     itself, or no principal).
     """
-    if principal is None or getattr(principal, "system", False):
-        return None
-    from mast import permissions, registry
-    user = principal.acts_for
-    rules = permissions.rules_of(user)
-    found = set()
-    for target in registry.list_targets():
-        try:
-            if permissions.decide(user, "r", READ_PATH, target.name,
-                                  rules).allowed:
-                found.add(target.id)
-        except permissions.InvalidRule:
-            pass
-    return found
+    from mast import permissions
+    return permissions.allowed_target_ids(principal, "r", READ_PATH)
 
 
 def current_principal():

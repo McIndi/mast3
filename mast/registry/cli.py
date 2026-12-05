@@ -20,10 +20,14 @@ given as `-s NAME=VALUE`.
 * `extend`, `set-extension`, `unextend`: The extensions of a target.
 * `trust`, `pin`, `unpin`, `review`: How the identity of each endpoint
 of a target is checked (see `mast.trust`).
+* `permissions`: What one can do with a target, the rule of each thing,
+the groups that grant it and whether a user may
+(`mast.permissions.relevant`).
 * `import`, `export`: The `hosts.conf`, `environments.conf` and
 `appliances.conf` of MAST 3.x.
 
-`mast fleets`: `add`, `update`, `set-members`, `remove`, `list`.
+`mast fleets`: `add`, `update`, `set-members`, `remove`, `list`,
+`permissions`.
 
 Whoever can run these on the MAST host can read the database, so they
 need no login; they are an admin.
@@ -274,6 +278,59 @@ def show(params: NameParams):
         # Not one that the user sees: as for a name that does not exist
         _fail("There is no target {}.".format(params.name))
     return Text(_show(target))
+
+
+class PermissionsParams(Params):
+    user: str | None = Option(
+        None, short="u", help="Say whether this user may do each thing. "
+                              "The default is you; another user needs "
+                              "what mast permissions check needs.")
+    output: Literal["table", "json"] = Option(
+        "table", short="o", help="table, or json for a program.")
+
+
+class TargetPermissions(NameParams, PermissionsParams):
+    pass
+
+
+def _permissions(what, params):
+    """The relevant permissions of a target or a fleet, as a table or
+    JSON (`mast.permissions.relevant`)."""
+    import json
+    from mast import permissions
+    from mast.jobs.auth import Forbidden, cli_principal
+    from mast.permissions import relevant
+    try:
+        needs = relevant.asked(cli_principal(), what, params.name,
+                               params.user)
+    except (permissions.PermissionError, Forbidden) as exc:
+        _fail(exc)
+    if params.output == "json":
+        return Text(json.dumps({what: params.name, "user": params.user,
+                                "permissions": [n.json() for n in needs]},
+                               indent=2))
+    decided = any(n.allowed is not None for n in needs)
+    columns = ("What", "Rule", "Granted by")
+    if decided:
+        columns += ("May",)
+    rows = []
+    for need in needs:
+        row = (need.action, need.command_line().split(" -p ", 1)[1],
+               " ".join(need.groups) or "no group")
+        if decided:
+            row += ("yes" if need.allowed else "no",)
+        rows.append(row)
+    return Table(columns, rows)
+
+
+@targets.command("permissions", effect="read", id="target-permissions")
+def target_permissions(params: TargetPermissions):
+    """Show what one can do with a target, and for each thing the most
+    specific rule that allows it (to add with mast permissions add-rule
+    -n SET -p ...), the groups that grant it today, and whether you (or
+    --user) may. Replace a segment of a path with * to cover more:
+    mast/linux/* for every Linux command."""
+    return _permissions("target", params)
 
 
 class Extend(NameParams):
@@ -613,6 +670,24 @@ def fleet_list(params: Params):
                  [(f.name, f.kind, "yes" if f.production else "",
                    " ".join(m for m in f.members if m in names),
                    f.description) for f in found])
+
+
+class FleetPermissions(FleetParams, PermissionsParams):
+    pass
+
+
+@fleets.command("permissions", effect="read", id="fleet-permissions")
+def fleet_permissions(params: FleetPermissions):
+    """Show what one can do with a fleet, as mast targets permissions
+    does for a target: each rule is scoped to the fleet, which covers
+    each of its targets."""
+    return _permissions("fleet", params)
+
+
+# Anyone may ask about a target or a fleet that they see; the function
+# checks that, and that only the checker may ask for another user
+targets.commands["permissions"].checks_itself = True
+fleets.commands["permissions"].checks_itself = True
 
 
 class Import(Params):

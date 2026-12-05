@@ -161,7 +161,8 @@ def _guard(page):
         if flask.request.path.startswith("/api/"):
             return flask.jsonify({"error": "This page needs {}.".format(
                 " or ".join(page.actions))}), 403
-        flask.abort(403)
+        flask.abort(403, description="The page {} needs one of: {}.".format(
+            page.title, ", ".join(page.actions)))
     return check
 
 

@@ -696,6 +696,9 @@ export const GLOSSARY = {
     "you": "This is you. You cannot change your own groups here: another admin can.",
     "service": "A service account: it logs in with a token, never a password.",
     "changes": "This command changes the targets, not only reads them.",
+    "perm:allowed": "Allowed: a rule of a group of this user allows it, and no rule denies it. Point at it for the rule.",
+    "perm:denied": "Not allowed: no rule of a group of this user allows it, or a rule denies it. Point at it for why.",
+    "not allowed": "You may not run this command on these targets. The rule that it needs is shown: an admin can add it to a permission set, or add you to a group that has it.",
     // The terminal
     "terminal:running": "A command runs in this shell now; its output comes below.",
     "connected": "The shell of this target is open.",

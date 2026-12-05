@@ -40,9 +40,12 @@ open MAST to plugins written by others.
     with thresholds of its own. The history is kept and charted for up
     to 400 days, and the history that DataPower kept before comes with
     it.
-    * You see the status of only the targets that you are allowed to
-    see, on the web GUI, the command line and the API, which are
-    documented.
+    * A fourth (4.0.0-rc4): you see only the targets and fleets that
+    you are allowed to see, and their status, on the web GUI, the
+    command line and the API, which are documented. The page of each
+    target and fleet says which permission gives each thing that one
+    can do with it, and which groups grant it today; Run a command
+    offers only what you may run.
     * Commands whose result is a download report a failure in their exit
     status.
 2. **An audit trail of the service** (needs step 1)
