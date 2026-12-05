@@ -134,17 +134,29 @@ class _Row(string.Formatter):
         return kwargs.get(field_name, ""), field_name
 
 
+def _one(formatter, value, row):
+    if not isinstance(value, str):
+        return value
+    try:
+        return formatter.vformat(value, (), row)
+    except (KeyError, ValueError):
+        return value
+
+
 def _filled(values, row):
     formatter = _Row()
     out = {}
     for key, value in (values or {}).items():
-        if isinstance(value, str):
-            try:
-                value = formatter.vformat(value, (), row)
-            except (KeyError, ValueError):
-                pass
-        out[key] = value
+        out[key] = ([_one(formatter, v, row) for v in value]
+                    if isinstance(value, list) else
+                    _one(formatter, value, row))
     return out
+
+
+def _fits(when, cells):
+    """Whether a row has the values that an action wants (`Action.when`)."""
+    return all(str(cells.get(key, "")) in {str(v) for v in values}
+               for key, values in (when or {}).items())
 
 
 def table(who, provider, name, names, query=""):
@@ -179,7 +191,8 @@ def table(who, provider, name, names, query=""):
                  for key, value in row.items()}
         mine = []
         for index, (action, allowed) in enumerate(actions):
-            if action.row and row.get("target") in allowed:
+            if action.row and row.get("target") in allowed and \
+                    _fits(action.when, cells):
                 mine.append({"index": index,
                              "values": _filled(action.values, cells)})
         rows.append({"target": row.get("target"), "cells": cells,

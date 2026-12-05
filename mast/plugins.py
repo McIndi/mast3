@@ -312,7 +312,7 @@ class Metric(object):
 class Action(object):
     """
     _class_: `mast.plugins.Action(command, label, values=None, row=False,
-    near=None)`
+    near=None, when=None)`
 
     A button next to the data of a `View` (or of a part of core's pages)
     that opens Run a command with `command` chosen, on the targets of
@@ -329,12 +329,16 @@ class Action(object):
     * `near`: For an action that is not in a view: the part of a page of
     core that it goes next to (`network.listening`, `network.routes`,
     `network.addresses`).
+    * `when`: For an action of a row: `{key: (values...)}`, the row gets
+    it only if the column `key` has one of the values (Unlock only on a
+    locked user). None: every row.
     """
     command: str
     label: str
     values: dict = None
     row: bool = False
     near: str = None
+    when: dict = None
 
 
 @dataclass(frozen=True)

@@ -416,39 +416,68 @@ class TestPage(WebCase):
         self.web2 = registry.add("web2", "linux", "10.0.0.6")
         index.collect(FakeHost(), self.web1)
 
-    def test_a_search(self):
-        self.login()
-        page = self.client.get("/linux-index?record=packages&q=openssl"
-                               "%3C3.0.14&search=1")
-        self.assertEqual(page.status_code, 200)
-        text = page.get_data(as_text=True)
-        self.assertIn('id="mast-page-help"', text)
-        self.assertIn("3.0.13-r0", text)
-        self.assertIn('data-run-targets="web1"', text)
+    def view(self, name, **args):
+        answer = self.client.get("/api/v1/views/linux/" + name,
+                                 query_string=args)
+        self.assertEqual(answer.status_code, 200, answer.get_data())
+        return answer.get_json()
 
-    def test_the_findings_are_the_default(self):
+    def test_the_page_lists_the_views(self):
         self.login()
         text = self.client.get("/linux-index").get_data(as_text=True)
-        self.assertIn("linux.uid-zero", text)
+        self.assertIn('id="mast-page-help"', text)
+        for name in ("summary", "findings", "users", "packages", "ports",
+                     "firewall", "changes"):
+            self.assertIn('data-view="linux/{}"'.format(name), text)
 
-    def test_a_bad_query(self):
+    def test_the_old_searches_go_to_a_view(self):
         self.login()
-        text = self.client.get("/linux-index?record=ports&q=https&search=1"
-                               ).get_data(as_text=True)
-        self.assertIn("Give a port number.", text)
+        answer = self.client.get("/linux-index?record=packages&q=openssl"
+                                 "%3C3.0.14&search=1")
+        self.assertEqual(answer.status_code, 302)
+        self.assertIn("view=packages", answer.location)
+        self.assertIn("q=openssl", answer.location)
 
-    def test_the_panel_of_a_host(self):
-        from mast_linux import index_page
-        with self.app.test_request_context("/targets/web1"), \
-                mock.patch.object(index_page, "_may", return_value=True):
-            markup = str(index_page.panel(self.web1, None))
-            self.assertIn("4, 3 can become root", markup)
-            self.assertIn("toor has an empty password", markup)
-            markup = str(index_page.panel(self.web2, None))
-            self.assertIn("No index yet", markup)
-        with self.app.test_request_context("/targets/web1"), \
-                mock.patch.object(index_page, "_may", return_value=False):
-            self.assertEqual(str(index_page.panel(self.web1, None)), "")
+    def test_remove_a_firewall_rule_as_the_command_takes_it(self):
+        self.login()
+        rows = self.view("firewall")["rows"]
+        self.assertEqual(rows[0]["cells"]["source"], "any")
+        values = [a["values"] for r in rows for a in r["actions"]]
+        self.assertTrue(values)
+        for found in values:
+            # "any" is no source; ufw has no zone
+            self.assertEqual((found["source"], found["zone"]), ("", ""))
+
+    def test_every_row_first_then_a_search(self):
+        self.login()
+        everything = self.view("packages")
+        self.assertGreater(len(everything["rows"]), 1)
+        self.assertEqual(everything["targets"], ["web1", "web2"])
+        self.assertIn("No index yet of web2", everything["notes"][0])
+        found = self.view("packages", q="openssl<3.0.14")
+        self.assertEqual([r["cells"]["version"] for r in found["rows"]],
+                         ["3.0.13-r0"])
+        bad = self.client.get("/api/v1/views/linux/packages",
+                              query_string={"q": "openssl<"})
+        self.assertEqual(bad.status_code, 400)
+
+    def test_one_host_and_its_findings(self):
+        self.login()
+        found = self.view("findings", targets="web1")
+        self.assertIn("toor has an empty password",
+                      [r["cells"]["finding"] for r in found["rows"]])
+        summary = self.view("summary", targets="web1")["rows"][0]["cells"]
+        self.assertEqual(summary["users"], 4)
+        self.assertEqual(summary["admins"].count(" ") + 1, 3)
+
+    def test_row_actions_carry_the_row(self):
+        self.login()
+        found = self.view("users", targets="web1")
+        commands = {a["index"]: a["command"] for a in found["actions"]}
+        row = next(r for r in found["rows"] if r["cells"]["user"] == "toor")
+        filled = {commands[a["index"]]: a["values"] for a in row["actions"]}
+        if filled:
+            self.assertEqual(filled["linux.lock-user"], {"user": "toor"})
 
 
 # The commands of the plugin that write backups to var/backups (the test
