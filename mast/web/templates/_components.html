@@ -72,6 +72,25 @@
 {% if iso %}<mast-time datetime="{{ iso }}">{{ iso }}</mast-time>{% else %}<span class="text-body-secondary">{{ empty }}</span>{% endif %}
 {%- endmacro %}
 
+{#- The name of a thing, as a link to its page: a target, a fleet, a job
+    (its first 8 characters), a command, a credential, a schedule, a user,
+    a group or a set (mast.web.refs has the addresses). For a user who may
+    not open that page, the name is plain text. label: other text. The
+    scripts have the same in ref(kind, name) of components.js. -#}
+{% macro ref(kind, name, label=none) -%}
+{%- if name -%}
+{%- set href = ref_url(kind, name) -%}
+{%- set text = label if label is not none else (name[:8] if kind == "job" else name) -%}
+{%- if href %}<a class="mast-ref mast-ref-{{ kind }}" href="{{ href }}"{% if kind == "job" %} title="Job {{ name }}"{% endif %}>{{ text }}</a>
+{%- else %}<span class="mast-ref mast-ref-{{ kind }}">{{ text }}</span>{% endif -%}
+{%- else %}<span class="text-body-secondary">—</span>{%- endif -%}
+{%- endmacro %}
+
+{#- Several names of one kind, joined with ", " -#}
+{% macro refs(kind, names, empty="—") -%}
+{%- for name in names %}{{ ref(kind, name) }}{% if not loop.last %}, {% endif %}{% else %}<span class="text-body-secondary">{{ empty }}</span>{% endfor -%}
+{%- endmacro %}
+
 {#- The health of a target: ok, warn, critical, unreachable or unknown -#}
 {% macro health(value) -%}
 <span class="badge mast-health-{{ value }}">{{ value }}</span>

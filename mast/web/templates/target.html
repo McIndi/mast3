@@ -5,10 +5,10 @@
 {% block content %}
 {% set kind = (row.kind if row else status.kind) %}
 {% set fleets = (row.fleets if row else status.fleets) %}
-{% set after %}{% if status %}{{ ui.health(status.health) }} {% endif %}<span class="small text-body-secondary">{{ kind }}{% if fleets %} · {{ fleets|join(", ") }}{% endif %}</span>{% endset %}
+{% set after %}{% if status %}{{ ui.health(status.health) }} {% endif %}<span class="small text-body-secondary">{{ kind }}{% if fleets %} · {{ ui.refs("fleet", fleets) }}{% endif %}</span>{% endset %}
 <div data-target="{{ name }}">
 {% call ui.page_header(name, crumbs=[("Targets", "/targets")], after_title=after) %}
-    <a class="btn btn-sm btn-outline-secondary" href="/jobs?appliance={{ name|urlencode }}">Jobs</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/jobs?target={{ name|urlencode }}">Jobs</a>
     {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ name }}" data-run-kinds="{{ (row.is_a if row else [kind])|join(' ') }}">Run a command</button>{% endif %}
     {% if nav_pages|selectattr("name", "equalto", "admin")|list %}<a class="btn btn-sm btn-outline-secondary" href="/admin/targets?targets.q={{ name|urlencode }}">Edit</a>{% endif %}
 {% endcall %}
@@ -25,7 +25,7 @@
     {% endif %}
     {% if status %}
     {% if status.reasons %}{% call ui.fact("Why") %}{{ status.reasons|join("; ") }}{% endcall %}{% endif %}
-    {% call ui.fact("Polled") %}{{ ui.time(status.collected_at) }}{% if status.polled_by %} <span class="text-body-secondary">by {{ status.polled_by }}, every {{ status.every_minutes }} min{% if status.credential %}, with {{ status.credential }}{% endif %}</span>{% endif %}{% endcall %}
+    {% call ui.fact("Polled") %}{{ ui.time(status.collected_at) }}{% if status.polled_by %} <span class="text-body-secondary">by {{ ui.ref("fleet", status.polled_by) }}, every {{ status.every_minutes }} min{% if status.credential %}, with {{ ui.ref("credential", status.credential) }}{% endif %}</span>{% endif %}{% endcall %}
     {% if status.last_ok_at and status.last_ok_at != status.collected_at %}{% call ui.fact("Last read") %}{{ ui.time(status.last_ok_at) }}{% endcall %}{% endif %}
     {% if status.crypto %}{% call ui.fact("Crypto posture") %}{{ ui.posture(status.crypto) }}{% endcall %}{% endif %}
     {% for fact_name, value in (status.facts or {})|dictsort %}{% call ui.fact(fact_name) %}{{ value }}{% endcall %}{% endfor %}

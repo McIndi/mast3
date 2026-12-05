@@ -1,7 +1,7 @@
 // Admin -> Schedules: the scheduled jobs (/api/v1/schedules). The parameters
 // of the command come from the same form as in the command dialog; the
 // appliances and the stored credential come from the target bar.
-import {api, el, showError, when, time} from "./api.js";
+import {api, el, ref, showError, submitter, when, time} from "./api.js";
 import {buildForm} from "./forms.js";
 import * as targets from "./targets.js";
 
@@ -158,12 +158,12 @@ function scheduleRow(schedule) {
         }),
     ];
     const last = schedule.last_job_id
-        ? el("a", {href: "/jobs/" + schedule.last_job_id}, time(schedule.last_fired_at))
+        ? el("a", {className: "mast-ref mast-ref-job", href: "/jobs/" + encodeURIComponent(schedule.last_job_id), title: "Job " + schedule.last_job_id}, time(schedule.last_fired_at))
         : time(schedule.last_fired_at);
     return el("tr", {},
         el("td", {}, schedule.name, schedule.description ? el("div", {className: "form-text"}, schedule.description) : null),
-        el("td", {}, el("code", {className: "small"}, schedule.command)),
-        el("td", {className: "small"}, schedule.run_as || schedule.created_by),
+        el("td", {}, ref("command", schedule.command)),
+        el("td", {className: "small"}, submitter(schedule.run_as || schedule.created_by)),
         el("td", {className: "text-nowrap"}, el("code", {className: "small"}, schedule.cron)),
         el("td", {className: "small"}, schedule.enabled ? utc(schedule.next_run) : ""),
         el("td", {className: "small"}, last),

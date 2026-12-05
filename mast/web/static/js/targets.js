@@ -17,7 +17,7 @@
 // credentials (POST /api/v1/connectivity: a passive job of the test of
 // each kind, SOMA and SSH for an appliance, SSH for a Linux host), and
 // shows the answer by each name.
-import {api, el} from "./api.js";
+import {api, el, ref} from "./api.js";
 
 const KEY = "mast.targets";
 const CREDENTIAL_KEY = "mast.credential";
@@ -231,7 +231,7 @@ async function testConnectivity() {
         status.replaceChildren(failed ? failed + " of " + answer.rows.length + " could not log in to everything (hover for why). "
                                       : "All could log in. ",
                                ...answer.job_ids.flatMap((id, n) => [n ? ", " : "",
-                                   el("a", {href: "/jobs/" + encodeURIComponent(id)}, answer.job_ids.length > 1 ? "job " + (n + 1) : "The job")]));
+                                   ref("job", id, answer.job_ids.length > 1 ? "job " + (n + 1) : "The job")]));
     } catch (error) {
         status.classList.add("text-danger");
         status.textContent = error.message;

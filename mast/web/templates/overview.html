@@ -24,7 +24,7 @@
         {% call ui.table(["Target", "Health", "Why", "Updated"], sortable=false) %}
             {% for row in attention %}
             <tr>
-                <td><a class="font-monospace" href="/targets/{{ row.name|urlencode }}">{{ row.name }}</a></td>
+                <td>{{ ui.ref("target", row.name) }}</td>
                 <td>{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
                 <td class="small">{{ row.reasons|join("; ") or row.errors|join("; ") }}</td>
                 <td class="small">{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(row.last_collection or row.polled_at) }}</td>
@@ -40,7 +40,7 @@
         {% if jobs.active %}
         {% call ui.table(["Job", "Status", "Command", "Since"], sortable=false) %}
             {% for job in jobs.active %}
-            <tr><td><a href="/jobs/{{ job.id }}"><code>{{ job.id[:8] }}</code></a></td><td><span class="badge text-bg-{{ 'primary' if job.status == 'running' else 'secondary' }}">{{ job.status }}</span></td><td class="small">{{ job.command }}</td><td class="small">{{ ui.time(job.started_at or job.created_at) }}</td></tr>
+            <tr><td>{{ ui.ref("job", job.id) }}</td><td><span class="badge text-bg-{{ 'primary' if job.status == 'running' else 'secondary' }}">{{ job.status }}</span></td><td class="small">{{ ui.ref("command", job.command) }}</td><td class="small">{{ ui.time(job.started_at or job.created_at) }}</td></tr>
             {% endfor %}
         {% endcall %}
         {% else %}<p class="text-body-secondary mb-0">No job runs or waits.</p>{% endif %}
@@ -50,7 +50,7 @@
         {% if jobs.failed %}
         {% call ui.table(["Job", "Status", "Command", "Finished"], sortable=false) %}
             {% for job in jobs.failed %}
-            <tr><td><a href="/jobs/{{ job.id }}"><code>{{ job.id[:8] }}</code></a></td><td><span class="badge text-bg-{{ 'warning' if job.status == 'partial' else 'danger' }}">{{ job.status }}</span></td><td class="small">{{ job.command }}</td><td class="small">{{ ui.time(job.finished_at or job.created_at) }}</td></tr>
+            <tr><td>{{ ui.ref("job", job.id) }}</td><td><span class="badge text-bg-{{ 'warning' if job.status == 'partial' else 'danger' }}">{{ job.status }}</span></td><td class="small">{{ ui.ref("command", job.command) }}</td><td class="small">{{ ui.time(job.finished_at or job.created_at) }}</td></tr>
             {% endfor %}
         {% endcall %}
         {% else %}<p class="text-body-secondary mb-0">No job failed.</p>{% endif %}
@@ -62,7 +62,7 @@
         {% if expiring %}
         {% call ui.table(["Target", "Certificate", "Expires"], sortable=false) %}
             {% for item in expiring %}
-            <tr><td><a class="font-monospace" href="/targets/{{ item.target|urlencode }}">{{ item.target }}</a></td><td class="small">{{ item.name }}{% if item.domain %} <span class="text-body-secondary">({{ item.domain }})</span>{% endif %}</td><td class="small{% if item.expired %} text-danger{% endif %}">{{ ui.time(item.not_after) }}</td></tr>
+            <tr><td>{{ ui.ref("target", item.target) }}</td><td class="small">{{ item.name }}{% if item.domain %} <span class="text-body-secondary">({{ item.domain }})</span>{% endif %}</td><td class="small{% if item.expired %} text-danger{% endif %}">{{ ui.time(item.not_after) }}</td></tr>
             {% endfor %}
         {% endcall %}
         {% else %}<p class="text-body-secondary mb-0">None that you may see.</p>{% endif %}

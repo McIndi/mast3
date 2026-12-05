@@ -52,14 +52,14 @@
                  body='data-target-rows data-refresh="target-rows"' ~ (' data-history' if may_history else ''), name="targets", filter=true, selectable=selectable) %}
     {% for row in rows %}
     <tr data-target="{{ row.name }}" data-health="{{ row.health or '' }}" data-fleets="{{ row.fleets|join(' ') }}" data-is-a="{{ row.is_a|join(' ') }}">
-        <td><a href="/targets/{{ row.name|urlencode }}" class="font-monospace">{{ row.name }}</a></td>
+        <td>{{ ui.ref("target", row.name) }}</td>
         <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{% if row.health %}{{ ui.health(row.health) }}{% elif row.status_hidden %}<span class="text-body-secondary" title="You may not read its status">—</span>{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
         <td class="small">{{ row.reasons|join("; ") }}</td>
         <td class="small">{{ row.readings }}{% for item in row.plugins %}{% if row.readings or not loop.first %}<br>{% endif %}<span class="text-body-secondary">{{ item.provider }}:</span> {{ item.summary or "" }}{% endfor %}</td>
         <td class="mast-spark-cell"{% if row.chart and row.polled_at %} data-spark='{{ row.chart|tojson }}'{% endif %}></td>
         <td data-sort="{{ row.crypto.score if row.crypto else -1 }}">{{ ui.posture(row.crypto) }}</td>
         <td>{{ row.kind }}{% if row.extensions %} <span class="small text-body-secondary">+ {{ row.extensions|join(", ") }}</span>{% endif %}</td>
-        <td class="small">{{ row.fleets|join(", ") or "—" }}</td>
+        <td class="small">{{ ui.refs("fleet", row.fleets) }}</td>
         {% set updated = row.last_collection or row.polled_at %}
         <td class="small" data-freshness="{{ row.freshness or '' }}">{% if not updated and row.status_hidden %}<span class="text-body-secondary" title="You may not read its status">—</span>{% else %}{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(updated) }}{% endif %}</td>
         <td class="small text-danger">{% for error in row.errors %}<div>{{ error }}</div>{% endfor %}</td>

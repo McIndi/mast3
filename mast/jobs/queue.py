@@ -650,8 +650,10 @@ def _filtered(query, status=None, submitted_by=None, command=None,
     if command is not None:
         query = query.where(Job.command == command)
     if appliance is not None:
+        # One name, or any of a list of names (the members of a fleet)
+        names = [appliance] if isinstance(appliance, str) else list(appliance)
         query = query.where(Job.id.in_(
-            select(JobTarget.job_id).where(JobTarget.appliance == appliance)))
+            select(JobTarget.job_id).where(JobTarget.appliance.in_(names))))
     if before is not None:
         query = query.where(Job.created_at < before)
     if parent_id is not None:
@@ -680,7 +682,8 @@ def list_jobs(status=None, limit=50, principal=SYSTEM, submitted_by=None,
 
     * `submitted_by`: The name of the principal that submitted them.
     * `command`: The id of their command.
-    * `appliance`: An appliance that they talk to.
+    * `appliance`: An appliance that they talk to, or a list of names:
+    any of them.
     * `before`: Only jobs made before this time (a `datetime`), to
     page through older jobs.
     * `parent_id`: Only the child jobs of this job.

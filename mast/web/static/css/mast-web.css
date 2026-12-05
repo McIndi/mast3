@@ -235,3 +235,13 @@ a.mast-stat:hover { background-color: var(--bs-tertiary-bg); }
     border-radius: 0.25rem; padding: 0.25rem 0.5rem; white-space: nowrap;
     box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.15);
 }
+
+/* The name of a thing, as a link to its page (ui.ref, ref() of
+   components.js): identifiers in a monospace face, links without an
+   underline until they are pointed at, so that a table full of names
+   stays calm */
+.mast-ref-target, .mast-ref-job, .mast-ref-command { font-family: var(--bs-font-monospace); font-size: 0.95em; }
+a.mast-ref { text-decoration: none; }
+a.mast-ref:hover, a.mast-ref:focus-visible { text-decoration: underline; }
+.mast-chip { font-weight: 500; font-size: 0.8125rem; }
+.mast-chip .btn-close { font-size: 0.55rem; }

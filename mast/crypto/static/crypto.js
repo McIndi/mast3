@@ -3,7 +3,7 @@
 // the address (#findings), so a link can open one. Every value is put in
 // the page as text, never as HTML, and the charts are inline SVG, so the
 // page needs no inline style.
-import {api, el, showError, when} from "/static/js/api.js";
+import {api, el, ref, refs, showError, when} from "/static/js/api.js";
 
 const errorBox = document.querySelector("[data-error]");
 const updated = document.querySelector("[data-updated]");
@@ -70,6 +70,14 @@ for (const tab of document.querySelectorAll("[data-tab]")) {
     tab.addEventListener("click", () => show(tab.dataset.tab, true));
 }
 window.addEventListener("hashchange", () => show(window.location.hash.slice(1), false));
+
+// The Findings view, of one target
+function findingsOf(name, pack) {
+    q("[data-f-appliance]").value = name;
+    if (pack !== undefined) q("[data-f-pack]").value = pack;
+    show("findings", true);
+    if (findingsAnswer) drawFindings();
+}
 
 function failed(error) {
     showError(errorBox, error);
@@ -216,7 +224,7 @@ function showRunForm(answer) {
                                      disabled: !names.length, "aria-label": "Stored credential for " + target.name},
             el("option", {value: ""}, names.length ? "Do not read it now" : "None is bound to it"),
             ...names.map((name) => el("option", {value: name, selected: name === chosen}, name)));
-        return el("tr", {}, el("td", {}, target.name), el("td", {className: "text-body-secondary"}, target.kind || ""),
+        return el("tr", {}, el("td", {}, ref("target", target.name)), el("td", {className: "text-body-secondary"}, target.kind || ""),
                   el("td", {}, select));
     }));
     details.dataset.drawn = "yes";
@@ -253,7 +261,7 @@ q("[data-run-form]").addEventListener("submit", async (event) => {
         showError(errorBox, null);
         q("[data-run-text]").replaceChildren("Started " + answer.job_ids.length + " jobs, one for each credential: ",
             ...answer.job_ids.flatMap((id, index) => [index ? ", " : "",
-                el("a", {href: "/jobs/" + encodeURIComponent(id)}, el("code", {}, id.slice(0, 8)))]), ".");
+                ref("job", id)]), ".");
     } catch (error) {
         failed(error);
     }
@@ -300,16 +308,17 @@ async function loadOverview() {
         body.append(el("tr", {}, el("td", {colSpan: 5, className: "text-body-secondary"}, "No targets.")));
     }
     for (const appliance of sorted) {
-        const name = el("button", {type: "button", className: "btn btn-link btn-sm p-0"}, appliance.name);
-        name.addEventListener("click", () => {
-            q("[data-f-appliance]").value = appliance.name;
-            show("findings", true);
-            if (findingsAnswer) drawFindings();
-        });
+        // The name opens the target; its findings open the Findings view
+        // of that target
+        const found = el("button", {type: "button", className: "btn btn-link btn-sm p-0 text-start text-decoration-none",
+                                    title: "The findings of " + appliance.name},
+                         counts(appliance.posture && appliance.posture.counts));
+        found.addEventListener("click", () => findingsOf(appliance.name));
         body.append(el("tr", {},
-            el("td", {}, name, ...appliance.environments.map((e) => el("span", {className: "badge text-bg-light ms-1"}, e))),
+            el("td", {}, ref("target", appliance.name), appliance.environments.length ? " " : "",
+               el("span", {className: "small text-body-secondary"}, refs("fleet", appliance.environments, ""))),
             el("td", {}, scoreCell(appliance.posture)),
-            el("td", {}, counts(appliance.posture && appliance.posture.counts)),
+            el("td", {}, found),
             el("td", {}, expiryCell(appliance.posture, answer.now)),
             el("td", {}, lastCell(appliance))));
     }
@@ -320,7 +329,7 @@ async function loadOverview() {
         const link = el("button", {type: "button", className: "btn btn-link btn-sm p-0 text-start"}, item.name);
         link.addEventListener("click", () => openObject(item.asset_id));
         soonest.append(el("li", {}, el("span", {className: daysFrom(item.not_after, answer.now) < 0 ? "text-danger" : ""},
-            day(item.not_after)), " · ", item.appliance, " / ", item.domain, " / ", link,
+            day(item.not_after)), " · ", ref("target", item.appliance), " / ", item.domain, " / ", link,
             item.state === "disabled" ? el("span", {className: "text-body-secondary"}, " (disabled)") : ""));
     }
     if (!answer.expiring.length) {
@@ -359,13 +368,9 @@ function drawReadiness(items) {
     }
     const list = el("ul", {className: "list-unstyled small mb-0"});
     for (const item of items) {
-        const name = el("button", {type: "button", className: "btn btn-link btn-sm p-0 fw-semibold"}, item.appliance);
-        name.addEventListener("click", () => {
-            q("[data-f-appliance]").value = item.appliance;
-            q("[data-f-pack]").value = "pqc";
-            show("findings", true);
-            if (findingsAnswer) drawFindings();
-        });
+        const pqcFindings = el("button", {type: "button", className: "btn btn-link btn-sm p-0 ms-2"}, "PQC findings");
+        pqcFindings.addEventListener("click", () => findingsOf(item.appliance, "pqc"));
+        const name = el("div", {}, el("strong", {}, ref("target", item.appliance)), pqcFindings);
         const firmwareTone = item.support === "control" ? "text-success"
             : item.support === "none" ? "text-danger" : "text-warning-emphasis";
         const profiles = item.profiles;
@@ -424,7 +429,7 @@ function drawInventory() {
         const expires = row.not_after ? el("span", {className: daysFrom(row.not_after, now) < 30 ? "text-danger" : ""},
             day(row.not_after)) : "";
         body.append(el("tr", {},
-            el("td", {}, row.appliance || ""), el("td", {}, row.domain), el("td", {}, row.class),
+            el("td", {}, ref("target", row.appliance)), el("td", {}, row.domain), el("td", {}, row.class),
             el("td", {className: "mast-cell"}, name),
             el("td", {}, row.state === "disabled" ? el("span", {className: "badge text-bg-secondary"}, "disabled") : (row.state || "")),
             el("td", {className: "mast-cell"}, row.detail || ""), el("td", {}, expires), el("td", {}, used),
@@ -479,7 +484,7 @@ function tree(nodes) {
 function facts(pairs) {
     return el("dl", {className: "row small mb-2"}, ...pairs.filter(([, v]) => v !== null && v !== undefined && v !== "")
         .flatMap(([name, value]) => [el("dt", {className: "col-sm-3 fw-normal text-body-secondary"}, name),
-                                     el("dd", {className: "col-sm-9 mb-1 mast-cell"}, String(value))]));
+                                     el("dd", {className: "col-sm-9 mb-1 mast-cell"}, value instanceof Node ? value : String(value))]));
 }
 
 function findingItem(finding) {
@@ -502,7 +507,7 @@ async function openObject(id) {
     }
     q("[data-o-title]").textContent = item.class + " " + item.name;
     const missing = Object.entries(item.facts_missing || {}).map(([fact, why]) => fact + " (" + why + ")").join(", ");
-    const parts = [facts([["Target", item.appliance], ["Domain", item.domain], ["Role", item.role],
+    const parts = [facts([["Target", item.appliance ? ref("target", item.appliance) : null], ["Domain", item.domain], ["Role", item.role],
                           ["State", item.state + (item.state_reason ? ": " + item.state_reason : "")],
                           ["Listens on", item.listen],
                           ["Listening", item.listening === undefined ? null
@@ -605,7 +610,7 @@ function drawFindings() {
                 actions.push(add);
             }
             body.append(el("tr", {className: finding.exception ? "text-body-secondary" : ""},
-                el("td", {}, badge(finding.severity)), el("td", {}, finding.appliance || "—"),
+                el("td", {}, badge(finding.severity)), el("td", {}, ref("target", finding.appliance)),
                 el("td", {className: "mast-cell mast-subject"}, subject),
                 el("td", {className: "mast-cell"}, finding.message,
                    finding.exception ? el("div", {className: "small"}, "Accepted until " + day(finding.exception.expires_at) +
@@ -638,10 +643,10 @@ async function loadExceptions() {
         body.append(el("tr", {}, el("td", {colSpan: 8, className: "text-body-secondary"}, "None.")));
     }
     for (const item of answer.exceptions) {
-        const cells = [el("td", {}, item.rule_id), el("td", {}, item.appliance || "every"), el("td", {}, item.domain || "every"),
+        const cells = [el("td", {}, item.rule_id), el("td", {}, item.appliance ? ref("target", item.appliance) : "every"), el("td", {}, item.domain || "every"),
             el("td", {}, el("code", {}, item.object_pattern)),
             el("td", {}, item.expired ? el("span", {className: "badge text-bg-secondary"}, "expired " + day(item.expires_at)) : day(item.expires_at)),
-            el("td", {className: "mast-cell"}, item.reason), el("td", {}, item.created_by)];
+            el("td", {className: "mast-cell"}, item.reason), el("td", {}, ref("user", item.created_by))];
         const actions = el("td", {});
         if (answer.may_manage) {
             const remove = el("button", {type: "button", className: "btn btn-sm btn-outline-danger"}, "Remove");
@@ -770,10 +775,10 @@ async function loadProbe() {
         const leaf = row.chain[0];
         const cert = leaf ? (leaf.subject || leaf.sha256.slice(0, 16)) + " · " +
             [leaf.key_alg, leaf.key_bits].filter(Boolean).join(" ") : "";
-        const job = row.job_id ? el("a", {href: "/jobs/" + encodeURIComponent(row.job_id)}, when(row.probed_at)) : when(row.probed_at);
+        const job = row.job_id ? ref("job", row.job_id, when(row.probed_at)) : when(row.probed_at);
         const reached = row.ok || Object.values(row.offers).some((v) => v === true);
         body.append(el("tr", {},
-            el("td", {}, row.appliance || "—"), el("td", {}, row.host + ":" + row.port),
+            el("td", {}, ref("target", row.appliance)), el("td", {}, row.host + ":" + row.port),
             el("td", {className: "mast-cell"}, el("div", {className: "mast-probe-wide"}, targetText(row.target))),
             el("td", {className: "mast-cell"}, el("div", {className: "mast-probe-wide"}, negotiated)),
             el("td", {}, reached ? el("span", {}, ...HYBRID.map((g) => offer(row, g)), offer(row, "MLKEM768")) : ""),
@@ -841,7 +846,7 @@ async function loadSnapshots() {
         };
         const findings = SEVERITIES.filter((s) => snapshot.findings[s]).map((s) =>
             el("span", {className: "badge me-1 " + SEVERITY_BADGES[s]}, snapshot.findings[s] + " " + s));
-        const job = snapshot.job_id ? el("a", {href: "/jobs/" + encodeURIComponent(snapshot.job_id)}, String(snapshot.id)) : String(snapshot.id);
+        const job = snapshot.job_id ? ref("job", snapshot.job_id, String(snapshot.id)) : String(snapshot.id);
         body.append(el("tr", {},
             el("td", {}, radio("from")), el("td", {}, radio("to")), el("td", {}, job),
             el("td", {}, when(snapshot.collected_at)),
