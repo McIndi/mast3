@@ -572,3 +572,18 @@ class TestFirewallWalk(unittest.TestCase):
         self.assertEqual(index._let_in(self.wall(["10.0.0.0/8"]), "tcp",
                                        443),
                          (False, "allowed from 10.0.0.0/8"))
+
+
+class TestViewActions(unittest.TestCase):
+
+    def test_actions_name_real_options(self):
+        from types import SimpleNamespace
+        from mast.cli.params import options
+        from mast.jobs import registry
+        from mast_linux import views
+        for view in views.VIEWS + (SimpleNamespace(actions=views.ACTIONS),):
+            for action in view.actions:
+                with self.subTest(action=action.command):
+                    command = registry.resolve(action.command)
+                    names = {s.name for s in options(command.model)}
+                    self.assertLessEqual(set(action.values or {}), names)

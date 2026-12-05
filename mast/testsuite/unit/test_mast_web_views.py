@@ -166,3 +166,17 @@ class TestWhen(ViewsCase):
                                     targets="dp1")
         self.assertEqual([bool(r["actions"]) for r in view["rows"]],
                          [False, True])
+
+
+class TestRequiresAPermission(ViewsCase):
+
+    def test_a_view_of_what_the_status_reads(self):
+        status_view = plugins.View(
+            name="items", title="Items", kinds=("device",), rows=VIEW.rows,
+            requires="r:mast/core/read-status")
+        with mock.patch.object(plugins, "views",
+                               return_value=[("conformance", status_view)]):
+            status, view = self.get("bob", "/api/v1/views/conformance/items")
+            self.assertEqual(view["targets"], ["dp1", "dp2"])
+            status, view = self.get("admin", "/api/v1/views/conformance/items")
+            self.assertEqual(view["targets"], ["dp1", "dp2", "dp3"])

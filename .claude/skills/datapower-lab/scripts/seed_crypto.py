@@ -251,6 +251,14 @@ def datapower_plan(name):
            _server_profile("web-server", "web-idcred",
                            ("TLSv1d2", "TLSv1d3"), MODERN),
            _https("web-https", 18443, "web-server"),
+           # A service, for the Services view of MAST: a loopback XML
+           # firewall
+           '<XMLFirewallService name="lab-echo"><mAdminState>enabled'
+           '</mAdminState><LocalAddress>0.0.0.0</LocalAddress>'
+           '<LocalPort>18080</LocalPort><Type>loopback-proxy</Type>'
+           '<XMLManager class="XMLManager">default</XMLManager>'
+           '<StylePolicy class="XMLFirewallStylePolicy">default'
+           '</StylePolicy></XMLFirewallService>',
            _key("soon-key", "soon.key"), _cert("soon-cert", "soon.crt")]
     if name == "dp1":
         files = common_files + [

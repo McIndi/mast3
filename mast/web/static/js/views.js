@@ -65,8 +65,20 @@ function draw(box, view, scope, single) {
         // may see it of; the server checked the action on them), not the
         // whole scope: a fleet may have members of other kinds
         const on = view.targets;
-        parts.push(el("div", {className: "d-flex flex-wrap gap-2 mb-2", dataset: {viewActions: ""}},
-                      ...top.map((a) => runButton(a, on, a.values, false))));
+        // The first few as buttons, the others in a menu
+        const shown = top.slice(0, 4).map((a) => runButton(a, on, a.values, false));
+        const rest = top.slice(4).map((a) => {
+            const item = runButton(a, on, a.values, false);
+            item.className = "dropdown-item small";
+            return el("li", {}, item);
+        });
+        if (rest.length) {
+            shown.push(el("div", {className: "dropdown"},
+                el("button", {type: "button", className: "btn btn-sm btn-outline-primary dropdown-toggle",
+                              dataset: {bsToggle: "dropdown"}, "aria-expanded": "false"}, "More"),
+                el("ul", {className: "dropdown-menu"}, ...rest)));
+        }
+        parts.push(el("div", {className: "d-flex flex-wrap gap-2 mb-2", dataset: {viewActions: ""}}, ...shown));
     }
     const headers = columns.map((c) => c.title);
     if (rowActions.length) headers.push("");
