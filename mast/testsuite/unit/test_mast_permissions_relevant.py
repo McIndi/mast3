@@ -224,6 +224,16 @@ class TestRelevant(PermissionsCase):
         anywhere = relevant.commands_for("bob", [])
         self.assertTrue(anywhere["conformance.list-items"][0])
         self.assertFalse(anywhere["conformance.add-item"][0])
+        # x and w of a command that changes, from two rules
+        self.user_in("add-items", [
+            {"path": "mast/conformance/add-item", "allow": ["x"],
+             "scope": LAB},
+            {"path": "mast/conformance/*", "allow": ["w"], "scope": LAB}],
+            "bob")
+        self.assertTrue(relevant.commands_for("bob", [])[
+            "conformance.add-item"][0])
+        self.assertTrue(relevant.commands_for("bob", ["dp1"])[
+            "conformance.add-item"][0])
 
     def test_may_run_any_counts_the_jobs_of_core(self):
         users.add("bob", PASSWORD, [])

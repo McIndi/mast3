@@ -91,7 +91,7 @@ function ruleList(rules) {
         for (const line of rest) line.hidden = !open;
         more.textContent = open ? "Fewer" : "+" + rest.length + " more";
     });
-    return [...lines.slice(0, SHOWN_RULES), more];
+    return [...lines, more];
 }
 
 function drawSets(sets) {
