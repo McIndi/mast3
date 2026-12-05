@@ -43,8 +43,10 @@ function draw(box, view, scope, single) {
     if (view.help) parts.push(el("p", {className: "small text-body-secondary mb-2"}, view.help));
     for (const note of view.notes) parts.push(el("p", {className: "small text-warning-emphasis mb-1"}, note));
     if (top.length) {
-        // On the scope as the page names it (a fleet stays a fleet)
-        const on = scope.length ? scope : view.targets;
+        // On the targets of the view (those it is about and that the user
+        // may see it of; the server checked the action on them), not the
+        // whole scope: a fleet may have members of other kinds
+        const on = view.targets;
         parts.push(el("div", {className: "d-flex flex-wrap gap-2 mb-2", dataset: {viewActions: ""}},
                       ...top.map((a) => runButton(a, on, a.values, false))));
     }
