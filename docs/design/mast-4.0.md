@@ -344,6 +344,7 @@ Snapshot storage, object relationships, certificates, findings, exceptions, post
 * Key files in the named certificate sources are inventoried by their metadata only (name, owner, group, mode and size), without being read. A key file that its owner does not keep to itself (readable by others than its owner and group, or by the user of MAST) is a finding. The contents of a key, its algorithm and its size, and where it is used are not known; the algorithm and size of the key of a certificate come from the certificate.
 * The effective TLS configuration and the service that owns an endpoint are reported as unknown unless they are directly established.
 * Out of scope for 4.0: arbitrary shell commands, sudo, package management, service control, general file browsing, reading private keys and certificate deployment. Reading keys on the host (`openssl pkey -pubout`, so that only the public key leaves it) needs sudo and waits for a later release (2026-11-29).
+* Changed on 2026-12-04 (`docs/design/mast-4.x-linux.md`, L6): the Linux plugin reaches the level of the DataPower plugin in 4.0, in 4.0.0-rc5 and rc6 (after the rc4 of step 16). Changes and root reads go through a root helper with a fixed table of operations and one sudoers rule, never an arbitrary command. The plugin gets files, accounts, services, packages, backups, the network, the firewall and a host index. Reading private keys stays out of scope.
 * Fixtures: non-privileged OpenSSH and NGINX containers with valid and expired certificates, weak keys, key files with safe and unsafe modes, malformed and unreadable sources, wrong credentials, host-key mismatches, missing tools and partial collection.
 
 **Done when:** a Linux-only installation uses the production plugin interfaces and the crypto framework, with fixtures that are all open source.
@@ -638,7 +639,8 @@ may; error pages in the layout of MAST; "target" in core's pages; the
 rules of a set in short, and a rule added with fields; a crawl of every
 page in a browser as each kind of user.
 
-**Release:** 4.0.0-rc4 has all of step 16. 4.0.0 is rc4 with the fixes
+**Release:** 4.0.0-rc4 has all of step 16. The Linux plugin follows in
+rc5 and rc6 (`mast-4.x-linux.md`, L6), and 4.0.0 is rc6 with the fixes
 that the demo needs, and no new feature.
 
 ## Open questions
