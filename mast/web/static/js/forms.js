@@ -199,7 +199,10 @@ function choicesControl(option, id, context) {
     const node = el("div", {}, select, text, el("div", {className: "d-flex align-items-baseline"}, note, refresh));
     return {node: node, read: () => {
         if (typed) {
-            const values = text.value.split(",").map((v) => v.trim()).filter(Boolean);
+            // A list that completes (data-complete-many) is separated by
+            // spaces or commas, as complete.js fills it
+            const values = text.value.split("completeMany" in text.dataset ? /[\s,]+/ : ",")
+                .map((v) => v.trim()).filter(Boolean);
             return many ? values : (values[0] || null);
         }
         return many ? [...select.selectedOptions].map((o) => o.value) : (select.value || null);
