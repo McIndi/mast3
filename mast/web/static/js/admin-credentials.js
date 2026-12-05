@@ -162,6 +162,7 @@ function testTargets(credential) {
 function openTest(credential) {
     testing = credential.name;
     usesPanel.classList.add("d-none");
+    auditPanel.classList.add("d-none");
     testPanel.querySelector("[data-test-title]").textContent = "Test " + credential.name;
     const select = testForm.elements.appliance;
     select.replaceChildren(...testTargets(credential).map((name) => el("option", {value: name}, name)));
@@ -206,8 +207,38 @@ testForm.addEventListener("submit", async (event) => {
 });
 testPanel.querySelector("[data-test-close]").addEventListener("click", () => { testPanel.classList.add("d-none"); conceal(testPanel); });
 
+// The panels of the drawer: one at a time
+function only(panel) {
+    for (const other of [testPanel, usesPanel, auditPanel]) other.classList.toggle("d-none", other !== panel);
+    reveal(panel);
+}
+
+// The audit trail of a credential (mast credentials audit)
+const auditPanel = document.querySelector("[data-audit-panel]");
+async function openAudit(credential) {
+    auditPanel.querySelector("[data-audit-title]").textContent = "Audit of " + credential.name;
+    const body = auditPanel.querySelector("[data-audit-rows]");
+    body.replaceChildren(el("tr", {}, el("td", {colSpan: 4, className: "text-body-secondary"}, "Loading…")));
+    only(auditPanel);
+    try {
+        const events = (await api.get("/credentials/" + encodeURIComponent(credential.name) + "/audit")).events;
+        body.replaceChildren(...(events.length ? events.map((event) => el("tr", {},
+            el("td", {className: "small"}, time(event.at)),
+            el("td", {}, ref("user", event.principal)),
+            el("td", {}, event.action),
+            el("td", {className: "small mast-cell"}, Object.entries(event.detail || {})
+                .map(([key, value]) => key + ": " + (Array.isArray(value) ? value.join(", ") : JSON.stringify(value))).join("\n"))))
+            : [el("tr", {}, el("td", {colSpan: 4, className: "text-body-secondary"}, "No changes recorded."))]));
+    } catch (error) {
+        body.replaceChildren();
+        showError(errorBox, error);
+    }
+}
+auditPanel.querySelector("[data-audit-close]").addEventListener("click", () => { auditPanel.classList.add("d-none"); conceal(auditPanel); });
+
 async function openUses(credential) {
     testPanel.classList.add("d-none");
+    auditPanel.classList.add("d-none");
     usesPanel.querySelector("[data-uses-title]").textContent = "Uses of " + credential.name;
     const body = usesPanel.querySelector("[data-use-rows]");
     body.replaceChildren();
@@ -246,6 +277,7 @@ function credentialRow(credential) {
     const buttons = [["Edit", "btn-outline-secondary", () => edit(credential)],
                      ["Test", "btn-outline-secondary", () => openTest(credential)],
                      ["Uses", "btn-outline-secondary", () => openUses(credential)],
+                     ["Audit", "btn-outline-secondary", () => openAudit(credential)],
                      ["Delete", "btn-outline-danger", () => {
                          if (window.confirm("Delete the credential " + credential.name +
                                             "? Queued jobs that use it will fail.")) {

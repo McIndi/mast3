@@ -6,7 +6,7 @@
 {% set help %}A user may do what the rules of the permission sets of their groups allow: <code>r</code> reads, <code>w</code> changes, <code>x</code> runs a command or uses a credential. A denial wins; with no rule that allows it, the answer is no. A rule for targets has a scope (all, some targets, or fleets). <code>mast permissions check</code> answers the same question on the command line.{% endset %}
 {{ ui.page_header("Permissions", crumbs=[("Admin", "/admin")], help=help) }}
 {{ ui.alerts() }}
-{% call ui.tabs([("check", "Check a user"), ("groups", "Groups"), ("sets", "Permission sets")], default="groups") %}
+{% call ui.tabs([("check", "Check a user"), ("effective", "Rules of a user"), ("groups", "Groups"), ("sets", "Permission sets")], default="groups") %}
 {% call ui.tab_panel("check") %}
 <p class="small text-body-secondary">Why may a user do something, or why not: the rules that decide.</p>
 <form class="row g-2 align-items-end" data-check-form autocomplete="off" novalidate>
@@ -32,6 +32,18 @@
     <div class="col-12 col-lg-2"><button class="btn btn-sm btn-primary w-100" type="submit">Check</button></div>
 </form>
 <div class="mt-2" data-check-answer aria-live="polite"></div>
+{% endcall %}
+
+{% call ui.tab_panel("effective") %}
+<p class="small text-body-secondary">Every rule that applies to a user: of each permission set of each of their groups. <code>mast permissions effective</code> shows the same.</p>
+<form class="row g-2 align-items-end mb-2" data-effective-form autocomplete="off" novalidate>
+    <div class="col-12 col-sm-6 col-lg-3">
+        <label class="form-label small" for="e-user">User</label>
+        <input class="form-control form-control-sm" id="e-user" name="user" required>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-2"><button class="btn btn-sm btn-primary w-100" type="submit">Show the rules</button></div>
+</form>
+<div data-effective-answer aria-live="polite"></div>
 {% endcall %}
 
 {% call ui.tab_panel("groups") %}

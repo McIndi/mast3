@@ -188,7 +188,17 @@ cancelEdit.addEventListener("click", () => { edit(null); conceal(form); });
 document.querySelector("[data-drawer-add]").addEventListener("click", () => { edit(null); reveal(form); });
 
 // The extensions of the target that is edited
+// The extension form adds one, until Edit of an extension fills it in
+function resetExtensionForm() {
+    delete extensionForm.dataset.update;
+    extensionForm.elements.kind.disabled = false;
+    extensionForm.elements.entry.readOnly = false;
+    extensionForm.elements.entry.value = "";
+    extensionForm.querySelector("[type=submit]").textContent = "Add the extension";
+}
+
 function showExtensions() {
+    resetExtensionForm();
     extensionsBox.classList.toggle("d-none", !editing);
     if (!editing) return;
     const target = targets.find((t) => t.name === editing.name) || editing;
@@ -202,9 +212,22 @@ function showExtensions() {
                     "Removed the extension " + extension.kind + ".");
             }
         });
+        // Edit: the form below takes its values, and saves them in place
+        // (mast targets set-extension)
+        const change = el("button", {type: "button", className: "btn btn-sm btn-link p-0 ms-2"}, "Edit");
+        change.addEventListener("click", () => {
+            extensionForm.elements.kind.value = extension.kind;
+            extensionForm.elements.entry.value = extension.entry || "";
+            extensionForm.dataset.update = "yes";
+            extensionForm.elements.kind.disabled = true;
+            extensionForm.elements.entry.readOnly = true;
+            attributeFields(extensionForm.querySelector("[data-extension-attributes]"), extension.kind, extension.attributes, "x");
+            extensionForm.querySelector("[type=submit]").textContent = "Save the extension";
+            extensionForm.scrollIntoView({behavior: "smooth", block: "nearest"});
+        });
         const values = Object.entries(extension.attributes).map(([k, v]) => k + "=" + v).join(", ");
         return el("li", {}, el("code", {}, extension.kind + (extension.entry ? " " + extension.entry : "")),
-                  values ? " " + values : null, remove);
+                  values ? " " + values : null, change, remove);
     }));
     if (!target.extensions.length) list.append(el("li", {className: "text-body-secondary"}, "None."));
     const choices = Object.values(kinds).filter((k) => k.extends && k.base === target.kind);
@@ -220,14 +243,17 @@ extensionForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!editing) return;
     const attributes = attributeValues(extensionForm.querySelector("[data-extension-attributes]"));
+    const update = extensionForm.dataset.update === "yes";
+    // A new extension: an attribute that is not given takes its default.
+    // A change: an empty one goes back to its default (null).
     for (const key of Object.keys(attributes)) {
-        if (attributes[key] === null) delete attributes[key];
+        if (attributes[key] === null && !update) delete attributes[key];
     }
     const data = {kind: extensionForm.elements.kind.value, entry: extensionForm.elements.entry.value.trim(),
-                  attributes: attributes};
+                  attributes: attributes, update: update};
     if (await act(api.post("/targets/" + encodeURIComponent(editing.name) + "/extensions", data),
-                  "Added the extension " + data.kind + " to " + editing.name + ".")) {
-        extensionForm.elements.entry.value = "";
+                  (update ? "Saved the extension " : "Added the extension ") + data.kind + " of " + editing.name + ".")) {
+        resetExtensionForm();
         showExtensions();
     }
 });

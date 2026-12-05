@@ -238,6 +238,48 @@ def delete_user(name):
     return "", 204
 
 
+@blueprint.get("/api/v1/tokens")
+def list_tokens():
+    """
+    _function_: `mast.web.pages.admin.list_tokens()`
+
+    The tokens of `mast login` and of the service accounts, never their
+    secrets: `?user=NAME` for one user, `?all=1` with those that were
+    revoked or have expired, as `mast users tokens` shows them.
+
+    Exposed at: `/api/v1/tokens` via GET
+    """
+    from mast.auth import tokens
+    _authorize("list-tokens")
+    args = flask.request.args
+    show_all = args.get("all") in ("1", "true")
+    found = [t for t in tokens.list_tokens(args.get("user") or None)
+             if show_all or t.active]
+    return flask.jsonify({"tokens": [t.json() for t in found]})
+
+
+@blueprint.delete("/api/v1/tokens/<int:token_id>")
+def revoke_token(token_id):
+    """
+    _function_: `mast.web.pages.admin.revoke_token(token_id)`
+
+    Revoke a token: whoever uses it is refused from now on. A new token
+    for a service account is made on the MAST host (`mast users
+    rotate-token`), never in the web UI, so that its secret goes only
+    to a file that the owner of the home can read.
+
+    Exposed at: `/api/v1/tokens/<id>` via DELETE
+    """
+    from mast.auth import tokens
+    _authorize("revoke-token")
+    try:
+        found = tokens.revoke(token_id)
+    except tokens.BadToken as exc:
+        return _error(404, str(exc))
+    _log("Revoked the token {} of {}".format(found.id, found.user))
+    return flask.jsonify(found.json())
+
+
 @blueprint.get("/admin/credentials")
 def credentials_page():
     """

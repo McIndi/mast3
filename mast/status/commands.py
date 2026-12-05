@@ -40,7 +40,7 @@ from mast.plugins import COLLECT_STATUS
 from mast.roots import CORE
 from mast.status import Login, current_principal, readable_targets
 
-__all__ = ["cli", "monitoring", "Collect", "collect", "list_status",
+__all__ = ["cli", "monitoring", "export_text", "Collect", "collect", "list_status",
            "show_status", "status_history", "export_status",
            "set_monitoring", "list_monitoring", "remove_monitoring",
            "COMMAND"]
@@ -593,14 +593,27 @@ def export_status(params: ExportParams):
     """Every poll of the targets whose status you may read, from --since,
 as JSON Lines or CSV: the target, when, whether it worked, and each
 value. For your own tools and archives."""
+    return Text(export_text(
+        _when(params.since), _when(params.until) if params.until else None,
+        _readable(), params.format))
+
+
+def export_text(since, until, readable, format):
+    """
+    _function_: `mast.status.commands.export_text(since, until, readable,
+    format)`
+
+    Every poll from `since` (to `until`, or now) of the targets whose
+    ids are in `readable` (None: all), as JSON Lines (`jsonl`) or CSV
+    (`csv`): what `mast status export` prints, and the web UI downloads.
+    """
     from mast.status import store
-    found = store.samples(_when(params.since), _readable(),
-                          _when(params.until) if params.until else None)
-    if params.format == "jsonl":
-        return Text("\n".join(json.dumps(
+    found = store.samples(since, readable, until)
+    if format == "jsonl":
+        return "\n".join(json.dumps(
             {"target": name, "at": at.isoformat(), "ok": ok,
              "values": values}, sort_keys=True)
-            for name, at, ok, values in found))
+            for name, at, ok, values in found)
     names = sorted({n for _, _, _, values in found for n in values})
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
@@ -608,7 +621,7 @@ value. For your own tools and archives."""
     for name, at, ok, values in found:
         writer.writerow([name, at.isoformat(), "1" if ok else "0"] + [
             "" if values.get(n) is None else values[n] for n in names])
-    return Text(out.getvalue().rstrip("\n"))
+    return out.getvalue().rstrip("\n")
 
 
 # mast monitoring: how each fleet is polled (mast.status.monitoring)

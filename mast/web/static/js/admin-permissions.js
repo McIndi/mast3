@@ -2,7 +2,7 @@
 // (/api/v1/groups, /api/v1/permission-sets), and why a user may or may
 // not do something (/api/v1/permissions/check), with the rules that
 // decide.
-import {api, el, ref, refs, showError, conceal, reveal} from "./api.js";
+import {api, dataTable, el, ref, refs, showError, conceal, reveal} from "./api.js";
 
 const errorBox = document.querySelector("[data-error]");
 const notice = document.querySelector("[data-notice]");
@@ -180,3 +180,46 @@ checkForm.addEventListener("submit", async (event) => {
 });
 
 load();
+
+// The rules of a user (mast permissions effective): of each set of each
+// of their groups. ?user=NAME#effective opens it for that user.
+const effectiveForm = document.querySelector("[data-effective-form]");
+const effectiveAnswer = document.querySelector("[data-effective-answer]");
+
+async function showEffective(user) {
+    effectiveAnswer.replaceChildren(el("p", {className: "small text-body-secondary"}, "Loading…"));
+    try {
+        const answer = await api.get("/users/" + encodeURIComponent(user) + "/permissions");
+        const head = el("p", {className: "small mb-2"}, ref("user", answer.user), " is in ",
+            answer.groups.length ? refs("group", answer.groups) : "no group", ".");
+        if (!answer.rules.length) {
+            effectiveAnswer.replaceChildren(head, el("p", {className: "small text-body-secondary"},
+                "No rule applies: they may do nothing that needs a permission."));
+            return;
+        }
+        const table = dataTable(["Set", "Groups", "Rule", "What"], {name: "effective", filter: true});
+        table.querySelector("tbody").append(...answer.rules.map((match) => el("tr", {},
+            el("td", {}, ref("set", match.set)), el("td", {}, refs("group", match.groups)),
+            el("td", {}, String(match.index + 1)),
+            el("td", {className: "small font-monospace"}, ruleText(match.rule)))));
+        effectiveAnswer.replaceChildren(head, table);
+    } catch (error) {
+        effectiveAnswer.replaceChildren();
+        showError(errorBox, error);
+    }
+}
+
+effectiveForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const user = effectiveForm.elements.user.value.trim();
+    if (!user) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("user", user);
+    history.replaceState(history.state, "", url);
+    showEffective(user);
+});
+const askedFor = new URLSearchParams(window.location.search).get("user");
+if (askedFor) {
+    effectiveForm.elements.user.value = askedFor;
+    showEffective(askedFor);
+}

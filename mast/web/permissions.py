@@ -318,3 +318,4 @@ def check():
         return _failed(exc)
     return flask.jsonify({"allowed": all(d.allowed for d in decisions),
                           "decisions": [d.json() for d in decisions]})
+

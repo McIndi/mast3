@@ -1,6 +1,6 @@
 // The Jobs page: the newest jobs, with filters, refreshed every few
 // seconds; and the workers.
-import {api, dataTable, el, pageTabs, ref, refs, showError, statusBadge, submitter, time} from "./api.js";
+import {api, dataTable, el, onTab, pageTabs, ref, refs, showError, statusBadge, submitter, time} from "./api.js";
 
 const rows = document.querySelector("[data-job-rows]");
 const filters = document.querySelector("[data-job-filters]");
@@ -158,3 +158,37 @@ loadSchedules().then(refresh);
 refreshWorkers();
 setInterval(() => { if (!document.hidden) refresh(); }, 3000);
 setInterval(() => { if (!document.hidden) refreshWorkers(); }, 15000);
+
+// Maintenance: delete what is older than [retention] keeps (mast jobs
+// prune), or only count it first
+const PRUNED = {
+    jobs_days: "Jobs", scheduled_jobs_days: "Scheduled jobs that succeeded",
+    scheduled_failed_days: "Other scheduled jobs", credential_uses_days: "Uses of credentials",
+    audit_events_days: "Audit events", uploads_days: "Uploads", logs_days: "Log files",
+    tmp_days: "Files in tmp", status_samples_days: "Status samples", status_hourly_days: "Hourly status",
+    status_daily_days: "Daily status", crypto_snapshots_days: "Crypto inventory snapshots",
+};
+const pruneBox = document.querySelector("[data-prune]");
+if (pruneBox) {
+    const answerBox = pruneBox.querySelector("[data-prune-answer]");
+    const prune = async (dryRun) => {
+        if (!dryRun && !window.confirm("Delete everything that is older than the retention of jobs.conf? It cannot be undone.")) return;
+        answerBox.replaceChildren(el("p", {className: "small text-body-secondary"}, dryRun ? "Counting…" : "Deleting…"));
+        try {
+            const answer = await api.post("/jobs/prune", {dry_run: dryRun});
+            const table = dataTable(["What", dryRun ? "Would delete" : "Deleted"]);
+            table.querySelector("tbody").append(...Object.entries(answer.counts).map(([rule, count]) =>
+                el("tr", {}, el("td", {}, PRUNED[rule] || rule), el("td", {}, count.toLocaleString()))));
+            answerBox.replaceChildren(table);
+        } catch (error) {
+            answerBox.replaceChildren();
+            showError(errorBox, error);
+        }
+    };
+    pruneBox.querySelector("[data-prune-count]").addEventListener("click", () => prune(true));
+    pruneBox.querySelector("[data-prune-now]").addEventListener("click", () => prune(false));
+}
+
+// The filters choose jobs: shown only with the view of the jobs
+const filterForm = document.querySelector("[data-job-filters]");
+onTab((tab) => filterForm.classList.toggle("d-none", tab !== "jobs"));
