@@ -123,6 +123,17 @@ OBJECTS = {
 }
 
 
+SERVICES = {
+    # As a real appliance answers: most fields are empty
+    "app": ("<ServicesStatusPlus><LocalIP>0.0.0.0</LocalIP>"
+            "<UnresolvedLocalAddress/><LocalPort>8080</LocalPort>"
+            "<FshClass>HTTP handler</FshClass><FshName/>"
+            "<ServiceClass>MultiProtocolGateway</ServiceClass>"
+            "<ServiceName>mpg</ServiceName><GatewayStatus>down"
+            "</GatewayStatus><BackendUrl/></ServicesStatusPlus>"),
+}
+
+
 class Response(object):
     def __init__(self, body):
         self.xml = etree.fromstring(ENVELOPE.format(body))
@@ -157,6 +168,10 @@ class FakeAppliance(object):
             raise self.fail
         if provider == "ObjectStatus":
             return Response(OBJECTS.get(domain, ""))
+        if provider == "ServicesStatusPlus":
+            if self.old_firmware:
+                raise RuntimeError("no such provider")
+            return Response(SERVICES.get(domain, ""))
         if provider == "RoutingStatus3" and self.old_firmware:
             import urllib.error
             raise urllib.error.HTTPError("https://dp1:5550/", 500,
@@ -204,8 +219,31 @@ class TestPoll(SqliteCase):
         self.assertEqual([c for c in appliance.calls if c[0] == "ObjectStatus"],
                          [("ObjectStatus", "default"), ("ObjectStatus", "app")])
         self.assertEqual(set(detail), {"network", "domains", "objects_down",
-                                       "statistics", "objects_checked_at"})
+                                       "statistics", "objects_checked_at",
+                                       "services", "services_checked_at"})
         self.assertEqual(detail["statistics"], "disabled")
+
+    def test_the_services_of_each_domain_that_is_up(self):
+        appliance = FakeAppliance("dp1")
+        detail = collector.poll(appliance, now=T0, delay=0)["detail"]
+        self.assertEqual(detail["services"], [
+            {"domain": "app", "LocalIP": "0.0.0.0", "LocalPort": "8080",
+             "FshClass": "HTTP handler", "ServiceClass": "MultiProtocolGateway",
+             "ServiceName": "mpg", "GatewayStatus": "down"}])
+        self.assertEqual(
+            sorted(c[1] for c in appliance.calls
+                   if c[0] == "ServicesStatusPlus"), ["app", "default"])
+        # Asked again only when due; kept in between
+        again = FakeAppliance("dp1")
+        values = collector.poll(again, previous=detail,
+                                now=T0 + timedelta(minutes=5), delay=0)
+        self.assertNotIn("ServicesStatusPlus", [c[0] for c in again.calls])
+        self.assertEqual(len(values["detail"]["services"]), 1)
+
+    def test_older_firmware_without_services(self):
+        detail = collector.poll(FakeAppliance("dp1", old_firmware=True),
+                                now=T0, delay=0)["detail"]
+        self.assertEqual(detail["services"], [])
 
     def test_the_other_domains_are_asked_less_often(self):
         first = collector.poll(FakeAppliance("dp1"), now=T0, delay=0)
@@ -439,7 +477,7 @@ class TestCollect(CollectCase):
         self.assertEqual(dp1.facts["uptime_seconds"], 489072)
         self.assertEqual(set(dp1.detail), {
             "network", "domains", "objects_down", "statistics",
-            "objects_checked_at"})
+            "objects_checked_at", "services", "services_checked_at"})
         # Each request waits at most the timeout of the poll: the last
         # one gets what is left of it
         self.assertLessEqual(self.appliances["dp1"].timeout, 15)

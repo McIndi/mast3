@@ -361,8 +361,10 @@ class View(object):
     `mast.registry.Target`s of the scope that the user may see and may
     run `requires` on, and the text of the search box (empty: every
     row). It returns a `Table`.
-    * `requires`: The command whose permission gives the view: a user
-    sees the rows of a target only if they may run it on that target.
+    * `requires`: What gives the view: a command id (a user sees the
+    rows of a target only if they may run it on that target), or a
+    capability and a permission path, `"r:mast/core/read-status"` (the
+    view of what the status polls read).
     * `actions`: Its `Action`s.
     * `help`: What it shows, for the help of the page.
     * `search`: The help of a search of the plugin's own (a version

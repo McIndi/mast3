@@ -237,6 +237,36 @@ def _objects_down(entries, domain):
             and _text(e, "OpState") not in (None, "up")]
 
 
+# The most services of one appliance that a poll keeps, and the most
+# fields of each
+MAX_SERVICES = 500
+_SERVICE_FIELDS = 24
+
+
+def _services(poller, domain):
+    """The services of a domain (`ServicesStatusPlus`): each field of each
+    entry, as text, with its domain. None if the appliance refused the
+    provider (older firmware)."""
+    try:
+        entries = poller.entries("ServicesStatusPlus", domain=domain)
+    except OSError:
+        raise
+    except Exception:
+        return None
+    found = []
+    for entry in entries:
+        fields = {"domain": domain}
+        # Most fields of an entry are empty: keep those that are not
+        for child in entry:
+            if len(fields) > _SERVICE_FIELDS:
+                break
+            tag = child.tag.rsplit("}", 1)[-1]
+            if child.text and child.text.strip():
+                fields[tag] = child.text.strip()[:200]
+        found.append(fields)
+    return found
+
+
 def poll(appliance, previous=None, now=None, delay=0.1,
          object_status_minutes=15, network_minutes=None):
     """
@@ -288,6 +318,26 @@ def poll(appliance, previous=None, now=None, delay=0.1,
     checked["default"] = now.isoformat()
     kept = previous.get("objects_down") or []
     every = timedelta(minutes=object_status_minutes)
+    # The services of each domain that is up, on the same schedule as its
+    # objects (every object_status_minutes); a domain not asked keeps
+    # those of the last poll
+    services_at = dict(previous.get("services_checked_at") or {})
+    kept_services = previous.get("services") or []
+    services = []
+    for domain in domains:
+        name = domain["name"]
+        if domain["op_state"] != "up":
+            continue
+        last = services_at.get(name)
+        if last and now - datetime.fromisoformat(last) < every:
+            services += [x for x in kept_services if x.get("domain") == name]
+            continue
+        found = _services(poller, name)
+        if found is None:
+            services += [x for x in kept_services if x.get("domain") == name]
+        else:
+            services += found
+        services_at[name] = now.isoformat()
     for domain in domains:
         name = domain["name"]
         if name == "default" or domain["op_state"] != "up":
@@ -317,6 +367,9 @@ def poll(appliance, previous=None, now=None, delay=0.1,
         "statistics": statistics[0] if statistics else None,
         "objects_checked_at": {k: v for k, v in checked.items()
                                if k in names or k == "default"},
+        "services": services[:MAX_SERVICES],
+        "services_checked_at": {k: v for k, v in services_at.items()
+                                if k in names},
     }
     return values
 

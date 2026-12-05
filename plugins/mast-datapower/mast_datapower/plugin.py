@@ -29,6 +29,7 @@ from mast.plugins import (
     SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
     Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor)
+from mast_datapower.views import ACTIONS, VIEWS
 
 __all__ = ["manifest", "DATAPOWER", "GROUPS", "MONITOR", "READ_COMMANDS"]
 
@@ -120,7 +121,8 @@ MONITOR = Monitor(
     ),
     facts=("firmware", "delivery", "model", "serial", "uptime_seconds",
            "appliance_time"),
-    panel="mast_datapower.status.monitor:panel")
+    # The domains and the objects down: its views (mast_datapower.views)
+    )
 
 manifest = Manifest(
     provider="datapower",
@@ -142,6 +144,9 @@ manifest = Manifest(
     rule_packs=("mast_datapower.crypto.rules.datapower",),
     choices="mast_datapower.plugin_utils.choices",
     completions="mast_datapower.complete:SOURCES",
+    views=VIEWS,
+    actions=ACTIONS,
+    pages=("mast_datapower.views:page",),
     # The SOMA specs, its configuration and the scripts of contrib
     home="mast_datapower",
     tests="mast_datapower.tests",

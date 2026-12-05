@@ -20,7 +20,7 @@ from mast import roots
 from mast.web.page import Page
 
 DISTRIBUTION = "mcindi-mast-datapower"
-PAGES = ()
+PAGES = ("mast_datapower.views:page",)
 PAGE_PACKAGES = ()
 
 
