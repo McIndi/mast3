@@ -5,7 +5,7 @@
 // (?health=problems&fleet=lab), and the fleets: the selected targets go
 // into a fleet or out of one (the action bar), and the Fleets drawer adds,
 // changes and removes fleets (/api/v1/fleets), for the users who may.
-import {api, conceal, el, ref, refs, showError} from "./api.js";
+import {api, el, pageTabs, ref, refs, showError} from "./api.js";
 import {sparklines} from "./sparklines.js";
 
 const table = document.querySelector('mast-table[name="targets"]');
@@ -168,14 +168,14 @@ function drawMenus() {
     }
 }
 
-// The New fleet form of the drawer, with the kind that the selected
+// The New fleet form of the Fleets view, with the kind that the selected
 // targets all are
 function newFleet(rows) {
     const common = rows.length ? rows[0].dataset.isA.split(" ").filter((kind) =>
         rows.every((row) => row.dataset.isA.split(" ").includes(kind))) : [];
     if (common.length) fleetForm.elements.kind.value = common[0];
     fleetForm.elements.with_selection.checked = true;
-    window.bootstrap.Offcanvas.getOrCreateInstance(document.getElementById("fleet-drawer")).show();
+    pageTabs().choose("fleets");
     fleetForm.elements.name.focus();
 }
 
@@ -209,7 +209,7 @@ function fleetCard(fleet) {
             fleetSelect.value = fleet.name;
             fleetSelect.dispatchEvent(new Event("change"));
         }
-        conceal(fleetList);
+        pageTabs().choose("targets");
     });
     return el("div", {className: "mast-fleet"},
         el("div", {className: "d-flex align-items-baseline gap-2"},

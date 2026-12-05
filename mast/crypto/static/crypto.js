@@ -3,7 +3,7 @@
 // the address (#findings), so a link can open one. Every value is put in
 // the page as text, never as HTML, and the charts are inline SVG, so the
 // page needs no inline style.
-import {api, el, ref, refs, showError, when} from "/static/js/api.js";
+import {api, el, onTab, pageTabs, ref, refs, showError, when} from "/static/js/api.js";
 
 const errorBox = document.querySelector("[data-error]");
 const updated = document.querySelector("[data-updated]");
@@ -15,7 +15,8 @@ const SEVERITY_BADGES = {
     low: "text-bg-secondary", info: "text-bg-light",
 };
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
-const loaded = {};
+// Views to load again when they are shown next (a change elsewhere)
+const stale = new Set();
 let rules = {};
 let findingsAnswer = null;
 
@@ -47,35 +48,21 @@ function plural(count, word) { return count + " " + word + (count === 1 ? "" : "
 // The views
 // =========
 
-function show(view, push) {
-    if (!VIEWS.includes(view)) view = "overview";
-    for (const tab of document.querySelectorAll("[data-tab]")) {
-        const active = tab.dataset.tab === view;
-        tab.classList.toggle("active", active);
-        tab.setAttribute("aria-selected", String(active));
-    }
-    for (const panel of document.querySelectorAll("[data-view]")) {
-        panel.classList.toggle("d-none", panel.dataset.view !== view);
-    }
-    if (push && window.location.hash !== "#" + view) {
-        history.replaceState(null, "", "#" + view);
-    }
-    if (!loaded[view]) {
-        loaded[view] = true;
-        LOADERS[view]();
-    }
+// The views are the tabs of the page (<mast-tabs>, components.js), which
+// keep the view in the hash; each loads when it is first shown
+function show(view) {
+    pageTabs().choose(VIEWS.includes(view) ? view : "overview");
 }
 
-for (const tab of document.querySelectorAll("[data-tab]")) {
-    tab.addEventListener("click", () => show(tab.dataset.tab, true));
+function whenShown(view, first) {
+    if ((first || stale.delete(view)) && LOADERS[view]) LOADERS[view]();
 }
-window.addEventListener("hashchange", () => show(window.location.hash.slice(1), false));
 
 // The Findings view, of one target
 function findingsOf(name, pack) {
     q("[data-f-appliance]").value = name;
     if (pack !== undefined) q("[data-f-pack]").value = pack;
-    show("findings", true);
+    show("findings");
     if (findingsAnswer) drawFindings();
 }
 
@@ -345,7 +332,7 @@ async function loadOverview() {
         const link = el("button", {type: "button", className: "btn btn-link btn-sm p-0"}, plural(open, "finding"));
         link.addEventListener("click", () => {
             q("[data-f-pack]").value = "mast";
-            show("findings", true);
+            show("findings");
             if (findingsAnswer) drawFindings();
         });
         line.replaceChildren(link, " about how MAST is set up: the TLS of the targets and the stored credentials.");
@@ -720,7 +707,7 @@ exceptionForm.addEventListener("submit", async (event) => {
         await api.post("/crypto/exceptions", values);
         exceptionDialog.close();
         await refreshFindings();
-        loaded.overview = false;
+        stale.add("overview");
     } catch (error) {
         showError(q("[data-e-error]"), error);
     }
@@ -902,4 +889,4 @@ async function loadHistory() {
 const LOADERS = {overview: loadOverview, inventory: loadInventory, findings: loadFindings, probe: loadProbe,
                  history: loadHistory};
 
-show(window.location.hash.slice(1) || "overview", false);
+onTab(whenShown);

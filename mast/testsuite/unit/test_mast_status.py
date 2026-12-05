@@ -941,7 +941,7 @@ class TestTheApi(WebCase):
         # dev2 is in no fleet
         self.assertNotIn('data-target="dev2"', text)
         # Each metric over the members
-        self.assertIn('id="metrics"', text)
+        self.assertIn('data-tab-panel="metrics"', text)
         # The network of the members, escaped, without loopback
         self.assertIn("10.0.0.5/24", text)
         self.assertNotIn("127.0.0.1/8", text)
@@ -968,7 +968,8 @@ class TestTheApi(WebCase):
         registry.add("dev3", "device")
         registry.fleet_add("new", "device", members=["dev3"])
         text = self.client.get("/fleets/new").get_data(as_text=True)
-        self.assertNotIn('id="metrics"', text)
+        # The view is there, and says that there is nothing yet
+        self.assertIn("No metrics yet", text)
         for part in ("fleet-metrics", "fleet-crypto", "fleet-rows"):
             self.assertIn('data-refresh="{}"'.format(part), text)
         self.assertEqual(self.client.get("/fleets?fleet=lab").location,
@@ -1179,13 +1180,13 @@ class TestTheApi(WebCase):
             latest.detail = dict(latest.detail or {}, network=found)
         self.login("viewer")
         text = self.client.get("/targets/dev2").get_data(as_text=True)
-        self.assertIn('id="network"', text)
+        self.assertIn('data-tab-panel="network"', text)
         for part in ("10.0.0.5/24", "0.0.0.0/0", "10.0.0.1", "5550"):
             self.assertIn(part, text)
         # What the target says is text, not markup
         self.assertIn("&lt;default&gt;/xml-mgmt", text)
         # A target whose monitor reads no network has no such part
-        self.assertNotIn('id="network"', self.client.get(
+        self.assertNotIn('data-tab-panel="network"', self.client.get(
             "/targets/dev1").get_data(as_text=True))
 
     def test_a_panel_that_fails_is_left_out(self):

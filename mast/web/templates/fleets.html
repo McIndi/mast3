@@ -35,45 +35,14 @@
     {% if crypto.scored %}{% call ui.fact("Crypto") %}lowest {{ ui.posture(crypto.worst.crypto) }} <span class="small text-body-secondary">({{ ui.ref("target", crypto.worst.target) }})</span>{% for severity, count in crypto.counts %} <span class="small">{{ severity }} {{ count }}</span>{% endfor %}{% endcall %}{% endif %}
 </dl>
 
-{% if may_status and may_history %}
-{% call ui.section("Charts", id="charts") %}
-{# Drawn by fleet-chart.js, again on each refresh: not a refresh part #}
-<div data-fleet-charts="{{ fleet.name }}">
-    <div class="d-flex align-items-center gap-2 mb-2">
-        <label class="small text-body-secondary" for="f-hours">Range</label>
-        <select class="form-select form-select-sm w-auto" id="f-hours" data-hours>
-            {% for hours in history_hours %}<option value="{{ hours }}"{% if hours == 6 %} selected{% endif %}>{% if hours < 24 %}{{ hours }} hour{{ "s" if hours > 1 }}{% else %}{{ hours // 24 }} day{{ "s" if hours > 24 }}{% endif %}</option>{% endfor %}
-        </select>
-    </div>
-    <div class="alert alert-danger d-none" role="alert" data-chart-error></div>
-    <div data-legend></div>
-    <div class="mast-fleet-charts" data-charts><p class="small text-body-secondary">Loading the charts…</p></div>
-</div>
-{% endcall %}
-{% endif %}
-
-{# Always there, so that a refresh adds the section when the first poll
-   or the first inventory comes #}
-<div data-refresh="fleet-metrics">
-{% if metrics %}
-{% call ui.section("Metrics", id="metrics") %}
-{% call ui.table(["Metric", "Members", "Lowest", "Average", "Highest", "Worst"], sortable=false) %}
-    {% for m in metrics %}
-    <tr>
-        <td>{{ m.title }}{% if m.mixed %} <span class="small text-body-secondary" title="Each member is judged against the thresholds of the fleet that polls it">(thresholds differ)</span>{% elif m.warn is not none or m.critical is not none %} <span class="small text-body-secondary" title="warn, critical">({{ m.warn if m.warn is not none else "—" }}, {{ m.critical if m.critical is not none else "—" }}{{ m.unit }})</span>{% endif %}</td>
-        <td>{{ m.count }}</td>
-        <td>{{ num(m.min) }}{{ m.unit }}</td>
-        <td>{{ num(m.avg) }}{{ m.unit }}</td>
-        <td>{{ num(m.max) }}{{ m.unit }}</td>
-        <td>{{ ui.health(m.health) }} {{ ui.ref("target", m.worst) }}</td>
-    </tr>
-    {% endfor %}
-{% endcall %}
-{% endcall %}
-{% endif %}
-</div>
-
-{% call ui.section("Members", id="members") %}
+{% set views = [("members", "Members")] %}
+{% if may_status and may_history %}{% set _ = views.append(("charts", "Charts")) %}{% endif %}
+{% set _ = views.append(("metrics", "Metrics")) %}
+{% if may_status %}{% set _ = views.append(("network", "Network")) %}{% endif %}
+{% set _ = views.append(("crypto", "Crypto")) %}
+{% if nav_pages|selectattr("name", "equalto", "jobs")|list %}{% set _ = views.append(("jobs", "Jobs")) %}{% endif %}
+{% call ui.tabs(views) %}
+{% call ui.tab_panel("members") %}
 {% if may_submit %}
 {% call ui.action_bar("fleet-members") %}
     <button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-selection="fleet-members">Run a command…</button>
@@ -98,8 +67,47 @@
 {% endcall %}
 {% endcall %}
 
+{% if may_status and may_history %}
+{% call ui.tab_panel("charts") %}
+{# Drawn by fleet-chart.js, again on each refresh: not a refresh part #}
+<div data-fleet-charts="{{ fleet.name }}">
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <label class="small text-body-secondary" for="f-hours">Range</label>
+        <select class="form-select form-select-sm w-auto" id="f-hours" data-hours>
+            {% for hours in history_hours %}<option value="{{ hours }}"{% if hours == 6 %} selected{% endif %}>{% if hours < 24 %}{{ hours }} hour{{ "s" if hours > 1 }}{% else %}{{ hours // 24 }} day{{ "s" if hours > 24 }}{% endif %}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="alert alert-danger d-none" role="alert" data-chart-error></div>
+    <div data-legend></div>
+    <div class="mast-fleet-charts" data-charts><p class="small text-body-secondary">Loading the charts…</p></div>
+</div>
+{% endcall %}
+{% endif %}
+
+{% call ui.tab_panel("metrics") %}
+{# Always there, so that a refresh fills it when the first poll comes #}
+<div data-refresh="fleet-metrics">
+{% if metrics %}
+{% call ui.table(["Metric", "Members", "Lowest", "Average", "Highest", "Worst"], sortable=false) %}
+    {% for m in metrics %}
+    <tr>
+        <td>{{ m.title }}{% if m.mixed %} <span class="small text-body-secondary" title="Each member is judged against the thresholds of the fleet that polls it">(thresholds differ)</span>{% elif m.warn is not none or m.critical is not none %} <span class="small text-body-secondary" title="warn, critical">({{ m.warn if m.warn is not none else "—" }}, {{ m.critical if m.critical is not none else "—" }}{{ m.unit }})</span>{% endif %}</td>
+        <td>{{ m.count }}</td>
+        <td>{{ num(m.min) }}{{ m.unit }}</td>
+        <td>{{ num(m.avg) }}{{ m.unit }}</td>
+        <td>{{ num(m.max) }}{{ m.unit }}</td>
+        <td>{{ ui.health(m.health) }} {{ ui.ref("target", m.worst) }}</td>
+    </tr>
+    {% endfor %}
+{% endcall %}
+{% else %}
+<p class="small text-body-secondary">No metrics yet: they come from the status polls of the members.</p>
+{% endif %}
+</div>
+{% endcall %}
+
 {% if may_status %}
-{% call ui.section("Network", id="network") %}
+{% call ui.tab_panel("network") %}
 <div data-refresh="fleet-network">
 {% if not network.read %}
 <p class="small text-body-secondary">No member has a network yet: it comes from the status polls of a monitor that reads it.</p>
@@ -134,9 +142,9 @@
 {% endcall %}
 {% endif %}
 
+{% call ui.tab_panel("crypto") %}
 <div data-refresh="fleet-crypto">
 {% if crypto.scored %}
-{% call ui.section("Crypto", id="crypto") %}
 <p class="small mb-2">{{ crypto.scored }} of {{ rows|length }} members have a crypto inventory. Open findings:
 {% for severity, count in crypto.counts %}<span class="me-2">{{ severity }} <strong>{{ count }}</strong></span>{% else %}none{% endfor %}
 · <a href="/crypto#findings">Findings</a></p>
@@ -146,9 +154,16 @@
 {% for item in crypto.expiring %}<li>{{ ui.time(item.not_after) }} · {{ ui.ref("target", item.target) }} · {{ item.name }}{% if item.expired %} <span class="badge text-bg-danger">expired</span>{% endif %}</li>{% endfor %}
 </ul>
 {% endif %}
-{% endcall %}
+{% else %}
+<p class="small text-body-secondary">No member has a crypto inventory yet: run it on the Crypto page.</p>
 {% endif %}
 </div>
+{% endcall %}
+
+{% if nav_pages|selectattr("name", "equalto", "jobs")|list %}
+{% call ui.tab_panel("jobs") %}{{ ui.job_list("fleet=" ~ fleet.name|urlencode) }}{% endcall %}
+{% endif %}
+{% endcall %}
 </div>
 {{ ui.auto_refresh(60) }}
 {% endif %}

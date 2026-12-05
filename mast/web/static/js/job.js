@@ -1,7 +1,7 @@
 // One job: its parameters, its progress (polled with events?after=N), its
 // result, its child jobs and its downloads. This is also where an
 // inventory is watched while it runs.
-import {api, el, ref, refs, showError, statusBadge, submitter, when} from "./api.js";
+import {api, el, pageTabs, ref, refs, showError, statusBadge, submitter, when} from "./api.js";
 import {renderData} from "./datatable.js";
 
 const root = document.querySelector("[data-job-id]");
@@ -55,7 +55,8 @@ function params(job) {
 }
 
 function children(job) {
-    $("children-box").classList.toggle("d-none", !job.children.length);
+    pageTabs().setHidden("children", !job.children.length);
+    pageTabs().setCount("children", job.children.length || null);
     const list = $("children");
     list.replaceChildren();
     const done = job.children.filter((child) => child.finished).length;
@@ -76,7 +77,8 @@ function children(job) {
 }
 
 function files(job) {
-    $("files-box").classList.toggle("d-none", !job.files.length);
+    pageTabs().setHidden("files", !job.files.length);
+    pageTabs().setCount("files", job.files.length || null);
     const list = $("files");
     list.replaceChildren();
     for (const file of job.files) {
@@ -100,7 +102,10 @@ async function result() {
         box.append(el("pre", {className: "mast-pre"}, answer.text || "No result."));
     }
     $("history").href = "/api/v1/jobs/" + jobId + "/history";
-    $("result-box").classList.remove("d-none");
+    $("history").classList.remove("d-none");
+    $("result-wait").classList.add("d-none");
+    // A finished job opens on its result, unless a view was asked for
+    if (!window.location.hash) pageTabs().choose("result");
 }
 
 function mayCancel(job) {
@@ -121,8 +126,16 @@ async function refresh() {
         files(job);
         $("cancel").classList.toggle("d-none", !mayCancel(job));
         await events();
-        if (job.finished && !shownResult && job.status !== "cancelled" && job.status !== "lost") {
-            try { await result(); } catch (e) { /* no result */ }
+        if (job.finished && !shownResult) {
+            if (job.status !== "cancelled" && job.status !== "lost") {
+                try {
+                    await result();
+                } catch (e) {
+                    $("result-wait").textContent = "This job has no result.";
+                }
+            } else {
+                $("result-wait").textContent = "No result: the job was " + job.status + ".";
+            }
             shownResult = true;
         }
         showError($("error"), null);

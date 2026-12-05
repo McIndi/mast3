@@ -125,6 +125,37 @@
 </aside>
 {%- endmacro %}
 
+{#- The views of a page, one at a time (<mast-tabs>, components.js).
+    items: (id, title) pairs; the call block holds a tab_panel for each.
+    The view is in the hash of the address (/targets/dp1#network), and
+    default is the one shown without a hash (else the first). A script
+    follows them with onTab(handler) (api.js). -#}
+{% macro tabs(items, label="Views of the page", default=none) -%}
+<mast-tabs{% if default %} default="{{ default }}"{% endif %}>
+    <ul class="nav nav-tabs mast-tabs" role="tablist" aria-label="{{ label }}">
+        {% for id, title in items %}<li class="nav-item" role="presentation"><a class="nav-link" role="tab" href="#{{ id }}" id="mast-tab-{{ id }}" aria-controls="mast-panel-{{ id }}" aria-selected="false" data-tab="{{ id }}">{{ title }}</a></li>
+        {% endfor %}
+    </ul>
+    {{ caller() }}
+</mast-tabs>
+{%- endmacro %}
+
+{#- One view of tabs: its id is one of the items of tabs(); the call
+    block is its content. attrs: more attributes (markup of the template,
+    never data). -#}
+{% macro tab_panel(id, attrs="") -%}
+<section class="mast-tab-panel" role="tabpanel" id="mast-panel-{{ id }}" aria-labelledby="mast-tab-{{ id }}" data-tab-panel="{{ id }}" tabindex="0" {{ attrs }}>
+    {{ caller() }}
+</section>
+{%- endmacro %}
+
+{#- The newest jobs of a filter of /api/v1/jobs, such as
+    query="target=dp1" or "fleet=lab" (static/js/job-list.js) -#}
+{% macro job_list(query, limit=25) -%}
+<mast-job-list query="{{ query }}" limit="{{ limit }}"></mast-job-list>
+<script type="module" src="{{ url_for('static', filename='js/job-list.js') }}"></script>
+{%- endmacro %}
+
 {#- One fact in a grid of facts (<dl class="mast-facts">): its label, and
     the call block as its value -#}
 {% macro fact(label) -%}

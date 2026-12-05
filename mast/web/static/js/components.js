@@ -397,6 +397,143 @@ export function dataTable(headers, {name = "", filter = false, scroll = false, r
     return wrap;
 }
 
+// <mast-tabs> (the tabs and tab_panel macros): one view of a page at a
+// time. The view is in the hash of the address (#network), so that a
+// link, a reload or the Back button shows the same one; a hash that is
+// the id of an element inside a panel shows that panel. Without a hash,
+// the tab of the attribute `default`, else the first. The arrow keys,
+// Home and End move between the tabs. Each time a view is shown, the
+// element sends "mast:tab" ({tab, first}: first is true the first time),
+// so that a page loads what a view needs when it is first shown.
+// setHidden(id, true) takes a tab away (a view with nothing in it), and
+// setCount(id, n) shows a count on it.
+class MastTabs extends HTMLElement {
+    connectedCallback() {
+        if (this.ready) return;
+        this.ready = true;
+        this.links = [...this.querySelectorAll(":scope > .mast-tabs [data-tab]")];
+        this.panels = new Map([...this.querySelectorAll(":scope > [data-tab-panel]")]
+            .map((panel) => [panel.dataset.tabPanel, panel]));
+        this.seen = new Set();
+        for (const link of this.links) {
+            link.addEventListener("click", (event) => {
+                event.preventDefault();
+                this.choose(link.dataset.tab);
+            });
+            link.addEventListener("keydown", (event) => this.key(event, link));
+        }
+        this.onHash = () => this.fromHash(false);
+        window.addEventListener("hashchange", this.onHash);
+        // After the page's own scripts have listened for mast:tab
+        queueMicrotask(() => this.fromHash(true));
+    }
+
+    disconnectedCallback() {
+        window.removeEventListener("hashchange", this.onHash);
+    }
+
+    shown() {
+        return this.links.filter((link) => !link.closest("li").hidden);
+    }
+
+    // The tab of the hash, or the one that holds the element it names
+    tabOfHash() {
+        const hash = decodeURIComponent(window.location.hash.slice(1));
+        if (!hash) return null;
+        if (this.panels.has(hash)) return hash;
+        const node = document.getElementById(hash);
+        const panel = node && node.closest("[data-tab-panel]");
+        return panel && this.panels.get(panel.dataset.tabPanel) === panel ? panel.dataset.tabPanel : null;
+    }
+
+    fromHash(first) {
+        const wanted = this.tabOfHash();
+        if (wanted) this.show(wanted);
+        else if (first || !this.current) this.show(this.getAttribute("default") || (this.shown()[0] || {dataset: {}}).dataset.tab);
+    }
+
+    // A click: show it, and put it in the address without a new entry
+    // in the history for each click
+    choose(id) {
+        this.show(id);
+        const url = new URL(window.location.href);
+        url.hash = id;
+        history.replaceState(history.state, "", url);
+    }
+
+    key(event, link) {
+        const tabs = this.shown();
+        const at = tabs.indexOf(link);
+        const next = {ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1}[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        const target = tabs[(next + tabs.length) % tabs.length];
+        target.focus();
+        this.choose(target.dataset.tab);
+    }
+
+    show(id) {
+        if (!id || !this.panels.has(id)) return;
+        const link = this.links.find((l) => l.dataset.tab === id);
+        if (link && link.closest("li").hidden) return;
+        this.current = id;
+        for (const tab of this.links) {
+            const active = tab.dataset.tab === id;
+            tab.classList.toggle("active", active);
+            tab.setAttribute("aria-selected", String(active));
+            tab.tabIndex = active ? 0 : -1;
+        }
+        for (const [name, panel] of this.panels) panel.hidden = name !== id;
+        const first = !this.seen.has(id);
+        this.seen.add(id);
+        this.dispatchEvent(new CustomEvent("mast:tab", {bubbles: true, detail: {tab: id, first}}));
+    }
+
+    setHidden(id, hidden) {
+        const link = this.links.find((l) => l.dataset.tab === id);
+        if (!link) return;
+        link.closest("li").hidden = hidden;
+        if (hidden && this.current === id) this.show((this.shown()[0] || {dataset: {}}).dataset.tab);
+    }
+
+    setCount(id, count) {
+        const link = this.links.find((l) => l.dataset.tab === id);
+        if (!link) return;
+        let badge = link.querySelector(".mast-tab-count");
+        if (!badge) {
+            badge = document.createElement("span");
+            badge.className = "badge rounded-pill mast-tab-count";
+            link.append(" ", badge);
+        }
+        badge.textContent = count === null || count === undefined ? "" : String(count);
+        badge.hidden = badge.textContent === "";
+    }
+}
+
+if (!customElements.get("mast-tabs")) customElements.define("mast-tabs", MastTabs);
+
+// The <mast-tabs> of the page, if it has one
+export function pageTabs() {
+    return document.querySelector("mast-tabs");
+}
+
+// handler(tab, first) each time a view of the page's tabs is shown,
+// also for the one that is shown already: first is true the first time
+// that this handler sees that view. Whichever script runs first, no
+// view is missed.
+export function onTab(handler) {
+    const tabs = pageTabs();
+    if (!tabs) return;
+    const seen = new Set();
+    const call = (tab) => {
+        const first = !seen.has(tab);
+        seen.add(tab);
+        handler(tab, first);
+    };
+    tabs.addEventListener("mast:tab", (event) => call(event.detail.tab));
+    if (tabs.current) call(tabs.current);
+}
+
 // The drawers of the drawer macro (Bootstrap offcanvas). reveal(node)
 // opens the drawer that holds node (or scrolls to node when it is in no
 // drawer); conceal(node) closes it.

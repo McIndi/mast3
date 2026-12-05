@@ -1,7 +1,7 @@
 // Admin -> Schedules: the scheduled jobs (/api/v1/schedules). The parameters
 // of the command come from the same form as in the command dialog; the
 // appliances and the stored credential come from the target bar.
-import {api, el, ref, showError, submitter, when, time} from "./api.js";
+import {api, el, pageTabs, ref, showError, submitter, when, time} from "./api.js";
 import {buildForm} from "./forms.js";
 import * as targets from "./targets.js";
 
@@ -105,7 +105,10 @@ function edit(schedule) {
     title.textContent = schedule ? "Change " + schedule.name : "Add a schedule";
     saveButton.textContent = schedule ? "Save" : "Add";
     cancelEdit.classList.toggle("d-none", !schedule);
-    if (schedule) form.scrollIntoView({behavior: "smooth"});
+    // The editor is a view of its own (#editor): the tab says what it does
+    const tab = document.querySelector('[data-tab="editor"]');
+    if (tab) tab.textContent = schedule ? "Change " + schedule.name : "Add a schedule";
+    if (schedule) pageTabs().choose("editor");
 }
 
 form.addEventListener("submit", async (event) => {
@@ -128,9 +131,12 @@ form.addEventListener("submit", async (event) => {
         data.command = commandSelect.value;
         done = await act(api.post("/schedules", data), "Added " + data.name + ".");
     }
-    if (done) edit(null);
+    if (done) {
+        edit(null);
+        pageTabs().choose("schedules");
+    }
 });
-cancelEdit.addEventListener("click", () => edit(null));
+cancelEdit.addEventListener("click", () => { edit(null); pageTabs().choose("schedules"); });
 commandSelect.addEventListener("change", () => showParams(null));
 form.elements.cron.addEventListener("input", showPreview);
 

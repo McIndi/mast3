@@ -27,13 +27,17 @@
     </form>
 {% endcall %}
 {{ ui.alerts(notice=false) }}
+{% call ui.tabs([("jobs", "Jobs"), ("workers", "Workers")]) %}
+{% call ui.tab_panel("jobs") %}
 {{ ui.table(["Job", "Status", "Command", "Targets", "By", "Submitted"], body="data-job-rows", scroll=true, name="jobs", filter=true) }}
 <p class="small text-body-secondary d-none" data-hidden-scheduled>
     <span data-hidden-count></span>
     <button class="btn btn-link btn-sm p-0 align-baseline" type="button" data-show-scheduled>Show them</button>
 </p>
 <button class="btn btn-sm btn-outline-secondary d-none" type="button" data-more>Older jobs</button>
-{% call ui.section("Workers") %}
+{% endcall %}
+{% call ui.tab_panel("workers") %}
 <div data-workers class="text-body-secondary small">Loading…</div>
+{% endcall %}
 {% endcall %}
 {% endblock %}

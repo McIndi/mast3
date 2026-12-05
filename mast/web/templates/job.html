@@ -11,31 +11,29 @@
     {% endcall %}
     {{ ui.alerts(notice=false) }}
     <dl class="row small mb-3" data-summary></dl>
-    <div class="row g-3">
-        <div class="col-12 col-xl-4">
-            <h2 class="h6">Parameters</h2>
-            <table class="table table-sm small"><tbody data-params></tbody></table>
-            <div data-children-box class="d-none">
-                <h2 class="h6">Child jobs</h2>
-                <ul class="list-group list-group-flush small" data-children></ul>
+    {% call ui.tabs([("progress", "Progress"), ("result", "Result"), ("parameters", "Parameters"), ("children", "Child jobs"), ("files", "Downloads")]) %}
+    {% call ui.tab_panel("progress") %}
+        <pre class="mast-pre mast-events" data-events></pre>
+    {% endcall %}
+    {% call ui.tab_panel("result") %}
+        <div data-result-box>
+            <div class="d-flex align-items-center gap-2">
+                <p class="small text-body-secondary mb-0 me-auto" data-result-wait>The result is here when the job has finished.</p>
+                <a class="small d-none" data-history href="#">History of the result</a>
             </div>
-            <div data-files-box class="d-none">
-                <h2 class="h6 mt-3">Downloads</h2>
-                <ul class="list-unstyled small" data-files></ul>
-            </div>
+            <div data-result class="mt-2"></div>
         </div>
-        <div class="col-12 col-xl-8">
-            <h2 class="h6">Progress</h2>
-            <pre class="mast-pre mast-events" data-events></pre>
-            <div data-result-box class="d-none">
-                <div class="d-flex align-items-center gap-2">
-                    <h2 class="h6 mb-0 me-auto">Result</h2>
-                    <a class="small" data-history href="#">History</a>
-                </div>
-                <div data-result class="mt-2"></div>
-            </div>
-        </div>
-    </div>
+    {% endcall %}
+    {% call ui.tab_panel("parameters") %}
+        <table class="table table-sm small mast-params"><tbody data-params></tbody></table>
+    {% endcall %}
+    {% call ui.tab_panel("children") %}
+        <ul class="list-group list-group-flush small" data-children></ul>
+    {% endcall %}
+    {% call ui.tab_panel("files") %}
+        <ul class="list-unstyled small" data-files></ul>
+    {% endcall %}
+    {% endcall %}
 </div>
 {% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}

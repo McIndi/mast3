@@ -7,9 +7,12 @@
 {% set help %}A worker (<code>mast worker</code>, or the one in mastd) puts the job of a schedule in the queue when its cron expression is due (times in UTC). A job of a schedule runs as <code>schedule:NAME</code> with the permissions of its user (<em>Runs as</em>: you, unless you name another user, which needs <code>x</code> on <code>mast/users/NAME</code>), checked each time that it is queued, and is skipped while the job of its last run still waits or runs. A command that talks to appliances needs a stored credential: choose the appliances and the credential in the bar above.{% endset %}
 {{ ui.page_header("Schedules", crumbs=[("Admin", "/admin")], help=help) }}
 {{ ui.alerts() }}
+{% call ui.tabs([("schedules", "Schedules"), ("editor", "Add a schedule")]) %}
+{% call ui.tab_panel("schedules") %}
 {{ ui.table(["Name", "Command", "Runs as", "When (UTC)", "Next run", "Last run", "State", ""], body="data-schedule-rows", name="schedules", filter=true) }}
-
-<h2 class="h6 mast-section-title" data-editor-title>Add a schedule</h2>
+{% endcall %}
+{% call ui.tab_panel("editor") %}
+<h2 class="h6" data-editor-title>Add a schedule</h2>
 <form class="row g-2" data-schedule-form autocomplete="off" novalidate>
     <input type="hidden" name="original">
     <div class="col-12 col-sm-6 col-lg-3">
@@ -52,4 +55,6 @@
         <button class="btn btn-sm btn-outline-secondary d-none" type="button" data-cancel-edit>Cancel</button>
     </div>
 </form>
+{% endcall %}
+{% endcall %}
 {% endblock %}
