@@ -82,7 +82,7 @@ class Inventory(Params):
              "name, in their order (the members of a fleet share that of "
              "the fleet).")
     credential: str | None = Option(
-        None, widget="stored_credential",
+        None, complete="credential", widget="stored_credential",
         help="The name of a stored credential, in place of --credentials. "
              "Run the inventory each day with a credential for collecting.")
     no_check_hostname: bool = Option(

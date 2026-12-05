@@ -145,7 +145,7 @@ def _show(credential):
 
 
 class NameParams(Params):
-    name: str = Option(short="n", help="The name of the credential.")
+    name: str = Option(complete="credential", short="n", help="The name of the credential.")
 
 
 class Add(NameParams):
@@ -368,7 +368,7 @@ def uses(params: Uses):
 
 class AuditParams(Params):
     name: str | None = Option(
-        None, short="n", help="Only the changes to this credential.")
+        None, complete="credential", short="n", help="Only the changes to this credential.")
 
 
 @cli.command("audit", effect="read", id="credential-audit")

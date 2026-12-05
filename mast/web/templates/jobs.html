@@ -11,8 +11,8 @@
             <option>queued</option><option>running</option><option>succeeded</option>
             <option>partial</option><option>failed</option><option>cancelled</option><option>lost</option>
         </select>
-        <input class="form-control form-control-sm" name="command" placeholder="Command (dp, datapower.*)" aria-label="Command contains" title="Part of the command id, or a pattern with * and ?">
-        <input class="form-control form-control-sm" name="appliance" placeholder="Target (dp, dp*)" aria-label="Target contains" title="Part of a target name, or a pattern with * and ?">
+        <input class="form-control form-control-sm" name="command" data-complete="command" placeholder="Command (dp, datapower.*)" aria-label="Command contains" title="Part of the command id, or a pattern with * and ?">
+        <input class="form-control form-control-sm" name="appliance" data-complete="target" placeholder="Target (dp, dp*)" aria-label="Target contains" title="Part of a target name, or a pattern with * and ?">
         <select class="form-select form-select-sm" name="schedule" aria-label="Submitted by" data-schedule-filter{% if may("core.list-schedules") %} data-list-schedules{% endif %}>
             <option value="">Submitted by people</option>
             <option value="*any">People and schedules</option>

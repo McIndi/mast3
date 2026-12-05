@@ -465,6 +465,10 @@ class Manifest(object):
     credentials), `LOOKUP_COMMAND`, `lookup_params(widget, targets,
     credential, no_check_hostname, timeout)` (the same with a stored
     credential, as a job) and `from_result(data)`.
+    * `completions`: `module:attribute` of a dict of name to function
+    that gives the names the web UI offers as one types, from MAST's
+    database only (see `mast.web.complete`), or None. Its sources are
+    `provider.name`.
     """
     provider: str
     title: str
@@ -481,6 +485,7 @@ class Manifest(object):
     collectors: tuple = field(default=())
     monitors: tuple = field(default=())
     choices: str = None
+    completions: str = None
     status: str = None
     home: str = None
     tests: str = None

@@ -670,7 +670,7 @@ def save(target_id, collected, now, job_id=None, error=None,
 
 class CollectCrypto(ApplianceParams):
     timeout: int = timeout_option(60)
-    domains: list[str] = Option(
+    domains: list[str] = Option(complete="datapower.domain",
         default_factory=list, short="d",
         help="The domains to read. The default is every domain.")
     request_delay: float = Option(

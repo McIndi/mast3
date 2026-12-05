@@ -24,6 +24,8 @@ options (`mast.web.catalog`).
 (`status_provider`, `object_class`, `configured:<Class>`). The body
 has the appliances and the credentials, or the name of a stored
 credential, that `configured:` asks.
+* `GET /complete/<source>?q=&targets=`: The names that the UI offers
+as one types (`mast.web.complete`), as `{"names": [...]}`.
 * `POST /jobs`: `{command, params}`. Validates the parameters with the
 model of the command and puts the job in the queue.
 * `POST /uploads`: A file for an `upload` option. Returns a token.
@@ -295,6 +297,29 @@ def command(command_id):
     """
     found = catalog.find(command_id)
     return flask.jsonify(catalog.command_json(found))
+
+
+@blueprint.get("/complete/<source>")
+def complete_names(source):
+    """
+    _function_: `mast.web.api.complete_names(source)`
+
+    The names of the source `source` that the query `q` matches, about
+    the targets and fleets `targets` (given again for each, or separated
+    by spaces or commas), as `{"names": [...]}`. See `mast.web.complete`.
+
+    Exposed at: `/api/v1/complete/<source>` via GET
+    """
+    from mast.web import complete
+    args = flask.request.args
+    names = [n for value in args.getlist("targets")
+             for n in value.replace(",", " ").split()]
+    try:
+        found = complete.complete(principal(), source, args.get("q", ""),
+                                  names)
+    except complete.UnknownSource:
+        return error(404, "There is no source of names {}.".format(source))
+    return flask.jsonify({"names": found})
 
 
 @blueprint.post("/choices/<path:widget>")

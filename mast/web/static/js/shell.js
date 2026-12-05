@@ -2,6 +2,10 @@
 // custom elements (components.js), for the pages without a script.
 import "./components.js";
 
+// Autocomplete of the inputs with data-complete (complete.js), on the
+// pages of a user who is logged in (they have the CSRF token of the API)
+if (document.querySelector('meta[name="csrf-token"]')) import("./complete.js");
+
 const ORDER = ["auto", "light", "dark"];
 
 function apply(choice) {

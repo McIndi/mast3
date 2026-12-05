@@ -94,7 +94,7 @@ class Collect(Params):
              "the members of --fleet, or else every registered target "
              "that a monitor reads.")
     fleet: str | None = Option(
-        None, short="f",
+        None, complete="fleet", short="f",
         help="The polled fleet whose poll this is (mast monitoring set): "
              "of its targets, those that it polls are read, and their "
              "health has its thresholds.")
@@ -104,7 +104,7 @@ class Collect(Params):
              "name, in their order (the members of a fleet share that of "
              "the fleet).")
     credential: str | None = Option(
-        None, widget="stored_credential",
+        None, complete="credential", widget="stored_credential",
         help="The name of a stored credential, in place of --credentials. "
              "A poll on a schedule uses one.")
     timeout: int = Option(
@@ -411,9 +411,9 @@ def _target(name):
 
 class ListStatus(Params):
     fleet: str | None = Option(
-        None, short="f", help="Only the targets of this fleet.")
+        None, complete="fleet", short="f", help="Only the targets of this fleet.")
     kind: str | None = Option(
-        None, short="k", help="Only the targets of this kind.")
+        None, complete="kind", short="k", help="Only the targets of this kind.")
     health: str | None = Option(
         None, help="Only the targets with this health: ok, warn, "
                    "critical, unreachable or unknown.")
@@ -461,7 +461,7 @@ or not polled for three intervals of its fleet), and why."""
 
 
 class TargetParams(Params):
-    target: str = Option(short="a", help="The name of the target.")
+    target: str = Option(complete="target", short="a", help="The name of the target.")
 
 
 class StatusText(Text):
@@ -657,13 +657,13 @@ def _limits(items):
 
 
 class SetMonitoring(Params):
-    fleet: str = Option(short="f", help="The fleet.")
+    fleet: str = Option(complete="fleet", short="f", help="The fleet.")
     every: int | None = Option(
         None, short="e",
         help="How often to poll it, in minutes: 1, 2, 3, 4, 5, 6, 10, 12, "
              "15, 20, 30 or 60.")
     credential: str | None = Option(
-        None, short="c",
+        None, complete="credential", short="c",
         help="The name of the stored credential of its polls, which must "
              "be bound to its targets.")
     disable: bool = Option(False, help="Stop polling it, and keep the "
@@ -748,7 +748,7 @@ paused (its owner may no longer run it, for example), and why."""
 
 
 class FleetParams(Params):
-    fleet: str = Option(short="f", help="The fleet.")
+    fleet: str = Option(complete="fleet", short="f", help="The fleet.")
 
 
 @monitoring.command("remove", effect="change", id="remove-monitoring",

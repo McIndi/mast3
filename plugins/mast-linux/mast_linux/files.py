@@ -176,9 +176,9 @@ class SetFile(LinuxParams):
     mode: str = Option("", short="m",
                        help="Its mode, in octal (0644). The default is that "
                             "of the file it replaces, else 644.")
-    owner: str = Option("", help="Its owner. The default is that of the "
+    owner: str = Option("", complete="linux.user", help="Its owner. The default is that of the "
                                  "file it replaces, else root.")
-    group: str = Option("", help="Its group, as for the owner.")
+    group: str = Option("", complete="linux.group", help="Its group, as for the owner.")
 
 
 @files.command("set-file", effect="change", group="files")
@@ -234,8 +234,8 @@ def del_file(params: Path):
 
 class CreateDir(Path):
     mode: str = Option("", short="m", help="Its mode, in octal (0755).")
-    owner: str = Option("", help="Its owner.")
-    group: str = Option("", help="Its group.")
+    owner: str = Option("", complete="linux.user", help="Its owner.")
+    group: str = Option("", complete="linux.group", help="Its group.")
 
 
 @files.command("create-dir", effect="change", group="files")

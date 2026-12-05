@@ -75,6 +75,7 @@ def option_json(spec):
         "widget": spec.widget,
         "secret": spec.secret,
         "target": spec.target,
+        "complete": spec.complete,
     }
 
 

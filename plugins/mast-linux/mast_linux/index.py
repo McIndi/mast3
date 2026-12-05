@@ -451,7 +451,7 @@ def package_query(text):
 # ============
 
 class FindUser(IndexParams):
-    name: str | None = Option(None, short="n",
+    name: str | None = Option(None, complete="linux.user", short="n",
                               help="The name of the user (a glob: dev*).")
     admin: bool = Option(False, help="Only the users who can become root.")
     password: str | None = Option(
@@ -480,9 +480,9 @@ authorized keys. It logs in to no host."""
 
 
 class FindGroup(IndexParams):
-    name: str | None = Option(None, short="n",
+    name: str | None = Option(None, complete="linux.group", short="n",
                               help="The name of the group (a glob).")
-    member: str | None = Option(None, short="m",
+    member: str | None = Option(None, complete="linux.user", short="m",
                                 help="Only the groups that have this user.")
 
 
@@ -505,7 +505,7 @@ logs in to no host."""
 
 
 class FindPackage(IndexParams):
-    query: str = Option(short="q", help="The package and, if you like, a "
+    query: str = Option(complete="linux.package", short="q", help="The package and, if you like, a "
                                         "version test: openssl<3.0.13.")
 
 
@@ -525,7 +525,7 @@ no host."""
 
 
 class FindService(IndexParams):
-    name: str | None = Option(None, short="n",
+    name: str | None = Option(None, complete="linux.service", short="n",
                               help="The name of the service (a glob).")
     state: str | None = Option(None, help="Only the services in this state "
                                           "(running, stopped, failed).")
@@ -601,7 +601,7 @@ def _port_in(spec, port):
 
 
 class FindPort(IndexParams):
-    port: int = Option(short="p", help="The port.")
+    port: int = Option(complete="linux.port", short="p", help="The port.")
     protocol: str = Option("tcp", help="tcp or udp.")
 
 
