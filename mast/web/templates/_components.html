@@ -150,6 +150,19 @@
     The view is in the hash of the address (/targets/dp1#network), and
     default is the one shown without a hash (else the first). A script
     follows them with onTab(handler) (api.js). -#}
+{#- The crypto of some targets (scope-crypto.js): their open findings
+    and certificates. targets: the names; run_on: what Run the crypto
+    inventory runs on (a fleet stays a fleet). -#}
+{% macro crypto_panel(targets, run_on="", may_run=false) -%}
+<div data-scope-crypto data-targets="{{ targets|join(' ') }}"{% if run_on %} data-run-on="{{ run_on }}"{% endif %}{% if may_run %} data-may-run{% endif %}></div>
+{%- endmacro %}
+
+{#- The actions of the plugins next to a part of a page (views.js):
+    part is network.addresses, network.routes or network.listening. -#}
+{% macro near(part, targets) -%}
+<div class="d-flex flex-wrap gap-1 mb-2" data-near="{{ part }}" data-near-targets="{{ targets|join(' ') }}" hidden></div>
+{%- endmacro %}
+
 {% macro tabs(items, label="Views of the page", default=none) -%}
 <mast-tabs{% if default %} default="{{ default }}"{% endif %}>
     <ul class="nav nav-tabs mast-tabs" role="tablist" aria-label="{{ label }}">
