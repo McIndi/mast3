@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% import "_components.html" as ui %}
 {% block title %}{{ name }} · Targets · MAST{% endblock %}
-{% block scripts %}{% if status and may_history %}<script type="module" src="{{ url_for('static', filename='js/status-target.js') }}"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if status and may_history %}<script type="module" src="{{ url_for('static', filename='js/status-target.js') }}"></script>{% endif %}{% if plugin_views([name]) %}<script type="module" src="{{ url_for('static', filename='js/views.js') }}"></script>{% endif %}{% endblock %}
 {% block content %}
+{% set plugin_items = plugin_views([name]) %}
 {% set kind = (row.kind if row else status.kind) %}
 {% set fleets = (row.fleets if row else status.fleets) %}
 {% set after %}{% if status %}{{ ui.health(status.health) }} {% endif %}<span class="small text-body-secondary">{{ kind }}{% if fleets %} · {{ ui.refs("fleet", fleets) }}{% endif %}</span>{% endset %}
@@ -39,6 +40,7 @@
 {% set views = [] %}
 {% if status and may_history %}{% set _ = views.append(("charts", "Charts")) %}{% endif %}
 {% if network %}{% set _ = views.append(("network", "Network")) %}{% endif %}
+{% if plugin_items %}{% set _ = views.append(("plugin", plugin_items|map(attribute="plugin")|unique|join(", "))) %}{% endif %}
 {% if status and panel %}{% set _ = views.append(("detail", "Detail")) %}{% endif %}
 {% if sees_jobs %}{% set _ = views.append(("jobs", "Jobs")) %}{% endif %}
 {% set _ = views.append(("permissions", "Permissions")) %}
@@ -85,6 +87,9 @@
         </div>
     </div>
 {% endcall %}
+{% endif %}
+{% if plugin_items %}
+{% call ui.tab_panel("plugin", help="What MAST knows of this target from its plugin, without logging in to it: the same views as on the page of each fleet of the target and on the page of the plugin. The buttons open Run a command with the values filled in; you check them before it runs.") %}{{ ui.views(plugin_items, [name], single=true) }}{% endcall %}
 {% endif %}
 {% if status and panel %}
 {% call ui.tab_panel("detail", help="What the plugin of this kind of target reports from its last poll: the parts that only it knows, such as the domains of an appliance.") %}{{ panel }}{% endcall %}

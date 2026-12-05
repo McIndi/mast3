@@ -63,7 +63,8 @@ import os
 import re
 from dataclasses import dataclass, field
 
-__all__ = ["SEE_ALL", "Manifest", "Kind", "Group", "Collector", "Monitor", "Metric",
+__all__ = ["View", "Action", "Table", "views", "actions",
+           "SEE_ALL", "Manifest", "Kind", "Group", "Collector", "Monitor", "Metric",
            "Migrations", "Failure", "GROUP", "API", "APIS",
            "CORE_KINDS", "COLLECT_CRYPTO", "COLLECT_STATUS",
            "TEST_CREDENTIALS", "ROLLUPS", "monitors", "monitor_of",
@@ -308,6 +309,90 @@ class Metric(object):
 
 
 @dataclass(frozen=True)
+class Action(object):
+    """
+    _class_: `mast.plugins.Action(command, label, values=None, row=False,
+    near=None)`
+
+    A button next to the data of a `View` (or of a part of core's pages)
+    that opens Run a command with `command` chosen, on the targets of
+    the view, with `values` filled in. Core shows it only to a user who
+    may run the command there.
+
+    * `command`: The id of the command (`linux.allow-port`).
+    * `label`: The text of the button (`Allow a port`).
+    * `values`: The values of its options, by name. In an action of a
+    row, `"{key}"` in a value is the value of the column `key` of the
+    row (`{"service": "{name}"}`).
+    * `row`: True for a button in each row, on the target of the row;
+    False for one button over the table, on every target of the view.
+    * `near`: For an action that is not in a view: the part of a page of
+    core that it goes next to (`network.listening`, `network.routes`,
+    `network.addresses`).
+    """
+    command: str
+    label: str
+    values: dict = None
+    row: bool = False
+    near: str = None
+
+
+@dataclass(frozen=True)
+class View(object):
+    """
+    _class_: `mast.plugins.View(name, title, kinds, rows, requires,
+    actions=(), help="", search=None)`
+
+    A table of what MAST knows about some targets of a plugin's kinds,
+    from its own database only (status detail, the plugin's tables):
+    nothing logs in to a target. Core shows the same view for one target
+    (its page), for the members of a fleet (the fleet's page) and for
+    every target that the user sees (the plugin's page), so that the
+    three agree; only the scope differs.
+
+    * `name`, `title`: Its name (in addresses) and its title.
+    * `kinds`: The kinds of target that it is about (their extensions
+    too).
+    * `rows`: `module:function`, called with `(targets, query)`: the
+    `mast.registry.Target`s of the scope that the user may see and may
+    run `requires` on, and the text of the search box (empty: every
+    row). It returns a `Table`.
+    * `requires`: The command whose permission gives the view: a user
+    sees the rows of a target only if they may run it on that target.
+    * `actions`: Its `Action`s.
+    * `help`: What it shows, for the help of the page.
+    * `search`: The help of a search of the plugin's own (a version
+    test of a package), or None: the table is filtered as one types.
+    * `complete`: The source of the names that its search box offers
+    (`linux.package`, see `mast.web.complete`), or None.
+    """
+    name: str
+    title: str
+    kinds: tuple
+    rows: str
+    requires: str
+    actions: tuple = field(default=())
+    help: str = ""
+    search: str = None
+    complete: str = None
+
+
+@dataclass(frozen=True)
+class Table(object):
+    """
+    _class_: `mast.plugins.Table(columns, rows, notes=())`
+
+    What a `View` returns. `columns`: `(key, title)` pairs; `rows`: a
+    dict for each row, by key, with the key `target` (the name of its
+    target) whether or not it is a column; `notes`: lines to show over
+    the table (hosts with no index yet).
+    """
+    columns: tuple
+    rows: list
+    notes: tuple = field(default=())
+
+
+@dataclass(frozen=True)
 class Monitor(object):
     """
     _class_: `mast.plugins.Monitor(kinds, read, metrics=(), facts=(),
@@ -469,6 +554,10 @@ class Manifest(object):
     that gives the names the web UI offers as one types, from MAST's
     database only (see `mast.web.complete`), or None. Its sources are
     `provider.name`.
+    * `views`: its `View`s, shown on the pages of its targets, of their
+    fleets and on a page of their own.
+    * `actions`: its `Action`s that go next to a part of core's pages
+    (`Action(near="network.listening")`).
     """
     provider: str
     title: str
@@ -486,6 +575,8 @@ class Manifest(object):
     monitors: tuple = field(default=())
     choices: str = None
     completions: str = None
+    views: tuple = field(default=())
+    actions: tuple = field(default=())
     status: str = None
     home: str = None
     tests: str = None
@@ -1262,6 +1353,30 @@ def status_functions():
     return [(name, manifest.status)
             for name, (manifest, _) in sorted(_loaded()[0].items())
             if manifest.status]
+
+
+def views():
+    """
+    _function_: `mast.plugins.views()`
+
+    Every `View` of the plugins that are used, with the provider that
+    gives it, as `[(provider, view)]` in the order of the providers.
+    """
+    return [(name, view)
+            for name, (manifest, _) in sorted(_loaded()[0].items())
+            for view in manifest.views]
+
+
+def actions():
+    """
+    _function_: `mast.plugins.actions()`
+
+    Every `Action` of the plugins that goes next to a part of core's
+    pages, with its provider, as `[(provider, action)]`.
+    """
+    return [(name, action)
+            for name, (manifest, _) in sorted(_loaded()[0].items())
+            for action in manifest.actions]
 
 
 def monitors():

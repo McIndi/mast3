@@ -257,6 +257,17 @@ def create_app(server_conf=None, pages=None):
         return flask.g.mast_command_groups
     app.jinja_env.globals["command_groups"] = command_groups
 
+    # plugin_views(names, provider=None): the views of the plugins that
+    # have rows for these targets and fleets (mast.web.views), for the
+    # views macro
+    def plugin_views(names=(), provider=None):
+        from mast.web import views
+        who = flask.g.get("mast_principal")
+        if who is None:
+            return []
+        return views.applicable(who, list(names), provider)
+    app.jinja_env.globals["plugin_views"] = plugin_views
+
     @app.context_processor
     def template_functions():
         who = flask.g.get("mast_principal")

@@ -301,3 +301,27 @@
 </div>
 <script type="module" src="{{ url_for('static', filename='js/command-dialog.js') }}"></script>
 {%- endmacro %}
+
+
+{#- The views of the plugins (mast.web.views, static/js/views.js) for the
+    targets and fleets `names` (every target the user sees when empty):
+    a button for each view, and the table of the one chosen, with the
+    buttons of its actions. `single`: one target, so no Target column.
+    `items`: the views, as plugin_views() gives them. -#}
+{% macro views(items, names=(), single=false) -%}
+<div data-views data-views-targets="{{ names|join(' ') }}"{% if single %} data-views-single{% endif %}>
+    <div class="d-flex flex-wrap gap-1 mb-2" role="group" aria-label="Views">
+        {% for item in items %}<button type="button" class="btn btn-sm btn-outline-secondary" aria-pressed="false" data-view="{{ item.provider }}/{{ item.name }}"{% if item.search %} data-view-search="{{ item.search }}"{% endif %}{% if item.complete %} data-view-complete="{{ item.complete }}"{% endif %}>{% if items|map(attribute="provider")|unique|list|length > 1 %}{{ item.plugin }}: {% endif %}{{ item.title }}</button>
+        {% endfor %}
+    </div>
+    <form class="row g-2 align-items-end mb-2" data-view-search hidden>
+        <div class="col-sm-8 col-lg-5">
+            <label class="form-label small mb-0" for="view-search-{{ names|join('-')|default('all', true) }}">Search</label>
+            <input class="form-control form-control-sm font-monospace" id="view-search-{{ names|join('-')|default('all', true) }}" name="q" autocomplete="off" aria-describedby="view-search-help-{{ names|join('-')|default('all', true) }}">
+            <div class="form-text" id="view-search-help-{{ names|join('-')|default('all', true) }}" data-view-search-help></div>
+        </div>
+        <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit">Search</button></div>
+    </form>
+    <div data-view-body></div>
+</div>
+{%- endmacro %}

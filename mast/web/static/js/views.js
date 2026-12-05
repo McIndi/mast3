@@ -1,0 +1,159 @@
+// The views of the plugins (mast/web/views.py): the same table for one
+// target, for the members of a fleet and for every target the user sees.
+// The views macro of _components.html makes the container:
+//
+//   <div data-views data-views-targets="dp1" data-views-single>
+//     <button data-view="linux/users">Users</button> ...
+//     <div data-view-body></div>
+//   </div>
+//
+// data-views-targets: the scope (empty: every target the user sees);
+// data-views-single: one target, so no Target column. A view loads when it
+// is chosen, and its container is first shown (in a tab of the page). Its
+// actions are buttons that open Run a command (command-dialog.js) with the
+// command chosen and the values filled in (data-run-values).
+import {api, dataTable, el, onTab, ref} from "./api.js";
+
+function runButton(action, targets, values, small) {
+    return el("button", {
+        type: "button",
+        className: "btn btn-sm " + (small ? "btn-outline-secondary py-0" : "btn-outline-primary"),
+        dataset: {runCommand: action.command, runTargets: targets.join(" "),
+                  runValues: JSON.stringify(values || {})},
+        title: action.command,
+    }, action.label);
+}
+
+function cell(column, value) {
+    const td = el("td", {});
+    if (column.key === "target") {
+        td.append(ref("target", String(value)));
+    } else {
+        td.textContent = value === null || value === undefined ? "" : String(value);
+        if (typeof value === "number") td.dataset.sort = String(value);
+    }
+    return td;
+}
+
+function draw(box, view, scope, single) {
+    const columns = view.columns.filter((c) => !(single && c.key === "target"));
+    const rowActions = view.actions.filter((a) => a.row);
+    const top = view.actions.filter((a) => !a.row && a.allowed);
+    const parts = [];
+    if (view.help) parts.push(el("p", {className: "small text-body-secondary mb-2"}, view.help));
+    for (const note of view.notes) parts.push(el("p", {className: "small text-warning-emphasis mb-1"}, note));
+    if (top.length) {
+        // On the scope as the page names it (a fleet stays a fleet)
+        const on = scope.length ? scope : view.targets;
+        parts.push(el("div", {className: "d-flex flex-wrap gap-2 mb-2", dataset: {viewActions: ""}},
+                      ...top.map((a) => runButton(a, on, a.values, false))));
+    }
+    const headers = columns.map((c) => c.title);
+    if (rowActions.length) headers.push("");
+    const rows = view.rows.map((row) => {
+        const tr = el("tr", {dataset: {target: row.target || ""}},
+                      ...columns.map((c) => cell(c, row.cells[c.key])));
+        if (rowActions.length) {
+            const buttons = row.actions.map((mine) => {
+                const action = view.actions[mine.index];
+                return runButton(action, [row.target], mine.values, true);
+            });
+            tr.append(el("td", {className: "text-nowrap"}, el("div", {className: "d-flex gap-1"}, ...buttons)));
+        }
+        return tr;
+    });
+    if (!rows.length) {
+        rows.push(el("tr", {}, el("td", {colSpan: headers.length || 1, className: "text-body-secondary"},
+                                  view.search && box.dataset.query ? "Nothing matches." : "None.")));
+    }
+    const table = dataTable(headers, {filter: !view.search, rows: rows});
+    parts.push(table);
+    parts.push(el("p", {className: "small text-body-secondary mt-1 mb-0"},
+                  view.rows.length + " row" + (view.rows.length === 1 ? "" : "s")));
+    box.replaceChildren(...parts);
+}
+
+function setUp(container) {
+    const scope = (container.dataset.viewsTargets || "").split(/\s+/).filter(Boolean);
+    const single = "viewsSingle" in container.dataset;
+    const buttons = [...container.querySelectorAll("[data-view]")];
+    const body = container.querySelector("[data-view-body]");
+    const searchForm = container.querySelector("[data-view-search]");
+    const searchInput = searchForm && searchForm.querySelector("input");
+    const searchHelp = container.querySelector("[data-view-search-help]");
+    let current = null;
+    let asked = 0;
+
+    async function load() {
+        const mine = ++asked;
+        const button = buttons.find((b) => b.dataset.view === current);
+        const params = new URLSearchParams();
+        for (const name of scope) params.append("targets", name);
+        const search = button && button.dataset.viewSearch;
+        const query = search && searchInput ? searchInput.value.trim() : "";
+        if (query) params.set("q", query);
+        body.dataset.query = query;
+        if (searchForm) {
+            searchForm.hidden = !search;
+            if (search) {
+                searchHelp.textContent = search;
+                searchInput.dataset.complete = button.dataset.viewComplete || "";
+                searchInput.dataset.completeTargets = scope.join(" ");
+            }
+        }
+        body.replaceChildren(el("p", {className: "small text-body-secondary"}, "Loading…"));
+        try {
+            const view = await api.get("/views/" + current + "?" + params);
+            if (mine !== asked) return;
+            draw(body, view, scope, single);
+        } catch (error) {
+            if (mine !== asked) return;
+            body.replaceChildren(el("div", {className: "alert alert-danger small py-2"}, error.message));
+        }
+    }
+
+    function choose(name, remember = true) {
+        current = name;
+        for (const button of buttons) {
+            const on = button.dataset.view === name;
+            button.classList.toggle("active", on);
+            button.setAttribute("aria-pressed", on ? "true" : "false");
+        }
+        if (remember) {
+            const url = new URL(window.location.href);
+            url.searchParams.set("view", name);
+            history.replaceState(history.state, "", url);
+        }
+        load();
+    }
+
+    for (const button of buttons) {
+        button.addEventListener("click", () => {
+            if (searchInput) searchInput.value = "";
+            choose(button.dataset.view);
+        });
+    }
+    if (searchForm) {
+        searchForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            load();
+        });
+    }
+
+    function start() {
+        if (current || !buttons.length) return;
+        const wanted = new URLSearchParams(window.location.search).get("view");
+        const first = buttons.find((b) => b.dataset.view === wanted) || buttons[0];
+        if (searchInput) searchInput.value = new URLSearchParams(window.location.search).get("q") || "";
+        choose(first.dataset.view, false);
+    }
+
+    const panel = container.closest("[data-tab-panel]");
+    if (panel) {
+        onTab((tab) => { if (tab === panel.dataset.tabPanel) start(); });
+    } else {
+        start();
+    }
+}
+
+for (const container of document.querySelectorAll("[data-views]")) setUp(container);

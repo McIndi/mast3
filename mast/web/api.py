@@ -26,6 +26,9 @@ has the appliances and the credentials, or the name of a stored
 credential, that `configured:` asks.
 * `GET /complete/<source>?q=&targets=`: The names that the UI offers
 as one types (`mast.web.complete`), as `{"names": [...]}`.
+* `GET /views?targets=&provider=`, `GET /views/<provider>/<name>?
+targets=&q=` and `GET /actions?near=&targets=`: the views of the plugins
+and their actions (`mast.web.views`).
 * `POST /jobs`: `{command, params}`. Validates the parameters with the
 model of the command and puts the job in the queue.
 * `POST /uploads`: A file for an `upload` option. Returns a token.
@@ -311,15 +314,76 @@ def complete_names(source):
     Exposed at: `/api/v1/complete/<source>` via GET
     """
     from mast.web import complete
-    args = flask.request.args
-    names = [n for value in args.getlist("targets")
-             for n in value.replace(",", " ").split()]
     try:
-        found = complete.complete(principal(), source, args.get("q", ""),
-                                  names)
+        found = complete.complete(principal(), source,
+                                  flask.request.args.get("q", ""),
+                                  _names_arg())
     except complete.UnknownSource:
         return error(404, "There is no source of names {}.".format(source))
     return flask.jsonify({"names": found})
+
+
+def _names_arg():
+    """The targets and fleets of ?targets= (given again for each, or
+    separated by spaces or commas)."""
+    return [n for value in flask.request.args.getlist("targets")
+            for n in value.replace(",", " ").split()]
+
+
+@blueprint.get("/views")
+def list_views():
+    """
+    _function_: `mast.web.api.list_views()`
+
+    The views of the plugins that have rows for the targets and fleets
+    `targets` (every target that the user sees when there are none), of
+    the plugin `provider` if given, as `{"views": [...]}`. See
+    `mast.web.views.applicable`.
+
+    Exposed at: `/api/v1/views` via GET
+    """
+    from mast.web import views
+    return flask.jsonify({"views": views.applicable(
+        principal(), _names_arg(), flask.request.args.get("provider"))})
+
+
+@blueprint.get("/views/<provider>/<name>")
+def show_view(provider, name):
+    """
+    _function_: `mast.web.api.show_view(provider, name)`
+
+    The rows of one view for the targets and fleets `targets` (every
+    target that the user sees when there are none), searched with `q`,
+    with its actions. See `mast.web.views.table`.
+
+    Exposed at: `/api/v1/views/<provider>/<name>` via GET
+    """
+    from mast.web import views
+    try:
+        return flask.jsonify(views.table(
+            principal(), provider, name, _names_arg(),
+            flask.request.args.get("q", "")))
+    except views.UnknownView:
+        return error(404, "There is no view {}/{}.".format(provider, name))
+    except ValueError as exc:
+        return error(400, str(exc))
+
+
+@blueprint.get("/actions")
+def list_actions():
+    """
+    _function_: `mast.web.api.list_actions()`
+
+    The actions of the plugins that go next to the part `near` of a page
+    of core (`network.listening`), for the targets and fleets `targets`,
+    that the user may run, as `{"actions": [...]}`. See
+    `mast.web.views.near`.
+
+    Exposed at: `/api/v1/actions` via GET
+    """
+    from mast.web import views
+    return flask.jsonify({"actions": views.near(
+        principal(), flask.request.args.get("near", ""), _names_arg())})
 
 
 @blueprint.post("/choices/<path:widget>")
