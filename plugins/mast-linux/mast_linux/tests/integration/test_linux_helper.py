@@ -177,6 +177,47 @@ class TestHelper(HelperCase):
         self.assertEqual(self.host.root("cat /etc/mast-backup.txt"),
                          "before\n")
 
+    def helper(self, *args, data=None):
+        """Run the helper on the host as the user of MAST: `(status,
+        output, error)`."""
+        from mast import registry
+        from mast_linux import host as hosts
+        from mast_linux import privileged
+        with hosts.connect(registry.by_name("web1"), USERNAME,
+                           PASSWORD) as host:
+            return host.exchange(privileged.command(args[0], args[1:]),
+                                 data=data)
+
+    def test_a_backup_cannot_reach_a_denied_file_by_another_name(self):
+        self.host.root("ln -sfn /etc /tmp/etc-link")
+        for path in ("/etc/./shadow", "/tmp/etc-link/shadow",
+                     "/etc/ssh/../shadow"):
+            with self.subTest(path=path):
+                status, out, err = self.helper("backup", path)
+                self.assertNotEqual(status, 0)
+                self.assertIn(b"left out", err)
+
+    def test_a_restore_cannot_reach_a_denied_file(self):
+        import io
+        import tarfile
+
+        def archive(name):
+            out = io.BytesIO()
+            with tarfile.open(fileobj=out, mode="w:gz") as tar:
+                info = tarfile.TarInfo(name)
+                info.size = 4
+                tar.addfile(info, io.BytesIO(b"pwn\n"))
+            return out.getvalue()
+        self.host.root("mkdir -p /srv && ln -sfn /etc /srv/etc-link")
+        before = self.host.root("md5sum /etc/shadow")
+        for name in ("etc/./shadow", "./etc/shadow", "srv/etc-link/shadow",
+                     "srv/etc-link/mast-new"):
+            with self.subTest(member=name):
+                status, out, err = self.helper("restore", data=archive(name))
+                self.assertNotEqual(status, 0, err)
+        self.assertEqual(self.host.root("md5sum /etc/shadow"), before)
+        self.assertNotIn("mast-new", self.host.root("ls /etc"))
+
     def test_the_index(self):
         from mast_linux import index
         rows = self.rows(index.collect_index(targets=["web1"],

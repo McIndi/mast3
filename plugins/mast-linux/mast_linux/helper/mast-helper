@@ -949,7 +949,11 @@ op_backup() {
         check_absolute "$_p"
         denied "$_p" && { printf 'left out %s\n' "$_p" >&2; continue; }
         [ -e "$_p" ] || { printf 'missing %s\n' "$_p" >&2; continue; }
-        find "$_p" -xdev -type f 2>/dev/null | while IFS= read -r _f; do
+        # The real path: /etc/./shadow and a link to a denied file are
+        # what they point at. find from a real path gives real paths
+        _r=$(real "$_p") || { printf 'missing %s\n' "$_p" >&2; continue; }
+        denied "$_r" && { printf 'left out %s\n' "$_p" >&2; continue; }
+        find "$_r" -xdev -type f 2>/dev/null | while IFS= read -r _f; do
             if denied "$_f"; then
                 printf 'left out %s\n' "$_f" >&2
             else
@@ -961,8 +965,24 @@ op_backup() {
     tar -C / -czf - -T "$_list" 2>/dev/null
 }
 
+# The real path of $1, which may not exist yet, nor its parents: the
+# real path of its nearest existing parent, and the rest as given
+real_dest() {
+    _rest=
+    _at=$1
+    while [ ! -e "$_at" ] && [ "$_at" != / ]; do
+        _rest=/$(basename "$_at")$_rest
+        _at=$(dirname "$_at")
+    done
+    _at=$(realpath "$_at" 2>/dev/null || readlink -f "$_at") || return 1
+    [ -n "$_at" ] || return 1
+    printf '%s%s\n' "${_at%/}" "$_rest"
+}
+
 # Extract a gzip tar from the input into /. Every member must be a
-# relative path with no "..", and no member may be denied.
+# relative path with no "." or ".." in it, no member may be denied, and
+# none may be written through a link: its real destination must be the
+# path that it names.
 op_restore() {
     need $# 0
     _tmp=$(mktemp) || die 5 "mktemp"
@@ -973,10 +993,18 @@ op_restore() {
     _old_ifs=$IFS
     IFS=$NL
     for _m in $_names; do
-        case $_m in
-            /*|../*|*/../*|*/..|..) IFS=$_old_ifs; die 2 "a member leaves /: $_m" ;;
+        _m=${_m#./}
+        _m=${_m%/}
+        case /$_m/ in
+            //) continue ;;
+            //*|*/../*|*/./*) IFS=$_old_ifs; die 2 "a member is not a plain relative path: $_m" ;;
         esac
-        denied "/${_m#./}" && { IFS=$_old_ifs; die 3 "denied: /${_m#./}"; }
+        denied "/$_m" && { IFS=$_old_ifs; die 3 "denied: /$_m"; }
+        _d=$(real_dest "/$_m") || { IFS=$_old_ifs; die 6 "no real path: /$_m"; }
+        if [ "$_d" != "/$_m" ]; then
+            IFS=$_old_ifs
+            die 3 "refused: /$_m is reached through a link ($_d)"
+        fi
     done
     IFS=$_old_ifs
     tar -C / -xzpf "$_tmp" || die 5 "tar -x"

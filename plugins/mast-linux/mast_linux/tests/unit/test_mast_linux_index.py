@@ -484,3 +484,62 @@ class TestImports(unittest.TestCase):
                     [sys.executable, "-c", "import mast_linux." + name],
                     capture_output=True, text=True)
                 self.assertEqual(done.returncode, 0, done.stderr[-500:])
+
+
+class TestScopes(IndexCase):
+    """A search reads only the hosts that the user may run it on, also
+    when no host is given, and the baseline and fleet peers too."""
+
+    def setUp(self):
+        super().setUp()
+        index.collect(FakeHost(), self.web1)
+        index.collect(FakeHost(
+            packages="openssl\t3.0.14-r0\tx86_64\topenssl\t\n"), self.web2)
+        patcher = mock.patch.object(
+            index, "_may_run",
+            side_effect=lambda principal, command, target:
+            target.name == "web1")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_an_empty_target_list(self):
+        found = index.find_package(index.FindPackage(query="openssl"))
+        self.assertEqual([row[0] for row in found.rows], ["web1"])
+        found = index.index_changes(index.IndexChanges())
+        self.assertNotIn("web2", [row[0] for row in found.rows])
+
+    def test_a_baseline_that_may_not_be_read(self):
+        with self.assertRaises(ValueError):
+            index.compare_hosts(index.CompareHosts(baseline="web2",
+                                                   targets=["web1"]))
+
+    def test_fleet_peers_that_may_not_be_read(self):
+        registry.fleet_add("web", "linux", members=("web1", "web2"))
+        for name in ("web1", "web2"):
+            registry.update(name, attributes={"pinned_packages": "openssl"})
+        found = index.check_index(index.IndexParams())
+        self.assertEqual({row[0] for row in found.rows}, {"web1"})
+        self.assertNotIn("linux.pinned-drift", {row[2] for row in found.rows})
+
+
+class TestFirewallWalk(unittest.TestCase):
+
+    def wall(self, rules, policy="drop"):
+        return {"active": True, "policy": policy, "rules": [
+            {"action": "allow", "proto": "tcp", "port": "443",
+             "source": source} for source in rules]}
+
+    def test_a_restricted_rule_then_one_for_anyone(self):
+        self.assertEqual(index._let_in(self.wall(["10.0.0.0/8", "any"]),
+                                       "tcp", 443),
+                         (True, "allowed from any"))
+
+    def test_a_restricted_rule_then_an_accept_policy(self):
+        self.assertEqual(index._let_in(self.wall(["10.0.0.0/8"], "accept"),
+                                       "tcp", 443),
+                         (True, "policy accept"))
+
+    def test_only_restricted_rules(self):
+        self.assertEqual(index._let_in(self.wall(["10.0.0.0/8"]), "tcp",
+                                       443),
+                         (False, "allowed from 10.0.0.0/8"))

@@ -295,18 +295,28 @@ class IndexParams(Params):
              "is every Linux host that you may see.")
 
 
-def _hosts(params):
-    """The Linux targets of a search: those given, or all, that the user
-    may see."""
+def _may_run(principal, command, target):
+    """Whether `principal` may run `command` on `target`."""
+    from mast.jobs import auth
+    if getattr(principal, "system", False):
+        return True
+    return auth.may(principal, command, targets=[target.name])
+
+
+def _hosts(params, command, names=None):
+    """The Linux targets of a search: those given (`names`, else
+    `params.targets`), or all, that the user may see and may run
+    `command` on. The job checks the command only on the targets that it
+    was given: an empty list, or a baseline, must be checked here."""
     from mast import permissions, registry
     from mast.status import current_principal
-    if params.targets:
-        found = registry.resolve(list(params.targets))
-    else:
-        found = registry.list_targets()
-    visible = permissions.visible_target_ids(current_principal())
+    names = list(params.targets) if names is None else list(names)
+    found = registry.resolve(names) if names else registry.list_targets()
+    principal = current_principal()
+    visible = permissions.visible_target_ids(principal)
     return [t for t in found if registry.is_a(t, "linux") and
-            (visible is None or t.id in visible)]
+            (visible is None or t.id in visible) and
+            _may_run(principal, command, t)]
 
 
 def newest(session, target_ids):
@@ -331,12 +341,12 @@ def _age(snapshot, now=None):
     return "{:.0f} days".format(seconds / 86400)
 
 
-def _search(params, fn, header):
+def _search(params, command, fn, header):
     """Run `fn(target, snapshot)` on the newest snapshot of each host of
-    a search; it returns rows (the cells after the target's name and
-    before the age of the snapshot)."""
+    a search by `command`; it returns rows (the cells after the target's
+    name and before the age of the snapshot)."""
     from mast.jobs import db
-    targets = _hosts(params)
+    targets = _hosts(params, command)
     rows = []
     missing = []
     with db.session(write=False) as session:
@@ -465,7 +475,7 @@ authorized keys. It logs in to no host."""
             yield [u.name, u.uid, " ".join(u.groups),
                    "yes" if u.admin else "no", u.password,
                    "" if u.keys is None else len(u.keys)]
-    return _search(params, rows, ("user", "uid", "groups", "admin",
+    return _search(params, "linux.find-user", rows, ("user", "uid", "groups", "admin",
                                   "password", "keys"))
 
 
@@ -491,7 +501,7 @@ logs in to no host."""
             if params.member and params.member not in members:
                 continue
             yield [g.name, g.gid, " ".join(members)]
-    return _search(params, rows, ("group", "gid", "members"))
+    return _search(params, "linux.find-group", rows, ("group", "gid", "members"))
 
 
 class FindPackage(IndexParams):
@@ -511,7 +521,7 @@ no host."""
         for p in sorted(snapshot.packages, key=lambda p: p.name):
             if _matches(name, p.name) and test(p.version):
                 yield [p.name, p.version, p.arch, p.source]
-    return _search(params, rows, ("package", "version", "arch", "source"))
+    return _search(params, "linux.find-package", rows, ("package", "version", "arch", "source"))
 
 
 class FindService(IndexParams):
@@ -534,7 +544,7 @@ It logs in to no host."""
             if params.state and s.state != params.state:
                 continue
             yield [s.name, s.enabled, s.state]
-    return _search(params, rows, ("service", "at boot", "state"))
+    return _search(params, "linux.find-service", rows, ("service", "at boot", "state"))
 
 
 def _public(address):
@@ -552,6 +562,9 @@ def _let_in(firewall, protocol, port):
         return None, "not read"
     if not firewall.get("active"):
         return True, "no firewall"
+    # A rule for some sources does not block the others: the rules after
+    # it and the policy may still let anyone in
+    limited = []
     for rule in firewall.get("rules", []):
         if rule.get("action") != "allow":
             continue
@@ -559,10 +572,13 @@ def _let_in(firewall, protocol, port):
             continue
         if _port_in(rule.get("port", ""), port):
             source = rule.get("source") or "any"
-            return source in ("any", "0.0.0.0/0", "::/0"), \
-                "allowed from {}".format(source)
+            if source in ("any", "0.0.0.0/0", "::/0"):
+                return True, "allowed from {}".format(source)
+            limited.append(source)
     if firewall.get("policy") == "accept":
         return True, "policy accept"
+    if limited:
+        return False, "allowed from {}".format(", ".join(limited))
     return False, "blocked"
 
 
@@ -604,7 +620,7 @@ does with the port. It logs in to no host."""
                 "allowed")):
             return
         yield [params.protocol, params.port, " ".join(where) or "no", how]
-    return _search(params, rows, ("protocol", "port", "listens on",
+    return _search(params, "linux.find-port", rows, ("protocol", "port", "listens on",
                                   "firewall"))
 
 
@@ -683,7 +699,8 @@ changed. It logs in to no host."""
     since = _since(params.since) if params.since else None
     rows = []
     with db.session(write=False) as session:
-        for target in sorted(_hosts(params), key=lambda t: t.name):
+        for target in sorted(_hosts(params, "linux.index-changes"),
+                             key=lambda t: t.name):
             query = select(IndexSnapshot).where(
                 IndexSnapshot.target_id == target.id).order_by(
                 IndexSnapshot.id.desc())
@@ -717,14 +734,16 @@ def compare_hosts(params: CompareHosts):
 baseline, from their newest snapshots: users, groups, packages, services
 and firewall rules that one has and the other has not, or has at
 another version or state. It logs in to no host."""
-    from mast import registry
     from mast.jobs import db
-    found = [t for t in registry.resolve([params.baseline])
-             if registry.is_a(t, "linux")]
+    # The baseline is read too: the user must be allowed on it as on the
+    # others
+    found = _hosts(params, "linux.compare-hosts", [params.baseline])
     if len(found) != 1:
-        raise ValueError("Give one Linux host as the baseline.")
+        raise ValueError("Give one Linux host that you may compare as the "
+                         "baseline.")
     base = found[0]
-    others = [t for t in _hosts(params) if t.id != base.id]
+    others = [t for t in _hosts(params, "linux.compare-hosts")
+              if t.id != base.id]
     rows = []
     with db.session(write=False) as session:
         snapshots = newest(session, [base.id] + [t.id for t in others])
@@ -855,14 +874,14 @@ def check_index(params: IndexParams):
 each host: users with uid 0 or an empty or expired password, failed
 services, unexpected admins, pinned packages that differ in a fleet, no
 firewall, and ports open to anyone. It logs in to no host."""
-    from mast import registry
     from mast.jobs import db
-    targets = _hosts(params)
+    targets = _hosts(params, "linux.check-index")
+    # The peers of a fleet, for linux.pinned-drift: only the hosts that
+    # the user may check too, so that no other host's packages show
     fleets = {}
-    for t in registry.list_targets():
-        if registry.is_a(t, "linux"):
-            for name in t.fleets:
-                fleets.setdefault(name, []).append(t)
+    for t in _hosts(params, "linux.check-index", names=()):
+        for name in t.fleets:
+            fleets.setdefault(name, []).append(t)
     rows = []
     with db.session(write=False) as session:
         ids = {t.id for t in targets}
