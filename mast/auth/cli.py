@@ -90,11 +90,11 @@ def _do(change, *args):
 
 
 class UserParams(Params):
-    user: str = Option(short="u", help="The name of the user.")
+    user: str = Option(complete="user", short="u", help="The name of the user.")
 
 
 class Add(UserParams):
-    group: list[str] = Option(
+    group: list[str] = Option(complete="group",
         default_factory=list, short="g",
         help="A group to put the user in (mast groups list): viewer, "
              "operator, admin, datapower-reader, ... Give it again for "
@@ -247,7 +247,7 @@ def list_users(params: Params):
 
 
 class AddService(UserParams):
-    group: list[str] = Option(
+    group: list[str] = Option(complete="group",
         default_factory=list, short="g",
         help="A group to put it in (mast groups list), such as "
              "datapower-reader. Give it again for each.")
@@ -316,7 +316,7 @@ def rotate_token(params: RotateToken):
 
 
 class Tokens(Params):
-    user: str | None = Option(None, short="u", help="Only of this user.")
+    user: str | None = Option(None, complete="user", short="u", help="Only of this user.")
     all: bool = Option(False, short="a",
                        help="Also the revoked and expired tokens.")
 

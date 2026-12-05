@@ -404,11 +404,11 @@ def _show_schedule(info):
 
 
 class ScheduleName(Params):
-    name: str = Option(short="n", help="The name of the schedule.")
+    name: str = Option(complete="schedule", short="n", help="The name of the schedule.")
 
 
 class ScheduleAdd(ScheduleName):
-    command: str = Option(
+    command: str = Option(complete="command",
         short="c", help="The id of the command, for example "
                         "datapower.list-domains (see the CLI Reference).")
     cron: str = Option(

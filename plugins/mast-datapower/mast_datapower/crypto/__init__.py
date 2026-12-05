@@ -29,7 +29,7 @@ cli = _provider.section("crypto")
 
 
 class CertAudit(ApplianceParams):
-    domains: list[str] = Option(
+    domains: list[str] = Option(complete="datapower.domain",
         default_factory=list, short="d",
         help="The domains to audit, to audit all domains, provide "
              "`all-domains`")
@@ -323,7 +323,7 @@ A table and an excel spreadsheet."""
 
 
 class ExportCerts(ApplianceParams):
-    domains: list[str] = Option(
+    domains: list[str] = Option(complete="datapower.domain",
         default_factory=list, short="d",
         help="The domains to export from, to export from all domains, provide "
              "`all-domains`")

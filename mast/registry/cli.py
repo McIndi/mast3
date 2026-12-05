@@ -84,11 +84,11 @@ def _endpoint(text):
 
 
 class NameParams(Params):
-    name: str = Option(short="n", help="The name of the target.")
+    name: str = Option(complete="target", short="n", help="The name of the target.")
 
 
 class Add(NameParams):
-    kind: str = Option(
+    kind: str = Option(complete="kind",
         short="k", help="The base kind of the target, such as datapower "
                         "(see mast plugins kinds). It never changes.")
     address: str | None = Option(
@@ -233,7 +233,7 @@ def _seen(targets):
 
 class ListTargets(Params):
     kind: str | None = Option(
-        None, short="k", help="Only the targets of this kind (or of a kind "
+        None, complete="kind", short="k", help="Only the targets of this kind (or of a kind "
                               "that extends it).")
 
 
@@ -282,7 +282,7 @@ def show(params: NameParams):
 
 class PermissionsParams(Params):
     user: str | None = Option(
-        None, short="u", help="Say whether this user may do each thing. "
+        None, complete="user", short="u", help="Say whether this user may do each thing. "
                               "The default is you; another user needs "
                               "what mast permissions check needs.")
     output: Literal["table", "json"] = Option(
@@ -334,7 +334,7 @@ def target_permissions(params: TargetPermissions):
 
 
 class Extend(NameParams):
-    kind: str = Option(short="k", help="The kind of the extension.")
+    kind: str = Option(complete="kind", short="k", help="The kind of the extension.")
     entry: str = Option(
         "", short="e", help="A name for this one, for a kind that the target "
                             "has more than once (two Django sites).")
@@ -372,7 +372,7 @@ def set_extension(params: SetExtension):
 
 
 class Unextend(NameParams):
-    kind: str = Option(short="k", help="The kind of the extension.")
+    kind: str = Option(complete="kind", short="k", help="The kind of the extension.")
     entry: str = Option("", short="e", help="Its entry, if it has one.")
 
 
@@ -588,17 +588,17 @@ def review(params: Review):
 
 
 class FleetParams(Params):
-    name: str = Option(short="n", help="The name of the fleet.")
+    name: str = Option(complete="fleet", short="n", help="The name of the fleet.")
 
 
 class FleetAdd(FleetParams):
-    kind: str = Option(
+    kind: str = Option(complete="kind",
         short="k", help="The kind of its targets (a base kind or an "
                         "extension). It never changes.")
     description: str = Option("", short="d", help="What it is.")
     production: bool = Option(
         False, short="p", help="It is a production fleet.")
-    members: list[str] = Option(
+    members: list[str] = Option(complete="target",
         default_factory=list, short="m",
         help="A target in it, by name.")
 
@@ -610,7 +610,7 @@ class FleetUpdate(FleetParams):
 
 
 class FleetMembers(FleetParams):
-    members: list[str] = Option(
+    members: list[str] = Option(complete="target",
         default_factory=list, short="m",
         help="A target in it, by name. The list replaces the members.")
 

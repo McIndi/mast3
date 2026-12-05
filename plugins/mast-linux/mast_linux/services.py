@@ -47,7 +47,7 @@ state now (running, stopped, failed). Needs the root helper."""
 
 
 class Service(LinuxParams):
-    service: str = Option(short="s",
+    service: str = Option(complete="linux.service", short="s",
                           help="The name of the service (nginx, or "
                                "nginx.service).")
 
@@ -149,7 +149,7 @@ repository). It refreshes the lists of packages of the host first."""
 
 
 class Packages(LinuxParams):
-    package: list[str] = Option(
+    package: list[str] = Option(complete="linux.package",
         default_factory=list, short="p",
         help="A package, or package=version for an exact version (repeat "
              "it).")

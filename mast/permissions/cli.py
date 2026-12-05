@@ -87,7 +87,7 @@ def _show_set(found):
 
 
 class SetParams(Params):
-    name: str = Option(short="n", help="The name of the permission set.")
+    name: str = Option(complete="set", short="n", help="The name of the permission set.")
 
 
 class AddSet(SetParams):
@@ -167,7 +167,7 @@ def show_set(params: SetParams):
 
 
 class AddRule(SetParams):
-    path: str = Option(
+    path: str = Option(complete="path",
         short="p", help="The path: mast/PROVIDER/COMMAND, mast/core/NAME, "
                         "mast/credentials/NAME, mast/targets/NAME or "
                         "mast/fleets/NAME, which may end in *.")
@@ -177,10 +177,10 @@ class AddRule(SetParams):
                                 "allow.")
     all_targets: bool = Option(
         False, help="The rule applies to every target.")
-    target: list[str] = Option(
+    target: list[str] = Option(complete="target",
         default_factory=list, short="t",
         help="A target that the rule applies to.")
-    fleet: list[str] = Option(
+    fleet: list[str] = Option(complete="fleet",
         default_factory=list,
         help="A fleet whose targets the rule applies to.")
 
@@ -229,13 +229,13 @@ def remove_rule(params: RemoveRule):
 
 
 class Check(Params):
-    user: str = Option(short="u", help="The user.")
+    user: str = Option(complete="user", short="u", help="The user.")
     path: str | None = Option(
-        None, short="p", help="The path to ask about, without *.")
+        None, complete="path", short="p", help="The path to ask about, without *.")
     capability: str = Option(
         "x", short="c", help="With --path: r, w or x.")
     command: str | None = Option(
-        None, help="A command id (datapower.save): x, and w for one that "
+        None, complete="command", help="A command id (datapower.save): x, and w for one that "
                    "changes.")
     appliances: list[str] = Option(
         default_factory=list, short="a",
@@ -268,7 +268,7 @@ def check(params: Check):
 
 
 class UserParams(Params):
-    user: str = Option(short="u", help="The user.")
+    user: str = Option(complete="user", short="u", help="The user.")
 
 
 @permissions_cli.command("effective", effect="read",
@@ -288,7 +288,7 @@ def effective(params: UserParams):
 
 
 class GroupParams(Params):
-    name: str = Option(short="n", help="The name of the group.")
+    name: str = Option(complete="group", short="n", help="The name of the group.")
 
 
 def _show_group(found):
@@ -370,7 +370,7 @@ def revoke(params: GroupSet):
 
 
 class GroupUser(GroupParams):
-    user: str = Option(short="u", help="The user.")
+    user: str = Option(complete="user", short="u", help="The user.")
 
 
 @groups_cli.command("add-member", effect="change", id="add-group-member")

@@ -72,10 +72,11 @@ class Params(BaseModel):
 
 
 def Option(default=PydanticUndefined, *, help="", short=None, widget=None,
-           secret=False, target=False, default_factory=None):
+           secret=False, target=False, default_factory=None, complete=None):
     """
     _function_: `mast.cli.params.Option(default, help="", short=None,
-    widget=None, secret=False, target=False, default_factory=None)`
+    widget=None, secret=False, target=False, default_factory=None,
+    complete=None)`
 
     Declare one parameter of a command.
 
@@ -96,6 +97,9 @@ def Option(default=PydanticUndefined, *, help="", short=None, widget=None,
     acts on (see `mast.cli.Command.target_params`).
     * `default_factory`: A function that returns the default. Use it
     for a `list`.
+    * `complete`: The source of the names that the web UI offers as
+    one types (`mast.web.complete`): `"target"`, `"linux.user"`. The
+    command line does not use it.
     """
     if short is not None and (len(short) != 1 or not short.isalpha()):
         raise ValueError(
@@ -104,7 +108,8 @@ def Option(default=PydanticUndefined, *, help="", short=None, widget=None,
         "description": help,
         "json_schema_extra": {_META: {"short": short, "widget": widget,
                                       "secret": secret,
-                                      "target": target}},
+                                      "target": target,
+                                      "complete": complete}},
     }
     if secret:
         kwargs["repr"] = False
@@ -128,8 +133,8 @@ class OptionSpec(object):
     * `default`: The default value. `None` if the parameter is required.
     * `required`: True if the parameter has no default.
     * `choices`: The permitted values, or `None` if any value is permitted.
-    * `help`, `short`, `widget`, `secret`, `target`: As given to
-    `Option`.
+    * `help`, `short`, `widget`, `secret`, `target`, `complete`: As
+    given to `Option`.
     """
     name: str
     kind: str
@@ -142,6 +147,7 @@ class OptionSpec(object):
     widget: typing.Optional[str]
     secret: bool
     target: bool = False
+    complete: typing.Optional[str] = None
 
     @property
     def long(self):
@@ -226,6 +232,7 @@ def options(model):
             widget=meta.get("widget"),
             secret=bool(meta.get("secret")),
             target=bool(meta.get("target")),
+            complete=meta.get("complete"),
         ))
     return specs
 

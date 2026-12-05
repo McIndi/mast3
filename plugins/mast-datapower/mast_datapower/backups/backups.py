@@ -79,7 +79,7 @@ class RestoreNormalBackup(ApplianceParams):
         help="The backup file which will be restored. This must be in "
              "the format specified in source_type")
     Domain: str = Option(
-        ..., short="D", widget=configured("Domain"),
+        ..., complete="datapower.domain", short="D", widget=configured("Domain"),
         help="The domain to which to restore the backup")
     source_type: Literal["ZIP", "XML"] = Option(
         "ZIP", short="s", help="The type of backup.")
@@ -152,7 +152,7 @@ def restore_normal_backup(params: RestoreNormalBackup):
 
 
 class NormalBackup(ApplianceParams):
-    Domain: list[str] = Option(
+    Domain: list[str] = Option(complete="datapower.domain",
         default_factory=list, short="D", widget=configured("Domain"),
         help="The domains to backup (all-domains will backup all "
              "domains).")
@@ -448,7 +448,7 @@ def restore_secure_backup(params: RestoreSecureBackup):
 
 class ListCheckpoints(ApplianceParams):
     Domain: str = Option(
-        ..., short="D", widget=configured("Domain"),
+        ..., complete="datapower.domain", short="D", widget=configured("Domain"),
         help="The domain to list the checkpoints for")
 
 
@@ -479,7 +479,7 @@ def list_checkpoints(params: ListCheckpoints):
 class Checkpoint(ApplianceParams):
     """The parameters of a command that works on one checkpoint."""
     Domain: str = Option(
-        ..., short="D", widget=configured("Domain"),
+        ..., complete="datapower.domain", short="D", widget=configured("Domain"),
         help="The domain of the checkpoint")
     checkpoint_name: str = Option(
         "", short="C", help="The name of the checkpoint")
@@ -524,7 +524,7 @@ def rollback_checkpoint(params: Checkpoint):
 
 
 class SetCheckpoint(ApplianceParams):
-    Domain: list[str] = Option(
+    Domain: list[str] = Option(complete="datapower.domain",
         default_factory=lambda: ['default'], short="D",
         widget=configured("Domain"),
         help="Domains to set checkpoints in. Use `all-domains` for "
