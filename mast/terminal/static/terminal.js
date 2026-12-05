@@ -48,6 +48,8 @@ function paneState(pane) {
     const info = pane.info;
     pane.badge.className = "badge " + (pane.busy ? "text-bg-primary" : info.connected ? "text-bg-success" : "text-bg-danger");
     pane.badge.textContent = pane.busy ? "running" : info.connected ? "connected" : "not connected";
+    pane.badge.dataset.term = pane.busy ? "terminal:running" : info.connected ? "connected" : "not connected";
+    pane.badge.dataset.icon = pane.busy ? "play" : info.connected ? "check" : "plug";
     pane.card.classList.toggle("mast-term-off", !info.connected);
     pane.reconnect.classList.toggle("d-none", info.connected || pane.busy);
     pane.check.disabled = !info.connected;

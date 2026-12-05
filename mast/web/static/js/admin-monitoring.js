@@ -44,7 +44,7 @@ function metricsOf(kind) {
 
 function polling(setting) {
     if (!setting.enabled) return el("span", {className: "badge text-bg-secondary"}, "off");
-    if (setting.paused) return el("span", {className: "badge text-bg-warning", title: setting.paused}, "paused: " + setting.paused);
+    if (setting.paused) return el("span", {className: "badge text-bg-warning", dataset: {icon: "pause"}}, "paused: " + setting.paused);
     return el("span", {className: "badge text-bg-success"}, "on");
 }
 

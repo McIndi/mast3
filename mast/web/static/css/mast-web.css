@@ -39,11 +39,16 @@
 .mast-page-title h1 { font-size: 1.25rem; font-weight: 600; margin: 0; }
 .mast-page-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .mast-page-actions .form-select, .mast-page-actions .form-control { width: auto; }
-.mast-help-toggle {
+.mast-help-toggle, .mast-help-tip {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
     width: 1.35rem; height: 1.35rem; padding: 0; line-height: 1; font-size: 0.75rem; font-weight: 700;
     border: 1px solid var(--bs-border-color); border-radius: 50%; background: none; color: var(--bs-secondary-color);
+    vertical-align: middle;
 }
-.mast-help-toggle:hover, .mast-help-toggle[aria-expanded="true"] { color: var(--bs-info-text-emphasis); border-color: var(--bs-info-border-subtle); }
+.mast-help-tip { width: 1.15rem; height: 1.15rem; font-size: 0.6875rem; margin-left: 0.4rem; font-family: var(--bs-body-font-family); }
+.mast-help-toggle:hover, .mast-help-toggle[aria-expanded="true"],
+.mast-help-tip:hover, .mast-help-tip[aria-describedby] { color: var(--bs-info-text-emphasis); border-color: var(--bs-info-border-subtle); background-color: var(--bs-info-bg-subtle); }
+.mast-help-tip:focus-visible, .badge[data-mast-help]:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
 .mast-help {
     margin-top: 0.5rem; padding: 0.5rem 0.75rem; max-width: 80ch; font-size: 0.8125rem;
     border-left: 3px solid var(--bs-info-border-subtle); background-color: var(--bs-tertiary-bg);
@@ -52,7 +57,7 @@
 
 /* A part of a page */
 .mast-section { margin-top: 1.5rem; }
-.mast-section > h2 { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
+.mast-section > h2 { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; display: flex; align-items: center; }
 
 /* Tables: numbers in columns, a header that stays when the table scrolls */
 .mast-table-wrap { overflow-x: auto; margin-bottom: var(--mast-gap); border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); }
@@ -67,7 +72,7 @@ mast-time { white-space: nowrap; }
 mast-table { display: block; margin-bottom: var(--mast-gap); }
 mast-table > .mast-table-wrap { margin-bottom: 0; }
 .mast-table-filter { max-width: 18rem; margin-bottom: 0.5rem; }
-.mast-table-count { font-size: 0.75rem; color: var(--bs-secondary-color); margin-top: 0.2rem; }
+.mast-table-count { font-size: 0.8125rem; color: var(--bs-secondary-color); margin-top: 0.2rem; }
 .mast-table-count:empty { display: none; }
 
 /* The target bar: one line until it is opened */
@@ -99,8 +104,8 @@ mast-table > .mast-table-wrap { margin-bottom: 0; }
 .mast-command-search { flex: 1 1 18rem; }
 .mast-command-list { columns: 2 22rem; column-gap: 1.5rem; }
 .mast-command-group {
-    break-after: avoid; font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
-    letter-spacing: 0.03em; color: var(--bs-secondary-color); margin: 0.75rem 0 0.25rem;
+    break-after: avoid; font-size: 0.8125rem; font-weight: 600;
+    color: var(--bs-emphasis-color); margin: 0.85rem 0 0.25rem;
 }
 .mast-command-group:first-child { margin-top: 0; }
 .mast-command-item {
@@ -158,7 +163,7 @@ th[aria-sort="descending"] > .mast-sort::after { content: " \25BC"; font-size: 0
 
 /* Facts (the facts of a target): label over value, in columns */
 .mast-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.6rem 1.5rem; margin-bottom: 1rem; }
-.mast-fact dt { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--bs-secondary-color); }
+.mast-fact dt { font-size: 0.8125rem; font-weight: 500; color: var(--bs-secondary-color); margin-bottom: 0.1rem; }
 .mast-fact dd { margin: 0; overflow-wrap: anywhere; }
 
 /* The filter of the Targets page by health */
@@ -179,7 +184,7 @@ th[aria-sort="descending"] > .mast-sort::after { content: " \25BC"; font-size: 0
 }
 a.mast-stat:hover { background-color: var(--bs-tertiary-bg); }
 .mast-stat-value { font-size: 1.5rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.mast-stat-label { font-size: 0.75rem; color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: 0.03em; }
+.mast-stat-label { font-size: 0.8125rem; color: var(--bs-secondary-color); display: flex; align-items: center; }
 .mast-stat-ok { border-left-color: var(--bs-success); }
 .mast-stat-warn { border-left-color: var(--bs-warning); }
 .mast-stat-critical { border-left-color: var(--bs-danger); }
@@ -189,7 +194,7 @@ a.mast-stat:hover { background-color: var(--bs-tertiary-bg); }
 .mast-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: var(--mast-gap); align-items: start; }
 @media (max-width: 575.98px) { .mast-grid { grid-template-columns: 1fr; } }
 .mast-card .card-header { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; }
-.mast-card .card-header h2 { font-size: 0.95rem; font-weight: 600; margin: 0; }
+.mast-card .card-header h2 { font-size: 0.95rem; font-weight: 600; margin: 0; display: flex; align-items: center; }
 .mast-card .card-header h2 a { color: inherit; text-decoration: none; }
 .mast-card .card-header h2 a:hover { text-decoration: underline; }
 .mast-card .card-body { padding: 0.5rem 0.75rem; }
@@ -257,3 +262,66 @@ mast-tabs { display: block; }
 .mast-tab-panel:focus { outline: none; }
 .mast-tab-panel:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 4px; }
 .mast-tab-panel > .mast-section:first-child, .mast-tab-panel > h2:first-child { margin-top: 0; }
+
+/* Readability: prose is no wider than a reader's eye takes in, and the
+   small text of tables and facts stays legible at the dense body size */
+.mast-prose, .mast-tab-panel > p, .mast-help { max-width: 80ch; line-height: 1.55; }
+.mast-main .small, .mast-main small { font-size: 0.92em; }
+.small .mast-ref-target, .small .mast-ref-job, .small .mast-ref-command,
+.mast-table .mast-ref-target, .mast-table .mast-ref-job, .mast-table .mast-ref-command { font-size: 1em; }
+.mast-tab-panel > .mast-panel-help { float: right; margin: 0 0 0.5rem 0.75rem; }
+
+/* Icons, wherever a color says something: the color is never the only
+   sign. Each tone has its icon (--mast-icon); data-icon="NAME" gives
+   another one (static/icons/NAME.svg). The icon is a mask in the color
+   of the text, so it follows the theme. */
+.text-bg-success, .alert-success, .text-success, .mast-health-ok, .mast-stat-ok { --mast-icon: url("../icons/check.svg"); }
+.text-bg-danger, .alert-danger, .text-danger, .mast-health-critical, .mast-stat-critical { --mast-icon: url("../icons/x.svg"); }
+.text-bg-warning, .alert-warning, .text-warning, .text-warning-emphasis, .mast-health-warn, .mast-stat-warn { --mast-icon: url("../icons/alert.svg"); }
+.text-bg-info, .alert-info, .text-info { --mast-icon: url("../icons/info.svg"); }
+.text-bg-primary { --mast-icon: url("../icons/dot.svg"); }
+.text-bg-secondary, .text-bg-dark, .mast-health-unknown, .mast-stat-unknown { --mast-icon: url("../icons/minus.svg"); }
+.mast-health-unreachable, .mast-stat-unreachable { --mast-icon: url("../icons/plug.svg"); }
+[data-icon="check"] { --mast-icon: url("../icons/check.svg"); }
+[data-icon="x"] { --mast-icon: url("../icons/x.svg"); }
+[data-icon="alert"] { --mast-icon: url("../icons/alert.svg"); }
+[data-icon="info"] { --mast-icon: url("../icons/info.svg"); }
+[data-icon="minus"] { --mast-icon: url("../icons/minus.svg"); }
+[data-icon="clock"] { --mast-icon: url("../icons/clock.svg"); }
+[data-icon="play"] { --mast-icon: url("../icons/play.svg"); }
+[data-icon="pause"] { --mast-icon: url("../icons/pause.svg"); }
+[data-icon="slash"] { --mast-icon: url("../icons/slash.svg"); }
+[data-icon="hourglass"] { --mast-icon: url("../icons/hourglass.svg"); }
+[data-icon="shield"] { --mast-icon: url("../icons/shield.svg"); }
+[data-icon="lock"] { --mast-icon: url("../icons/lock.svg"); }
+[data-icon="user"] { --mast-icon: url("../icons/user.svg"); }
+[data-icon="robot"] { --mast-icon: url("../icons/robot.svg"); }
+[data-icon="pencil"] { --mast-icon: url("../icons/pencil.svg"); }
+[data-icon="plug"] { --mast-icon: url("../icons/plug.svg"); }
+[data-icon="eye"] { --mast-icon: url("../icons/eye.svg"); }
+[data-icon="dot"] { --mast-icon: url("../icons/dot.svg"); }
+
+.badge:is(.text-bg-success, .text-bg-danger, .text-bg-warning, .text-bg-info, .text-bg-primary, .text-bg-secondary, .text-bg-dark,
+          .mast-health-ok, .mast-health-warn, .mast-health-critical, .mast-health-unreachable, .mast-health-unknown, [data-icon]):not(:empty):not(.mast-count, .mast-chip, .mast-target-chip, .mast-tab-count, .mast-no-icon)::before,
+:is(span, div, p, li, td, dd, strong, small):is(.text-danger, .text-success, .text-warning, .text-warning-emphasis):not(:empty):not(.mast-no-icon, .btn *, .btn)::before,
+:is(.mast-stat-ok, .mast-stat-warn, .mast-stat-critical, .mast-stat-unreachable, .mast-stat-unknown) > .mast-stat-label::before,
+.mast-icon::before,
+.alert:is(.alert-success, .alert-danger, .alert-warning, .alert-info):not(.mast-no-icon)::before {
+    content: ""; display: inline-block; flex: none; width: 1.05em; height: 1.05em; margin-right: 0.3em; vertical-align: -0.17em;
+    background-color: currentColor;
+    -webkit-mask: var(--mast-icon) center / contain no-repeat; mask: var(--mast-icon) center / contain no-repeat;
+}
+.badge::before { margin-right: 0.25em; }
+.mast-stat-ok > .mast-stat-label::before { background-color: var(--bs-success); }
+.mast-stat-warn > .mast-stat-label::before { background-color: var(--bs-warning); }
+.mast-stat-critical > .mast-stat-label::before { background-color: var(--bs-danger); }
+.mast-stat-unknown > .mast-stat-label::before { background-color: var(--bs-secondary); }
+.alert:is(.alert-success, .alert-danger, .alert-warning, .alert-info):not(.mast-no-icon) { position: relative; padding-left: 2.6rem; }
+.alert:is(.alert-success, .alert-danger, .alert-warning, .alert-info):not(.mast-no-icon)::before { position: absolute; left: 0.95rem; top: 1.05rem; margin: 0; }
+.alert-sm:is(.alert-success, .alert-danger, .alert-warning, .alert-info)::before { top: 0.55rem; }
+
+/* A badge that explains itself (the glossary of components.js) */
+.badge[data-mast-help] { cursor: help; }
+.mast-popover { --bs-popover-max-width: 22rem; --bs-popover-font-size: 0.8125rem; }
+.mast-popover .popover-body { white-space: pre-line; line-height: 1.5; }
+.mast-popover .popover-header { font-size: 0.8125rem; }

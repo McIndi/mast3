@@ -119,6 +119,7 @@ async function refresh() {
         const status = $("status");
         const badge = statusBadge(job.status);
         status.className = badge.className;
+        status.dataset.icon = badge.dataset.icon;
         status.textContent = job.status;
         summary(job);
         params(job);

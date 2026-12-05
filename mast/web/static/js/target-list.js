@@ -214,7 +214,7 @@ function fleetCard(fleet) {
     return el("div", {className: "mast-fleet"},
         el("div", {className: "d-flex align-items-baseline gap-2"},
            el("strong", {}, ref("fleet", fleet.name)), el("span", {className: "small text-body-secondary"}, fleet.kind),
-           fleet.production ? el("span", {className: "badge text-bg-danger"}, "production") : null,
+           fleet.production ? el("span", {className: "badge text-bg-danger", dataset: {icon: "shield"}}, "production") : null,
            el("span", {className: "ms-auto"}, show)),
         el("div", {className: "small mb-1"}, refs("target", fleet.members, "No targets.")),
         el("div", {className: "d-flex flex-wrap align-items-center gap-2"},

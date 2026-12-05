@@ -90,8 +90,8 @@ function row(user) {
     });
 
     return el("tr", {},
-        el("td", {}, user.name, own ? el("span", {className: "badge text-bg-info ms-1"}, "you") : null,
-           user.kind === "service" ? el("span", {className: "badge text-bg-secondary ms-1"}, "service") : null),
+        el("td", {}, user.name, own ? el("span", {className: "badge text-bg-info ms-1", dataset: {icon: "user"}}, "you") : null,
+           user.kind === "service" ? el("span", {className: "badge text-bg-secondary ms-1", dataset: {icon: "robot"}}, "service") : null),
         el("td", {}, groups, save),
         el("td", {className: "small"}, state(user)),
         el("td", {className: "small"}, time(user.last_login_at)),
@@ -134,7 +134,8 @@ const allTokens = document.querySelector("[data-tokens-all]");
 
 function tokenState(token) {
     if (token.active) return el("span", {className: "badge text-bg-success"}, "active");
-    return el("span", {className: "badge text-bg-secondary"}, token.revoked_at ? "revoked" : "expired");
+    return el("span", {className: "badge text-bg-secondary", dataset: {icon: token.revoked_at ? "slash" : "clock"}},
+              token.revoked_at ? "revoked" : "expired");
 }
 
 function tokenRow(token) {

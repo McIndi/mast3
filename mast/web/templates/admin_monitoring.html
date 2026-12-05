@@ -8,9 +8,11 @@
     <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#monitoring-editor">Poll a fleet</button>
 {% endcall %}
 {{ ui.alerts() }}
+<h2 class="visually-hidden">Polled fleets</h2>
+<div class="d-flex justify-content-end mb-1">{{ ui.help("Each fleet that is polled: how often, with which credential, its thresholds and its owner. Edit to change it; a paused fleet says why. Polling a fleet makes you its owner.", "Polled fleets") }}</div>
 {{ ui.table(["Fleet", "Kind", "Polling", "Every", "Credential", "Targets", "Thresholds", "Owner", "Last poll", ""], body="data-setting-rows", name="fleets") }}
 
-{% call ui.drawer("monitoring-editor", "Poll a fleet", title_attr="data-editor-title") %}
+{% call ui.drawer("monitoring-editor", "Poll a fleet", title_attr="data-editor-title", help="Choose the fleet, how often to poll it, and a stored credential bound to its targets. A threshold left empty takes the value of the plugin; None turns that threshold off.") %}
 <form class="row g-2" data-setting-form autocomplete="off" novalidate>
     <div class="col-12 col-sm-6 col-lg-3">
         <label class="form-label small" for="m-fleet">Fleet</label>

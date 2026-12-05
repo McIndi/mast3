@@ -14,12 +14,13 @@
     {{ ui.stat(health, counts[health], "/targets?health=" ~ health, "mast-stat-" ~ health ~ (" mast-stat-zero" if not counts[health] else "")) }}
     {% endfor %}
     {% endif %}
+    {{ ui.help("Each tile counts the targets of one health, from their newest status poll; click one to list them. ok: no problem. warn: a value is past its warning level. critical: past its critical level, or something is down. unreachable: MAST could not connect or log in. unknown: no status yet.", "Health of the targets") }}
 </div>
 {% endif %}
 
 <div class="mast-grid">
     {% if sees_targets %}
-    {% call ui.card("Needs attention", href="/targets?health=problems", count=attention|length ~ ("+" if more_attention else "")) %}
+    {% call ui.card("Needs attention", href="/targets?health=problems", count=attention|length ~ ("+" if more_attention else ""), help="The targets whose health is not ok, or whose newest collection is older than a day, with the reasons of their last poll. The title lists all of them on the Targets page.") %}
         {% if attention %}
         {% call ui.table(["Target", "Health", "Why", "Updated"], sortable=false) %}
             {% for row in attention %}
@@ -27,7 +28,7 @@
                 <td>{{ ui.ref("target", row.name) }}</td>
                 <td>{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
                 <td class="small">{{ row.reasons|join("; ") or row.errors|join("; ") }}</td>
-                <td class="small">{% if row.freshness == "stale" %}<span class="badge text-bg-warning">stale</span> {% endif %}{{ ui.time(row.last_collection or row.polled_at) }}</td>
+                <td class="small">{% if row.freshness == "stale" %}<span class="badge text-bg-warning" data-icon="hourglass">stale</span> {% endif %}{{ ui.time(row.last_collection or row.polled_at) }}</td>
             </tr>
             {% endfor %}
         {% endcall %}
@@ -36,21 +37,21 @@
     {% endif %}
 
     {% if jobs is not none %}
-    {% call ui.card("Running and waiting", href="/jobs", count=jobs.active|length) %}
+    {% call ui.card("Running and waiting", href="/jobs", count=jobs.active|length, help="The jobs that a worker runs now, and those queued for one. A job that waits long means that no worker runs: see Jobs, Workers.") %}
         {% if jobs.active %}
         {% call ui.table(["Job", "Status", "Command", "Since"], sortable=false) %}
             {% for job in jobs.active %}
-            <tr><td>{{ ui.ref("job", job.id) }}</td><td><span class="badge text-bg-{{ 'primary' if job.status == 'running' else 'secondary' }}">{{ job.status }}</span></td><td class="small">{{ ui.ref("command", job.command) }}</td><td class="small">{{ ui.time(job.started_at or job.created_at) }}</td></tr>
+            <tr><td>{{ ui.ref("job", job.id) }}</td><td>{{ ui.job_status(job.status) }}</td><td class="small">{{ ui.ref("command", job.command) }}</td><td class="small">{{ ui.time(job.started_at or job.created_at) }}</td></tr>
             {% endfor %}
         {% endcall %}
         {% else %}<p class="text-body-secondary mb-0">No job runs or waits.</p>{% endif %}
     {% endcall %}
 
-    {% call ui.card("Failed lately", href="/jobs", count=jobs.failed|length) %}
+    {% call ui.card("Failed lately", href="/jobs", count=jobs.failed|length, help="The newest jobs that failed, or that failed on some of their targets (partial). Open a job for its result and its events.") %}
         {% if jobs.failed %}
         {% call ui.table(["Job", "Status", "Command", "Finished"], sortable=false) %}
             {% for job in jobs.failed %}
-            <tr><td>{{ ui.ref("job", job.id) }}</td><td><span class="badge text-bg-{{ 'warning' if job.status == 'partial' else 'danger' }}">{{ job.status }}</span></td><td class="small">{{ ui.ref("command", job.command) }}</td><td class="small">{{ ui.time(job.finished_at or job.created_at) }}</td></tr>
+            <tr><td>{{ ui.ref("job", job.id) }}</td><td>{{ ui.job_status(job.status) }}</td><td class="small">{{ ui.ref("command", job.command) }}</td><td class="small">{{ ui.time(job.finished_at or job.created_at) }}</td></tr>
             {% endfor %}
         {% endcall %}
         {% else %}<p class="text-body-secondary mb-0">No job failed.</p>{% endif %}
@@ -58,7 +59,7 @@
     {% endif %}
 
     {% if sees_targets %}
-    {% call ui.card("Certificates that expire within " ~ expiry_days ~ " days", href="/crypto", count=expiring|length) %}
+    {% call ui.card("Certificates that expire within " ~ expiry_days ~ " days", href="/crypto", count=expiring|length, help="From the newest crypto inventory of each target that you may see. Renew a certificate before it expires, or the services that use it stop working. An expired one is shown in red.") %}
         {% if expiring %}
         {% call ui.table(["Target", "Certificate", "Expires"], sortable=false) %}
             {% for item in expiring %}

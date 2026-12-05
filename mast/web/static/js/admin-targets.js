@@ -262,11 +262,12 @@ function trustBadges(target) {
     return target.trust.map((trust) => {
         const parts = [el("span", {className: "badge " + (trust.mode === "none" && trust.protocol === "tls"
                                                           ? "text-bg-warning" : "text-bg-light"),
-                                   title: trust.pin ? "Pin " + trust.pin : ""}, label(trust) + ": " + trust.mode)];
+                                   title: trust.pin ? "Pin " + trust.pin : "", dataset: {term: "trust:" + trust.mode}},
+                       label(trust) + ": " + trust.mode)];
         if (trust.mismatch) {
             parts.push(el("span", {className: "badge text-bg-danger ms-1",
                                    title: "At " + when(trust.mismatch_at) + " it showed " + trust.mismatch +
-                                          ", not the pinned one. Check it, then pin again."}, "changed"));
+                                          ", not the pinned one. Check it, then pin again.", dataset: {term: "mismatch"}}, "changed"));
         }
         if (trust.review) {
             parts.push(el("span", {className: "badge text-bg-warning ms-1", title: trust.review}, "review"));

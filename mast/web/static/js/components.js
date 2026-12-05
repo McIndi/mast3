@@ -619,3 +619,189 @@ for (const bar of document.querySelectorAll("[data-actions-for]")) {
     const clear = bar.querySelector("[data-clear-selection]");
     if (clear) clear.addEventListener("click", () => table.clearSelection());
 }
+
+// Help
+// ====
+//
+// help(text, about) is a "?" button; a click (or Enter) opens a popover
+// with the text, a second click, Escape or a click elsewhere closes it.
+// ui.help of _components.html makes the same button. A badge that is in
+// GLOSSARY explains itself the same way: it can be focused, and its
+// popover says what it means, then its own detail (its title), such as
+// the reason that a fleet is paused.
+export function help(text, about = "") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "mast-help-tip";
+    button.dataset.mastHelp = text;
+    if (about) button.dataset.mastHelpTitle = about;
+    button.setAttribute("aria-label", about ? "Help: " + about : "Help");
+    button.textContent = "?";
+    return button;
+}
+
+// What each badge means. A badge names its term with data-term when its
+// text is not one (or is not only one): "health:critical", "trust:pin".
+export const GLOSSARY = {
+    // The health of a target, from its status polls
+    "ok": "Healthy: the last status poll of this target found no problem.",
+    "warn": "Something needs a look: a value of the last status poll is past its warning level.",
+    "health:critical": "Something is wrong now: a value of the last status poll is past its critical level, or a domain or an object is down.",
+    "unreachable": "The last status poll of this target failed: MAST could not connect or log in.",
+    "unknown": "No health: the target was never polled, or not for three intervals of its fleet (a day, when no fleet polls it).",
+    "stale": "The newest collection of this target (status, crypto inventory, plugin) is old: monitoring may be off or paused, or the polls fail.",
+    // Jobs
+    "queued": "Waiting for a worker to take it.",
+    "running": "A worker is doing it now.",
+    "succeeded": "It finished, and every part of it succeeded.",
+    "partial": "It finished, but some targets failed: see its result.",
+    "failed": "It finished, and it failed: see its result and its events.",
+    "cancelled": "Somebody cancelled it before it finished.",
+    "lost": "Its worker stopped before the job finished, so its result is not known.",
+    "child": "A job that another job (its parent) started.",
+    // Crypto findings
+    "critical": "A crypto finding of the highest severity: fix it first.",
+    "high": "A serious crypto finding: fix it soon.",
+    "medium": "A crypto finding to plan a fix for.",
+    "low": "A minor crypto finding: change it when it is convenient.",
+    "info": "Noted for your information: nothing to fix.",
+    "expired": "The end date of this certificate or token is in the past.",
+    "exception:expired": "This exception has expired: its finding counts again.",
+    "state:disabled": "This object is disabled on the target, so it serves nothing now.",
+    "findings": "How many crypto findings this object has.",
+    // Fleets and targets
+    "production": "A production fleet: some crypto posture rules are stricter for its members.",
+    "paused": "Monitoring of this fleet is paused, for the reason shown.",
+    "on": "Monitoring polls these targets on the schedule shown.",
+    "off": "Monitoring is off: nothing polls these targets.",
+    "trust:ca": "The certificate of this endpoint is checked against the CA bundle.",
+    "trust:pin": "The certificate of this endpoint must match its pin: a new certificate is refused until it is reviewed.",
+    "trust:none": "The certificate of this endpoint is not checked. Choose ca or pin to stop a man in the middle.",
+    "check:ok": "This check of the connection test passed.",
+    "check:failed": "This check of the connection test failed: the detail of the test says why.",
+    "mismatch": "The endpoint shows a certificate that is not the pinned one: review it before MAST connects again.",
+    "review": "Something about this endpoint changed (its port or its certificate): review its trust.",
+    "no tls check": "Certificates are not verified for these targets, so a man in the middle could see the credentials.",
+    // Credentials, users, schedules, tokens
+    "change": "This credential may be used by any command, also one that changes the targets.",
+    "collect": "This credential is used only by commands that read the targets (their effect is read).",
+    "test:works": "The last test of this credential logged in to the target.",
+    "test:failed": "The last test of this credential could not log in. Test it again to see why.",
+    "write:yes": "The last test found that this credential can change the target, not only read it.",
+    "write:no": "The last test found that this credential can only read the target.",
+    "enabled": "The scheduler starts this schedule at the times shown.",
+    "disabled": "Turned off: nothing starts it until it is enabled again.",
+    "active": "This token can be used now.",
+    "revoked": "This token was revoked: whoever uses it is refused.",
+    "you": "This is you. You cannot change your own groups here: another admin can.",
+    "service": "A service account: it logs in with a token, never a password.",
+    "changes": "This command changes the targets, not only reads them.",
+    // The terminal
+    "terminal:running": "A command runs in this shell now; its output comes below.",
+    "connected": "The shell of this target is open.",
+    "not connected": "The shell of this target is closed: reconnect to use it.",
+};
+
+const NOT_A_TERM = ".mast-count, .mast-chip, .mast-target-chip, .mast-tab-count";
+
+function termOf(badge) {
+    if (badge.dataset.term) return badge.dataset.term;
+    // "3 high" (a count of findings), "paused: maintenance" (a reason)
+    return badge.textContent.trim().toLowerCase().replace(/^\d+\s+/, "").replace(/:.*$/, "");
+}
+
+function meaningOf(node) {
+    if (!node.classList.contains("badge")) return node.dataset.mastHelp || "";
+    const meaning = GLOSSARY[termOf(node)] || "";
+    const detail = node.dataset.context || "";
+    return [meaning, detail].filter(Boolean).join("\n\n");
+}
+
+// Mark each badge that has a meaning, again whenever the page changes (a
+// badge can change its text: the status of a job). Its title becomes the
+// detail of its popover; a badge without a meaning keeps its title.
+function explainBadges() {
+    for (const badge of document.querySelectorAll(".badge")) {
+        if (badge.matches(NOT_A_TERM)) continue;
+        const term = termOf(badge);
+        const known = Boolean(GLOSSARY[term]);
+        if (badge.title && badge.title !== badge.dataset.shown) badge.dataset.context = badge.title;
+        if (badge.closest("a, button, summary")) {
+            // A badge in a link keeps its click: its meaning is its tooltip
+            if (known) {
+                badge.title = badge.dataset.shown = meaningOf(badge);
+            }
+            continue;
+        }
+        if (known) {
+            badge.removeAttribute("title");
+            if (badge.dataset.mastHelp === undefined) {
+                badge.dataset.mastHelp = "";
+                badge.tabIndex = 0;
+                badge.setAttribute("role", "button");
+            }
+        } else if (badge.dataset.mastHelp !== undefined) {
+            delete badge.dataset.mastHelp;
+            badge.removeAttribute("tabindex");
+            badge.removeAttribute("role");
+            if (badge.dataset.context) badge.title = badge.dataset.context;
+        }
+    }
+}
+
+function popoverOf(node) {
+    return window.bootstrap.Popover.getOrCreateInstance(node, {
+        trigger: "manual", placement: "auto", container: "body", html: false,
+        customClass: "mast-popover", fallbackPlacements: ["bottom", "top", "right", "left"],
+        title: () => node.dataset.mastHelpTitle || "",
+        content: () => meaningOf(node),
+    });
+}
+
+function closeHelp(except = null) {
+    for (const open of document.querySelectorAll("[data-mast-help][aria-describedby]")) {
+        if (open !== except) window.bootstrap?.Popover.getInstance(open)?.hide();
+    }
+}
+
+function toggleHelp(node) {
+    if (!window.bootstrap || !meaningOf(node)) return;
+    closeHelp(node);
+    popoverOf(node).toggle();
+}
+
+// In the capture phase: a click on a "?" or a badge opens its help, and
+// is not also a click on the row around it
+document.addEventListener("click", (event) => {
+    const node = event.target.closest?.("[data-mast-help]");
+    if (!node || node.closest(".popover")) {
+        if (!event.target.closest?.(".popover")) closeHelp();
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    toggleHelp(node);
+}, true);
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+        closeHelp();
+        return;
+    }
+    const node = event.target.closest?.(".badge[data-mast-help]");
+    if (node && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        toggleHelp(node);
+    }
+});
+
+let explaining = false;
+new MutationObserver(() => {
+    if (explaining) return;
+    explaining = true;
+    requestAnimationFrame(() => {
+        explainBadges();
+        explaining = false;
+    });
+}).observe(document.documentElement, {childList: true, subtree: true, characterData: true});
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", explainBadges);
+else explainBadges();

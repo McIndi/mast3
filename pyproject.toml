@@ -137,7 +137,7 @@ include = ["mast", "mast.*"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-"mast.web" = ["templates/*", "static/css/*", "static/js/*", "static/vendor/*/*"]
+"mast.web" = ["templates/*", "static/css/*", "static/js/*", "static/icons/*", "static/vendor/*/*"]
 # The files that core gives a home (mast setup install)
 "mast" = ["_home/**/*", "_home/**/.*"]
 "mast.crypto" = ["templates/*", "static/*"]

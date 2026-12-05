@@ -261,7 +261,7 @@ usesPanel.querySelector("[data-uses-close]").addEventListener("click", () => { u
 function lastTest(credential) {
     if (!credential.last_tested_at) return "";
     return el("span", {className: "badge " + (credential.last_test_ok ? "text-bg-success" : "text-bg-danger"),
-                       title: when(credential.last_tested_at)},
+                       title: "Tested " + when(credential.last_tested_at), dataset: {term: "test:" + (credential.last_test_ok ? "works" : "failed")}},
               credential.last_test_ok ? "works" : "failed");
 }
 
@@ -269,7 +269,8 @@ function canChange(credential) {
     if (credential.can_write === null) return "";
     const warn = credential.can_write && credential.purpose === "collect";
     return el("span", {className: "badge " + (warn ? "text-bg-warning" : "text-bg-light"),
-                       title: warn ? "A credential for collecting should not be able to change the appliance." : ""},
+                       title: warn ? "A credential for collecting should not be able to change the appliance." : "",
+                       dataset: {term: "write:" + (credential.can_write ? "yes" : "no")}},
               credential.can_write ? "yes" : "no");
 }
 
@@ -293,7 +294,8 @@ function credentialRow(credential) {
         el("td", {}, credential.name, credential.description ? el("div", {className: "form-text"}, credential.description) : null),
         el("td", {}, credential.username),
         el("td", {className: "small"}, credential.type),
-        el("td", {}, el("span", {className: "badge " + (credential.purpose === "change" ? "text-bg-warning" : "text-bg-light")},
+        el("td", {}, el("span", {className: "badge " + (credential.purpose === "change" ? "text-bg-warning" : "text-bg-light"),
+                                dataset: {icon: credential.purpose === "change" ? "pencil" : "eye"}},
                         credential.purpose)),
         el("td", {className: "small"}, ...bindingRefs(credential.bindings)),
         el("td", {className: "small"}, time(credential.last_used_at)),

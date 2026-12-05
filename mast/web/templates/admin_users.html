@@ -3,17 +3,18 @@
 {% block title %}Users · Admin · MAST{% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/admin-users.js') }}"></script>{% endblock %}
 {% block content %}
-{% call ui.page_header("Users", crumbs=[("Admin", "/admin")]) %}
+{% set help %}The people who log in to MAST, and the service accounts that scripts use. A new user gets a temporary password and chooses their own at the first login. Their groups decide what they may do (Admin → Permissions). <code>mast users</code> does the same.{% endset %}
+{% call ui.page_header("Users", crumbs=[("Admin", "/admin")], help=help) %}
     <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#user-editor">Add a user</button>
 {% endcall %}
 {{ ui.alerts() }}
 {% set may_tokens = may("core.list-tokens") %}
 {% call ui.tabs([("users", "Users")] + ([("tokens", "Tokens")] if may_tokens else [])) %}
-{% call ui.tab_panel("users") %}
+{% call ui.tab_panel("users", help="Each user with their groups, their state and their last login. Locked: too many wrong passwords, until an admin unlocks them. Rules lists every rule that applies to them.") %}
 {{ ui.table(["User", "Groups", "State", "Last login", ""], body="data-user-rows", name="users", filter=true) }}
 {% endcall %}
 {% if may_tokens %}
-{% call ui.tab_panel("tokens") %}
+{% call ui.tab_panel("tokens", help="A token lets a script or mast login act as its user without a password. Revoke one that leaked or that is no longer used.") %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <p class="small text-body-secondary mb-0 me-auto mast-prose">The tokens of <code>mast login</code> and of the service accounts, never their secrets. Revoke one and whoever uses it is refused from then on. A service account and its token are made on the MAST host, with <code>mast users add-service</code> and <code>mast users rotate-token</code>, so that the token goes only to a file that the owner of the home can read.</p>
     <div class="form-check mb-0">
@@ -25,7 +26,7 @@
 {% endcall %}
 {% endif %}
 {% endcall %}
-{% call ui.drawer("user-editor", "Add a user") %}
+{% call ui.drawer("user-editor", "Add a user", help="Give a name, a temporary password and the groups. The user must choose a new password at the first login.") %}
 <form class="row g-2 align-items-end" data-add-user autocomplete="off">
     <div class="col-12 col-sm-4 col-lg-3">
         <label class="form-label small" for="new-name">Name</label>

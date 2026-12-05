@@ -22,8 +22,12 @@ let findingsAnswer = null;
 
 function q(selector, root) { return (root || document).querySelector(selector); }
 
+// The icon of each severity, with its tone: the color is never the only sign
+const SEVERITY_ICONS = {critical: "x", high: "alert", medium: "info", low: "minus", info: "info"};
+
 function badge(severity) {
-    return el("span", {className: "badge " + (SEVERITY_BADGES[severity] || "text-bg-secondary")}, severity);
+    return el("span", {className: "badge " + (SEVERITY_BADGES[severity] || "text-bg-secondary"),
+                       dataset: {icon: SEVERITY_ICONS[severity] || "minus"}}, severity);
 }
 
 function day(iso) {
@@ -76,7 +80,7 @@ function failed(error) {
 function counts(found) {
     if (!found) return "—";
     const parts = SEVERITIES.filter((s) => found[s]).map((s) =>
-        el("span", {className: "badge me-1 " + SEVERITY_BADGES[s]}, found[s] + " " + s));
+        el("span", {className: "badge me-1 " + SEVERITY_BADGES[s], dataset: {icon: SEVERITY_ICONS[s]}}, found[s] + " " + s));
     if (found.excepted) {
         parts.push(el("span", {className: "small text-body-secondary"}, found.excepted + " accepted"));
     }
@@ -418,9 +422,10 @@ function drawInventory() {
         body.append(el("tr", {},
             el("td", {}, ref("target", row.appliance)), el("td", {}, row.domain), el("td", {}, row.class),
             el("td", {className: "mast-cell"}, name),
-            el("td", {}, row.state === "disabled" ? el("span", {className: "badge text-bg-secondary"}, "disabled") : (row.state || "")),
+            el("td", {}, row.state === "disabled" ? el("span", {className: "badge text-bg-secondary", dataset: {term: "state:disabled", icon: "slash"}}, "disabled") : (row.state || "")),
             el("td", {className: "mast-cell"}, row.detail || ""), el("td", {}, expires), el("td", {}, used),
-            el("td", {}, row.findings ? el("span", {className: "badge text-bg-warning"}, String(row.findings)) : "")));
+            el("td", {}, row.findings ? el("span", {className: "badge text-bg-warning", dataset: {term: "findings"},
+                                                   title: "Open the Findings view to see them"}, String(row.findings)) : "")));
     }
     if (!inventoryRows.length) {
         body.append(el("tr", {}, el("td", {colSpan: 9, className: "text-body-secondary"},
@@ -632,7 +637,7 @@ async function loadExceptions() {
     for (const item of answer.exceptions) {
         const cells = [el("td", {}, item.rule_id), el("td", {}, item.appliance ? ref("target", item.appliance) : "every"), el("td", {}, item.domain || "every"),
             el("td", {}, el("code", {}, item.object_pattern)),
-            el("td", {}, item.expired ? el("span", {className: "badge text-bg-secondary"}, "expired " + day(item.expires_at)) : day(item.expires_at)),
+            el("td", {}, item.expired ? el("span", {className: "badge text-bg-secondary", dataset: {term: "exception:expired", icon: "clock"}}, "expired " + day(item.expires_at)) : day(item.expires_at)),
             el("td", {className: "mast-cell"}, item.reason), el("td", {}, ref("user", item.created_by))];
         const actions = el("td", {});
         if (answer.may_manage) {
@@ -832,7 +837,7 @@ async function loadSnapshots() {
             return input;
         };
         const findings = SEVERITIES.filter((s) => snapshot.findings[s]).map((s) =>
-            el("span", {className: "badge me-1 " + SEVERITY_BADGES[s]}, snapshot.findings[s] + " " + s));
+            el("span", {className: "badge me-1 " + SEVERITY_BADGES[s], dataset: {icon: SEVERITY_ICONS[s]}}, snapshot.findings[s] + " " + s));
         const job = snapshot.job_id ? ref("job", snapshot.job_id, String(snapshot.id)) : String(snapshot.id);
         body.append(el("tr", {},
             el("td", {}, radio("from")), el("td", {}, radio("to")), el("td", {}, job),

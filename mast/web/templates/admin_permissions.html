@@ -7,7 +7,7 @@
 {{ ui.page_header("Permissions", crumbs=[("Admin", "/admin")], help=help) }}
 {{ ui.alerts() }}
 {% call ui.tabs([("check", "Check a user"), ("effective", "Rules of a user"), ("groups", "Groups"), ("sets", "Permission sets")], default="groups") %}
-{% call ui.tab_panel("check") %}
+{% call ui.tab_panel("check", help="Ask whether a user may run a command or use a path, on some targets. The answer lists each rule that decides, so you see why.") %}
 <p class="small text-body-secondary">Why may a user do something, or why not: the rules that decide.</p>
 <form class="row g-2 align-items-end" data-check-form autocomplete="off" novalidate>
     <div class="col-12 col-sm-6 col-lg-2">
@@ -34,7 +34,7 @@
 <div class="mt-2" data-check-answer aria-live="polite"></div>
 {% endcall %}
 
-{% call ui.tab_panel("effective") %}
+{% call ui.tab_panel("effective", help="Every rule that applies to a user, with the set and the groups that give it. Each user on the Users page has a Rules link to this view.") %}
 <p class="small text-body-secondary">Every rule that applies to a user: of each permission set of each of their groups. <code>mast permissions effective</code> shows the same.</p>
 <form class="row g-2 align-items-end mb-2" data-effective-form autocomplete="off" novalidate>
     <div class="col-12 col-sm-6 col-lg-3">
@@ -46,10 +46,10 @@
 <div data-effective-answer aria-live="polite"></div>
 {% endcall %}
 
-{% call ui.tab_panel("groups") %}
+{% call ui.tab_panel("groups", help="A group gives its members the permission sets that it has. A user is in any number of groups. The groups of a plugin are made for its kinds of target.") %}
 <div class="d-flex align-items-center gap-2 mb-2"><p class="small text-body-secondary mb-0 me-auto">A user may do what the permission sets of their groups allow.</p><button class="btn btn-sm btn-outline-primary" type="button" data-group-add>Add a group</button></div>
 {{ ui.table(["Group", "Description", "Permission sets", "Members", ""], body="data-group-rows", name="groups", filter=true) }}
-{% call ui.drawer("group-editor", "Group") %}
+{% call ui.drawer("group-editor", "Group", help="Choose the permission sets of the group and its members.") %}
 <form class="row g-2 align-items-end" data-group-form autocomplete="off" novalidate>
     <input type="hidden" name="original">
     <div class="col-12 col-sm-6 col-lg-2">
@@ -76,10 +76,10 @@
 {% endcall %}
 {% endcall %}
 
-{% call ui.tab_panel("sets") %}
+{% call ui.tab_panel("sets", help="A permission set is a list of rules: a path, the capabilities that it allows or denies (r, w, x), and for targets a scope. Grant it to groups.") %}
 <div class="d-flex align-items-center gap-2 mb-2"><p class="small text-body-secondary mb-0 me-auto">A permission set is a list of rules over the paths of commands and resources.</p><button class="btn btn-sm btn-outline-primary" type="button" data-set-add>Add a set</button></div>
 {{ ui.table(["Set", "Description", "Rules", "Groups", ""], body="data-set-rows", name="sets", filter=true) }}
-{% call ui.drawer("set-editor", "Permission set") %}
+{% call ui.drawer("set-editor", "Permission set", help="Each rule: a path (mast/core/list-jobs, mast/datapower/*), allow or deny of r, w and x, and for a target path a scope: all targets, some targets, or fleets. A deny wins over an allow.") %}
 <form class="row g-2" data-set-form autocomplete="off" novalidate>
     <input type="hidden" name="original">
     <div class="col-12 col-sm-6 col-lg-3">

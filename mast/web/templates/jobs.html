@@ -3,7 +3,8 @@
 {% block title %}Jobs · MAST{% endblock %}
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/jobs.js') }}"></script>{% endblock %}
 {% block content %}
-{% call ui.page_header("Jobs") %}
+{% set help %}Every job that you may see: what you and the others ran, and what the schedules started (choose "People and schedules"). The filters stay in the address, so a link shows the same jobs. Click a job for its progress and its result.{% endset %}
+{% call ui.page_header("Jobs", help=help) %}
     <form class="d-flex flex-wrap gap-2" data-job-filters>
         <select class="form-select form-select-sm" name="status" aria-label="Status">
             <option value="">Any status</option>
@@ -29,7 +30,7 @@
 {{ ui.alerts(notice=false) }}
 {% set may_prune = may("core.prune-jobs") %}
 {% call ui.tabs([("jobs", "Jobs"), ("workers", "Workers")] + ([("maintenance", "Maintenance")] if may_prune else [])) %}
-{% call ui.tab_panel("jobs") %}
+{% call ui.tab_panel("jobs", help="The newest jobs first. Filter them with the boxes above: a status, part of a command or of a target name (with * and ?), who submitted them. Click a column header to sort.") %}
 {{ ui.table(["Job", "Status", "Command", "Targets", "By", "Submitted"], body="data-job-rows", scroll=true, name="jobs", filter=true) }}
 <p class="small text-body-secondary d-none" data-hidden-scheduled>
     <span data-hidden-count></span>
@@ -37,11 +38,11 @@
 </p>
 <button class="btn btn-sm btn-outline-secondary d-none" type="button" data-more>Older jobs</button>
 {% endcall %}
-{% call ui.tab_panel("workers") %}
+{% call ui.tab_panel("workers", help="The worker processes (mast workers) that take jobs from the queue, with their last heartbeat. With no worker, the web server runs the jobs itself.") %}
 <div data-workers class="text-body-secondary small">Loading…</div>
 {% endcall %}
 {% if may_prune %}
-{% call ui.tab_panel("maintenance") %}
+{% call ui.tab_panel("maintenance", help="Count first: it deletes nothing. Delete it now removes the same rows and files for good. Change how long each kind is kept in [retention] of etc/local/jobs.conf.") %}
 <div data-prune>
     <p class="small mast-prose">Delete what is older than <code>[retention]</code> of <code>jobs.conf</code> keeps: old jobs, uses of credentials, audit events, uploads, log files, files in <code>tmp/</code>, old status and crypto snapshots. The workers do this each day; <code>mast jobs prune</code> does the same.</p>
     <div class="d-flex flex-wrap gap-2 mb-2">

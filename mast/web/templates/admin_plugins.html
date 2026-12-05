@@ -6,7 +6,7 @@
 {{ ui.page_header("Plugins", crumbs=[("Admin", "/admin")], help=help) }}
 {% if left_out %}
 <div class="alert alert-warning" role="alert" data-left-out>
-    <h2 class="h6">{{ left_out|length }} {{ "plugin was" if left_out|length == 1 else "plugins were" }} left out</h2>
+    <h2 class="h6 d-flex align-items-center gap-1">{{ ui.help("MAST did not load these plugins: the table says what is wrong with each and what to do. Fix it and restart MAST (the web server and the workers).", "Plugins left out") }}{{ left_out|length }} {{ "plugin was" if left_out|length == 1 else "plugins were" }} left out</h2>
     <p class="small mb-0">None of the commands or pages of a plugin that was left out can be used. The rest of MAST works without it.</p>
 </div>
 {% call ui.table(["Provider", "Distribution", "Problem", "What is wrong", "What to do"]) %}
@@ -16,7 +16,7 @@
 {% endcall %}
 {% endif %}
 {% call ui.tabs([("plugins", "Plugins"), ("kinds", "Kinds of target")]) %}
-{% call ui.tab_panel("plugins") %}
+{% call ui.tab_panel("plugins", help="Each plugin that MAST loaded: its version, the plugin API and the MAST versions it was made for, its kinds of target and how many commands it adds. A command that is unavailable says why.") %}
 {% call ui.table(["Provider", "Title", "Version", "Distribution", "Plugin API", "MAST", "Kinds", "Commands"], body="data-plugin-rows", sortable=false) %}
         {% for item in plugins %}
             <tr><td class="font-monospace">{{ item.provider }}</td><td>{{ item.title }}</td><td>{{ item.version }}</td><td>{{ item.distribution or "—" }}</td><td>{{ item.api }}</td><td class="font-monospace">{{ item.core }}</td><td>{{ item.kinds|join(", ") or "—" }}</td><td>{{ item.commands }}</td></tr>
@@ -28,7 +28,7 @@
         {% endfor %}
 {% endcall %}
 {% endcall %}
-{% call ui.tab_panel("kinds") %}
+{% call ui.tab_panel("kinds", help="Each kind of target: its plugin, the kind it extends, and its capabilities (what its commands can do), with those it inherits.") %}
 <p class="small text-body-secondary">A target has one base kind and any number of extensions. An extension extends another kind, of its own plugin or another one, and has that kind's capabilities as well as its own. A command that accepts a kind accepts every kind that extends it. <code>mast plugins kinds</code> shows the same.</p>
 {% call ui.table(["Kind", "Title", "Plugin", "Extends", "Capabilities", "Inherited"], body="data-kind-rows", name="kinds") %}
         {% for kind in kinds %}

@@ -94,7 +94,8 @@ function render() {
                        name, remove));
         const result = tested[name];
         if (result) {
-            const flag = (label, ok) => el("span", {className: "badge " + (ok ? "text-bg-success" : "text-bg-danger")},
+            const flag = (label, ok) => el("span", {className: "badge " + (ok ? "text-bg-success" : "text-bg-danger"),
+                                                    dataset: {term: ok ? "check:ok" : "check:failed"}},
                                            label + (ok ? " ok" : " failed"));
             // A badge for each check of the test of its kind: SOMA and SSH
             // of an appliance, the login of a Linux host

@@ -10,11 +10,11 @@
 {{ ui.alerts() }}
 {% set may_export = may("core.export-targets") %}
 {% call ui.tabs([("targets", "Targets"), ("fleets", "Fleets")] + ([("migration", "MAST 3.x")] if may_export else [])) %}
-{% call ui.tab_panel("targets") %}
+{% call ui.tab_panel("targets", help="Every target, with its kind, its address, the trust of each endpoint and its fleets. Edit opens it in the drawer: its attributes and its extensions. Trust shows what each endpoint presents, to pin it.") %}
 {{ ui.table(["Name", "Kind", "Address", "Trust", "Fleets", ""], body="data-target-rows", name="targets", filter=true) }}
 {% endcall %}
 
-{% call ui.drawer("trust-drawer", "Trust", title_attr="data-trust-title") %}
+{% call ui.drawer("trust-drawer", "Trust", title_attr="data-trust-title", help="Pin an endpoint only after you compared what MAST found with what the target shows: from then on MAST connects to it only while it shows this certificate or host key.") %}
 <section data-trust-panel aria-live="polite">
     <p class="small text-body-secondary">MAST connected to each endpoint, without a credential, and shows what it found. Compare it with what the target itself shows (on its console, or by someone you trust) before you pin it: from then on MAST sends credentials only to this certificate or host key.</p>
     <div class="row g-3" data-trust-cards></div>
@@ -25,7 +25,7 @@
 </section>
 {% endcall %}
 
-{% call ui.drawer("target-editor", "Add a target", title_attr="data-editor-title") %}
+{% call ui.drawer("target-editor", "Add a target", title_attr="data-editor-title", help="The name is what users type; the address is where MAST connects. The kind decides the other fields, and never changes. A changed address or port must be reviewed before MAST connects again.") %}
 <form class="row g-2" data-target-form autocomplete="off">
     <input type="hidden" name="original">
     <div class="col-12 col-sm-6 col-lg-3">
@@ -60,7 +60,7 @@
 </form>
 
 <section class="d-none mt-4" data-extensions>
-    <h3 class="h6">Extensions</h3>
+    <h3 class="h6 d-flex align-items-center">Extensions{{ ui.help("An extension adds a kind to this target, with its own attributes: the target can then run the commands and join the fleets of that kind. Edit changes its attributes; an empty one goes back to its default.", "Extensions") }}</h3>
     <ul class="list-unstyled small" data-extension-list></ul>
     <form class="row g-2" data-extension-form autocomplete="off">
         <div class="col-12 col-sm-4 col-lg-3">
@@ -77,7 +77,7 @@
 </section>
 {% endcall %}
 
-{% call ui.tab_panel("fleets") %}
+{% call ui.tab_panel("fleets", help="A fleet is a named group of targets of one kind: commands, monitoring and permissions can name it. Production makes some crypto posture rules stricter for its members.") %}
 {{ ui.table(["Name", "Kind", "Production", "Targets", "Description", ""], body="data-fleet-rows", name="fleets") }}
 <form class="row g-2 align-items-end" data-fleet-form autocomplete="off">
     <div class="col-12 col-sm-4 col-lg-3">
@@ -102,7 +102,7 @@
 </form>
 {% endcall %}
 {% if may_export %}
-{% call ui.tab_panel("migration") %}
+{% call ui.tab_panel("migration", help="For a return to MAST 3.x: the DataPower targets and fleets as the files that MAST 3.15.2 reads. Other kinds of target are left out, because MAST 3.x has none.") %}
 <div class="mast-prose small">
     <p>The targets and the fleets of the kind <code>datapower</code> as the <code>hosts.conf</code>, <code>environments.conf</code> and <code>appliances.conf</code> that MAST 3.15.2 reads, to go back to it. <code>mast targets export</code> writes the same files on the MAST host.</p>
     <p><a class="btn btn-sm btn-outline-primary" href="/api/v1/targets-export-3x" download>Download the MAST 3.x files (zip)</a></p>

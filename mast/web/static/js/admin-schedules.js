@@ -174,7 +174,8 @@ function scheduleRow(schedule) {
         el("td", {className: "small"}, schedule.enabled ? utc(schedule.next_run) : ""),
         el("td", {className: "small"}, last),
         el("td", {className: "small"},
-           el("span", {className: "badge " + (schedule.enabled ? "text-bg-success" : "text-bg-secondary")},
+           el("span", {className: "badge " + (schedule.enabled ? "text-bg-success" : "text-bg-secondary"),
+                       dataset: {icon: schedule.enabled ? "check" : "pause"}},
               schedule.enabled ? "enabled" : "paused"),
            schedule.last_skip_reason ? el("div", {className: "text-warning-emphasis"}, schedule.last_skip_reason) : null),
         el("td", {}, el("div", {className: "d-flex flex-wrap gap-1"}, ...buttons)));
