@@ -27,7 +27,8 @@
     </form>
 {% endcall %}
 {{ ui.alerts(notice=false) }}
-{% call ui.tabs([("jobs", "Jobs"), ("workers", "Workers")]) %}
+{% set may_prune = may("core.prune-jobs") %}
+{% call ui.tabs([("jobs", "Jobs"), ("workers", "Workers")] + ([("maintenance", "Maintenance")] if may_prune else [])) %}
 {% call ui.tab_panel("jobs") %}
 {{ ui.table(["Job", "Status", "Command", "Targets", "By", "Submitted"], body="data-job-rows", scroll=true, name="jobs", filter=true) }}
 <p class="small text-body-secondary d-none" data-hidden-scheduled>
@@ -39,5 +40,17 @@
 {% call ui.tab_panel("workers") %}
 <div data-workers class="text-body-secondary small">Loading…</div>
 {% endcall %}
+{% if may_prune %}
+{% call ui.tab_panel("maintenance") %}
+<div data-prune>
+    <p class="small mast-prose">Delete what is older than <code>[retention]</code> of <code>jobs.conf</code> keeps: old jobs, uses of credentials, audit events, uploads, log files, files in <code>tmp/</code>, old status and crypto snapshots. The workers do this each day; <code>mast jobs prune</code> does the same.</p>
+    <div class="d-flex flex-wrap gap-2 mb-2">
+        <button class="btn btn-sm btn-outline-primary" type="button" data-prune-count>Count what would be deleted</button>
+        <button class="btn btn-sm btn-outline-danger" type="button" data-prune-now>Delete it now</button>
+    </div>
+    <div data-prune-answer aria-live="polite"></div>
+</div>
+{% endcall %}
+{% endif %}
 {% endcall %}
 {% endblock %}

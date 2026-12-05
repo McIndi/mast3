@@ -1317,8 +1317,10 @@ def extend_target(name):
     Exposed at: `/api/v1/targets/<name>/extensions` via POST
     """
     from mast import registry
-    jobs_auth.authorize(principal(), "core.extend-target")
     body = json_object()
+    # Changing an extension is its own command (mast targets set-extension)
+    jobs_auth.authorize(principal(), "core.set-target-extension"
+                        if body.get("update") else "core.extend-target")
     change = registry.update_extension if body.get("update") \
         else registry.extend
     try:
@@ -1587,3 +1589,102 @@ def remove_fleet(name):
 def _changed(message):
     make_logger("mast.registry").info("{} (by {} from {})".format(
         message, principal().name, flask.request.remote_addr))
+
+
+@blueprint.get("/status/export")
+def export_status():
+    """
+    _function_: `mast.web.api.export_status()`
+
+    Every poll of the targets whose status you may read, as a file to
+    download, as `mast status export` prints it: `format` (`csv`, the
+    default, or `jsonl`), and `hours` (the last N hours, 24 by default,
+    at most 400 days) or `since` and `until` (ISO times).
+
+    Exposed at: `/api/v1/status/export` via GET
+    """
+    from datetime import timedelta
+
+    from mast.status import readable_targets
+    from mast.status.commands import export_text
+    who = principal()
+    jobs_auth.authorize(who, "core.export-status")
+    args = flask.request.args
+    form = args.get("format") or "csv"
+    if form not in ("csv", "jsonl"):
+        return error(400, "format must be csv or jsonl.")
+    until = _when(args.get("until")) if args.get("until") else None
+    if args.get("since"):
+        since = _when(args.get("since"))
+        if since is None:
+            return error(400, "since must be an ISO time.")
+    else:
+        try:
+            hours = int(args.get("hours") or 24)
+        except ValueError:
+            return error(400, "hours must be a number.")
+        if not 1 <= hours <= 9600:
+            return error(400, "hours must be from 1 to 9600.")
+        since = datetime.now(timezone.utc) - timedelta(hours=hours)
+    if args.get("until") and until is None:
+        return error(400, "until must be an ISO time.")
+    text = export_text(since, until, readable_targets(who), form)
+    name = "mast-status-{}.{}".format(
+        since.strftime("%Y%m%dT%H%M"), "csv" if form == "csv" else "jsonl")
+    return flask.Response(
+        (text + "\n") if text else "",
+        mimetype="text/csv" if form == "csv" else "application/x-ndjson",
+        headers={"Content-Disposition": 'attachment; filename="{}"'.format(
+            name)})
+
+
+@blueprint.post("/jobs/prune")
+def prune_jobs():
+    """
+    _function_: `mast.web.api.prune_jobs()`
+
+    Delete what is older than `[retention]` of jobs.conf says, as `mast
+    jobs prune` does (the workers do it each day): `{dry_run: true}`
+    only counts it. The answer is `{dry_run, counts: {rule: how many}}`.
+
+    Exposed at: `/api/v1/jobs/prune` via POST
+    """
+    from mast.jobs import retention
+    jobs_auth.authorize(principal(), "core.prune-jobs")
+    body = json_object()
+    dry_run = bool(body.get("dry_run"))
+    counts = retention.prune(dry_run=dry_run)
+    if not dry_run:
+        make_logger("mast.jobs").info("Pruned {} (by {} from {})".format(
+            counts, principal().name, flask.request.remote_addr))
+    return flask.jsonify({"dry_run": dry_run, "counts": counts})
+
+
+@blueprint.get("/targets-export-3x")
+def export_targets_3x():
+    """
+    _function_: `mast.web.api.export_targets_3x()`
+
+    The targets and the fleets of the kind datapower as `hosts.conf`,
+    `environments.conf` and `appliances.conf` of MAST 3.15.2, in a zip
+    file to download: what `mast targets export` writes, to go back to
+    MAST 3.x.
+
+    Exposed at: `/api/v1/targets-export-3x` via GET
+    """
+    from mast.registry import files
+    jobs_auth.authorize(principal(), "core.export-targets")
+    with tempfile.TemporaryDirectory() as folder:
+        paths = files.export_files(folder, force=True)
+        data = _zipped(paths)
+    return flask.Response(data, mimetype="application/zip", headers={
+        "Content-Disposition": 'attachment; filename="mast-3x-targets.zip"'})
+
+
+def _zipped(paths):
+    import io
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in paths:
+            archive.write(path, os.path.basename(path))
+    return out.getvalue()

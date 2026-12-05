@@ -7,6 +7,18 @@
 <p><strong>Updated</strong> is its last collection: the status, the crypto inventory, and what its plugin says. One older than {{ stale_hours }} hours is stale. An admin adds targets in Admin → Targets. The page refreshes every minute.</p>{% endset %}
 {% call ui.page_header("Targets", help=help) %}
     <span class="small text-body-secondary" data-updated aria-live="polite"></span>
+    {% if may("core.export-status") %}
+    <div class="dropdown">
+        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Export</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+            <li><h3 class="dropdown-header">Every status poll, as <code>mast status export</code></h3></li>
+            <li><a class="dropdown-item" href="/api/v1/status/export?hours=24&amp;format=csv" download>Last day (CSV)</a></li>
+            <li><a class="dropdown-item" href="/api/v1/status/export?hours=168&amp;format=csv" download>Last 7 days (CSV)</a></li>
+            <li><a class="dropdown-item" href="/api/v1/status/export?hours=744&amp;format=csv" download>Last 31 days (CSV)</a></li>
+            <li><a class="dropdown-item" href="/api/v1/status/export?hours=168&amp;format=jsonl" download>Last 7 days (JSON Lines)</a></li>
+        </ul>
+    </div>
+    {% endif %}
     {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="">Run a command</button>{% endif %}
     {% if fleets %}
     <select class="form-select form-select-sm" data-fleet aria-label="Fleet">

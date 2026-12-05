@@ -1130,3 +1130,103 @@ class TestConnectivity(ApiCase):
         page = self.client.get("/targets").get_data(as_text=True)
         self.assertNotIn("mast-command-dialog", page)
         self.assertNotIn("data-run-command", page)
+
+
+class TestCliParity(ApiCase):
+    """The web UI is a superset of the command line (mast.web.parity)."""
+
+    PROVIDERS = ("core", "datapower", "linux")
+
+    def test_every_command_has_a_place_in_the_web_ui(self):
+        from mast.web import parity
+        ids = set()
+        for command in registry.commands():
+            command_id = registry.command_id(command)
+            if command_id.split(".")[0] not in self.PROVIDERS:
+                continue
+            ids.add(command_id)
+            with self.subTest(command=command_id):
+                places = [catalog.offered(command),
+                          command_id in parity.PAGES,
+                          command_id in parity.CLI_ONLY]
+                self.assertEqual(
+                    sum(places), 1, "{} needs one place: Run a command, "
+                    "parity.PAGES or parity.CLI_ONLY".format(command_id))
+        # No entry is left for a command that is gone (of core; the
+        # plugins may not be installed)
+        for command_id in list(parity.PAGES) + list(parity.CLI_ONLY):
+            if command_id.startswith("core."):
+                with self.subTest(entry=command_id):
+                    self.assertIn(command_id, ids)
+        self.assertEqual(parity.place_of("core.list-jobs"), "/jobs#jobs")
+        self.assertIsNone(parity.place_of("core.upgrade-db"))
+        self.assertIsNone(parity.place_of("nothing.at-all"))
+
+    def test_each_page_and_view_of_the_map_is_there(self):
+        from mast.web import parity
+        self.login("admin")
+        pages = {}
+        for place in parity.PAGES.values():
+            path, _, view = place.partition("#")
+            if "<" in path:
+                continue
+            if path not in pages:
+                answer = self.client.get(path)
+                self.assertEqual(answer.status_code, 200, path)
+                pages[path] = answer.get_data(as_text=True)
+            if view:
+                with self.subTest(place=place):
+                    self.assertIn('data-tab-panel="{}"'.format(view),
+                                  pages[path])
+
+    def test_tokens_are_listed_and_revoked_never_made(self):
+        from mast.auth import tokens
+        users.add_service("robot", [])
+        found, secret = tokens.issue("robot", "service account robot",
+                                     principal="admin")
+        self.login("admin")
+        listed = self.get("/tokens").get_json()["tokens"]
+        self.assertEqual([t["user"] for t in listed], ["robot"])
+        self.assertNotIn(secret, json.dumps(listed))
+        answer = self.client.delete(
+            "/api/v1/tokens/{}".format(found.id),
+            headers={"X-CSRF-Token": self.token()})
+        self.assertEqual(answer.status_code, 200)
+        self.assertFalse(answer.get_json()["active"])
+        self.assertEqual(self.get("/tokens").get_json()["tokens"], [])
+        self.assertEqual(len(self.get("/tokens?all=1").get_json()["tokens"]), 1)
+        self.assertEqual(self.client.delete(
+            "/api/v1/tokens/999", headers={"X-CSRF-Token": self.token()})
+            .status_code, 404)
+        # There is no route that makes a token
+        self.assertEqual(self.api_post("/tokens", {}).status_code, 405)
+        self.client.get("/logout")
+        self.login("viewer")
+        self.assertEqual(self.get("/tokens").status_code, 403)
+
+    def test_status_export_prune_and_the_3x_files(self):
+        self.login("admin")
+        answer = self.get("/status/export?hours=24")
+        self.assertEqual(answer.status_code, 200)
+        self.assertEqual(answer.mimetype, "text/csv")
+        self.assertIn("attachment", answer.headers["Content-Disposition"])
+        self.assertTrue(answer.get_data(as_text=True).startswith("target,at,ok"))
+        for query in ("format=xml", "hours=0", "hours=x", "since=yesterday"):
+            with self.subTest(query=query):
+                self.assertEqual(self.get("/status/export?" + query)
+                                 .status_code, 400)
+        counted = self.api_post("/jobs/prune", {"dry_run": True})
+        self.assertEqual(counted.status_code, 200)
+        self.assertTrue(counted.get_json()["dry_run"])
+        self.assertIn("jobs_days", counted.get_json()["counts"])
+        files = self.get("/targets-export-3x")
+        self.assertEqual(files.status_code, 200)
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(files.get_data())) as archive:
+            self.assertEqual(sorted(archive.namelist()), [
+                "appliances.conf", "environments.conf", "hosts.conf"])
+        self.client.get("/logout")
+        self.login("viewer")
+        self.assertEqual(self.api_post("/jobs/prune", {"dry_run": True})
+                         .status_code, 403)
+        self.assertEqual(self.get("/targets-export-3x").status_code, 403)

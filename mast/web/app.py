@@ -191,6 +191,13 @@ def create_app(server_conf=None, pages=None):
     app.jinja_env.globals["refs_json"] = \
         lambda: refs.as_json(visible_pages())
 
+    # may("core.prune-jobs"): whether the user of the request may do an
+    # action, so that a page shows only the controls that work for them
+    def may(action):
+        who = flask.g.get("mast_principal")
+        return who is not None and jobs_auth.may(who, action)
+    app.jinja_env.globals["may"] = may
+
     @app.context_processor
     def template_functions():
         who = flask.g.get("mast_principal")

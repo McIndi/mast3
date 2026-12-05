@@ -1,6 +1,7 @@
 // Admin -> Users: list, add with a temporary password, choose the groups,
-// disable and enable, a new temporary password, delete.
-import {api, el, showError, time, conceal} from "./api.js";
+// disable and enable, a new temporary password, delete; and the tokens
+// (mast users tokens), which can be revoked here.
+import {api, el, onTab, ref, showError, time, conceal} from "./api.js";
 
 const rows = document.querySelector("[data-user-rows]");
 const errorBox = document.querySelector("[data-error]");
@@ -94,7 +95,10 @@ function row(user) {
         el("td", {}, groups, save),
         el("td", {className: "small"}, state(user)),
         el("td", {className: "small"}, time(user.last_login_at)),
-        el("td", {}, el("div", {className: "d-flex flex-wrap gap-1"}, unlock, toggle, reset, remove), passwordForm));
+        el("td", {}, el("div", {className: "d-flex flex-wrap gap-1"},
+            el("a", {className: "btn btn-sm btn-outline-secondary", title: "Every rule that applies to " + user.name,
+                     href: "/admin/permissions?user=" + encodeURIComponent(user.name) + "#effective"}, "Rules"),
+            unlock, toggle, reset, remove), passwordForm));
 }
 
 async function refresh() {
@@ -121,3 +125,49 @@ addForm.addEventListener("submit", async (event) => {
     me = await api.get("/me");
     refresh();
 })();
+
+// Tokens
+// ======
+
+const tokenRows = document.querySelector("[data-token-rows]");
+const allTokens = document.querySelector("[data-tokens-all]");
+
+function tokenState(token) {
+    if (token.active) return el("span", {className: "badge text-bg-success"}, "active");
+    return el("span", {className: "badge text-bg-secondary"}, token.revoked_at ? "revoked" : "expired");
+}
+
+function tokenRow(token) {
+    const revoke = el("button", {type: "button", className: "btn btn-sm btn-outline-danger", disabled: !token.active}, "Revoke");
+    revoke.addEventListener("click", async () => {
+        if (!window.confirm("Revoke the token " + token.id + " of " + token.user + "? Whoever uses it is refused from now on.")) return;
+        showError(errorBox, null);
+        try {
+            await api.del("/tokens/" + token.id);
+            say("Revoked the token " + token.id + " of " + token.user + ".");
+        } catch (error) {
+            showError(errorBox, error);
+        }
+        refreshTokens();
+    });
+    return el("tr", {dataset: {key: String(token.id)}},
+        el("td", {}, String(token.id)), el("td", {}, ref("user", token.user)), el("td", {className: "small"}, token.name),
+        el("td", {className: "small"}, time(token.created_at)), el("td", {className: "small"}, time(token.last_used_at)),
+        el("td", {className: "small"}, time(token.expires_at, "never")), el("td", {}, tokenState(token)),
+        el("td", {}, revoke));
+}
+
+async function refreshTokens() {
+    try {
+        const answer = await api.get("/tokens" + (allTokens.checked ? "?all=1" : ""));
+        tokenRows.replaceChildren(...(answer.tokens.length ? answer.tokens.map(tokenRow)
+            : [el("tr", {}, el("td", {colSpan: 8, className: "text-body-secondary"}, "No tokens."))]));
+    } catch (error) {
+        showError(errorBox, error);
+    }
+}
+
+if (tokenRows) {
+    allTokens.addEventListener("change", refreshTokens);
+    onTab((tab, first) => { if (tab === "tokens" && first) refreshTokens(); });
+}

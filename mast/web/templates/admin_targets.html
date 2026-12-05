@@ -8,7 +8,8 @@
     <button class="btn btn-sm btn-primary" type="button" data-drawer-add>Add a target</button>
 {% endcall %}
 {{ ui.alerts() }}
-{% call ui.tabs([("targets", "Targets"), ("fleets", "Fleets")]) %}
+{% set may_export = may("core.export-targets") %}
+{% call ui.tabs([("targets", "Targets"), ("fleets", "Fleets")] + ([("migration", "MAST 3.x")] if may_export else [])) %}
 {% call ui.tab_panel("targets") %}
 {{ ui.table(["Name", "Kind", "Address", "Trust", "Fleets", ""], body="data-target-rows", name="targets", filter=true) }}
 {% endcall %}
@@ -100,5 +101,14 @@
     <div class="col-6 col-lg-2"><button class="btn btn-sm btn-primary" type="submit">Add</button></div>
 </form>
 {% endcall %}
+{% if may_export %}
+{% call ui.tab_panel("migration") %}
+<div class="mast-prose small">
+    <p>The targets and the fleets of the kind <code>datapower</code> as the <code>hosts.conf</code>, <code>environments.conf</code> and <code>appliances.conf</code> that MAST 3.15.2 reads, to go back to it. <code>mast targets export</code> writes the same files on the MAST host.</p>
+    <p><a class="btn btn-sm btn-outline-primary" href="/api/v1/targets-export-3x" download>Download the MAST 3.x files (zip)</a></p>
+    <p class="text-body-secondary">To move a MAST 3.x home into this one, run <code>mast targets import</code> on the MAST host: it reads those files where they are and renames them.</p>
+</div>
+{% endcall %}
+{% endif %}
 {% endcall %}
 {% endblock %}
