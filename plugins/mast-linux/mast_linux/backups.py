@@ -48,7 +48,9 @@ __all__ = ["backup", "restore", "predeploy", "deploy", "postdeploy",
 
 MANIFEST = "MAST-MANIFEST.json"
 BUNDLE = "mast-deploy.json"
-BACKUPS_DIR = os.path.join("var", "backups", "linux")
+# Where backups go: var/backups, which retention never empties, as for
+# the other plugins
+BACKUPS_DIR = os.path.join("var", "backups")
 
 backups = cli.section("backups")
 deployment = cli.section("deployment")

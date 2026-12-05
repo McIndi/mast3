@@ -646,8 +646,8 @@ class TestRetention(RetentionCase):
         from mast.jobs import registry as jobs_registry
         from mast.cli.widgets import OUT_DIR
         from mast.testsuite.conformance.commands import BACKUPS_DIR
-        # Those of the plugins: the conformance plugin's, and DataPower's
-        # (its tests) if it is installed
+        # Those of the plugins: the conformance plugin's, and those of
+        # DataPower and Linux (their tests) if they are installed
         backups = {"conformance.backup"}
         try:
             from mast_datapower.tests.unit.test_mast_datapower_schedules \
@@ -656,6 +656,13 @@ class TestRetention(RetentionCase):
             pass
         else:
             backups |= BACKUPS
+        try:
+            from mast_linux.tests.unit.test_mast_linux_index import (
+                BACKUPS as LINUX_BACKUPS)
+        except ImportError:
+            pass
+        else:
+            backups |= LINUX_BACKUPS
         found = {}
         for command in jobs_registry.commands():
             for spec in cli_params.options(command.model):

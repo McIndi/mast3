@@ -1,0 +1,18 @@
+# The Linux host of the integration tests of the root helper on the
+# Debian family (docs/design/mast-4.x-linux.md, L2): Ubuntu with OpenSSH,
+# sudo, iproute2 and nftables. `admin` is in sudo, which may use sudo
+# with its password, to install the helper; `mast` has no privilege.
+# There is no init: the tests of services run on Alpine with OpenRC
+# later, or on a host with systemd.
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        openssh-server sudo iproute2 nftables openssl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -m -s /bin/sh mast \
+    && useradd -m -s /bin/sh -G sudo admin \
+    && mkdir -p /run/sshd /etc/ssh/sshd_config.d
+COPY start.sh /start.sh
+RUN chmod 0755 /start.sh
+EXPOSE 2222
+CMD ["/start.sh"]

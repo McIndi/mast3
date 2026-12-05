@@ -5,6 +5,7 @@
 set -e
 printf 'mast:%s\nadmin:%s\n' "${MAST_PASSWORD}" "${MAST_PASSWORD}" | chpasswd
 ssh-keygen -A >/dev/null
+mkdir -p /run/sshd
 cat > /etc/ssh/sshd_config.d/mast.conf <<CONF
 Port 2222
 PasswordAuthentication yes

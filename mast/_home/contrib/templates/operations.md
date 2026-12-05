@@ -1025,7 +1025,7 @@ server, sudo, the shell of the helper) is refused.
 deny list. A write goes to a temporary file that is then moved in
 place, with the owner and mode that you give.
 * **Backups.** `backup` writes a gzip tar of `backup_paths` (or
-`--path`) to `var/backups/linux`, with a manifest of the SHA-256 of
+`--path`) to `var/backups`, with a manifest of the SHA-256 of
 each file. It holds what root can read, so keep it as a secret.
 `restore` checks the manifest, refuses links and refuses a backup of
 another host unless `--force`. `predeploy`, `deploy` and `postdeploy`

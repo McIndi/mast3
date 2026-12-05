@@ -1545,7 +1545,9 @@ nft_write() {
         echo "    ct state established,related accept"
         echo "    ct state invalid drop"
         echo "    iif lo accept"
-        echo "    meta l4proto { icmp, ipv6-icmp } accept"
+        # ICMP and ICMPv6 by number: a host without /etc/protocols
+        # (a minimal Ubuntu) cannot resolve their names
+        echo "    meta l4proto { 1, 58 } accept"
         case $MAST_CLIENT in
             *:*) echo "    ip6 saddr $MAST_CLIENT tcp dport $MAST_PORT accept" ;;
             *) echo "    ip saddr $MAST_CLIENT tcp dport $MAST_PORT accept" ;;

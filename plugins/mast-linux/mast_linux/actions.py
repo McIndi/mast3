@@ -22,8 +22,9 @@ import os
 
 __all__ = ["Rows", "for_each_host", "problem_of", "lines_of", "OUT_DIR"]
 
-# Where the commands write what they copy from a host (files, logs)
-OUT_DIR = os.path.join("var", "linux")
+# Where the commands write what they copy from a host (files, logs):
+# under tmp/, which retention empties, as the other plugins
+OUT_DIR = os.path.join("tmp", "linux")
 
 
 class Rows(Table):

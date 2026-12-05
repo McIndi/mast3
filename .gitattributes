@@ -9,3 +9,4 @@ mast/web/static/vendor/** -text
 plugins/mast-linux/mast_linux/helper/mast-helper text eol=lf
 plugins/mast-linux/mast_linux/tests/integration/**/*.sh text eol=lf
 plugins/mast-linux/mast_linux/tests/integration/**/Containerfile text eol=lf
+plugins/mast-linux/mast_linux/tests/integration/**/Containerfile.* text eol=lf

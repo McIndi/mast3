@@ -9,13 +9,14 @@
 """
 Integration tests of the root helper of MAST and the commands that
 change a Linux host (LX1 to LX11 of docs/design/mast-4.x-linux.md),
-against the Alpine container of `linux_container`. They are skipped
+against the containers of `linux_container`. They are skipped
 when no container runtime is found.
 
 `admin` (in wheel, which sudo lets in with its password) installs the
 helper for `mast`; the commands then run as `mast`, which can only run
-the helper as root. The container has no init, so services are not
-tested here.
+the helper as root. Each test runs on Alpine, Ubuntu and Rocky Linux
+(TestHelper, TestHelperUbuntu, TestHelperRocky). The containers have no
+init, so services are not tested here.
 """
 import os
 import shutil
@@ -31,10 +32,13 @@ LOGIN = ["{}:{}".format(USERNAME, PASSWORD)]
 
 class HelperCase(unittest.TestCase):
 
+    # The family of distributions of the host (linux_container.FAMILIES)
+    family = "alpine"
+
     @classmethod
     def setUpClass(cls):
         try:
-            cls.host = LinuxContainer()
+            cls.host = LinuxContainer(cls.family)
             cls.host.start()
         except ContainerUnavailable as exc:
             raise unittest.SkipTest(str(exc))
@@ -178,7 +182,7 @@ class TestHelper(HelperCase):
         rows = self.rows(index.collect_index(targets=["web1"],
                                              credentials=LOGIN))
         self.assertEqual(rows[0][-2], "", rows)
-        found = index.find_package(index.FindPackage(query="busybox"))
+        found = index.find_package(index.FindPackage(query="openssl"))
         self.assertEqual([row[0] for row in found.rows], ["web1"])
         found = index.find_user(index.FindUser(name=USERNAME))
         self.assertEqual(found.rows[0][5], "set")
@@ -202,3 +206,11 @@ class TestHelper(HelperCase):
         finally:
             self.rows(netconf.disable_firewall(targets=["web1"],
                                                credentials=LOGIN))
+
+
+class TestHelperUbuntu(TestHelper):
+    family = "ubuntu"
+
+
+class TestHelperRocky(TestHelper):
+    family = "rocky"

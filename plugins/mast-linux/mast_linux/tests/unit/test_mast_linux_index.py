@@ -451,6 +451,25 @@ class TestPage(WebCase):
             self.assertEqual(str(index_page.panel(self.web1, None)), "")
 
 
+# The commands of the plugin that write backups to var/backups (the test
+# of core test_backups_are_not_in_tmp_by_default reads it); the others
+# write to tmp/
+BACKUPS = {"linux.backup", "linux.predeploy", "linux.deploy",
+           "linux.postdeploy"}
+
+
+class TestOutDirs(unittest.TestCase):
+
+    def test_the_backups_dir_is_the_same_as_the_conformance_plugin_s(self):
+        import os
+        from mast.testsuite.conformance import commands
+        from mast_linux import actions, backups
+        self.assertEqual(os.path.normpath(backups.BACKUPS_DIR),
+                         commands.BACKUPS_DIR)
+        self.assertEqual(os.path.normpath(actions.OUT_DIR).split(os.sep)[0],
+                         "tmp")
+
+
 class TestImports(unittest.TestCase):
 
     def test_each_module_imports_first(self):
