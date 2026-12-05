@@ -18,7 +18,12 @@ docs/design/mast-4.0.md): the hosts after it are not attempted.
 from mast.cli import Table, say
 from mast.cli.results import each_target
 
-__all__ = ["Rows", "for_each_host", "problem_of", "lines_of"]
+import os
+
+__all__ = ["Rows", "for_each_host", "problem_of", "lines_of", "OUT_DIR"]
+
+# Where the commands write what they copy from a host (files, logs)
+OUT_DIR = os.path.join("var", "linux")
 
 
 class Rows(Table):

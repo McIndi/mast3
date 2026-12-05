@@ -29,9 +29,8 @@ from datetime import datetime, timezone
 
 from mast.cli import Option, say
 from mast_linux import inventory, privileged
-from mast_linux.actions import for_each_host
+from mast_linux.actions import OUT_DIR, for_each_host
 from mast_linux.commands import LinuxParams, cli
-from mast_linux.files import OUT_DIR
 
 __all__ = ["add_address", "del_address", "add_route", "del_route",
            "get_interfaces", "list_hosts_entries", "add_hosts_entry",

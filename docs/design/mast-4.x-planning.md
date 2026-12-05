@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Date | 2026-12-03 |
+| Date | 2026-12-05 |
 | Status | Decided, except the items in "Open items" |
 | Related | `docs/design/mast-4.0.md` (D23 to D28, step 15, Q8), `mast/_home/contrib/templates/roadmap.md` |
 
@@ -29,7 +29,9 @@ as long as monitoring works for Linux.
 | 4.0.0-rc2 | The fixes of the review of rc1 (F-01 to F-24) and of the audit (#107 to #137) | 1 |
 | 4.0.0-rc3 | Status monitoring in core, Linux first, then DataPower with its history (step 15, 15a to 15f) | 1 |
 | 4.0.0-rc4 | Who sees what (D28, moved back into 4.0.0), which permission to grant (the Permissions view of a target, `mast targets permissions`), Run a command offering only what one may run, and a round of fixes of the web UI (step 16) | 1 |
-| 4.0.0 | rc4, with the fixes that the demo needs, and no new features | 1 |
+| 4.0.0-rc5 | The Linux plugin at the level of DataPower, part 1: the root helper, the host index, files, accounts, and services with power (LX1 to LX5 of `mast-4.x-linux.md`) | 1 |
+| 4.0.0-rc6 | Part 2: packages and updates, backups and deployment, addresses and routes, the firewall, then logs with diagnostics (LX6 to LX12) | 1 |
+| 4.0.0 | rc6, with the fixes that the demo needs, and no new features | 1 |
 | 4.1 | The audit trail, its export, syslog and webhooks | 2 |
 | 4.2 | Single sign-on with OpenID Connect | 3 |
 | 4.2 or 4.3 | Alerts on the health of targets | 4 |
@@ -41,6 +43,13 @@ The versions after 4.0.0 are targets, not promises.
 ## Decisions and their reasons
 
 ### 4.0.0
+
+* **The Linux plugin reaches the level of DataPower before 4.0.0
+(2026-12-04).** Its commands change hosts, so they ship in a release
+candidate, where they get audited before the release. They come in two
+candidates so that the root helper and the index are tried before the
+network changes land. The plan and its decisions (L1 to L7) are in
+`docs/design/mast-4.x-linux.md`.
 
 * **rc2 has only the fixes; monitoring is rc3.** rc2 is tagged on the
 fixes of the review and of the audit, so that they can be tried before

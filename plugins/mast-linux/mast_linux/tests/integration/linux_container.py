@@ -65,7 +65,9 @@ class LinuxContainer(object):
         if self._run("image", "exists", self.image,
                      check=False).returncode != 0:
             self._run("build", "-q", "-t", self.image, _HERE)
-        self._run("run", "-d", "--name", self.name,
+        # NET_ADMIN: the helper changes addresses, routes and nftables
+        # in the network namespace of the container
+        self._run("run", "-d", "--name", self.name, "--cap-add", "NET_ADMIN",
                   "-e", "MAST_PASSWORD=" + PASSWORD,
                   "-p", "127.0.0.1::2222", "-p", "127.0.0.1::8443",
                   self.image)

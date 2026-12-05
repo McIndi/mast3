@@ -884,7 +884,9 @@ A Linux host is a target of the kind `linux`. MAST logs in over SSH,
 with a password or a stored SSH key, and runs only fixed operations
 (`cat /etc/os-release`, `uname -r`, `cat /proc/uptime`, `/proc/loadavg`
 and `/proc/meminfo`, and for its network `ip addr`, `ip route` and
-`/proc/net`): nothing that changes the host, and no sudo.
+`/proc/net`): nothing that changes the host, and no sudo. A command
+that changes the host, or reads what only root may read, goes through
+the root helper of MAST (below).
 
     :::bash
     ./mast targets add -n web1 -k linux -A web1.example.com -s ssh_port=22
@@ -953,6 +955,157 @@ partial.
 each on one quoted path under a permitted root. Symbolic links are
 followed (`/etc/ssl/certs` is mostly links), but what comes back is
 still only certificates, or a yes or a no.
+
+### The root helper
+
+MAST never runs a shell command as root on a Linux host. It runs one
+script, `/usr/local/libexec/mast-helper`, through a sudoers rule that
+lets the user of MAST run that script and nothing else. The script has
+a fixed table of operations (read a file, add a user, restart a
+service, add a route), checks every argument, and refuses what is not
+in its table. `mast linux install-helper` puts it on a host, with the
+password of a user that may already use sudo (or of root):
+
+    :::bash
+    ./mast linux install-helper -a web1 -c admin:PASSWORD --user ops
+    ./mast linux check-credentials -a web1 --credential web-key
+
+The script, `/etc/mast-helper.conf` and `/etc/sudoers.d/mast-helper`
+are owned by root and only root can write them. `check-credentials`
+reads the version of the helper and its users without sudo; run
+`install-helper` again to update it. The helper works on Alpine
+(BusyBox and OpenRC), on Debian and Ubuntu, and on RHEL and its
+rebuilds such as Rocky.
+
+**The deny list.** No operation reads or writes a path of the deny list,
+after its links are followed (`realpath`), so `../` and a link to
+`/etc/shadow` are refused too. The list is the helper's own (the
+shadow files, the SSH host keys, the sudoers files, `/proc`, `/sys`
+and `/dev`, the files of the helper, and the `authorized_keys` of the
+user of MAST) with the `deny` lines of `/etc/mast-helper.conf` on the
+host and the `file_deny` attribute of the target (by default `/root`,
+private keys under `/home` and the TLS private key folders). `get-file` also refuses a file that holds a private key.
+There is no allow list: any other path can be read and changed by a
+user that has the command.
+
+**Who may change what.** The commands of the plugin are under
+`mast/linux/`. The groups of the plugin split them: `linux-reader`
+reads (status, lists, the index) but no file, `linux-files` adds the
+file commands, `linux-accounts` users and groups, `linux-packages`
+packages and services, `linux-network` addresses, routes, hosts entries
+and the firewall, and `linux-operator` has all of them. A change stops
+at the first host that fails, and the hosts after it are not
+attempted, as on DataPower.
+
+### Changing a Linux host
+
+    :::bash
+    ./mast linux list-users -a web1 --credential web-key
+    ./mast linux add-user -a web --credential web-key -u deploy \
+        -s /bin/bash
+    ./mast linux add-authorized-key -a web --credential web-key -u deploy \
+        -k "$(cat ~/.ssh/deploy.pub)"
+    ./mast linux restart-service -a web --credential web-key -s nginx
+    ./mast linux find-package -q 'openssl<3.0.13'
+    ./mast linux update-package -a web1 --credential web-key -p openssl
+    ./mast linux backup -a web1 --credential web-key -p /etc/nginx
+
+* **Users and groups.** A password is sent to the helper on its input,
+never on a command line. The helper refuses to delete or lock a user
+with uid 0 or the user of MAST, and to change the shell of the user of
+MAST.
+* **Services and power.** Stopping or disabling SSH is refused.
+`reboot` and `shutdown` return before the host goes down.
+* **Packages.** apt, dnf or apk. `list-updates` reads what is pending,
+`apply-updates` installs it (`--security-only` where the distribution
+marks security updates). Removing a package that MAST needs (the SSH
+server, sudo, the shell of the helper) is refused.
+* **Files.** `get-file`, `set-file` (an upload), `copy-file`,
+`del-file`, `create-dir` and the listings, on any path but those of the
+deny list. A write goes to a temporary file that is then moved in
+place, with the owner and mode that you give.
+* **Backups.** `backup` writes a gzip tar of `backup_paths` (or
+`--path`) to `var/backups/linux`, with a manifest of the SHA-256 of
+each file. It holds what root can read, so keep it as a secret.
+`restore` checks the manifest, refuses links and refuses a backup of
+another host unless `--force`. `predeploy`, `deploy` and `postdeploy`
+take a bundle (a tar with `mast-deploy.json`) as on DataPower.
+
+Each change collects again the part of the host index that it touched
+(below), so the index does not wait for the next schedule.
+
+### The host index
+
+`mast linux collect-index` reads the users (with the state of each
+password, never a hash, and the fingerprints of their SSH keys), the
+groups, the packages, the services, the firewall and the listening
+ports of each host, and keeps them as a snapshot in the plugin's own
+tables. Schedule it as the crypto inventory:
+
+    :::bash
+    ./mast schedules add -n index-daily -c linux.collect-index \
+        -t "0 3 * * *" -s 'targets=["web"]' -s credential=web-key
+
+Without the root helper the snapshot is partial: the users and groups
+are there, without their passwords, and the rest is missing. The searches read the newest snapshot of each
+host that you may see, say how old it is, and log in to no host:
+
+* `find-user`, `find-group`, `find-package` (with a version test:
+`openssl<3.0.13`, `curl>=8`), `find-service` (`--state failed`) and
+`find-port`, which says where a port listens and what the firewall
+does with it.
+* `index-changes`: what changed on each host between its two newest
+snapshots, or since a date (`--since 2026-11-30`).
+* `compare-hosts -b web1 -a web`: how each host of a fleet differs from
+one host taken as the baseline.
+* `check-index`: the findings of the rules of the index.
+
+| Rule | Severity | Finds |
+|---|---|---|
+| `linux.uid-zero` | high | A user other than root with uid 0 |
+| `linux.empty-password` | high | A user with an empty password |
+| `linux.expired-password` | medium | A user who can log in, whose password expired |
+| `linux.failed-service` | medium | A service enabled at boot that failed |
+| `linux.unexpected-admin` | medium | A user in sudo, wheel or admin who is in no group of `admin_groups` (off while it is empty) |
+| `linux.pinned-drift` | medium | A package of `pinned_packages` at another version on another host of the fleet |
+| `linux.no-firewall` | medium | No firewall on, or a policy that accepts incoming traffic |
+| `linux.open-port` | low | A port that listens on an address other than loopback and that the firewall lets in from anywhere (the SSH port of the host is left out) |
+
+The **Linux index** page of the web UI runs the same searches. Its
+**Run a command** button runs a command on the hosts of the result: find
+the hosts with an old package and update it there. The page of a host
+on the Targets page shows its newest snapshot in short with its
+findings. Snapshots are kept 90 days (`[retention] linux_index_days`
+of `jobs.conf`), and the newest of each host stays.
+
+### The network and the firewall of a Linux host
+
+`add-address`, `del-address`, `add-route` and `del-route` change the
+host now and in the configuration of its network stack (NetworkManager,
+netplan, systemd-networkd or ifupdown), so the change survives a boot.
+A change that could cut MAST off waits to be confirmed: the helper
+undoes it after `confirm_seconds` (60 by default) unless MAST logs in
+again over a new connection and confirms it. When the new connection
+fails, the host goes back to what it was, and the command fails:
+
+    :::bash
+    ./mast linux add-address -a web1 --credential web-key -i eth1 \
+        -A 10.20.0.5/24
+    ./mast linux allow-port -a web --credential web-key -P 443
+
+The helper refuses to remove the route or the address that MAST came
+in by. `list-hosts-entries`, `add-hosts-entry` and `del-hosts-entry`
+edit `/etc/hosts`; `flush-dns-cache` empties the cache of
+systemd-resolved or nscd where there is one.
+`tcp-connection-test` and `check-connectivity` test from the host.
+
+The firewall is read for firewalld, ufw, nftables and iptables, and
+changed for the first three. With nftables MAST keeps its own table
+(`inet mast`, in `/etc/nftables.d/mast.nft`), and refuses a change when
+another table filters incoming traffic, as two tables would both have
+to let a packet in. `enable-firewall` always lets in the SSH port that
+MAST uses, and `del-firewall-rule` refuses to remove it. An iptables
+host is read only.
 
 # Stored credentials
 

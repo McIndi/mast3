@@ -249,3 +249,4 @@ from mast_linux import accounts  # noqa: E402,F401
 from mast_linux import services  # noqa: E402,F401
 from mast_linux import backups  # noqa: E402,F401
 from mast_linux import netconf  # noqa: E402,F401
+from mast_linux import index  # noqa: E402,F401

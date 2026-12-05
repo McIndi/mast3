@@ -135,14 +135,17 @@ changes in 4.0 shows which actions on Linux hosts the audit trail of 4.1
 must record. This changes three documents, in the first pull request:
 
 * `mast-4.x-planning.md`: 4.0.0 is no longer "rc3, with the fixes that
-  rc3 needs, and no new features". The plan adds 4.0.0-rc4 (LX1 to LX5)
-  and 4.0.0-rc5 (LX6 to LX12), and 4.0.0 follows rc5 with its fixes.
+  rc3 needs, and no new features". The plan adds 4.0.0-rc5 (LX1 to LX5)
+  and 4.0.0-rc6 (LX6 to LX12), and 4.0.0 follows rc6 with its fixes.
+  These were rc4 and rc5 when L6 was decided; step 16 of `mast-4.0.md`
+  took rc4 on main first (renumbered 2026-12-05).
 * The 4.0.0 plan (`mast-4.0.0-plan.md`, on the `plan-4.0.0-ga` branch):
-  "4.0.0 has no feature that rc3 does not have" becomes rc5, and its
+  "4.0.0 has no feature that rc3 does not have" becomes rc6, and its
   demo script gets the steps of LX12.
 * `mast-4.0.md`: the sentence of step 14 about the collection scope.
 
-**L5. `apply-updates` is in rc5** (decided 2026-12-05). It is the Linux
+**L5. `apply-updates` is in rc6** (decided 2026-12-05 as rc5, the
+second Linux candidate). It is the Linux
 form of `firmware-upgrade`, and the action with the most risk. It comes
 in LX6 with the actions on named packages, with `--security-only` where
 the package manager has one, and the lab runs it on every family before
@@ -199,8 +202,10 @@ a problem that says so.
 * `linux.compare-hosts` (read): the differences between two hosts, or
   each host of a fleet against one host taken as the baseline.
 
-**Rules.** The index gets a rule pack, as the crypto inventory has
-(`mast_linux.rules`), whose findings show on the host and fleet pages:
+**Rules.** The index has rules of its own (`mast_linux.index.RULES`).
+They are not a rule pack of the crypto inventory, whose rules read
+crypto assets. `linux.check-index` runs them on the newest snapshot of
+each host, and the panel of a host on its Targets page shows them:
 
 * a user other than root with uid 0
 * a user with an empty password, or one that can log in with an
@@ -219,8 +224,9 @@ Vulnerability matching (a package version against OSV or a distribution
 advisory feed) is not in this plan. The index records what it needs:
 the name and version of each package, with its release and source.
 
-**Web UI.** Each host page gets a tab for each record of the index,
-from its newest snapshot, with the age of the snapshot. A new Index page
+**Web UI.** Each host page gets a panel with its newest snapshot in
+short (its age, its users and packages, its services, its firewall) and the
+findings of the rules. A new Linux index page
 searches across every host that the user may see. Its result is a set
 of hosts, and Run a command acts on that set: find every host with a
 package below a version and update it there, or every host where a
@@ -229,7 +235,8 @@ service failed and restart it.
 **Retention.** The plugin prunes its own snapshots
 (`Manifest.retention`), keeping the newest of each host and the
 snapshots of `[retention] linux_index_days` (default 90), so that
-`index-changes` reaches back that far.
+`index-changes` reaches back that far. Core's retention knows only its
+own rules, so the plugin reads this one from `jobs.conf` itself.
 
 ## The network and the firewall
 
@@ -297,7 +304,7 @@ with a problem that says why.
 One pull request each. Each step adds its commands to the CLI, the web
 UI (Run a command, the target pages), the catalog and the CLI migration
 map, with unit tests against the SSH server of the tests and integration
-tests against the lab containers (LX12). rc4 has LX1 to LX5, rc5 has LX6
+tests against the lab containers (LX12). rc5 has LX1 to LX5, rc6 has LX6
 to LX12.
 
 ### LX1. The helper and the operator group
@@ -331,9 +338,10 @@ through a link.
 
 The tables of the index (the plugin's migration `0001`), the helper's
 `shadow-summary`, `linux.collect-index`, the `find-*` commands,
-`index-changes`, `compare-hosts`, the rules, the tabs of the host page,
-the Index page and the retention, as "The host index" describes. The
-firewall record and `find-port` come with LX10.
+`index-changes`, `compare-hosts`, `check-index` and its rules, the
+panel of the host page, the Linux index page and the retention, as "The
+host index" describes. The firewall record and `find-port` came with
+it, as LX10 was built first.
 
 Done when: the lab's hosts of the three families are indexed on a
 schedule, a search finds a package by version range, and Run a command
@@ -443,7 +451,7 @@ systemd-networkd. These hosts are needed from LX2 on, so their
 containers come with LX2, and the skill's documents with this step.
 
 The demo script of the 4.0.0 plan gets these steps: find every host
-with a given package version on the Index page and update it there,
+with a given package version on the Linux index page and update it there,
 restart a service on the hosts that a search found, open a port on a
 fleet, and watch a change that cuts the network revert itself.
 
@@ -472,4 +480,4 @@ fleet, and watch a change that cuts the network revert itself.
   and the network and firewall tests need `NET_ADMIN` and their own
   network namespace. If NetworkManager or firewalld will not run in a
   container, those tests run in a small VM instead.
-* rc4 and rc5 move 4.0.0 out. That is the cost of L6.
+* rc5 and rc6 move 4.0.0 out. That is the cost of L6.

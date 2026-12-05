@@ -25,7 +25,7 @@ CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
     SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
-    Endpoint, Group, Kind, Manifest, Metric, Monitor)
+    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor)
 
 __all__ = ["manifest", "LINUX", "GROUPS", "MONITOR"]
 
@@ -163,6 +163,8 @@ GROUPS = (
 MONITOR = Monitor(
     kinds=("linux",),
     read="mast_linux.monitor:read",
+    # The index of the host on its Targets page
+    panel="mast_linux.index_page:panel",
     metrics=(
         Metric("load_per_cpu", "Load per CPU", rollup="avg",
                warn=1.0, critical=2.0),
@@ -187,7 +189,17 @@ manifest = Manifest(
     commands="mast_linux.commands:cli",
     kinds=(LINUX,),
     groups=GROUPS,
+    # The host index (mast_linux.index, mast_linux.models.TABLES). It
+    # needs only targets.id of core
+    migrations=Migrations(
+        "mast_linux:migrations",
+        tables=("linux_index_snapshots", "linux_index_users",
+                "linux_index_groups", "linux_index_packages",
+                "linux_index_services"),
+        head="0001", core="0001"),
+    retention="mast_linux.index:prune",
     rule_packs=("mast_linux.rules",),
+    pages=("mast_linux.index_page:page",),
     tests="mast_linux.tests",
     collectors=(Collector("linux.files", ("linux",), "linux.collect-crypto",
                           ports="mast_linux.crypto:ports"),),

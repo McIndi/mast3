@@ -22,13 +22,11 @@ from datetime import datetime, timezone
 
 from mast.cli import Option, say
 from mast_linux import privileged
-from mast_linux.actions import for_each_host
+from mast_linux.actions import OUT_DIR, for_each_host
 from mast_linux.commands import LinuxParams, cli
 
 __all__ = ["install_helper", "list_files", "get_file", "get_directory",
            "set_file", "copy_file", "del_file", "create_dir", "OUT_DIR"]
-
-OUT_DIR = os.path.join("var", "linux")
 
 admin = cli.section("helper")
 files = cli.section("files")

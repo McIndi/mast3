@@ -73,10 +73,10 @@ def parse_group(text):
 
 
 def parse_shadow(text):
-    """`{name: {"password": "set"|"locked"|"none", "changed_days":
+    """`{name: {"password": "set"|"locked"|"empty", "changed_days":
     int|None, "max_days": int|None, "expires_days": int|None}}` from the
     helper's `shadow-summary`."""
-    states = {"P": "set", "L": "locked", "N": "none"}
+    states = {"P": "set", "L": "locked", "N": "empty"}
     found = {}
     for line in text.splitlines():
         parts = line.split("\t")

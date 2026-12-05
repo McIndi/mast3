@@ -488,6 +488,8 @@ op_user_shell() {
     check_absolute "$2"
     getent passwd "$1" >/dev/null || die 6 "no such user: $1"
     [ -x "$2" ] || die 6 "no such shell: $2"
+    # MAST logs in with the shell of its user
+    is_mast_user "$1" && die 3 "refused: $1 is the user of MAST"
     if have usermod; then
         usermod -s "$2" "$1" || die 5 "usermod $1"
     else
