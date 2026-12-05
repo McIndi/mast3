@@ -57,6 +57,8 @@ OUTPUTS = {
     # The user of the fake server is not root, in no admin group, and
     # can write no system file
     hosts.OPERATIONS["privileges"]: "1000\nops users\n",
+    # The root helper is not installed on the fake server
+    hosts.OPERATIONS["helper"]: "",
     hosts.OPERATIONS["network"]: (
         "#arch\nx86_64\n#addr\n"
         "2: eth0    inet 10.0.0.5/24 brd 10.0.0.255 scope global eth0\n"
@@ -340,8 +342,12 @@ class TestCommands(LinuxCase):
         self.pin()
         result = commands.check_credentials(targets=["web1"],
                                             credentials=["ops:secret"])
-        self.assertEqual(result.rows[0][:3], ["web1", "yes", "no"])
+        self.assertEqual(result.rows[0][:4],
+                         ["web1", "yes", "no", "not installed"])
         self.assertIn(hosts.OPERATIONS["privileges"], self.server.commands)
+        # Whether the helper is there is read with no sudo
+        self.assertIn(hosts.OPERATIONS["helper"], self.server.commands)
+        self.assertFalse([c for c in self.server.commands if "sudo -" in c])
         self.assertNotIn("sudo -", hosts.OPERATIONS["privileges"])
 
     def test_a_wrong_password_is_a_failure(self):
@@ -349,7 +355,7 @@ class TestCommands(LinuxCase):
         result = commands.check_credentials(targets=["web1"],
                                             credentials=["ops:wrong"])
         self.assertEqual(result.rows[0][:3], ["web1", "no", "unknown"])
-        self.assertIn("Authentication", result.rows[0][4])
+        self.assertIn("Authentication", result.rows[0][-1])
         self.assertEqual(result.outcome, jobs.FAILED)
 
     def test_a_host_key_that_is_not_the_pin(self):
@@ -358,14 +364,14 @@ class TestCommands(LinuxCase):
         result = commands.check_credentials(targets=["web1"],
                                             credentials=["ops:secret"])
         self.assertEqual(result.rows[0][1], "no")
-        self.assertIn("HostKeyMismatch", result.rows[0][4])
+        self.assertIn("HostKeyMismatch", result.rows[0][-1])
         self.assertEqual(self.server.logins, [])
 
     def test_a_stored_credential_needs_a_pin(self):
         with stored_credential("deploy"):
             result = commands.check_credentials(
                 targets=["web1"], credentials=["ops:secret"])
-        self.assertIn("NotPinned", result.rows[0][4])
+        self.assertIn("NotPinned", result.rows[0][-1])
         self.assertEqual(self.server.logins, [])
 
     def test_a_key_in_memory(self):

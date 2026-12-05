@@ -1,0 +1,1855 @@
+#!/bin/sh
+# This file is part of McIndi's Automated Solutions Tool (MAST).
+#
+# SPDX-License-Identifier: BUSL-1.1
+# MAST is licensed under the Business Source License 1.1. The LICENSE
+# file of its distribution has the terms and the Additional Use Grant.
+#
+# Copyright 2015-2026, McIndi Solutions, All rights reserved.
+#
+# mast-helper: what MAST runs as root on a Linux host
+# (docs/design/mast-4.x-linux.md, L1).
+#
+# MAST logs in as a user with no privilege, and a sudoers rule lets that
+# user run this script, and nothing else, as root:
+#
+#     mast-helper [-d PATTERN]... OPERATION [ARGUMENT]...
+#
+# Each operation is a fixed command of this script; its arguments are
+# checked here, on the host, whatever MAST sent. There is no operation
+# that runs a command line.
+#
+# The deny list (L3): a path that matches a pattern of the list, or is
+# under one, is never read or written by the file operations. The list
+# is the built-in patterns below, the `deny` lines of
+# /etc/mast-helper.conf (which only root can write), and the `-d`
+# patterns of MAST (the attribute file_deny of the target). A pattern
+# is a shell pattern: `*` matches any text, `/` too.
+#
+# Exit status: 0 done, 2 a bad argument, 3 denied, 4 not supported on
+# this host, 5 the command failed, 6 not found, 7 nothing to confirm.
+
+VERSION=1
+
+set -u
+set -f
+umask 022
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+LC_ALL=C
+export PATH LC_ALL
+
+SELF=/usr/local/libexec/mast-helper
+CONF=/etc/mast-helper.conf
+STATE=/var/lib/mast-helper
+NL='
+'
+TAB=$(printf '\t')
+
+die() {
+    code=$1
+    shift
+    printf 'mast-helper: %s\n' "$*" >&2
+    exit "$code"
+}
+
+have() {
+    command -v "$1" >/dev/null 2>&1
+}
+
+# The user of MAST: the one that ran sudo
+MAST_USER=${SUDO_USER:-}
+MAST_HOMEDIR=
+if [ -n "$MAST_USER" ]; then
+    MAST_HOMEDIR=$(getent passwd "$MAST_USER" 2>/dev/null | cut -d: -f6)
+fi
+
+BUILTIN_DENY="$SELF
+$CONF
+$STATE
+/etc/sudoers
+/etc/sudoers.d
+/etc/shadow
+/etc/shadow-
+/etc/gshadow
+/etc/gshadow-
+/etc/ssh/ssh_host_*_key
+/proc
+/sys
+/dev"
+if [ -n "$MAST_HOMEDIR" ]; then
+    BUILTIN_DENY="$BUILTIN_DENY
+$MAST_HOMEDIR/.ssh/authorized_keys
+$MAST_HOMEDIR/.ssh/authorized_keys2"
+fi
+
+CONF_DENY=
+if [ -r "$CONF" ]; then
+    CONF_DENY=$(sed -n 's/^[[:space:]]*deny[[:space:]]\{1,\}\(\/.*[^[:space:]]\)[[:space:]]*$/\1/p' "$CONF")
+fi
+
+GIVEN_DENY=
+while [ $# -gt 0 ]; do
+    case $1 in
+        -d)
+            [ $# -ge 2 ] || die 2 "-d needs a pattern"
+            case $2 in
+                /*) ;;
+                *) die 2 "a deny pattern is an absolute path: $2" ;;
+            esac
+            case $2 in
+                *"$NL"*) die 2 "a deny pattern is one line" ;;
+            esac
+            GIVEN_DENY="$GIVEN_DENY$NL$2"
+            shift 2
+            ;;
+        *) break ;;
+    esac
+done
+
+[ $# -ge 1 ] || die 2 "give an operation"
+OP=$1
+shift
+
+# Checks
+# ======
+
+need() {
+    [ "$1" -eq "$2" ] || die 2 "$OP takes $2 arguments, not $1"
+}
+
+check_line() {
+    case $1 in
+        *"$NL"*|*"$TAB"*) die 2 "a value has a new line or a tab" ;;
+    esac
+}
+
+check_name() {
+    # A user, group, service or package name: letters, digits and
+    # . _ - + @ (no space, no slash, no leading dash)
+    case $1 in
+        ''|-*|*[!A-Za-z0-9._@+:-]*) die 2 "not a valid name: $1" ;;
+    esac
+}
+
+check_account() {
+    case $1 in
+        ''|-*|*[!a-z0-9._-]*|[!a-z_]*) die 2 "not a valid account name: $1" ;;
+    esac
+    [ ${#1} -le 32 ] || die 2 "an account name has at most 32 characters"
+}
+
+check_number() {
+    case $1 in
+        ''|*[!0-9]*) die 2 "not a number: $1" ;;
+    esac
+}
+
+check_mode() {
+    case $1 in
+        '') ;;
+        *[!0-7]*) die 2 "not an octal mode: $1" ;;
+        *) [ ${#1} -le 4 ] || die 2 "not an octal mode: $1" ;;
+    esac
+}
+
+check_absolute() {
+    case $1 in
+        /*) ;;
+        *) die 2 "not an absolute path: $1" ;;
+    esac
+    check_line "$1"
+}
+
+# True if $1 matches a pattern of the deny list, or is under one
+denied() {
+    _path=$1
+    _old_ifs=$IFS
+    IFS=$NL
+    for _pat in $BUILTIN_DENY $CONF_DENY $GIVEN_DENY; do
+        [ -n "$_pat" ] || continue
+        _pat=${_pat%/}
+        case $_path in
+            $_pat|$_pat/*) IFS=$_old_ifs; return 0 ;;
+        esac
+    done
+    IFS=$_old_ifs
+    return 1
+}
+
+# The real path of $1: of the file, or of its directory and its name
+# if it does not exist yet
+real() {
+    if [ -e "$1" ]; then
+        realpath "$1" 2>/dev/null || readlink -f "$1"
+    else
+        _dir=$(dirname "$1")
+        _dir=$(realpath "$_dir" 2>/dev/null || readlink -f "$_dir") || return 1
+        [ -n "$_dir" ] || return 1
+        printf '%s/%s\n' "${_dir%/}" "$(basename "$1")"
+    fi
+}
+
+# Check a path for a file operation: absolute, not denied as given nor
+# as its real path. Sets REAL.
+allowed() {
+    check_absolute "$1"
+    denied "$1" && die 3 "denied: $1"
+    REAL=$(real "$1") || die 6 "no such directory: $(dirname "$1")"
+    [ -n "$REAL" ] || die 6 "no such directory: $(dirname "$1")"
+    denied "$REAL" && die 3 "denied: $1 (it is $REAL)"
+    return 0
+}
+
+has_private_key() {
+    grep -qs -e '-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----' "$1"
+}
+
+owner_of() {
+    # $1 user or empty, $2 group or empty, $3 path
+    if [ -n "$1" ]; then
+        check_account "$1"
+        getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+    fi
+    if [ -n "$2" ]; then
+        check_account "$2"
+        getent group "$2" >/dev/null || die 6 "no such group: $2"
+    fi
+    if [ -n "$1" ] && [ -n "$2" ]; then
+        chown "$1:$2" "$3" || die 5 "chown $3"
+    elif [ -n "$1" ]; then
+        chown "$1" "$3" || die 5 "chown $3"
+    elif [ -n "$2" ]; then
+        chgrp "$2" "$3" || die 5 "chgrp $3"
+    fi
+}
+
+# Files
+# =====
+
+stat_line() {
+    # path, type, owner, group, mode, size, modified (seconds)
+    stat -c "%n$TAB%F$TAB%U$TAB%G$TAB%a$TAB%s$TAB%Y" "$1" 2>/dev/null
+}
+
+op_stat() {
+    need $# 1
+    allowed "$1"
+    [ -e "$1" ] || [ -L "$1" ] || die 6 "no such file: $1"
+    stat_line "$1"
+}
+
+op_list() {
+    need $# 1
+    allowed "$1"
+    [ -d "$1" ] || die 6 "not a directory: $1"
+    set +f
+    for _f in "${1%/}"/* "${1%/}"/.[!.]* "${1%/}"/..?*; do
+        [ -e "$_f" ] || [ -L "$_f" ] || continue
+        case $_f in *"$NL"*) continue ;; esac
+        if denied "$_f"; then
+            printf '%s\tdenied\n' "$_f"
+            continue
+        fi
+        stat_line "$_f"
+    done
+    set -f
+}
+
+op_read_file() {
+    need $# 1
+    allowed "$1"
+    [ -e "$REAL" ] || die 6 "no such file: $1"
+    [ -f "$REAL" ] || die 2 "not a regular file: $1"
+    has_private_key "$REAL" && die 3 "denied: $1 holds a private key"
+    cat -- "$REAL"
+}
+
+# The files under a directory that are not denied and hold no private
+# key, as a gzip tar on the output. The paths that were left out are on
+# the error output, one per line, after "left out".
+op_read_dir() {
+    need $# 1
+    allowed "$1"
+    [ -d "$REAL" ] || die 6 "not a directory: $1"
+    _list=$(mktemp) || die 5 "mktemp"
+    trap 'rm -f "$_list"' EXIT
+    find "$REAL" -xdev \( -type f -o -type l -o -type d \) 2>/dev/null |
+    while IFS= read -r _f; do
+        if denied "$_f"; then
+            printf 'left out %s\n' "$_f" >&2
+        elif [ -f "$_f" ] && has_private_key "$_f"; then
+            printf 'left out %s\n' "$_f" >&2
+        elif [ ! -d "$_f" ] || [ -L "$_f" ]; then
+            printf '%s\n' "${_f#/}"
+        fi
+    done >"$_list"
+    tar -C / -czf - -T "$_list" 2>/dev/null
+}
+
+op_write_file() {
+    # path, mode, owner, group; the content on the input
+    need $# 4
+    allowed "$1"
+    check_mode "$2"
+    [ -d "$REAL" ] && die 2 "a directory: $1"
+    _dir=$(dirname "$REAL")
+    [ -d "$_dir" ] || die 6 "no such directory: $_dir"
+    _tmp=$(mktemp "$_dir/.mast-helper.XXXXXX") || die 5 "mktemp in $_dir"
+    trap 'rm -f "$_tmp"' EXIT
+    cat >"$_tmp" || die 5 "write $_tmp"
+    if [ -n "$2" ]; then
+        chmod "$2" "$_tmp" || die 5 "chmod"
+    elif [ -e "$REAL" ]; then
+        chmod "$(stat -c %a "$REAL")" "$_tmp"
+    else
+        chmod 644 "$_tmp"
+    fi
+    if [ -z "$3$4" ] && [ -e "$REAL" ]; then
+        chown "$(stat -c %u:%g "$REAL")" "$_tmp"
+    fi
+    owner_of "$3" "$4" "$_tmp"
+    mv -f "$_tmp" "$REAL" || die 5 "mv to $REAL"
+    trap - EXIT
+    stat_line "$REAL"
+}
+
+op_copy_file() {
+    need $# 2
+    allowed "$1"
+    _src=$REAL
+    [ -f "$_src" ] || die 6 "not a regular file: $1"
+    allowed "$2"
+    _dst=$REAL
+    [ -d "$_dst" ] && _dst=${_dst%/}/$(basename "$_src")
+    denied "$_dst" && die 3 "denied: $_dst"
+    cp -p -- "$_src" "$_dst" || die 5 "cp $1 $2"
+    stat_line "$_dst"
+}
+
+op_delete_file() {
+    need $# 1
+    allowed "$1"
+    [ -e "$1" ] || [ -L "$1" ] || die 6 "no such file: $1"
+    [ -d "$1" ] && [ ! -L "$1" ] && die 2 "a directory: $1 (del-file removes files)"
+    rm -f -- "$1" || die 5 "rm $1"
+}
+
+op_make_dir() {
+    # path, mode, owner, group
+    need $# 4
+    allowed "$1"
+    check_mode "$2"
+    mkdir -p -- "$REAL" || die 5 "mkdir $1"
+    [ -n "$2" ] && { chmod "$2" "$REAL" || die 5 "chmod"; }
+    owner_of "$3" "$4" "$REAL"
+    stat_line "$REAL"
+}
+
+# Users and groups
+# ================
+
+# For each account of /etc/shadow: name, the state of its password
+# (L locked, N no password, P a password), the day of its last change
+# (days since 1970), its maximum age and its expiry. Never the hash.
+op_shadow_summary() {
+    need $# 0
+    awk -F: '{
+        p = $2
+        if (p == "") s = "N"
+        else if (substr(p, 1, 1) == "!" || substr(p, 1, 1) == "*") s = "L"
+        else s = "P"
+        printf "%s\t%s\t%s\t%s\t%s\n", $1, s, $3, $5, $8
+    }' /etc/shadow
+}
+
+is_mast_user() {
+    [ -n "$MAST_USER" ] && [ "$1" = "$MAST_USER" ]
+}
+
+protect_account() {
+    _uid=$(id -u "$1" 2>/dev/null) || die 6 "no such user: $1"
+    [ "$_uid" = 0 ] && die 3 "refused: $1 has uid 0"
+    is_mast_user "$1" && die 3 "refused: $1 is the user of MAST"
+    return 0
+}
+
+op_user_add() {
+    # name, uid, primary group, shell, home, comment, create home (y/n)
+    need $# 7
+    check_account "$1"
+    [ -n "$2" ] && check_number "$2"
+    [ -n "$3" ] && check_account "$3"
+    [ -n "$4" ] && check_absolute "$4"
+    [ -n "$5" ] && check_absolute "$5"
+    check_line "$6"
+    case $6 in *:*) die 2 "a comment has no colon" ;; esac
+    getent passwd "$1" >/dev/null && die 2 "the user exists: $1"
+    _n=$1 _uid=$2 _g=$3 _sh=$4 _home=$5 _c=$6 _mk=$7
+    if have useradd; then
+        set -- useradd
+        [ -n "$_uid" ] && set -- "$@" -u "$_uid"
+        [ -n "$_g" ] && set -- "$@" -g "$_g"
+        [ -n "$_sh" ] && set -- "$@" -s "$_sh"
+        [ -n "$_home" ] && set -- "$@" -d "$_home"
+        [ -n "$_c" ] && set -- "$@" -c "$_c"
+        if [ "$_mk" = y ]; then set -- "$@" -m; else set -- "$@" -M; fi
+    elif have adduser; then
+        set -- adduser -D
+        [ "$_mk" = y ] || set -- "$@" -H
+        [ -n "$_uid" ] && set -- "$@" -u "$_uid"
+        [ -n "$_g" ] && set -- "$@" -G "$_g"
+        [ -n "$_sh" ] && set -- "$@" -s "$_sh"
+        [ -n "$_home" ] && set -- "$@" -h "$_home"
+        [ -n "$_c" ] && set -- "$@" -g "$_c"
+    else
+        die 4 "no useradd or adduser"
+    fi
+    "$@" "$_n" || die 5 "$1 $_n"
+    getent passwd "$_n"
+}
+
+op_user_del() {
+    # name, remove home (y/n)
+    need $# 2
+    check_account "$1"
+    protect_account "$1"
+    if have userdel; then
+        if [ "$2" = y ]; then userdel -r "$1"; else userdel "$1"; fi || die 5 "userdel $1"
+    elif have deluser; then
+        if [ "$2" = y ]; then deluser --remove-home "$1"; else deluser "$1"; fi || die 5 "deluser $1"
+    else
+        die 4 "no userdel or deluser"
+    fi
+}
+
+op_user_lock() {
+    need $# 1
+    check_account "$1"
+    protect_account "$1"
+    if have usermod; then
+        usermod -L "$1" >/dev/null || die 5 "usermod -L $1"
+    else
+        # BusyBox: put a ! before the hash (passwd -l fails on an
+        # account that has no password yet)
+        _pw=$(awk -F: -v u="$1" '$1 == u { print $2 }' /etc/shadow)
+        case $_pw in '!'*) ;; *) shadow_field "$1" 2 "!$_pw" ;; esac
+    fi
+}
+
+op_user_unlock() {
+    need $# 1
+    check_account "$1"
+    getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+    if have usermod; then
+        usermod -U "$1" >/dev/null 2>&1
+    else
+        _pw=$(awk -F: -v u="$1" '$1 == u { print $2 }' /etc/shadow)
+        case $_pw in '!'?*) shadow_field "$1" 2 "${_pw#!}" ;; esac
+    fi
+    return 0
+}
+
+# The new password is the first line of the input
+op_user_password() {
+    need $# 1
+    check_account "$1"
+    getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+    IFS= read -r _pw || [ -n "${_pw:-}" ] || die 2 "give the password on the input"
+    [ -n "$_pw" ] || die 2 "the password is empty"
+    have chpasswd || die 4 "no chpasswd"
+    printf '%s:%s\n' "$1" "$_pw" | chpasswd || die 5 "chpasswd $1"
+}
+
+# Set a field of the line of a user in /etc/shadow (2 the hash, 3 the day
+# of the last change) to a value, keeping the file's owner and mode
+shadow_field() {
+    _tmp=$(mktemp /etc/.mast-helper.XXXXXX) || die 5 "mktemp"
+    awk -F: -v OFS=: -v u="$1" -v f="$2" -v v="$3" \
+        '$1 == u { $f = v } { print }' /etc/shadow >"$_tmp" || { rm -f "$_tmp"; die 5 "awk"; }
+    chmod "$(stat -c %a /etc/shadow)" "$_tmp"
+    chown "$(stat -c %u:%g /etc/shadow)" "$_tmp"
+    mv -f "$_tmp" /etc/shadow || die 5 "mv /etc/shadow"
+}
+
+op_user_expire() {
+    need $# 1
+    check_account "$1"
+    getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+    if have chage; then
+        chage -d 0 "$1" || die 5 "chage $1"
+    else
+        shadow_field "$1" 3 0
+    fi
+}
+
+op_user_shell() {
+    need $# 2
+    check_account "$1"
+    check_absolute "$2"
+    getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+    [ -x "$2" ] || die 6 "no such shell: $2"
+    if have usermod; then
+        usermod -s "$2" "$1" || die 5 "usermod $1"
+    else
+        _tmp=$(mktemp /etc/.mast-helper.XXXXXX) || die 5 "mktemp"
+        awk -F: -v OFS=: -v u="$1" -v v="$2" '$1 == u { $7 = v } { print }' \
+            /etc/passwd >"$_tmp" || { rm -f "$_tmp"; die 5 "awk"; }
+        chmod 644 "$_tmp"
+        mv -f "$_tmp" /etc/passwd || die 5 "mv /etc/passwd"
+    fi
+}
+
+op_group_add() {
+    # name, gid
+    need $# 2
+    check_account "$1"
+    [ -n "$2" ] && check_number "$2"
+    getent group "$1" >/dev/null && die 2 "the group exists: $1"
+    if have groupadd; then
+        if [ -n "$2" ]; then groupadd -g "$2" "$1"; else groupadd "$1"; fi || die 5 "groupadd $1"
+    elif have addgroup; then
+        if [ -n "$2" ]; then addgroup -g "$2" "$1"; else addgroup "$1"; fi || die 5 "addgroup $1"
+    else
+        die 4 "no groupadd or addgroup"
+    fi
+    getent group "$1"
+}
+
+op_group_del() {
+    need $# 1
+    check_account "$1"
+    _gid=$(getent group "$1" | cut -d: -f3)
+    [ -n "$_gid" ] || die 6 "no such group: $1"
+    [ "$_gid" = 0 ] && die 3 "refused: $1 has gid 0"
+    _user=$(awk -F: -v g="$_gid" '$4 == g { print $1; exit }' /etc/passwd)
+    [ -n "$_user" ] && die 3 "refused: $1 is the primary group of $_user"
+    if have groupdel; then
+        groupdel "$1" || die 5 "groupdel $1"
+    elif have delgroup; then
+        delgroup "$1" || die 5 "delgroup $1"
+    else
+        die 4 "no groupdel or delgroup"
+    fi
+}
+
+op_group_member_add() {
+    # user, group
+    need $# 2
+    check_account "$1"
+    check_account "$2"
+    getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+    getent group "$2" >/dev/null || die 6 "no such group: $2"
+    if have gpasswd; then
+        gpasswd -a "$1" "$2" >/dev/null || die 5 "gpasswd -a"
+    elif have usermod; then
+        usermod -a -G "$2" "$1" || die 5 "usermod -a -G"
+    else
+        addgroup "$1" "$2" || die 5 "addgroup $1 $2"
+    fi
+}
+
+op_group_member_del() {
+    need $# 2
+    check_account "$1"
+    check_account "$2"
+    getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+    getent group "$2" >/dev/null || die 6 "no such group: $2"
+    if have gpasswd; then
+        gpasswd -d "$1" "$2" >/dev/null || die 5 "gpasswd -d"
+    else
+        delgroup "$1" "$2" || die 5 "delgroup $1 $2"
+    fi
+}
+
+# The supplementary groups of a user become exactly the list (commas)
+op_user_groups() {
+    need $# 2
+    check_account "$1"
+    getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+    _old_ifs=$IFS
+    IFS=,
+    for _g in $2; do
+        IFS=$_old_ifs
+        check_account "$_g"
+        getent group "$_g" >/dev/null || die 6 "no such group: $_g"
+    done
+    IFS=$_old_ifs
+    if have usermod; then
+        usermod -G "$2" "$1" || die 5 "usermod -G"
+        return
+    fi
+    _now=$(id -Gn "$1" | tr ' ' '\n')
+    _primary=$(id -gn "$1")
+    for _g in $_now; do
+        [ "$_g" = "$_primary" ] && continue
+        case ",$2," in *",$_g,"*) ;; *) delgroup "$1" "$_g" || die 5 "delgroup" ;; esac
+    done
+    IFS=,
+    for _g in $2; do
+        IFS=$_old_ifs
+        case "$NL$_now$NL" in *"$NL$_g$NL"*) ;; *) addgroup "$1" "$_g" || die 5 "addgroup" ;; esac
+    done
+    IFS=$_old_ifs
+}
+
+keys_file() {
+    _home=$(getent passwd "$1" | cut -d: -f6)
+    [ -n "$_home" ] || die 6 "no such user: $1"
+    KEYS=$_home/.ssh/authorized_keys
+}
+
+# Each key: its line number, its type, its fingerprint (SHA256) if
+# ssh-keygen is there, and its comment
+op_keys_list() {
+    need $# 1
+    check_account "$1"
+    keys_file "$1"
+    [ -f "$KEYS" ] || return 0
+    _n=0
+    while IFS= read -r _line || [ -n "$_line" ]; do
+        _n=$((_n + 1))
+        case $_line in ''|'#'*) continue ;; esac
+        _fp=
+        if have ssh-keygen; then
+            _fp=$(printf '%s\n' "$_line" | ssh-keygen -lf - 2>/dev/null | awk '{ print $2 }')
+        fi
+        printf '%s\t%s\t%s\n' "$_n" "$_fp" "$_line"
+    done <"$KEYS"
+}
+
+# The key is the first line of the input
+op_keys_add() {
+    need $# 1
+    check_account "$1"
+    keys_file "$1"
+    IFS= read -r _key || [ -n "${_key:-}" ] || die 2 "give the key on the input"
+    case $_key in
+        ssh-*|ecdsa-*|sk-*) ;;
+        *) die 2 "not an OpenSSH public key" ;;
+    esac
+    _dir=$(dirname "$KEYS")
+    _group=$(id -gn "$1")
+    if [ ! -d "$_dir" ]; then
+        mkdir -p "$_dir" && chmod 700 "$_dir" && chown "$1:$_group" "$_dir" || die 5 "mkdir $_dir"
+    fi
+    if [ -f "$KEYS" ] && grep -qxF -- "$_key" "$KEYS"; then
+        return 0
+    fi
+    printf '%s\n' "$_key" >>"$KEYS" || die 5 "write $KEYS"
+    chmod 600 "$KEYS"
+    chown "$1:$_group" "$KEYS"
+}
+
+# Remove the keys of a user whose fingerprint or line number is given
+op_keys_del() {
+    need $# 2
+    check_account "$1"
+    check_line "$2"
+    keys_file "$1"
+    [ -f "$KEYS" ] || die 6 "$1 has no authorized keys"
+    _tmp=$(mktemp "$(dirname "$KEYS")/.mast-helper.XXXXXX") || die 5 "mktemp"
+    _n=0
+    _gone=0
+    _left=0
+    while IFS= read -r _line || [ -n "$_line" ]; do
+        _n=$((_n + 1))
+        _fp=
+        case $_line in
+            ''|'#'*) ;;
+            *) have ssh-keygen && _fp=$(printf '%s\n' "$_line" | ssh-keygen -lf - 2>/dev/null | awk '{ print $2 }') ;;
+        esac
+        if [ "$2" = "$_n" ] || { [ -n "$_fp" ] && [ "$2" = "$_fp" ]; }; then
+            _gone=$((_gone + 1))
+        else
+            printf '%s\n' "$_line"
+            case $_line in ''|'#'*) ;; *) _left=$((_left + 1)) ;; esac
+        fi
+    done <"$KEYS" >"$_tmp"
+    if [ "$_gone" = 0 ]; then
+        rm -f "$_tmp"
+        die 6 "no key $2"
+    fi
+    if is_mast_user "$1" && [ "$_left" = 0 ]; then
+        rm -f "$_tmp"
+        die 3 "refused: it would remove the last key of the user of MAST"
+    fi
+    chmod 600 "$_tmp"
+    chown "$(stat -c %u:%g "$KEYS")" "$_tmp"
+    mv -f "$_tmp" "$KEYS" || die 5 "mv $KEYS"
+}
+
+# Services and power
+# ==================
+
+systemd_runs() {
+    [ -d /run/systemd/system ] && have systemctl
+}
+
+service_manager() {
+    if systemd_runs; then
+        echo systemd
+    elif have rc-service; then
+        echo openrc
+    else
+        die 4 "no systemd and no OpenRC"
+    fi
+}
+
+# Each service: name, enabled at boot (yes, no, or static), state
+# (running, stopped, failed)
+op_services() {
+    need $# 0
+    case $(service_manager) in
+        systemd)
+            systemctl list-units --type=service --all --no-legend --plain --no-pager 2>/dev/null |
+                awk '{ print "U\t" $1 "\t" $3 "\t" $4 }'
+            systemctl list-unit-files --type=service --no-legend --no-pager 2>/dev/null |
+                awk '{ print "F\t" $1 "\t" $2 }'
+            ;;
+        openrc)
+            rc-update show -v 2>/dev/null | awk -F'|' '{
+                gsub(/^[ \t]+|[ \t]+$/, "", $1); gsub(/^[ \t]+|[ \t]+$/, "", $2)
+                print "B\t" $1 "\t" $2 }'
+            rc-status --all --nocolor 2>/dev/null | awk '
+                /^Runlevel:/ || /^Dynamic Runlevel:/ { next }
+                NF >= 2 { gsub(/\[|\]/, "", $0); print "S\t" $1 "\t" $NF }'
+            ;;
+    esac
+}
+
+is_ssh_service() {
+    case ${1%.service} in
+        ssh|sshd|openssh|openssh-server|dropbear) return 0 ;;
+    esac
+    return 1
+}
+
+op_service() {
+    # name, action
+    need $# 2
+    check_name "$1"
+    case $2 in
+        start|stop|restart|reload|enable|disable) ;;
+        *) die 2 "not an action: $2" ;;
+    esac
+    case $2 in
+        stop|disable) is_ssh_service "$1" && die 3 "refused: MAST reaches the host over $1" ;;
+    esac
+    case $(service_manager) in
+        systemd)
+            case $2 in
+                enable|disable) systemctl "$2" --now "$1" ;;
+                *) systemctl "$2" "$1" ;;
+            esac || die 5 "systemctl $2 $1"
+            ;;
+        openrc)
+            [ -e "/etc/init.d/$1" ] || die 6 "no such service: $1"
+            case $2 in
+                enable) rc-update add "$1" default >/dev/null && rc-service "$1" start ;;
+                disable) rc-update del "$1" default >/dev/null; rc-service "$1" stop ;;
+                *) rc-service "$1" "$2" ;;
+            esac || die 5 "rc-service $1 $2"
+            ;;
+    esac
+}
+
+# Reboot or power off in a few seconds, so that this answers first
+op_power() {
+    need $# 1
+    case $1 in
+        reboot|poweroff) ;;
+        *) die 2 "not a power action: $1" ;;
+    esac
+    _cmd=$1
+    if systemd_runs; then _cmd="systemctl $1"; fi
+    if have setsid; then
+        setsid sh -c "sleep 3; $_cmd" >/dev/null 2>&1 </dev/null &
+    else
+        nohup sh -c "sleep 3; $_cmd" >/dev/null 2>&1 </dev/null &
+    fi
+    echo "$1 in 3 seconds"
+}
+
+# Packages
+# ========
+
+package_manager() {
+    if have apt-get && have dpkg-query; then
+        echo apt
+    elif have dnf; then
+        echo dnf
+    elif have yum; then
+        echo yum
+    elif have apk; then
+        echo apk
+    else
+        die 4 "no apt, dnf, yum or apk"
+    fi
+}
+
+# Each package: name, version, architecture, source, install time
+op_packages() {
+    need $# 0
+    case $(package_manager) in
+        apt)
+            dpkg-query -W -f='${db:Status-Abbrev}\t${Package}\t${Version}\t${Architecture}\t${Origin}\t\n' 2>/dev/null |
+                awk -F'\t' '$1 ~ /^ii/ { print $2 "\t" $3 "\t" $4 "\t" $5 "\t" }'
+            ;;
+        dnf|yum)
+            rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{ARCH}\t%{VENDOR}\t%{INSTALLTIME}\n' 2>/dev/null |
+                sed 's/\t0:/\t/'
+            ;;
+        apk)
+            awk '
+                /^P:/ { p = substr($0, 3) }
+                /^V:/ { v = substr($0, 3) }
+                /^A:/ { a = substr($0, 3) }
+                /^o:/ { o = substr($0, 3) }
+                /^t:/ { t = substr($0, 3) }
+                /^$/ { if (p != "") print p "\t" v "\t" a "\t" o "\t" t; p = v = a = o = t = "" }
+                END { if (p != "") print p "\t" v "\t" a "\t" o "\t" t }
+            ' /lib/apk/db/installed
+            ;;
+    esac
+}
+
+# Each update: name, the new version, and "security" if the package
+# manager says so. It refreshes the lists of packages first.
+op_updates() {
+    need $# 0
+    case $(package_manager) in
+        apt)
+            DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1
+            apt-get -s -o Debug::NoLocking=1 upgrade 2>/dev/null |
+                awk '/^Inst / {
+                    name = $2; ver = $3; gsub(/[\[\]()]/, "", ver)
+                    if ($0 ~ /\(/) { split($0, a, "("); split(a[2], b, " "); ver = b[1] }
+                    sec = ($0 ~ /-security/) ? "security" : ""
+                    print name "\t" ver "\t" sec }'
+            ;;
+        dnf|yum)
+            _pm=$(package_manager)
+            $_pm -q makecache >/dev/null 2>&1
+            _sec=$($_pm -q updateinfo list --security 2>/dev/null | awk '{ print $3 }')
+            SEC=$_sec $_pm -q check-update 2>/dev/null | awk '
+                BEGIN { n = split(ENVIRON["SEC"], s, "\n"); for (i = 1; i <= n; i++) S[s[i]] = 1 }
+                NF == 3 && $1 ~ /\./ {
+                    name = $1; sub(/\.[^.]*$/, "", name)
+                    flag = ""
+                    for (k in S) if (index(k, name "-") == 1) flag = "security"
+                    print name "\t" $2 "\t" flag }'
+            ;;
+        apk)
+            apk update -q >/dev/null 2>&1
+            apk version -l '<' 2>/dev/null | awk 'NR > 1 {
+                name = $1; sub(/-[0-9][^-]*-r[0-9]+$/, "", name)
+                print name "\t" $3 "\t" }'
+            ;;
+    esac
+}
+
+PROTECTED_PACKAGES="openssh-server openssh openssh-server-pam sudo busybox dash bash coreutils libc6 libc-bin musl glibc systemd rpm dpkg apt dnf yum apk-tools"
+
+check_package() {
+    # name, or name=version
+    case $1 in
+        ''|-*|*[!A-Za-z0-9._+:~=-]*) die 2 "not a valid package: $1" ;;
+    esac
+}
+
+op_package() {
+    # action (install, remove, update), then the packages
+    [ $# -ge 2 ] || die 2 "give an action and the packages"
+    _action=$1
+    shift
+    case $_action in
+        install|remove|update) ;;
+        *) die 2 "not a package action: $_action" ;;
+    esac
+    for _p in "$@"; do
+        check_package "$_p"
+        if [ "$_action" = remove ]; then
+            for _q in $PROTECTED_PACKAGES; do
+                [ "${_p%%=*}" = "$_q" ] && die 3 "refused: MAST needs $_q on the host"
+            done
+        fi
+    done
+    _pm=$(package_manager)
+    case $_pm in
+        apt)
+            export DEBIAN_FRONTEND=noninteractive
+            case $_action in
+                install) apt-get update -qq >/dev/null 2>&1
+                         apt-get install -y -q -o Dpkg::Options::=--force-confold "$@" ;;
+                update) apt-get update -qq >/dev/null 2>&1
+                        apt-get install -y -q --only-upgrade -o Dpkg::Options::=--force-confold "$@" ;;
+                remove) apt-get remove -y -q "$@" ;;
+            esac
+            ;;
+        dnf|yum)
+            _args=
+            for _p in "$@"; do
+                case $_p in *=*) _p="${_p%%=*}-${_p#*=}" ;; esac
+                _args="$_args $_p"
+            done
+            case $_action in
+                install) $_pm install -y -q $_args ;;
+                update) $_pm upgrade -y -q $_args ;;
+                remove) $_pm remove -y -q $_args ;;
+            esac
+            ;;
+        apk)
+            case $_action in
+                install) apk add -q "$@" ;;
+                update) apk update -q >/dev/null 2>&1; apk add -q -u "$@" ;;
+                remove) apk del -q "$@" ;;
+            esac
+            ;;
+    esac || die 5 "$_pm $_action failed"
+}
+
+op_upgrade_all() {
+    # security (y/n)
+    need $# 1
+    _pm=$(package_manager)
+    case $_pm in
+        apt)
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq >/dev/null 2>&1
+            if [ "$1" = y ]; then
+                have unattended-upgrade || die 4 "security updates need unattended-upgrades on this host"
+                unattended-upgrade
+            else
+                apt-get upgrade -y -q -o Dpkg::Options::=--force-confold
+            fi
+            ;;
+        dnf|yum)
+            if [ "$1" = y ]; then $_pm upgrade -y -q --security; else $_pm upgrade -y -q; fi
+            ;;
+        apk)
+            [ "$1" = y ] && die 4 "apk has no security updates of their own"
+            apk update -q >/dev/null 2>&1
+            apk upgrade -q
+            ;;
+    esac || die 5 "$_pm upgrade failed"
+}
+
+# Backups
+# =======
+
+# A gzip tar of the paths given (absolute), with no path of the deny
+# list. Private keys are kept: a backup is a secret.
+op_backup() {
+    [ $# -ge 1 ] || die 2 "give the paths to back up"
+    _list=$(mktemp) || die 5 "mktemp"
+    trap 'rm -f "$_list"' EXIT
+    for _p in "$@"; do
+        check_absolute "$_p"
+        denied "$_p" && { printf 'left out %s\n' "$_p" >&2; continue; }
+        [ -e "$_p" ] || { printf 'missing %s\n' "$_p" >&2; continue; }
+        find "$_p" -xdev -type f 2>/dev/null | while IFS= read -r _f; do
+            if denied "$_f"; then
+                printf 'left out %s\n' "$_f" >&2
+            else
+                printf '%s\n' "${_f#/}"
+            fi
+        done
+    done >"$_list"
+    [ -s "$_list" ] || die 6 "nothing to back up"
+    tar -C / -czf - -T "$_list" 2>/dev/null
+}
+
+# Extract a gzip tar from the input into /. Every member must be a
+# relative path with no "..", and no member may be denied.
+op_restore() {
+    need $# 0
+    _tmp=$(mktemp) || die 5 "mktemp"
+    trap 'rm -f "$_tmp"' EXIT
+    cat >"$_tmp" || die 5 "read the archive"
+    _names=$(tar -tzf "$_tmp" 2>/dev/null) || die 2 "not a gzip tar"
+    tar -tvzf "$_tmp" 2>/dev/null | grep -q '^[lh]' && die 3 "refused: the archive has links"
+    _old_ifs=$IFS
+    IFS=$NL
+    for _m in $_names; do
+        case $_m in
+            /*|../*|*/../*|*/..|..) IFS=$_old_ifs; die 2 "a member leaves /: $_m" ;;
+        esac
+        denied "/${_m#./}" && { IFS=$_old_ifs; die 3 "denied: /${_m#./}"; }
+    done
+    IFS=$_old_ifs
+    tar -C / -xzpf "$_tmp" || die 5 "tar -x"
+    printf '%s\n' "$_names" | sed 's|^\./||; s|^|/|'
+}
+
+# The network
+# ===========
+
+# The addresses of the SSH session of MAST (sudoers keeps
+# SSH_CONNECTION): MAST_CLIENT, MAST_SERVER, MAST_PORT
+ssh_session() {
+    set -- ${SSH_CONNECTION:-}
+    [ $# -eq 4 ] || die 4 "SSH_CONNECTION is not set: reinstall the helper (mast linux install-helper)"
+    MAST_CLIENT=$1
+    MAST_SERVER=$3
+    MAST_PORT=$4
+}
+
+check_cidr() {
+    case $1 in
+        */*) ;;
+        *) die 2 "not an address with a prefix: $1" ;;
+    esac
+    case $1 in
+        *[!0-9a-fA-F:./]*) die 2 "not an address: $1" ;;
+    esac
+}
+
+check_address() {
+    case $1 in
+        ''|*[!0-9a-fA-F:.]*) die 2 "not an address: $1" ;;
+    esac
+}
+
+check_iface() {
+    case $1 in
+        ''|-*|*[!A-Za-z0-9._@-]*) die 2 "not an interface: $1" ;;
+    esac
+    [ -e "/sys/class/net/$1" ] || die 6 "no such interface: $1"
+}
+
+network_stack() {
+    if have nmcli && [ "$(nmcli -t -f RUNNING general 2>/dev/null)" = running ]; then
+        echo networkmanager
+    elif have netplan && [ -d /etc/netplan ]; then
+        echo netplan
+    elif systemd_runs && systemctl -q is-active systemd-networkd 2>/dev/null; then
+        echo networkd
+    elif [ -f /etc/network/interfaces ]; then
+        echo ifupdown
+    else
+        echo none
+    fi
+}
+
+NET_STATE=$STATE/network
+
+# Write what the persistent configuration of the host must hold, from
+# $NET_STATE (lines "addr IFACE CIDR" and "route DEST GATEWAY IFACE
+# METRIC", "-" for none)
+net_persist() {
+    _stack=$(network_stack)
+    mkdir -p "$STATE"
+    touch "$NET_STATE"
+    case $_stack in
+        networkmanager)
+            # NetworkManager keeps them in its connections: done by
+            # net_nm as each change is made
+            ;;
+        netplan)
+            _f=/etc/netplan/90-mast.yaml
+            if [ ! -s "$NET_STATE" ]; then
+                rm -f "$_f"
+            else
+                {
+                    echo "# Written by mast-helper: the addresses and routes that MAST added."
+                    echo "network:"
+                    echo "  version: 2"
+                    echo "  ethernets:"
+                    for _i in $(awk '$1 == "addr" { print $2 } $1 == "route" { print $4 }' "$NET_STATE" | sort -u); do
+                        echo "    $_i:"
+                        _a=$(awk -v i="$_i" '$1 == "addr" && $2 == i { print "      - " $3 }' "$NET_STATE")
+                        [ -n "$_a" ] && { echo "      addresses:"; printf '%s\n' "$_a" | sed 's/^      - /        - /'; }
+                        _r=$(awk -v i="$_i" '$1 == "route" && $4 == i {
+                            print "        - to: " $2
+                            if ($3 != "-") print "          via: " $3
+                            if ($5 != "-") print "          metric: " $5 }' "$NET_STATE")
+                        [ -n "$_r" ] && { echo "      routes:"; printf '%s\n' "$_r"; }
+                    done
+                } >"$_f"
+                chmod 600 "$_f"
+            fi
+            netplan generate >/dev/null 2>&1 || true
+            ;;
+        networkd)
+            for _d in /etc/systemd/network/*.network.d; do
+                [ -f "$_d/90-mast.conf" ] && rm -f "$_d/90-mast.conf"
+            done
+            for _i in $(awk '$1 == "addr" { print $2 } $1 == "route" { print $4 }' "$NET_STATE" | sort -u); do
+                _file=$(networkctl status "$_i" 2>/dev/null | sed -n 's/^ *Network File: *//p' | head -n 1)
+                [ -n "$_file" ] && [ "$_file" != n/a ] || continue
+                _d=/etc/systemd/network/$(basename "$_file").d
+                mkdir -p "$_d"
+                {
+                    echo "# Written by mast-helper: the addresses and routes that MAST added."
+                    awk -v i="$_i" '$1 == "addr" && $2 == i { print "[Address]\nAddress=" $3 "\n" }' "$NET_STATE"
+                    awk -v i="$_i" '$1 == "route" && $4 == i {
+                        print "[Route]\nDestination=" $2
+                        if ($3 != "-") print "Gateway=" $3
+                        if ($5 != "-") print "Metric=" $5
+                        print "" }' "$NET_STATE"
+                } >"$_d/90-mast.conf"
+            done
+            ;;
+        ifupdown)
+            _f=/etc/network/if-up.d/mast
+            if [ ! -s "$NET_STATE" ]; then
+                rm -f "$_f"
+            else
+                mkdir -p /etc/network/if-up.d
+                cat >"$_f" <<'EOF'
+#!/bin/sh
+# Written by mast-helper: adds the addresses and routes that MAST added
+# when their interface comes up.
+[ -f /var/lib/mast-helper/network ] || exit 0
+while read -r kind a b c d; do
+    case $kind in
+        addr) [ "$a" = "$IFACE" ] && ip addr add "$b" dev "$a" 2>/dev/null ;;
+        route) [ "$c" = "$IFACE" ] || continue
+               set -- route add "$a"
+               [ "$b" != - ] && set -- "$@" via "$b"
+               set -- "$@" dev "$c"
+               [ "$d" != - ] && set -- "$@" metric "$d"
+               ip "$@" 2>/dev/null ;;
+    esac
+done </var/lib/mast-helper/network
+exit 0
+EOF
+                chmod 755 "$_f"
+            fi
+            ;;
+    esac
+    echo "persist $_stack"
+}
+
+net_nm() {
+    # add or remove (+ or -), what (addresses or routes), interface, value
+    _con=$(nmcli -g GENERAL.CONNECTION device show "$3" 2>/dev/null)
+    [ -n "$_con" ] || { printf 'no connection of %s: not kept\n' "$3" >&2; return 0; }
+    _fam=ipv4
+    case $4 in *:*) _fam=ipv6 ;; esac
+    nmcli connection modify "$_con" "$1$_fam.$2" "$4" >/dev/null 2>&1 ||
+        printf 'nmcli did not keep %s\n' "$4" >&2
+}
+
+# Confirm or revert (L4): run the change, write how to undo it, and
+# undo it after SECONDS unless `confirm TOKEN` comes first
+CONFIRM_SECONDS=60
+
+pending() {
+    # $1 the commands that revert the change (a shell script)
+    mkdir -p "$STATE/pending"
+    chmod 700 "$STATE"
+    _token=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+    _dir=$STATE/pending/$_token
+    mkdir "$_dir" || die 5 "mkdir $_dir"
+    # The order of the changes: a revert undoes the newer ones first
+    _seq=$(( $(cat "$STATE/seq" 2>/dev/null || echo 0) + 1 ))
+    echo "$_seq" >"$STATE/seq"
+    echo "$_seq" >"$_dir/seq"
+    touch "$NET_STATE"
+    cp "$NET_STATE" "$_dir/network"
+    [ -f "$FW_STATE" ] && cp "$FW_STATE" "$_dir/firewall"
+    {
+        printf 'D=%s\n' "$_dir"
+        printf '%s\n' "$1"
+        printf 'cp "$D/network" %s\n%s net-persist >/dev/null 2>&1\n' "$NET_STATE" "$SELF"
+    } >"$_dir/revert"
+    _run="sleep $CONFIRM_SECONDS; $SELF expire $_token"
+    if have setsid; then
+        setsid sh -c "$_run" >/dev/null 2>&1 </dev/null &
+    else
+        nohup sh -c "$_run" >/dev/null 2>&1 </dev/null &
+    fi
+    echo "token $_token $CONFIRM_SECONDS"
+}
+
+# The time of a change is up: undo it, and before it every change that
+# came after it and is not confirmed yet, the newest first
+op_expire() {
+    need $# 1
+    case $1 in
+        ''|*[!0-9a-f]*) die 2 "not a token: $1" ;;
+    esac
+    [ -d "$STATE/pending/$1" ] || return 0
+    _from=$(cat "$STATE/pending/$1/seq")
+    set +f
+    for _d in "$STATE"/pending/*/; do
+        [ -f "$_d/seq" ] || continue
+        _s=$(cat "$_d/seq")
+        [ "$_s" -ge "$_from" ] && printf '%s %s\n' "$_s" "${_d%/}"
+    done | sort -rn | while read -r _s _d; do
+        sh "$_d/revert" >"$_d.log" 2>&1
+        rm -rf "$_d"
+    done
+    set -f
+}
+
+op_confirm() {
+    need $# 1
+    case $1 in
+        ''|*[!0-9a-f]*) die 2 "not a token: $1" ;;
+    esac
+    if [ -d "$STATE/pending/$1" ]; then
+        rm -rf "$STATE/pending/$1"
+        echo confirmed
+    elif [ -f "$STATE/pending/$1.log" ]; then
+        die 7 "too late: the change was reverted"
+    else
+        die 7 "nothing to confirm: $1"
+    fi
+}
+
+net_state_add() {
+    mkdir -p "$STATE"
+    touch "$NET_STATE"
+    grep -qxF -- "$1" "$NET_STATE" || printf '%s\n' "$1" >>"$NET_STATE"
+}
+
+net_state_del() {
+    [ -f "$NET_STATE" ] || return 0
+    _tmp=$(mktemp) || die 5 "mktemp"
+    grep -vxF -- "$1" "$NET_STATE" >"$_tmp"
+    cat "$_tmp" >"$NET_STATE"
+    rm -f "$_tmp"
+}
+
+op_nm_undo() {
+    # + or -, addresses or routes, interface, value: for a revert
+    need $# 4
+    case $1 in +|-) ;; *) die 2 "+ or -" ;; esac
+    case $2 in addresses|routes) ;; *) die 2 "addresses or routes" ;; esac
+    check_iface "$3"
+    check_line "$4"
+    net_nm "$1" "$2" "$3" "$4"
+}
+
+op_net_persist() {
+    need $# 0
+    net_persist
+}
+
+op_addr_add() {
+    # interface, address/prefix, seconds to confirm
+    need $# 3
+    check_iface "$1"
+    check_cidr "$2"
+    check_number "$3"
+    CONFIRM_SECONDS=$3
+    ssh_session
+    ip addr show dev "$1" | grep -q " ${2} " && die 2 "$1 has $2 already"
+    _stack=$(network_stack)
+    _undo="ip addr del $2 dev $1"
+    [ "$_stack" = networkmanager ] && _undo="$_undo$NL$SELF nm-undo - addresses $1 $2"
+    pending "$_undo"
+    ip addr add "$2" dev "$1" || die 5 "ip addr add"
+    net_state_add "addr $1 $2"
+    [ "$_stack" = networkmanager ] && net_nm + addresses "$1" "$2"
+    net_persist
+}
+
+op_addr_del() {
+    need $# 3
+    check_iface "$1"
+    check_cidr "$2"
+    check_number "$3"
+    CONFIRM_SECONDS=$3
+    ssh_session
+    [ "${2%/*}" = "$MAST_SERVER" ] && die 3 "refused: MAST reaches the host at $MAST_SERVER"
+    ip addr show dev "$1" | grep -q " ${2} " || die 6 "$1 has no $2"
+    _stack=$(network_stack)
+    _undo="ip addr add $2 dev $1"
+    [ "$_stack" = networkmanager ] && _undo="$_undo$NL$SELF nm-undo + addresses $1 $2"
+    pending "$_undo"
+    ip addr del "$2" dev "$1" || die 5 "ip addr del"
+    net_state_del "addr $1 $2"
+    [ "$_stack" = networkmanager ] && net_nm - addresses "$1" "$2"
+    if [ "$_stack" != networkmanager ] && ! grep -rqs -- "${2%/*}" /etc/netplan /etc/network/interfaces /etc/network/interfaces.d /etc/systemd/network 2>/dev/null; then
+        :
+    elif [ "$_stack" != networkmanager ]; then
+        echo "kept elsewhere: the configuration of the host still has ${2%/*}: it comes back at the next reboot"
+    fi
+    net_persist
+}
+
+route_args() {
+    # destination, gateway, interface, metric -> the arguments of ip route
+    printf '%s' "$1"
+    [ "$2" != - ] && printf ' via %s' "$2"
+    [ "$3" != - ] && printf ' dev %s' "$3"
+    [ "$4" != - ] && printf ' metric %s' "$4"
+    return 0
+}
+
+check_route() {
+    case $1 in
+        default) ;;
+        *) check_cidr "$1" ;;
+    esac
+    [ "$2" = - ] || check_address "$2"
+    [ "$3" = - ] || check_iface "$3"
+    [ "$4" = - ] || check_number "$4"
+    [ "${5:-}" != add ] || [ "$2" != - ] || [ "$3" != - ] || die 2 "give a gateway or an interface"
+}
+
+op_route_add() {
+    # destination, gateway, interface, metric ("-" for none), seconds
+    need $# 5
+    check_route "$1" "$2" "$3" "$4" add
+    check_number "$5"
+    CONFIRM_SECONDS=$5
+    ssh_session
+    _dev=$3
+    if [ "$_dev" = - ]; then
+        _dev=$(ip route get "$2" 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n 1)
+        [ -n "$_dev" ] || die 6 "no route to the gateway $2"
+    fi
+    _args=$(route_args "$1" "$2" "$_dev" "$4")
+    _stack=$(network_stack)
+    _nmval="$1 $([ "$2" = - ] && echo 0.0.0.0 || echo "$2") $([ "$4" = - ] && echo '' || echo "$4")"
+    _undo="ip route del $_args"
+    [ "$_stack" = networkmanager ] && _undo="$_undo$NL$SELF nm-undo - routes $_dev '$_nmval'"
+    pending "$_undo"
+    # shellcheck disable=SC2086
+    ip route add $_args || die 5 "ip route add $_args"
+    net_state_add "route $1 $2 $_dev $4"
+    [ "$_stack" = networkmanager ] && net_nm + routes "$_dev" "$_nmval"
+    net_persist
+}
+
+op_route_del() {
+    need $# 5
+    check_route "$1" "$2" "$3" "$4"
+    check_number "$5"
+    CONFIRM_SECONDS=$5
+    ssh_session
+    _used=$(ip route get "$MAST_CLIENT" 2>/dev/null | head -n 1)
+    _match=$(ip route show match "$MAST_CLIENT" 2>/dev/null)
+    _dest=$1
+    printf '%s\n' "$_match" | awk -v d="$_dest" -v g="$2" '
+        { gw = "-"; for (i = 1; i < NF; i++) if ($i == "via") gw = $(i + 1) }
+        $1 == d && (g == "-" || g == gw) { found = 1 }
+        END { exit found ? 0 : 1 }' &&
+        die 3 "refused: MAST reaches the host through this route ($_used)"
+    _dev=$3
+    _args=$(route_args "$1" "$2" "$3" "$4")
+    _line=$(ip route show "$1" 2>/dev/null | head -n 1)
+    [ -n "$_line" ] || die 6 "no route to $1"
+    [ "$_dev" = - ] && _dev=$(printf '%s\n' "$_line" | sed -n 's/.* dev \([^ ]*\).*/\1/p')
+    _stack=$(network_stack)
+    _nmval="$1 $([ "$2" = - ] && echo 0.0.0.0 || echo "$2") $([ "$4" = - ] && echo '' || echo "$4")"
+    _undo="ip route add $_line"
+    [ "$_stack" = networkmanager ] && _undo="$_undo$NL$SELF nm-undo + routes $_dev '$_nmval'"
+    pending "$_undo"
+    # shellcheck disable=SC2086
+    ip route del $_args || die 5 "ip route del $_args"
+    net_state_del "route $1 $2 $_dev $4"
+    net_state_del "route $1 $2 $3 $4"
+    if [ "$_stack" = networkmanager ]; then
+        net_nm - routes "$_dev" "$_nmval"
+    fi
+    net_persist
+}
+
+# Each line of /etc/hosts that is not a comment: address, then names
+op_hosts() {
+    need $# 0
+    sed -e 's/#.*//' -e '/^[[:space:]]*$/d' /etc/hosts
+}
+
+op_hosts_add() {
+    # address, then names
+    [ $# -ge 2 ] || die 2 "give an address and its names"
+    check_address "$1"
+    for _n in "$@"; do
+        check_line "$_n"
+        case $_n in ''|*[!A-Za-z0-9.:_-]*) die 2 "not a host name: $_n" ;; esac
+    done
+    _a=$1
+    shift
+    printf '%s\t%s\n' "$_a" "$*" >>/etc/hosts || die 5 "write /etc/hosts"
+}
+
+op_hosts_del() {
+    # address, and a name (or "-" for every line of the address)
+    need $# 2
+    check_address "$1"
+    _tmp=$(mktemp /etc/.mast-helper.XXXXXX) || die 5 "mktemp"
+    awk -v a="$1" -v n="$2" '
+        { line = $0; sub(/#.*/, "", line); split(line, f, /[ \t]+/) }
+        { first = (line ~ /^[ \t]/) ? f[2] : f[1] }
+        first == a && n == "-" { gone++; next }
+        first == a {
+            out = ""; left = 0
+            for (i = (line ~ /^[ \t]/) ? 3 : 2; i in f; i++) {
+                if (f[i] == n) { gone++; continue }
+                if (f[i] != "") { out = out "\t" f[i]; left++ }
+            }
+            if (left) print a out
+            next
+        }
+        { print }
+        END { exit gone ? 0 : 1 }' /etc/hosts >"$_tmp" || { rm -f "$_tmp"; die 6 "no line of $1 $2"; }
+    # Written in place: /etc/hosts is often a mount (containers)
+    cat "$_tmp" >/etc/hosts || { rm -f "$_tmp"; die 5 "write /etc/hosts"; }
+    rm -f "$_tmp"
+}
+
+op_flush_dns() {
+    need $# 0
+    if have resolvectl; then
+        resolvectl flush-caches || die 5 "resolvectl"
+        echo resolved
+    elif have systemd-resolve; then
+        systemd-resolve --flush-caches || die 5 "systemd-resolve"
+        echo resolved
+    elif have nscd; then
+        nscd -i hosts || die 5 "nscd"
+        echo nscd
+    else
+        die 4 "no DNS cache on this host"
+    fi
+}
+
+# The firewall
+# ============
+
+FW_STATE=$STATE/firewall
+FW_FILE=/etc/nftables.d/mast.nft
+
+firewall_backend() {
+    if have firewall-cmd && firewall-cmd --state >/dev/null 2>&1; then
+        echo firewalld
+    elif have firewall-cmd; then
+        echo firewalld
+    elif have ufw; then
+        echo ufw
+    elif have nft; then
+        echo nftables
+    elif have iptables; then
+        echo iptables
+    else
+        echo none
+    fi
+}
+
+# The firewall as it is: a line "backend NAME", a line "active yes|no",
+# then the native output of the backend after a line "native"
+op_firewall() {
+    need $# 0
+    _b=$(firewall_backend)
+    echo "backend $_b"
+    case $_b in
+        firewalld)
+            if firewall-cmd --state >/dev/null 2>&1; then
+                echo "active yes"
+                echo native
+                for _z in $( { firewall-cmd --get-default-zone; firewall-cmd --get-active-zones | awk '/^[^ \t]/ { print $1 }'; } 2>/dev/null | sort -u); do
+                    echo "zone $_z"
+                    echo "target $(firewall-cmd --permanent --zone="$_z" --get-target 2>/dev/null)"
+                    echo "interfaces $(firewall-cmd --zone="$_z" --list-interfaces 2>/dev/null)"
+                    echo "sources $(firewall-cmd --zone="$_z" --list-sources 2>/dev/null)"
+                    echo "services $(firewall-cmd --zone="$_z" --list-services 2>/dev/null)"
+                    echo "ports $(firewall-cmd --zone="$_z" --list-ports 2>/dev/null)"
+                    for _s in $(firewall-cmd --zone="$_z" --list-services 2>/dev/null); do
+                        echo "service $_s $(firewall-cmd --service="$_s" --get-ports --permanent 2>/dev/null)"
+                    done
+                    firewall-cmd --zone="$_z" --list-rich-rules 2>/dev/null | sed 's/^/rich /'
+                done
+            else
+                echo "active no"
+            fi
+            ;;
+        ufw)
+            if ufw status 2>/dev/null | grep -q 'Status: active'; then
+                echo "active yes"
+            else
+                echo "active no"
+            fi
+            echo native
+            ufw status verbose 2>/dev/null
+            ;;
+        nftables)
+            if nft list table inet mast >/dev/null 2>&1; then
+                echo "active yes"
+            elif nft list ruleset 2>/dev/null | grep -q 'hook input'; then
+                echo "active yes"
+            else
+                echo "active no"
+            fi
+            echo native
+            nft -j list ruleset 2>/dev/null
+            ;;
+        iptables)
+            echo "active $(iptables -S INPUT 2>/dev/null | grep -qv '^-P INPUT ACCEPT' && echo yes || echo no)"
+            echo native
+            iptables -S 2>/dev/null
+            ;;
+        none)
+            echo "active no"
+            ;;
+    esac
+}
+
+check_proto() {
+    case $1 in
+        tcp|udp) ;;
+        *) die 2 "not a protocol: $1 (tcp or udp)" ;;
+    esac
+}
+
+check_port() {
+    case $1 in
+        ''|*[!0-9-]*|-*|*-) die 2 "not a port or a range: $1" ;;
+    esac
+}
+
+check_source() {
+    [ "$1" = - ] && return 0
+    case $1 in
+        *[!0-9a-fA-F:./]*|'') die 2 "not an address or a network: $1" ;;
+    esac
+}
+
+check_zone() {
+    [ "$1" = - ] && return 0
+    case $1 in
+        *[!A-Za-z0-9_-]*|'') die 2 "not a zone: $1" ;;
+    esac
+}
+
+# Another table than that of MAST filters incoming traffic: MAST
+# cannot open a port there (a drop of any table drops)
+nft_foreign_input() {
+    nft list ruleset 2>/dev/null | awk '
+        /^table / { t = $2 " " $3; next }
+        /hook input/ && t != "inet mast" { inchain = 1; if ($0 ~ /policy drop/) found = 1; next }
+        inchain && /^[ \t]*}/ { inchain = 0 }
+        inchain && /(drop|reject)/ { found = 1 }
+        END { exit found ? 0 : 1 }'
+}
+
+nft_write() {
+    # Write and load the table of MAST from $FW_STATE (lines "PROTO PORT
+    # SOURCE"; "-" for any source), with SSH from MAST first
+    ssh_session
+    mkdir -p /etc/nftables.d
+    {
+        echo "# Written by mast-helper: the firewall that MAST manages."
+        echo "table inet mast"
+        echo "delete table inet mast"
+        echo "table inet mast {"
+        echo "  chain input {"
+        echo "    type filter hook input priority 0; policy drop;"
+        echo "    ct state established,related accept"
+        echo "    ct state invalid drop"
+        echo "    iif lo accept"
+        echo "    meta l4proto { icmp, ipv6-icmp } accept"
+        case $MAST_CLIENT in
+            *:*) echo "    ip6 saddr $MAST_CLIENT tcp dport $MAST_PORT accept" ;;
+            *) echo "    ip saddr $MAST_CLIENT tcp dport $MAST_PORT accept" ;;
+        esac
+        [ -f "$FW_STATE" ] && awk '{
+            port = $2
+            if ($3 == "-") print "    " $1 " dport " port " accept"
+            else if ($3 ~ /:/) print "    ip6 saddr " $3 " " $1 " dport " port " accept"
+            else print "    ip saddr " $3 " " $1 " dport " port " accept"
+        }' "$FW_STATE"
+        echo "  }"
+        echo "}"
+    } >"$FW_FILE.new"
+    nft -c -f "$FW_FILE.new" || { rm -f "$FW_FILE.new"; die 5 "nft refused the rules"; }
+    mv -f "$FW_FILE.new" "$FW_FILE"
+    nft -f "$FW_FILE" || die 5 "nft -f $FW_FILE"
+    # Loaded at boot: Alpine's nftables loads /etc/nftables.d; Debian's
+    # /etc/nftables.conf needs the include
+    if [ -f /etc/nftables.conf ] && ! grep -q '/etc/nftables.d' /etc/nftables.conf; then
+        printf '\ninclude "/etc/nftables.d/*.nft"\n' >>/etc/nftables.conf
+    fi
+    if systemd_runs; then
+        systemctl enable nftables >/dev/null 2>&1 || true
+    elif have rc-update; then
+        rc-update add nftables default >/dev/null 2>&1 || true
+    fi
+}
+
+fw_revert_script() {
+    # How to bring back the firewall of before (for confirm or revert)
+    case $1 in
+        nftables)
+            printf 'if [ -f "$D/firewall" ]; then cp "$D/firewall" %s; else rm -f %s; fi\n' "$FW_STATE" "$FW_STATE"
+            if [ -f "$FW_FILE" ]; then
+                printf 'cat >%s <<'"'"'MASTEOF'"'"'\n' "$FW_FILE"
+                cat "$FW_FILE"
+                printf 'MASTEOF\nnft -f %s\n' "$FW_FILE"
+            else
+                printf 'nft delete table inet mast 2>/dev/null\nrm -f %s\n' "$FW_FILE"
+            fi
+            ;;
+        firewalld)
+            printf '%s\n' "$2"
+            ;;
+        ufw)
+            printf '%s\n' "$2"
+            ;;
+    esac
+}
+
+op_fw_rule() {
+    # add or del, protocol, port, source ("-" any), zone ("-" default),
+    # seconds to confirm
+    need $# 6
+    case $1 in add|del) ;; *) die 2 "add or del, not $1" ;; esac
+    check_proto "$2"
+    check_port "$3"
+    check_source "$4"
+    check_zone "$5"
+    check_number "$6"
+    CONFIRM_SECONDS=$6
+    ssh_session
+    _b=$(firewall_backend)
+    _range=$(printf '%s' "$3" | tr - :)
+    if [ "$1" = del ] && [ "$3" = "$MAST_PORT" ] && [ "$2" = tcp ]; then
+        die 3 "refused: MAST reaches the host on tcp $MAST_PORT"
+    fi
+    case $_b in
+        firewalld)
+            _zone=
+            [ "$5" != - ] && _zone="--zone=$5"
+            if [ "$4" = - ]; then
+                _rule="--add-port=$3/$2"
+                _undo="--remove-port=$3/$2"
+            else
+                _fam=ipv4
+                case $4 in *:*) _fam=ipv6 ;; esac
+                _rich="rule family=$_fam source address=$4 port port=$3 protocol=$2 accept"
+                _rule="--add-rich-rule=$_rich"
+                _undo="--remove-rich-rule=$_rich"
+            fi
+            if [ "$1" = del ]; then _t=$_rule; _rule=$_undo; _undo=$_t; fi
+            pending "$(fw_revert_script firewalld "firewall-cmd --permanent $_zone '$_undo' && firewall-cmd --reload")"
+            firewall-cmd --permanent $_zone "$_rule" >/dev/null || die 5 "firewall-cmd $_rule"
+            firewall-cmd --reload >/dev/null || die 5 "firewall-cmd --reload"
+            ;;
+        ufw)
+            _from=any
+            [ "$4" != - ] && _from=$4
+            if [ "$1" = add ]; then
+                pending "$(fw_revert_script ufw "ufw delete allow proto $2 from $_from to any port $_range")"
+                ufw allow proto "$2" from "$_from" to any port "$_range" || die 5 "ufw allow"
+            else
+                pending "$(fw_revert_script ufw "ufw allow proto $2 from $_from to any port $_range")"
+                ufw delete allow proto "$2" from "$_from" to any port "$_range" || die 5 "ufw delete"
+            fi
+            ;;
+        nftables)
+            nft_foreign_input && die 4 "another nftables table filters incoming traffic: MAST manages the firewall only through its own table (inet mast)"
+            nft list table inet mast >/dev/null 2>&1 || die 4 "the firewall of MAST is off: turn it on first (enable-firewall)"
+            pending "$(fw_revert_script nftables)"
+            touch "$FW_STATE"
+            if [ "$1" = add ]; then
+                grep -qxF -- "$2 $3 $4" "$FW_STATE" || printf '%s %s %s\n' "$2" "$3" "$4" >>"$FW_STATE"
+            else
+                grep -qxF -- "$2 $3 $4" "$FW_STATE" || die 6 "no rule $2 $3 from $4 in the table of MAST"
+                _tmp=$(mktemp) || die 5 mktemp
+                grep -vxF -- "$2 $3 $4" "$FW_STATE" >"$_tmp"
+                cat "$_tmp" >"$FW_STATE"
+                rm -f "$_tmp"
+            fi
+            nft_write
+            ;;
+        iptables) die 4 "MAST reads iptables but does not change it" ;;
+        none) die 4 "no firewall on this host" ;;
+    esac
+}
+
+op_fw_enable() {
+    # seconds to confirm
+    need $# 1
+    check_number "$1"
+    CONFIRM_SECONDS=$1
+    ssh_session
+    _b=$(firewall_backend)
+    case $_b in
+        firewalld)
+            if firewall-cmd --state >/dev/null 2>&1; then
+                pending ":"
+            else
+                pending "systemctl disable --now firewalld"
+            fi
+            if systemd_runs; then
+                systemctl enable --now firewalld || die 5 "systemctl enable firewalld"
+            fi
+            # SSH stays open: the zone of the interface lets ssh in, and
+            # this rule lets MAST in whatever the zone
+            firewall-cmd --permanent --add-rich-rule="rule family=$(case $MAST_CLIENT in *:*) echo ipv6;; *) echo ipv4;; esac) source address=$MAST_CLIENT port port=$MAST_PORT protocol=tcp accept" >/dev/null 2>&1
+            firewall-cmd --reload >/dev/null || die 5 "firewall-cmd --reload"
+            ;;
+        ufw)
+            pending "ufw --force disable"
+            ufw allow proto tcp from "$MAST_CLIENT" to any port "$MAST_PORT" >/dev/null || die 5 "ufw allow"
+            ufw --force enable || die 5 "ufw enable"
+            ;;
+        nftables)
+            nft_foreign_input && die 4 "another nftables table filters incoming traffic: MAST manages the firewall only through its own table (inet mast)"
+            pending "$(fw_revert_script nftables)"
+            nft_write
+            ;;
+        *) die 4 "MAST cannot turn on the firewall here ($_b)" ;;
+    esac
+    echo "enabled $_b"
+}
+
+op_fw_disable() {
+    need $# 1
+    check_number "$1"
+    CONFIRM_SECONDS=$1
+    ssh_session
+    _b=$(firewall_backend)
+    case $_b in
+        firewalld)
+            pending "systemctl enable --now firewalld"
+            systemctl disable --now firewalld || die 5 "systemctl disable firewalld"
+            ;;
+        ufw)
+            pending "ufw --force enable"
+            ufw disable || die 5 "ufw disable"
+            ;;
+        nftables)
+            pending "$(fw_revert_script nftables)"
+            nft delete table inet mast 2>/dev/null
+            rm -f "$FW_FILE"
+            ;;
+        *) die 4 "no firewall that MAST can turn off here ($_b)" ;;
+    esac
+    echo "disabled $_b"
+}
+
+# Logs and diagnostics
+# ====================
+
+op_logs() {
+    # unit ("-" for all), since (journalctl's form, "-" for a day), lines
+    need $# 3
+    [ "$1" = - ] || check_name "$1"
+    check_line "$2"
+    case $2 in *[!A-Za-z0-9:\ _.-]*) die 2 "not a time: $2" ;; esac
+    check_number "$3"
+    if have journalctl && systemd_runs; then
+        set -- "$1" "$2" "$3"
+        _since=$2
+        [ "$_since" = - ] && _since="-1d"
+        if [ "$1" = - ]; then
+            journalctl --no-pager -q -o short-iso --since "$_since" -n "$3"
+        else
+            journalctl --no-pager -q -o short-iso --since "$_since" -n "$3" -u "$1"
+        fi
+    else
+        for _f in /var/log/messages /var/log/syslog; do
+            if [ -f "$_f" ]; then
+                if [ "$1" = - ]; then
+                    tail -n "$3" "$_f"
+                else
+                    grep -F -- "$1" "$_f" | tail -n "$3"
+                fi
+                return 0
+            fi
+        done
+        die 4 "no journal and no /var/log/messages"
+    fi
+}
+
+op_diag() {
+    need $# 0
+    _d=$(mktemp -d) || die 5 "mktemp -d"
+    trap 'rm -rf "$_d"' EXIT
+    cp /etc/os-release "$_d/os-release" 2>/dev/null
+    uname -a >"$_d/uname" 2>&1
+    uptime >"$_d/uptime" 2>&1
+    df -kP >"$_d/df" 2>&1
+    free >"$_d/free" 2>&1 || cat /proc/meminfo >"$_d/free"
+    ip addr >"$_d/ip-addr" 2>&1
+    ip route >"$_d/ip-route" 2>&1
+    (ss -tulpn 2>/dev/null || netstat -tulpn 2>/dev/null) >"$_d/listening"
+    ps -ef >"$_d/ps" 2>/dev/null || ps >"$_d/ps"
+    op_services >"$_d/services" 2>&1
+    op_packages >"$_d/packages" 2>&1
+    op_firewall >"$_d/firewall" 2>&1
+    if have journalctl && systemd_runs; then
+        journalctl --no-pager -q -o short-iso --since -1d >"$_d/journal" 2>&1
+    else
+        for _f in /var/log/messages /var/log/syslog; do
+            [ -f "$_f" ] && tail -n 5000 "$_f" >"$_d/$(basename "$_f")"
+        done
+    fi
+    dmesg 2>/dev/null | tail -n 2000 >"$_d/dmesg"
+    tar -C "$_d" -czf - .
+}
+
+# The operations
+# ==============
+
+op_version() {
+    need $# 0
+    echo "mast-helper $VERSION"
+    echo "user ${MAST_USER:-unknown}"
+    echo "services $(systemd_runs && echo systemd || (have rc-service && echo openrc) || echo none)"
+    echo "packages $(package_manager 2>/dev/null || echo none)"
+    echo "network $(network_stack)"
+    echo "firewall $(firewall_backend)"
+}
+
+case $OP in
+    version) op_version "$@" ;;
+    stat) op_stat "$@" ;;
+    list) op_list "$@" ;;
+    read-file) op_read_file "$@" ;;
+    read-dir) op_read_dir "$@" ;;
+    write-file) op_write_file "$@" ;;
+    copy-file) op_copy_file "$@" ;;
+    delete-file) op_delete_file "$@" ;;
+    make-dir) op_make_dir "$@" ;;
+    shadow-summary) op_shadow_summary "$@" ;;
+    user-add) op_user_add "$@" ;;
+    user-del) op_user_del "$@" ;;
+    user-lock) op_user_lock "$@" ;;
+    user-unlock) op_user_unlock "$@" ;;
+    user-password) op_user_password "$@" ;;
+    user-expire) op_user_expire "$@" ;;
+    user-shell) op_user_shell "$@" ;;
+    user-groups) op_user_groups "$@" ;;
+    group-add) op_group_add "$@" ;;
+    group-del) op_group_del "$@" ;;
+    group-member-add) op_group_member_add "$@" ;;
+    group-member-del) op_group_member_del "$@" ;;
+    keys-list) op_keys_list "$@" ;;
+    keys-add) op_keys_add "$@" ;;
+    keys-del) op_keys_del "$@" ;;
+    services) op_services "$@" ;;
+    service) op_service "$@" ;;
+    power) op_power "$@" ;;
+    packages) op_packages "$@" ;;
+    updates) op_updates "$@" ;;
+    package) op_package "$@" ;;
+    upgrade-all) op_upgrade_all "$@" ;;
+    backup) op_backup "$@" ;;
+    restore) op_restore "$@" ;;
+    confirm) op_confirm "$@" ;;
+    expire) op_expire "$@" ;;
+    net-persist) op_net_persist "$@" ;;
+    nm-undo) op_nm_undo "$@" ;;
+    addr-add) op_addr_add "$@" ;;
+    addr-del) op_addr_del "$@" ;;
+    route-add) op_route_add "$@" ;;
+    route-del) op_route_del "$@" ;;
+    hosts) op_hosts "$@" ;;
+    hosts-add) op_hosts_add "$@" ;;
+    hosts-del) op_hosts_del "$@" ;;
+    flush-dns) op_flush_dns "$@" ;;
+    firewall) op_firewall "$@" ;;
+    fw-rule) op_fw_rule "$@" ;;
+    fw-enable) op_fw_enable "$@" ;;
+    fw-disable) op_fw_disable "$@" ;;
+    logs) op_logs "$@" ;;
+    diag) op_diag "$@" ;;
+    *) die 2 "no operation $OP" ;;
+esac

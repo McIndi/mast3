@@ -16,8 +16,9 @@ checks the host key as core says (`mast.trust.host_key_policy`: a
 pinned key must match, and with a stored credential an unpinned key is
 refused). `Host.run` runs one of `OPERATIONS`, and `Host.run_on` one of
 `PATH_OPERATIONS` on one path that `checked_path` accepts (absolute,
-under a permitted root, quoted), and nothing else: there is no way to
-give it a command line. Before each connection and each
+under a permitted root, quoted), and `Host.exchange` the operations of
+the root helper (`mast_linux.privileged`), and nothing else: there is
+no way to give it a command line. Before each connection and each
 operation the request guard of the job is asked (`mast.cli.checkpoint`),
 so that a job that was cancelled or revoked sends nothing more.
 """
@@ -46,6 +47,12 @@ OPERATIONS = {
     "privileges": "id -u; id -Gn; for f in /etc/passwd /etc/shadow "
                   "/etc/sudoers /etc/sudoers.d; do test -w $f && "
                   "echo writable $f; done; true",
+    # The root helper (mast_linux.privileged), with no sudo: its version
+    # (the script is readable) and the users that its sudoers rule
+    # names (/etc/mast-helper.conf)
+    "helper": "test -x /usr/local/libexec/mast-helper && sed -n "
+              "'s/^VERSION=/version /p' /usr/local/libexec/mast-helper; "
+              "grep '^user ' /etc/mast-helper.conf 2>/dev/null; true",
     # The network (mast_linux.network): the machine (the byte order of
     # /proc/net), the addresses and the main routing tables if `ip` is
     # there (iproute2 and BusyBox print these alike), then the sockets.
@@ -205,10 +212,14 @@ class Host(object):
     call `close`.
     """
 
-    def __init__(self, name, client, timeout):
+    def __init__(self, name, client, timeout, username=None):
         self.name = name
         self.client = client
         self.timeout = timeout
+        # The user that logged in, and what the root helper said of it
+        # (mast_linux.privileged)
+        self.username = username
+        self.helper_state = None
 
     def run(self, operation):
         """
@@ -283,6 +294,31 @@ class Host(object):
                 self.name, operation, exc)) from None
         return status, out
 
+    def exchange(self, command, data=None, timeout=None):
+        """
+        _method_: `mast_linux.host.Host.exchange(self, command,
+        data=None, timeout=None)`
+
+        Run `command`, which a module of the plugin made from a fixed
+        script and quoted arguments (`mast_linux.privileged`), with
+        `data` (bytes) on its input. Returns `(status, stdout, stderr)`,
+        all output as bytes.
+        """
+        checkpoint()
+        stdin, stdout, stderr = self.client.exec_command(
+            command, timeout=timeout or self.timeout)
+        try:
+            if data is not None:
+                stdin.write(data)
+            stdin.channel.shutdown_write()
+            out = stdout.read()
+            err = stderr.read()
+            status = stdout.channel.recv_exit_status()
+        except OSError as exc:
+            raise HostError("{}: did not end: {}".format(
+                self.name, exc)) from None
+        return status, out, err
+
     def close(self):
         self.client.close()
 
@@ -334,4 +370,5 @@ def connect(target, username, password=None, identity=None, warn=None,
     except BaseException:
         client.close()
         raise
-    return Host(target.name, client, int(target.attr("command_timeout", 30)))
+    return Host(target.name, client, int(target.attr("command_timeout", 30)),
+                username=username)
