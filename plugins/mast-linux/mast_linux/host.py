@@ -28,7 +28,8 @@ import shlex
 
 from mast.cli import checkpoint
 
-__all__ = ["OPERATIONS", "PATH_OPERATIONS", "BATCH_OPERATIONS", "Host", "connect", "load_key",
+__all__ = ["OPERATIONS", "PATH_OPERATIONS", "BATCH_OPERATIONS", "TESTS", "Host",
+           "connect", "load_key",
            "HostError", "checked_path", "MISSING_TOOL"]
 
 # The only things that the plugin runs on a host
@@ -47,6 +48,13 @@ OPERATIONS = {
     "privileges": "id -u; id -Gn; for f in /etc/passwd /etc/shadow "
                   "/etc/sudoers /etc/sudoers.d; do test -w $f && "
                   "echo writable $f; done; true",
+    # The users and groups (mast_linux.inventory): no privilege, and no
+    # password (/etc/shadow is read by the root helper, as a summary)
+    "passwd": "getent passwd",
+    "group": "getent group",
+    # The interfaces and /etc/hosts (mast_linux.netconf)
+    "interfaces": "ip -o link show",
+    "hosts": "cat /etc/hosts",
     # The root helper (mast_linux.privileged), with no sudo: its version
     # (the script is readable) and the users that its sudoers rule
     # names (/etc/mast-helper.conf)
@@ -138,6 +146,26 @@ for f do
       openssl x509 -inform DER -in "$f" </dev/null 2>/dev/null;;
   esac
 done
+""",
+}
+
+
+# The tests that a host makes of the network (`Host.run_test`), with no
+# privilege: $1 the remote host (letters, digits, . - : _ only), $2 the
+# port or the count, $3 the seconds
+TESTS = {
+    "tcp": r"""
+h=$1; p=$2; t=$3
+if command -v nc >/dev/null 2>&1; then
+    nc -z -w "$t" "$h" "$p" && echo "open (nc)"
+elif command -v bash >/dev/null 2>&1; then
+    timeout "$t" bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$h" "$p" && echo "open (bash)"
+else
+    echo "no nc and no bash"; exit 4
+fi
+""",
+    "ping": r"""
+ping -c "$2" -W 2 "$1" 2>&1
 """,
 }
 
@@ -293,6 +321,22 @@ class Host(object):
             raise HostError("{}: {} did not end: {}".format(
                 self.name, operation, exc)) from None
         return status, out
+
+    def run_test(self, test, remote, number, seconds):
+        """
+        _method_: `mast_linux.host.Host.run_test(self, test, remote,
+        number, seconds)`
+
+        Run the network test `test` (a key of `TESTS`) towards `remote`
+        (a host name or an address that the caller checked). Returns
+        `(status, output)`.
+        """
+        command = "sh -c {} sh {} {} {}".format(
+            shlex.quote(TESTS[test]), shlex.quote(str(remote)),
+            shlex.quote(str(int(number))), shlex.quote(str(int(seconds))))
+        status, out, err = self.exchange(command,
+                                         timeout=max(30, int(seconds) + 20))
+        return status, (out + err).decode("utf-8", "replace")
 
     def exchange(self, command, data=None, timeout=None):
         """
