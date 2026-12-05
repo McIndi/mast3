@@ -24,6 +24,24 @@ function runButton(action, targets, values, small) {
     }, action.label);
 }
 
+// The actions of a row: up to two buttons, or a menu of them
+function rowMenu(view, row) {
+    const actions = row.actions.map((mine) => [view.actions[mine.index], mine.values]);
+    if (actions.length <= 2) {
+        return el("div", {className: "d-inline-flex gap-1"},
+                  ...actions.map(([action, values]) => runButton(action, [row.target], values, true)));
+    }
+    const items = actions.map(([action, values]) => {
+        const item = runButton(action, [row.target], values, true);
+        item.className = "dropdown-item small";
+        return el("li", {}, item);
+    });
+    return el("div", {className: "dropdown"},
+              el("button", {type: "button", className: "btn btn-sm btn-outline-secondary py-0 dropdown-toggle",
+                            dataset: {bsToggle: "dropdown"}, "aria-expanded": "false"}, "Actions"),
+              el("ul", {className: "dropdown-menu dropdown-menu-end"}, ...items));
+}
+
 function cell(column, value) {
     const td = el("td", {});
     if (column.key === "target") {
@@ -55,13 +73,7 @@ function draw(box, view, scope, single) {
     const rows = view.rows.map((row) => {
         const tr = el("tr", {dataset: {target: row.target || ""}},
                       ...columns.map((c) => cell(c, row.cells[c.key])));
-        if (rowActions.length) {
-            const buttons = row.actions.map((mine) => {
-                const action = view.actions[mine.index];
-                return runButton(action, [row.target], mine.values, true);
-            });
-            tr.append(el("td", {className: "text-nowrap"}, el("div", {className: "d-flex gap-1"}, ...buttons)));
-        }
+        if (rowActions.length) tr.append(el("td", {className: "text-nowrap text-end"}, rowMenu(view, row)));
         return tr;
     });
     if (!rows.length) {
@@ -70,8 +82,6 @@ function draw(box, view, scope, single) {
     }
     const table = dataTable(headers, {filter: !view.search, rows: rows});
     parts.push(table);
-    parts.push(el("p", {className: "small text-body-secondary mt-1 mb-0"},
-                  view.rows.length + " row" + (view.rows.length === 1 ? "" : "s")));
     box.replaceChildren(...parts);
 }
 
@@ -145,7 +155,9 @@ function setUp(container) {
     function start() {
         if (current || !buttons.length) return;
         const wanted = new URLSearchParams(window.location.search).get("view");
-        const first = buttons.find((b) => b.dataset.view === wanted) || buttons[0];
+        // ?view=linux/ports, or ?view=ports when the page has one plugin
+        const first = buttons.find((b) => b.dataset.view === wanted) ||
+            buttons.find((b) => b.dataset.view.split("/")[1] === wanted) || buttons[0];
         if (searchInput) searchInput.value = new URLSearchParams(window.location.search).get("q") || "";
         choose(first.dataset.view, false);
     }

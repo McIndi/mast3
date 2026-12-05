@@ -150,3 +150,19 @@ class TestNear(ViewsCase):
     def principal_of(self, name):
         from mast.jobs.auth import Principal
         return Principal(name=name)
+
+
+class TestWhen(ViewsCase):
+
+    def test_a_row_action_only_on_the_rows_it_fits(self):
+        only_two = plugins.View(
+            name="items", title="Items", kinds=("device",),
+            rows=VIEW.rows, requires=VIEW.requires,
+            actions=(plugins.Action("conformance.list-items", "List",
+                                    row=True, when={"size": (2,)}),))
+        with mock.patch.object(plugins, "views",
+                               return_value=[("conformance", only_two)]):
+            status, view = self.get("bob", "/api/v1/views/conformance/items",
+                                    targets="dp1")
+        self.assertEqual([bool(r["actions"]) for r in view["rows"]],
+                         [False, True])
