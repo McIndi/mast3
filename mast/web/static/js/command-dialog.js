@@ -251,8 +251,11 @@ if (dialog) {
         if (options.targets) targets.setAppliances(options.targets);
         modal.show();
         try {
-            await load(options.targets);
-            shownFor = (options.targets || []).join(",");
+            // The targets of the bar: those it was opened with, or those
+            // that it kept from before (sessionStorage)
+            const names = options.targets || targets.appliances();
+            await load(names);
+            shownFor = names.join(",");
             if (options.job) {
                 const job = await api.get("/jobs/" + encodeURIComponent(options.job));
                 const command = commands.find((c) => c.id === job.command);

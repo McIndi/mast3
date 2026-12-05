@@ -311,10 +311,12 @@ def commands_for(user, names):
                           for where, label in places)
             scope = {"targets": [t.name for t in targets]}
         elif takes:
-            allowed = any(
-                set(capabilities) <= set(m.rule.allow) and m.rule.scope
+            # Each capability from some rule scoped to targets, as the
+            # rules of a user add up (x from one, w from another)
+            allowed = all(any(
+                capability in m.rule.allow and m.rule.scope
                 and permissions.path_matches(m.rule.path, command.path)
-                for m in rules)
+                for m in rules) for capability in capabilities)
             scope = {"all": True}
         else:
             allowed = _allowed(user, capabilities, command.path, None,

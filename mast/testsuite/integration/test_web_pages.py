@@ -19,6 +19,7 @@ It needs Playwright and its Firefox, and skips without them:
 
 The web UI runs in this process (as the unit tests make it), on a free
 port of 127.0.0.1."""
+import re
 import threading
 import unittest
 
@@ -111,3 +112,17 @@ class TestWebPagesInABrowser(PagesCase):
         for command in offered:
             self.assertTrue(command.startswith("conformance.list-"), command)
         self.assertTrue(page.locator("[data-command-denied]").count())
+
+    def test_more_rules_of_a_set_show(self):
+        page = self.page_of("admin", 1366)
+        page.goto(self.base + "/admin/permissions#sets")
+        page.wait_for_load_state("networkidle")
+        row = page.locator('[data-set-rows] tr[data-set="conformance-reader"]')
+        lines = row.locator("td.font-monospace > div")
+        total = lines.count()
+        self.assertGreater(total, 5)
+        self.assertEqual(row.locator("td.font-monospace > div:visible")
+                         .count(), 5)
+        row.get_by_role("button", name=re.compile(r"^\+\d+ more$")).click()
+        self.assertEqual(row.locator("td.font-monospace > div:visible")
+                         .count(), total)
