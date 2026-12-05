@@ -27,6 +27,7 @@ import flask
 from mast import jobs, permissions
 from mast.auth import users
 from mast.cli import Cli, Option, Params, Table, Text
+from mast.jobs import auth as jobs_auth
 from mast.jobs import queue, registry
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin, submit
 from mast.testsuite.unit.web_helpers import PASSWORD, WebCase
@@ -322,6 +323,30 @@ class TestPages(ApiCase):
         page = self.client.get("/admin/targets").get_data(as_text=True)
         self.assertIn('class="collapse" id="mast-page-help"', page)
 
+    def test_a_name_links_to_its_page_for_whom_may_open_it(self):
+        def render(name):
+            with self.app.test_request_context():
+                flask.g.mast_principal = jobs_auth.Principal(name)
+                return flask.render_template_string(
+                    '{% import "_components.html" as ui %}'
+                    '{{ ui.ref("target", "dp1") }}|{{ ui.ref("job", "0123456789abcdef") }}|'
+                    '{{ ui.ref("credential", "lab read") }}|{{ ui.refs("fleet", ["a/b", "c"]) }}|'
+                    '{{ ui.ref("target", none) }}|{{ refs_json() }}')
+        html = render("admin")
+        self.assertIn('<a class="mast-ref mast-ref-target" href="/targets/dp1">dp1</a>', html)
+        # A job shows its first 8 characters, and the whole id on hover
+        self.assertIn('href="/jobs/0123456789abcdef" title="Job 0123456789abcdef">01234567</a>', html)
+        # A name is quoted: it cannot change what the address means
+        self.assertIn('href="/admin/credentials?credentials.q=lab%20read"', html)
+        self.assertIn('href="/fleets/a%2Fb">a/b</a>, <a', html)
+        self.assertIn('<span class="text-body-secondary">—</span>', html)
+        self.assertIn("&#34;credential&#34;", html)
+        # A viewer may not open the Admin pages: the name is plain text
+        html = render("viewer")
+        self.assertIn('<span class="mast-ref mast-ref-credential">lab read</span>', html)
+        self.assertIn('href="/targets/dp1"', html)
+        self.assertNotIn("&#34;credential&#34;", html)
+
     def test_a_page_of_a_plugin_can_use_the_components(self):
         with self.app.test_request_context():
             html = flask.render_template_string(
@@ -592,6 +617,32 @@ class TestJobsApi(ApiCase):
                          [theirs, mine])
         self.assertEqual(self.get("/jobs?limit=x").status_code, 400)
         self.assertEqual(self.get("/jobs?before=yesterday").status_code, 400)
+
+    def test_exact_targets_and_fleets(self):
+        from mast import registry
+        # dp1 is there already (ApiCase)
+        registry.add("dp10", registry.get("dp1").kind)
+        kind = registry.get("dp1").kind
+        registry.fleet_add("lab10", kind, members=["dp10"])
+        registry.fleet_add("empty", kind)
+        one = submit("dp1")
+        ten = submit("dp10")
+        self.login("viewer")
+
+        def ids(query):
+            return [job["id"] for job in self.get("/jobs" + query)
+                    .get_json()["jobs"]]
+        # Text that a name contains finds both; an exact name only one
+        self.assertEqual(ids("?appliance=dp1"), [ten, one])
+        self.assertEqual(ids("?target=dp1"), [one])
+        self.assertEqual(ids("?target=dp1&target=dp10"), [ten, one])
+        # A fleet: any of its members as they are now
+        self.assertEqual(ids("?fleet=lab10"), [ten])
+        self.assertEqual(ids("?fleet=empty"), [])
+        # A fleet that is not there is told apart from no fleet by nothing
+        answer = self.get("/jobs?fleet=nothing")
+        self.assertEqual(answer.status_code, 200)
+        self.assertEqual(answer.get_json()["jobs"], [])
 
     def test_an_operator_cancels_only_own_jobs(self):
         self.login("operator")

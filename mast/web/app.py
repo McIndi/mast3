@@ -26,7 +26,7 @@ from mast.auth import users
 from mast.jobs import auth as jobs_auth
 from mast.config import get_configs_dict
 from mast.logging import make_logger
-from mast.web import api, auth, security
+from mast.web import api, auth, refs, security
 # The routes of the credential store, on the blueprint of api
 from mast.web import credentials as _credentials  # noqa: F401
 from mast.web import permissions as _permissions  # noqa: F401
@@ -175,12 +175,28 @@ def create_app(server_conf=None, pages=None):
             response, app.config["MAST_SECURE"],
             app.config["MAST_HSTS_MAX_AGE"])
 
+    def visible_pages():
+        # The pages of the user of this request, once a request
+        if "mast_nav_pages" not in flask.g:
+            who = flask.g.get("mast_principal")
+            flask.g.mast_nav_pages = [
+                page for page in pages if page.visible_to(who)]
+        return flask.g.mast_nav_pages
+
+    # ui.ref(kind, name) of _components.html: the page of a name, if the
+    # user may open it (mast.web.refs). Globals, because a macro that
+    # is imported does not see the context of the page.
+    app.jinja_env.globals["ref_url"] = \
+        lambda kind, name: refs.url(kind, name, visible_pages())
+    app.jinja_env.globals["refs_json"] = \
+        lambda: refs.as_json(visible_pages())
+
     @app.context_processor
     def template_functions():
         who = flask.g.get("mast_principal")
         return {
             "csrf_token": security.csrf_token,
-            "nav_pages": [page for page in pages if page.visible_to(who)],
+            "nav_pages": visible_pages(),
             "may_submit": who is not None and jobs_auth.may(who, "submit"),
         }
 

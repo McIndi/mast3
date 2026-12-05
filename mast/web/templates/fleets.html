@@ -16,7 +16,7 @@
     {% if fleet %}
     <span class="small text-body-secondary" data-updated aria-live="polite"></span>
     <a class="btn btn-sm btn-outline-secondary" href="/targets?fleet={{ fleet.name|urlencode }}">On the Targets page</a>
-    <a class="btn btn-sm btn-outline-secondary" href="/jobs?appliance={{ fleet.name|urlencode }}">Jobs</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/jobs?fleet={{ fleet.name|urlencode }}">Jobs</a>
     {% if may_manage %}<a class="btn btn-sm btn-outline-secondary" href="/admin/monitoring">Polling</a>{% endif %}
     {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ fleet.name }}" data-run-kinds="{{ fleet.kind }}">Run a command on {{ fleet.name }}</button>{% endif %}
     {% endif %}
@@ -31,8 +31,8 @@
     {% if fleet.description %}{% call ui.fact("Description") %}{{ fleet.description }}{% endcall %}{% endif %}
     {% call ui.fact("Members") %}{{ rows|length }}{% endcall %}
     {% if may_status %}{% call ui.fact("Health") %}{% for health in healths %}{% if counts[health] %}{{ ui.health(health) }} {{ counts[health] }} {% endif %}{% endfor %}{% if not counts.values()|sum %}<span class="text-body-secondary">—</span>{% endif %}{% endcall %}{% endif %}
-    {% call ui.fact("Polling") %}{% if setting %}{% if setting.enabled %}every {{ setting.every_minutes }} min{% else %}off{% endif %}{% if setting.paused %} <span class="badge text-bg-warning" title="{{ setting.paused }}">paused</span>{% endif %}{% if may_manage and setting.credential %} <span class="text-body-secondary">with {{ setting.credential }}</span>{% endif %}{% if setting.last_polled_at %} <span class="text-body-secondary">· last {{ ui.time(setting.last_polled_at.isoformat()) }}</span>{% endif %}{% else %}<span class="text-body-secondary">not polled</span>{% endif %}{% endcall %}
-    {% if crypto.scored %}{% call ui.fact("Crypto") %}lowest {{ ui.posture(crypto.worst.crypto) }} <span class="small text-body-secondary">({{ crypto.worst.target }})</span>{% for severity, count in crypto.counts %} <span class="small">{{ severity }} {{ count }}</span>{% endfor %}{% endcall %}{% endif %}
+    {% call ui.fact("Polling") %}{% if setting %}{% if setting.enabled %}every {{ setting.every_minutes }} min{% else %}off{% endif %}{% if setting.paused %} <span class="badge text-bg-warning" title="{{ setting.paused }}">paused</span>{% endif %}{% if may_manage and setting.credential %} <span class="text-body-secondary">with {{ ui.ref("credential", setting.credential) }}</span>{% endif %}{% if setting.last_polled_at %} <span class="text-body-secondary">· last {{ ui.time(setting.last_polled_at.isoformat()) }}</span>{% endif %}{% else %}<span class="text-body-secondary">not polled</span>{% endif %}{% endcall %}
+    {% if crypto.scored %}{% call ui.fact("Crypto") %}lowest {{ ui.posture(crypto.worst.crypto) }} <span class="small text-body-secondary">({{ ui.ref("target", crypto.worst.target) }})</span>{% for severity, count in crypto.counts %} <span class="small">{{ severity }} {{ count }}</span>{% endfor %}{% endcall %}{% endif %}
 </dl>
 
 {% if may_status and may_history %}
@@ -65,7 +65,7 @@
         <td>{{ num(m.min) }}{{ m.unit }}</td>
         <td>{{ num(m.avg) }}{{ m.unit }}</td>
         <td>{{ num(m.max) }}{{ m.unit }}</td>
-        <td>{{ ui.health(m.health) }} <a href="/targets/{{ m.worst|urlencode }}" class="font-monospace">{{ m.worst }}</a></td>
+        <td>{{ ui.health(m.health) }} {{ ui.ref("target", m.worst) }}</td>
     </tr>
     {% endfor %}
 {% endcall %}
@@ -83,7 +83,7 @@
                  body='data-target-rows data-refresh="fleet-rows"' ~ (' data-history' if may_history else ''), name="fleet-members", selectable=may_submit) %}
     {% for row in rows %}
     <tr data-target="{{ row.name }}" data-health="{{ row.health or '' }}" data-is-a="{{ row.is_a|join(' ') }}">
-        <td><a href="/targets/{{ row.name|urlencode }}" class="font-monospace">{{ row.name }}</a></td>
+        <td>{{ ui.ref("target", row.name) }}</td>
         <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary"{% if row.status_hidden %} title="You may not read its status"{% endif %}>—</span>{% endif %}</td>
         <td class="small">{{ row.reasons|join("; ") }}</td>
         <td class="small">{{ row.readings }}</td>
@@ -124,7 +124,7 @@
     <div class="col-12">
         <h3 class="h6 small text-body-secondary">IP addresses</h3>
         {% call ui.table(["Member", "Interface", "Family", "Address"]) %}
-        {% for a in network.addresses %}<tr><td><a href="/targets/{{ a.member|urlencode }}#network" class="font-monospace">{{ a.member }}</a></td><td>{{ a.interface }}</td><td>{{ a.family }}</td><td class="font-monospace">{{ a.address }}{% if a.prefix is not none %}/{{ a.prefix }}{% endif %}</td></tr>
+        {% for a in network.addresses %}<tr><td>{{ ui.ref("target", a.member) }}</td><td>{{ a.interface }}</td><td>{{ a.family }}</td><td class="font-monospace">{{ a.address }}{% if a.prefix is not none %}/{{ a.prefix }}{% endif %}</td></tr>
         {% else %}<tr><td colspan="4" class="text-body-secondary">none</td></tr>{% endfor %}
         {% endcall %}
     </div>
@@ -143,7 +143,7 @@
 {% if crypto.expiring %}
 <h3 class="h6 small text-body-secondary">Certificates that expire first</h3>
 <ul class="small mb-0">
-{% for item in crypto.expiring %}<li>{{ ui.time(item.not_after) }} · <a href="/targets/{{ item.target|urlencode }}" class="font-monospace">{{ item.target }}</a> · {{ item.name }}{% if item.expired %} <span class="badge text-bg-danger">expired</span>{% endif %}</li>{% endfor %}
+{% for item in crypto.expiring %}<li>{{ ui.time(item.not_after) }} · {{ ui.ref("target", item.target) }} · {{ item.name }}{% if item.expired %} <span class="badge text-bg-danger">expired</span>{% endif %}</li>{% endfor %}
 </ul>
 {% endif %}
 {% endcall %}

@@ -619,7 +619,9 @@ def list_jobs():
     The newest jobs first. Filters (all optional): `status` (repeat it
     for several), `mine=1`, `command` and `appliance` (text that the
     command id or a target name contains, ignoring case; with `*` and
-    `?`, a pattern of the whole of it: `dp*`), `schedule` (the name of
+    `?`, a pattern of the whole of it: `dp*`), `target` (the exact name
+    of a target; repeat it for any of several), `fleet` (any member of
+    the fleet, as it is now), `schedule` (the name of
     a schedule), `scheduled` (`yes` for only the jobs of
     schedules, `no` for only those that people submitted), `before`
     (an ISO time, for the next page) and `limit` (50 by default).
@@ -648,6 +650,17 @@ def list_jobs():
             schedule_id = schedules.get(args.get("schedule"), who).id
         except schedules.UnknownSchedule as exc:
             return error(404, str(exc))
+    # Exact names: the targets, and the members of a fleet
+    exact = [name.strip() for name in args.getlist("target") if name.strip()]
+    if args.get("fleet"):
+        from mast import registry
+        try:
+            exact += registry.fleet_get(args.get("fleet").strip()).members
+        except registry.UnknownName:
+            # The same answer as a fleet without jobs: no name is told
+            pass
+        if not exact:
+            return flask.jsonify({"jobs": [], "hidden_scheduled": 0})
     scheduled = {"yes": True, "no": False, "": None}.get(
         args.get("scheduled", ""), "bad")
     if scheduled == "bad":
@@ -659,6 +672,7 @@ def list_jobs():
         # with * and ?
         command_like=args.get("command", "").strip() or None,
         appliance_like=args.get("appliance", "").strip() or None,
+        appliance=exact or None,
         schedule_id=schedule_id)
     found = queue.list_jobs(limit=limit, principal=who, before=before,
                             scheduled=scheduled, **filters)

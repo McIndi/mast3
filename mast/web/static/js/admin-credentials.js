@@ -1,7 +1,7 @@
 // Admin -> Credentials: the credential store (/api/v1/credentials). The
 // password field is write-only: no answer of the API has a password, so
 // there is nothing to show.
-import {api, el, showError, when, time, conceal, reveal} from "./api.js";
+import {api, el, ref, showError, when, time, conceal, reveal} from "./api.js";
 
 const rows = document.querySelector("[data-credential-rows]");
 const form = document.querySelector("[data-credential-form]");
@@ -43,6 +43,13 @@ async function act(promise, message) {
 
 function bindingLabel(binding) {
     return (binding.kind === "fleet" ? "fleet " : "") + binding.name;
+}
+
+// The targets and fleets that a credential is bound to, as links
+function bindingRefs(bindings) {
+    if (!bindings.length) return [el("span", {className: "text-body-secondary"}, "nothing")];
+    return bindings.flatMap((binding, n) => [n ? ", " : "", binding.kind === "fleet" ? "fleet " : "",
+        ref(binding.kind === "fleet" ? "fleet" : "target", binding.name)]);
 }
 
 function renderBindings(selected) {
@@ -178,7 +185,7 @@ testForm.addEventListener("submit", async (event) => {
     showError(errorBox, null);
     try {
         const started = await api.post("/credentials/" + encodeURIComponent(name) + "/tests", {appliance: appliance});
-        const link = el("a", {href: "/jobs/" + started.job_id}, "the job");
+        const link = ref("job", started.job_id, "the job");
         testStatus.replaceChildren("Testing " + name + " on " + appliance + " (", link, ")…");
         await waitFor(started.job_id);
         const answer = await api.post("/credentials/" + encodeURIComponent(name) + "/tests/" +
@@ -190,7 +197,7 @@ testForm.addEventListener("submit", async (event) => {
         if (outcome.can_write && answer.credential.purpose === "collect") {
             parts.push("Warning: its user can change the appliance. Give a credential for collecting a user that may only read.");
         }
-        testStatus.replaceChildren(parts.join(" "), " See ", el("a", {href: "/jobs/" + started.job_id}, "the job"), ".");
+        testStatus.replaceChildren(parts.join(" "), " See ", ref("job", started.job_id, "the job"), ".");
     } catch (error) {
         showError(errorBox, error);
         testStatus.textContent = "";
@@ -210,9 +217,9 @@ async function openUses(credential) {
         const uses = (await api.get("/credentials/" + encodeURIComponent(credential.name) + "/uses")).uses;
         body.replaceChildren(...uses.map((use) => el("tr", {},
             el("td", {}, time(use.used_at)),
-            el("td", {}, el("a", {href: "/jobs/" + use.job_id}, use.job_id.slice(0, 8))),
-            el("td", {}, use.appliance),
-            el("td", {}, use.principal))));
+            el("td", {}, ref("job", use.job_id)),
+            el("td", {}, ref("target", use.appliance)),
+            el("td", {}, ref("user", use.principal)))));
         if (!uses.length) body.append(el("tr", {}, el("td", {colSpan: 4, className: "text-body-secondary"}, "Not used yet.")));
     } catch (error) {
         showError(errorBox, error);
@@ -256,7 +263,7 @@ function credentialRow(credential) {
         el("td", {className: "small"}, credential.type),
         el("td", {}, el("span", {className: "badge " + (credential.purpose === "change" ? "text-bg-warning" : "text-bg-light")},
                         credential.purpose)),
-        el("td", {className: "small"}, credential.bindings.map(bindingLabel).join(", ")),
+        el("td", {className: "small"}, ...bindingRefs(credential.bindings)),
         el("td", {className: "small"}, time(credential.last_used_at)),
         el("td", {}, lastTest(credential)),
         el("td", {}, canChange(credential)),

@@ -5,7 +5,7 @@
 // (?health=problems&fleet=lab), and the fleets: the selected targets go
 // into a fleet or out of one (the action bar), and the Fleets drawer adds,
 // changes and removes fleets (/api/v1/fleets), for the users who may.
-import {api, conceal, el, showError} from "./api.js";
+import {api, conceal, el, ref, refs, showError} from "./api.js";
 import {sparklines} from "./sparklines.js";
 
 const table = document.querySelector('mast-table[name="targets"]');
@@ -213,10 +213,10 @@ function fleetCard(fleet) {
     });
     return el("div", {className: "mast-fleet"},
         el("div", {className: "d-flex align-items-baseline gap-2"},
-           el("strong", {}, fleet.name), el("span", {className: "small text-body-secondary"}, fleet.kind),
+           el("strong", {}, ref("fleet", fleet.name)), el("span", {className: "small text-body-secondary"}, fleet.kind),
            fleet.production ? el("span", {className: "badge text-bg-danger"}, "production") : null,
            el("span", {className: "ms-auto"}, show)),
-        el("div", {className: "small mb-1"}, fleet.members.length ? fleet.members.join(", ") : "No targets."),
+        el("div", {className: "small mb-1"}, refs("target", fleet.members, "No targets.")),
         el("div", {className: "d-flex flex-wrap align-items-center gap-2"},
            el("div", {className: "flex-grow-1"}, description),
            el("div", {className: "form-check mb-0"}, production,

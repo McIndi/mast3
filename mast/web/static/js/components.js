@@ -79,6 +79,65 @@ export function time(iso, empty = "never") {
     return node;
 }
 
+// The page of a name, as in ui.ref(kind, name) of _components.html: the
+// addresses come from the server (mast.web.refs, in <meta name="mast-refs">),
+// only for the pages that the user may open. refUrl(kind, name) is null
+// for any other.
+let REFS = null;
+
+export function refUrl(kind, name) {
+    if (REFS === null) {
+        const meta = document.querySelector('meta[name="mast-refs"]');
+        try { REFS = meta ? JSON.parse(meta.content) : {}; } catch (error) { REFS = {}; }
+    }
+    const address = REFS[kind];
+    return address && name ? address.replace("{}", encodeURIComponent(name)) : null;
+}
+
+// A link to the page of a name (plain text when the user may not open
+// it): ref("target", "dp1"), ref("job", id) (its first 8 characters),
+// ref("fleet", name, "other text").
+export function ref(kind, name, label) {
+    if (!name) {
+        const none = document.createElement("span");
+        none.className = "text-body-secondary";
+        none.textContent = "—";
+        return none;
+    }
+    const href = refUrl(kind, name);
+    const node = document.createElement(href ? "a" : "span");
+    node.className = "mast-ref mast-ref-" + kind;
+    node.textContent = label !== undefined ? label : kind === "job" ? String(name).slice(0, 8) : name;
+    if (href) node.href = href;
+    if (kind === "job") node.title = "Job " + name;
+    return node;
+}
+
+// Several names of one kind, joined with ", "
+export function refs(kind, names, empty = "—") {
+    const box = document.createElement("span");
+    if (!names || !names.length) {
+        box.className = "text-body-secondary";
+        box.textContent = empty;
+        return box;
+    }
+    names.forEach((name, index) => {
+        if (index) box.append(", ");
+        box.append(ref(kind, name));
+    });
+    return box;
+}
+
+// Who submitted a job or runs it: a user, or schedule:NAME (a link to
+// the schedule)
+export function submitter(name) {
+    const text = String(name || "");
+    if (!text.startsWith("schedule:")) return ref("user", text);
+    const box = document.createElement("span");
+    box.append("schedule ", ref("schedule", text.slice("schedule:".length)));
+    return box;
+}
+
 // <mast-table name="jobs" filter>: the table inside it (from the table
 // macro, or made by a script) sorts by a click on a header, shows only the
 // rows that hold the text of its filter box (with `filter`), and counts

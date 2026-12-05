@@ -2,7 +2,7 @@
 // (/api/v1/groups, /api/v1/permission-sets), and why a user may or may
 // not do something (/api/v1/permissions/check), with the rules that
 // decide.
-import {api, el, showError, conceal, reveal} from "./api.js";
+import {api, el, ref, refs, showError, conceal, reveal} from "./api.js";
 
 const errorBox = document.querySelector("[data-error]");
 const notice = document.querySelector("[data-notice]");
@@ -57,8 +57,8 @@ function drawGroups(groups) {
     groupRows.replaceChildren(...groups.map((group) => el("tr", {dataset: {group: group.name}},
         el("td", {className: "font-monospace"}, group.name),
         el("td", {className: "small"}, group.description || ""),
-        el("td", {}, group.sets.join(", ") || "—"),
-        el("td", {}, group.members.join(", ") || "—"),
+        el("td", {}, refs("set", group.sets)),
+        el("td", {}, refs("user", group.members)),
         el("td", {className: "text-end text-nowrap"},
            button("Edit", () => {
                groupForm.elements.original.value = group.name;
@@ -82,7 +82,7 @@ function drawSets(sets) {
         el("td", {className: "font-monospace"}, set.name),
         el("td", {className: "small"}, set.description || ""),
         el("td", {className: "small font-monospace"}, ...set.rules.map((rule) => el("div", {}, ruleText(rule)))),
-        el("td", {}, set.groups.join(", ") || "—"),
+        el("td", {}, refs("group", set.groups)),
         el("td", {className: "text-end text-nowrap"},
            button("Edit", () => {
                setForm.elements.original.value = set.name;

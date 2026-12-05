@@ -1,7 +1,7 @@
 // Admin -> Targets: the targets and the fleets of the registry
 // (/api/v1/targets, /api/v1/fleets), made from the kinds of the plugins
 // (/api/v1/kinds).
-import {api, el, showError, when, conceal, reveal} from "./api.js";
+import {api, el, ref, refs, showError, when, conceal, reveal} from "./api.js";
 
 const rows = document.querySelector("[data-target-rows]");
 const fleetRows = document.querySelector("[data-fleet-rows]");
@@ -367,11 +367,11 @@ function targetRow(target) {
         }
     });
     return el("tr", {},
-        el("td", {}, target.name, target.notes ? el("div", {className: "form-text"}, target.notes) : null),
+        el("td", {}, ref("target", target.name), target.notes ? el("div", {className: "form-text"}, target.notes) : null),
         el("td", {}, target.kinds.join(" + ")),
         el("td", {}, target.address),
         el("td", {className: "small"}, ...trustBadges(target)),
-        el("td", {className: "small"}, target.fleets.join(" ")),
+        el("td", {className: "small"}, refs("fleet", target.fleets)),
         el("td", {}, el("div", {className: "d-flex flex-wrap gap-1"}, change, trust, remove)));
 }
 
@@ -406,7 +406,7 @@ function fleetRow(fleet) {
         }
     });
     return el("tr", {},
-        el("td", {}, fleet.name),
+        el("td", {}, ref("fleet", fleet.name)),
         el("td", {}, fleet.kind),
         el("td", {}, el("div", {className: "form-check"}, production)),
         el("td", {}, boxes),

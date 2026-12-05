@@ -13,7 +13,7 @@
 //
 // A job that starts stays on this page: the dialog says so, with a link to
 // it. A command that runs at once shows its result in the dialog.
-import {api, el, showError} from "./api.js";
+import {api, el, ref, showError} from "./api.js";
 import {buildForm, widgetControl} from "./forms.js";
 import {renderData} from "./datatable.js";
 import * as targets from "./targets.js";
@@ -168,7 +168,7 @@ if (dialog) {
                " Command line: ", el("code", {}, command.invocation)));
         if (fromJob) {
             formBox.append(el("div", {className: "alert alert-info small py-2"},
-                "Filled in from job ", el("a", {href: "/jobs/" + fromJob.id}, el("code", {}, fromJob.id.slice(0, 8))),
+                "Filled in from job ", ref("job", fromJob.id),
                 ". Check the values before you run it.",
                 ...filled.notes.map((note) => el("div", {}, note))));
         }
@@ -188,7 +188,7 @@ if (dialog) {
                     const again = el("button", {type: "button", className: "btn btn-sm btn-outline-secondary"}, "Run it again");
                     again.addEventListener("click", () => output.replaceChildren());
                     output.append(el("div", {className: "alert alert-success d-flex flex-wrap align-items-center gap-2"},
-                        el("span", {}, "Started job ", el("code", {}, answer.job_id.slice(0, 8)), "."),
+                        el("span", {}, "Started job ", ref("job", answer.job_id), "."),
                         el("a", {className: "btn btn-sm btn-primary", href: "/jobs/" + answer.job_id}, "Open the job"),
                         again));
                     return;

@@ -1,7 +1,7 @@
 // One job: its parameters, its progress (polled with events?after=N), its
 // result, its child jobs and its downloads. This is also where an
 // inventory is watched while it runs.
-import {api, el, showError, statusBadge, when} from "./api.js";
+import {api, el, ref, refs, showError, statusBadge, submitter, when} from "./api.js";
 import {renderData} from "./datatable.js";
 
 const root = document.querySelector("[data-job-id]");
@@ -26,24 +26,31 @@ async function events() {
 function summary(job) {
     const box = $("summary");
     box.replaceChildren();
-    const items = [["Command", job.command], ["Submitted", when(job.created_at) + " by " + job.submitted_by],
-                   ["Runs as", job.run_as || job.submitted_by],
+    const items = [["Command", ref("command", job.command)],
+                   ["Submitted", el("span", {}, when(job.created_at) + " by ", submitter(job.submitted_by))],
+                   ["Runs as", submitter(job.run_as || job.submitted_by)],
                    ["Started", when(job.started_at)], ["Finished", when(job.finished_at)],
-                   ["Appliances", job.targets.join(" ")], ["Worker", job.worker_id || ""]];
-    if (job.parent_id) items.push(["Parent", el("a", {href: "/jobs/" + job.parent_id}, job.parent_id.slice(0, 8))]);
+                   ["Targets", refs("target", job.targets)], ["Worker", job.worker_id || ""]];
+    if (job.parent_id) items.push(["Parent", ref("job", job.parent_id)]);
     if (job.error) items.push(["Error", job.error]);
     for (const [name, value] of items) {
         box.append(el("dt", {className: "col-sm-3 col-lg-2"}, name), el("dd", {className: "col-sm-9 col-lg-10 mb-1"}, value));
     }
 }
 
+// The parameters that name a thing with a page of its own
+const PARAM_KINDS = {appliances: "target", credential: "credential", fleet: "fleet", schedule: "schedule"};
+
 function params(job) {
     const body = $("params");
     body.replaceChildren();
     for (const [name, value] of Object.entries(job.params)) {
         const text = Array.isArray(value) ? value.join("\n") : (value === null ? "" : String(value));
+        // The names of things link to their pages
+        const kind = PARAM_KINDS[name];
+        const cell = kind && value ? (Array.isArray(value) ? refs(kind, value) : ref(kind, String(value))) : text;
         body.append(el("tr", {}, el("th", {className: "fw-normal text-body-secondary"}, name.replace(/_/g, " ")),
-                        el("td", {className: "mast-cell"}, text)));
+                        el("td", {className: "mast-cell"}, cell)));
     }
 }
 
@@ -63,8 +70,8 @@ function children(job) {
     }
     for (const child of job.children) {
         list.append(el("li", {className: "list-group-item px-0 d-flex gap-2 align-items-center"},
-            statusBadge(child.status), el("a", {href: "/jobs/" + child.id}, el("code", {}, child.id.slice(0, 8))),
-            el("span", {className: "text-truncate"}, child.targets.join(" "))));
+            statusBadge(child.status), ref("job", child.id),
+            el("span", {className: "text-truncate"}, refs("target", child.targets))));
     }
 }
 

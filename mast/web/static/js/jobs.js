@@ -1,6 +1,6 @@
 // The Jobs page: the newest jobs, with filters, refreshed every few
 // seconds; and the workers.
-import {api, el, showError, statusBadge, time} from "./api.js";
+import {api, el, ref, refs, showError, statusBadge, submitter, time} from "./api.js";
 
 const rows = document.querySelector("[data-job-rows]");
 const filters = document.querySelector("[data-job-filters]");
@@ -29,6 +29,27 @@ function query() {
     return params;
 }
 
+// ?target=NAME (the Jobs link of a target) and ?fleet=NAME (of a fleet):
+// exact names, shown as a chip that takes the filter off
+function exactChips() {
+    const box = filters.querySelector("[data-exact-filters]");
+    box.replaceChildren();
+    for (const [field, label] of [["target", "Target"], ["fleet", "Fleet"]]) {
+        const input = filters.elements.namedItem(field);
+        if (!input.value) continue;
+        const clear = el("button", {type: "button", className: "btn-close btn-close-sm ms-1",
+                                    "aria-label": "Show the jobs of every " + field});
+        clear.addEventListener("click", () => {
+            input.value = "";
+            exactChips();
+            limit = PAGE;
+            refresh();
+        });
+        box.append(el("span", {className: "badge rounded-pill text-bg-light border d-inline-flex align-items-center mast-chip"},
+                      label + " ", ref(field, input.value), clear));
+    }
+}
+
 async function refresh() {
     try {
         const answer = await api.get("/jobs?" + query().toString());
@@ -37,14 +58,13 @@ async function refresh() {
             rows.append(el("tr", {}, el("td", {colSpan: 6, className: "text-body-secondary"}, "No jobs.")));
         }
         for (const job of answer.jobs) {
-            const link = el("a", {href: "/jobs/" + job.id}, el("code", {}, job.id.slice(0, 8)));
             rows.append(el("tr", {},
-                el("td", {}, link, job.parent_id ? el("span", {className: "badge text-bg-light ms-1"}, "child") : null),
+                el("td", {}, ref("job", job.id), job.parent_id ? el("span", {className: "badge text-bg-light ms-1"}, "child") : null),
                 el("td", {}, statusBadge(job.status), job.cancel_requested && !job.finished
                     ? el("span", {className: "small ms-1"}, "cancelling") : null),
-                el("td", {}, job.command),
-                el("td", {className: "small"}, job.targets.join(" ")),
-                el("td", {className: "small"}, job.submitted_by),
+                el("td", {}, ref("command", job.command)),
+                el("td", {className: "small"}, refs("target", job.targets)),
+                el("td", {className: "small"}, submitter(job.submitted_by)),
                 el("td", {className: "small"}, time(job.created_at))));
         }
         more.classList.toggle("d-none", answer.jobs.length < limit);
@@ -97,12 +117,13 @@ async function loadSchedules() {
     }
 }
 
-// ?appliance=NAME (the Jobs link of the Appliances page), ?command=... and
+// ?appliance=TEXT, ?command=..., ?target=NAME, ?fleet=NAME and
 // the other filters of the form start with those values
 for (const [name, value] of new URLSearchParams(window.location.search)) {
     const field = filters.elements.namedItem(name);
     if (field && field.tagName === "INPUT" && field.type !== "checkbox") field.value = value;
 }
+exactChips();
 
 filters.addEventListener("change", () => { limit = PAGE; refresh(); });
 filters.addEventListener("submit", (event) => { event.preventDefault(); refresh(); });
