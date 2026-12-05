@@ -23,7 +23,10 @@ PAGES = ("/", "/overview", "/targets", "/targets/dp1", "/targets/dp3",
          "/fleets", "/fleets/lab", "/jobs", "/crypto", "/terminal",
          "/admin/users", "/admin/targets", "/admin/credentials",
          "/admin/permissions", "/admin/schedules", "/admin/monitoring",
-         "/admin/plugins", "/targets/nothing", "/nothing")
+         "/admin/plugins", "/targets/nothing", "/nothing",
+         # The views that load when they are shown
+         "/targets/dp1#crypto", "/fleets/lab#crypto",
+         "/crypto?target=dp1#findings")
 
 
 class PagesCase(WebCase):
