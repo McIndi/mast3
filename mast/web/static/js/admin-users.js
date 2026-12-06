@@ -171,4 +171,5 @@ async function refreshTokens() {
 if (tokenRows) {
     allTokens.addEventListener("change", refreshTokens);
     onTab((tab, first) => { if (tab === "tokens" && first) refreshTokens(); });
+    document.addEventListener("mast:token-made", refreshTokens);
 }

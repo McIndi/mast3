@@ -350,3 +350,7 @@ mast-tabs { display: block; }
     background-color: var(--bs-tertiary-bg);
 }
 .mast-rule-builder legend { float: none; width: auto; font-size: 0.875rem; }
+
+/* The Permissions view: the rule and its scope get the room */
+.mast-relevant th:nth-child(2), .mast-relevant td:nth-child(2) { min-width: 24rem; width: 40%; }
+.mast-relevant td:nth-child(2) code { white-space: nowrap; }

@@ -36,7 +36,11 @@ from mast.auth.users import UserNotFound, normalize
 from mast.jobs import db
 
 __all__ = ["TokenInfo", "BadToken", "issue", "authenticate", "revoke",
-           "revoke_all", "list_tokens"]
+           "revoke_all", "list_tokens", "MAX_DAYS"]
+
+# The longest life of a token made for a person (mast users issue-token,
+# the web UI): one that never expires is only a service account's
+MAX_DAYS = 365
 
 _TOKEN = re.compile(r"^mast_([0-9]+)_([A-Za-z0-9_-]{20,})$")
 

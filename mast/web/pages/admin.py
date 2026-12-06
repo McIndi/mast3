@@ -280,6 +280,120 @@ def revoke_token(token_id):
     return flask.jsonify(found.json())
 
 
+def _new_token(user):
+    """Make a token for the person `user` from the body of the request
+    (`name`, `days`): `(json, status)`. Never from a request that a
+    token made, so that a token cannot make itself a longer life."""
+    from mast.auth import tokens
+    if flask.g.get("mast_by_token"):
+        return _error(403, "A token cannot make a token: make it in the "
+                           "web UI, logged in.")
+    body = flask.request.get_json(silent=True) or {}
+    name = str(body.get("name") or "").strip()
+    if not name:
+        return _error(422, "Say what the token is for (name).")
+    try:
+        days = int(body.get("days") or 90)
+    except (TypeError, ValueError):
+        return _error(422, "days must be a number.")
+    if not 1 <= days <= tokens.MAX_DAYS:
+        return _error(422, "days is from 1 to {}.".format(tokens.MAX_DAYS))
+    try:
+        info = users.get(user)
+    except (users.UserNotFound, users.InvalidName):
+        return _error(404, "There is no user {}.".format(user))
+    if info.kind != users.PERSON:
+        return _error(422, "{} is a service account: its token is made on "
+                           "the MAST host (mast users rotate-token), so "
+                           "that it goes only to a file.".format(info.name))
+    found, token = tokens.issue(info.name, name, hours=24 * days,
+                                principal=flask.g.mast_user.name)
+    _log("Made the token {} of {}".format(found.id, found.user))
+    return flask.jsonify(dict(found.json(), token=token)), 201
+
+
+@blueprint.post("/api/v1/tokens")
+def issue_token():
+    """
+    _function_: `mast.web.pages.admin.issue_token()`
+
+    Make an API token for a person (`user`, `name`, `days` from 1 to
+    365) and answer it once, in `token`: MAST keeps only its hash. It
+    acts as that user until it expires or is revoked. Admins
+    (`core.issue-token`); not for a service account, and not with a
+    token.
+
+    Exposed at: `/api/v1/tokens` via POST
+    """
+    _authorize("issue-token")
+    body = flask.request.get_json(silent=True) or {}
+    return _new_token(str(body.get("user") or "").strip())
+
+
+@blueprint.get("/api/v1/me/tokens")
+def my_tokens():
+    """
+    _function_: `mast.web.pages.admin.my_tokens()`
+
+    The active tokens of the user of the request (never their secrets);
+    `?all=1` also those that were revoked or have expired. Any user.
+
+    Exposed at: `/api/v1/me/tokens` via GET
+    """
+    from mast.auth import tokens
+    show_all = flask.request.args.get("all") in ("1", "true")
+    found = [t for t in tokens.list_tokens(flask.g.mast_user.name)
+             if show_all or t.active]
+    return flask.jsonify({"tokens": [t.json() for t in found],
+                          "max_days": tokens.MAX_DAYS})
+
+
+@blueprint.post("/api/v1/me/tokens")
+def make_my_token():
+    """
+    _function_: `mast.web.pages.admin.make_my_token()`
+
+    Make an API token for the user of the request (`name`, `days` from
+    1 to 365), answered once in `token`: for a script or an MCP client,
+    which sends it as `Authorization: Bearer TOKEN` and acts as the
+    user. Any person, logged in (not with a token).
+
+    Exposed at: `/api/v1/me/tokens` via POST
+    """
+    return _new_token(flask.g.mast_user.name)
+
+
+@blueprint.delete("/api/v1/me/tokens/<int:token_id>")
+def revoke_my_token(token_id):
+    """
+    _function_: `mast.web.pages.admin.revoke_my_token(token_id)`
+
+    Revoke a token of the user of the request. Any user.
+
+    Exposed at: `/api/v1/me/tokens/<id>` via DELETE
+    """
+    from mast.auth import tokens
+    try:
+        found = tokens.revoke(token_id, user=flask.g.mast_user.name)
+    except tokens.BadToken as exc:
+        return _error(404, str(exc))
+    _log("Revoked the token {} of {}".format(found.id, found.user))
+    return flask.jsonify(found.json())
+
+
+@blueprint.get("/tokens")
+def tokens_page():
+    """
+    _function_: `mast.web.pages.admin.tokens_page()`
+
+    My tokens (the user menu): the API tokens of the user, to make and
+    revoke them. Any user.
+
+    Exposed at: `/tokens` via GET
+    """
+    return flask.render_template("tokens.html")
+
+
 @blueprint.get("/admin/credentials")
 def credentials_page():
     """
@@ -420,5 +534,8 @@ page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
                                       ("Schedules", "/admin/schedules"),
                                       ("Monitoring", "/admin/monitoring"),
                                       ("Plugins", "/admin/plugins")),
-            # A viewer may list the plugins, also on the API
-            own_checks=("admin.list_plugins",))
+            # A viewer may list the plugins, also on the API; any user has
+            # their own tokens (My tokens); issue_token checks its command
+            own_checks=("admin.list_plugins", "admin.my_tokens",
+                        "admin.make_my_token", "admin.revoke_my_token",
+                        "admin.tokens_page", "admin.issue_token"))

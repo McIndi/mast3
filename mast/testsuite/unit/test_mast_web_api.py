@@ -1195,7 +1195,7 @@ class TestCliParity(ApiCase):
                     self.assertIn('data-tab-panel="{}"'.format(view),
                                   pages[path])
 
-    def test_tokens_are_listed_and_revoked_never_made(self):
+    def test_tokens_are_listed_and_revoked(self):
         from mast.auth import tokens
         users.add_service("robot", [])
         found, secret = tokens.issue("robot", "service account robot",
@@ -1214,11 +1214,57 @@ class TestCliParity(ApiCase):
         self.assertEqual(self.client.delete(
             "/api/v1/tokens/999", headers={"X-CSRF-Token": self.token()})
             .status_code, 404)
-        # There is no route that makes a token
-        self.assertEqual(self.api_post("/tokens", {}).status_code, 405)
+        # An admin makes one for a person, never for a service account
+        answer = self.api_post("/tokens", {"user": "viewer", "name": "mcp",
+                                           "days": 30})
+        self.assertEqual(answer.status_code, 201, answer.get_json())
+        made = answer.get_json()
+        self.assertTrue(made["token"].startswith("mast_"))
+        self.assertEqual((made["user"], made["name"]), ("viewer", "mcp"))
+        self.assertEqual(tokens.authenticate(made["token"]).name, "viewer")
+        self.assertEqual(self.api_post("/tokens", {
+            "user": "robot", "name": "x"}).status_code, 422)
+        self.assertEqual(self.api_post("/tokens", {
+            "user": "viewer", "name": "x", "days": 400}).status_code, 422)
         self.client.get("/logout")
         self.login("viewer")
         self.assertEqual(self.get("/tokens").status_code, 403)
+        self.assertEqual(self.api_post("/tokens", {
+            "user": "viewer", "name": "x"}).status_code, 403)
+
+    def test_each_user_makes_and_revokes_their_own_tokens(self):
+        from mast.auth import tokens
+        self.login("viewer")
+        page = self.client.get("/tokens")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('id="token-maker"', page.get_data(as_text=True))
+        answer = self.api_post("/me/tokens", {"name": "laptop", "days": 7})
+        self.assertEqual(answer.status_code, 201, answer.get_json())
+        made = answer.get_json()
+        self.assertEqual(made["user"], "viewer")
+        self.assertIsNotNone(made["expires_at"])
+        listed = self.get("/me/tokens").get_json()["tokens"]
+        self.assertEqual([t["name"] for t in listed], ["laptop"])
+        self.assertNotIn(made["token"], json.dumps(listed))
+        # A token cannot make a token, nor see the secrets of others
+        bearer = {"Authorization": "Bearer " + made["token"]}
+        self.assertEqual(self.client.post(
+            "/api/v1/me/tokens", json={"name": "again"}, headers=bearer)
+            .status_code, 403)
+        self.assertEqual(self.client.get(
+            "/api/v1/me/tokens", headers=bearer).status_code, 200)
+        # Another user's token is not theirs to revoke
+        other, _ = tokens.issue("admin", "admin's", hours=1)
+        self.assertEqual(self.client.delete(
+            "/api/v1/me/tokens/{}".format(other.id),
+            headers={"X-CSRF-Token": self.token()}).status_code, 404)
+        answer = self.client.delete(
+            "/api/v1/me/tokens/{}".format(made["id"]),
+            headers={"X-CSRF-Token": self.token()})
+        self.assertEqual(answer.status_code, 200)
+        self.assertEqual(self.get("/me/tokens").get_json()["tokens"], [])
+        self.assertEqual(self.api_post("/me/tokens", {"name": ""})
+                         .status_code, 422)
 
     def test_status_export_prune_and_the_3x_files(self):
         self.login("admin")

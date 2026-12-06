@@ -315,6 +315,34 @@ def rotate_token(params: RotateToken):
                                                   params.print_token)))
 
 
+class IssueToken(UserParams):
+    name: str = Option(..., short="n",
+                       help="What the token is for (an MCP client, a "
+                            "script), as mast users tokens lists it.")
+    days: int = Option(90, short="d",
+                       help="The days until it expires: 1 to 365.")
+
+
+@cli.command("issue-token", effect="change", id="issue-token")
+def issue_token(params: IssueToken):
+    """Make an API token for a person and print it (once: MAST keeps only
+its hash). It acts as that user, with their permissions, until it
+expires or is revoked; scripts send it as Authorization: Bearer TOKEN.
+A service account gets its token with mast users rotate-token, which
+writes it to a file."""
+    from mast.auth import tokens
+    info = _do(users.get, params.user)
+    if info.kind != users.PERSON:
+        _fail("{} is a service account: give it a token with mast users "
+              "rotate-token.".format(info.name))
+    if not 1 <= params.days <= tokens.MAX_DAYS:
+        _fail("days is from 1 to {}.".format(tokens.MAX_DAYS))
+    found, token = tokens.issue(info.name, params.name,
+                                hours=24 * params.days)
+    return Text("The token {} of {} (expires {}):\n{}".format(
+        found.id, found.user, _when(found.expires_at), token))
+
+
 class Tokens(Params):
     user: str | None = Option(None, complete="user", short="u", help="Only of this user.")
     all: bool = Option(False, short="a",

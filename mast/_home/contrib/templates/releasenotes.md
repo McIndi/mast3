@@ -517,6 +517,16 @@ collect-endpoint`, run by `mast crypto inventory`): the protocols and
 key-exchange groups that it accepts, its certificates, and their
 findings. The Crypto page runs it, and runs it every day.
 
+* **API tokens in the web UI** (rc4), for scripts and MCP clients: My
+tokens (the user menu) makes, lists and revokes the tokens of the user;
+an admin makes one for a person in Admin → Users, or with `mast users
+issue-token`. Each expires within 365 days and is shown once. A service
+account still gets its token only on the MAST host.
+
+* **Add a target on the Targets page** (rc4), with `core.add-target`.
+The Permissions view shows the scope of each rule, and the fleets of
+the Targets page show their description, with an Edit form.
+
 * **Enable statistics** (rc4): `mast datapower enable-statistics` and
 `disable-statistics`, and a button in the IBM DataPower view of an
 appliance whose Statistics is disabled, so that its CPU is measured.

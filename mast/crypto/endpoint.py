@@ -32,7 +32,6 @@ from datetime import datetime, timezone
 from pydantic import field_validator
 
 from mast.cli import Option, Params, Table, say
-from mast.plugins import COLLECT_CRYPTO
 
 from mast.crypto.cli import section as cli
 
@@ -166,7 +165,7 @@ class CollectEndpoint(Params):
         return value
 
 
-@cli.command("collect-endpoint", effect="read", needs=(COLLECT_CRYPTO,),
+@cli.command("collect-endpoint", effect="read", targets=("endpoint",),
              id="crypto-collect-endpoint", group="inventory",
              exclusive=False, passive=True)
 def collect_endpoint(params: CollectEndpoint):

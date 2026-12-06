@@ -1404,6 +1404,17 @@ fleet or take them out, or make a new fleet with them; the Fleets
 drawer adds, changes and removes fleets.
 * **Terminal** (operator): an SSH shell on the targets of the target
 bar, side by side (see "The Terminal page").
+* **Targets → Add a target** (with `core.add-target`): a name, a kind,
+an address and the attributes of the kind; the page of the new target
+opens. Admin → Targets also changes targets, their extensions and the
+trust of their endpoints. In the **Fleets** view, each fleet shows its
+description and members; **Edit** changes its description and whether
+it is production.
+* **Permissions** (the view of a target and of a fleet): each thing that
+one can do with it, the rule that allows it (its path, its letters `r`
+`w` `x`, and its scope: the target, or the fleet), the groups that grant
+it, and whether you may. Copy the rule as JSON or as a command to grant
+it in a set of one of the user's groups.
 * **Admin → Users** (admin): add a user with a temporary password and
 their groups, change their groups, disable, enable, set a new
 temporary password, and delete. An admin cannot change their own
@@ -1594,6 +1605,20 @@ another site.
     ./mast users rotate-token -u nightly    # a new file; the old token stops
     ./mast users tokens                     # never the secrets; -a for old ones
     ./mast users revoke-token -i 12
+
+A person (not a service account) can have API tokens of their own, for
+a script or an MCP client that acts as them, with their permissions:
+**My tokens** in the user menu of the web UI makes one (what it is for,
+and the days until it expires, at most 365), shows it once with a
+button to copy it, lists their tokens and revokes them. An admin
+(`core.issue-token`) makes one for a person in Admin → Users → Tokens,
+or on the command line. A token cannot make another token (the web UI
+refuses a request that a token made), so a leaked one cannot extend
+itself; it stops at its expiry or when it is revoked.
+
+    :::bash
+    ./mast users issue-token -u alice -n "MCP client" -d 90   # printed once
+    curl -H "Authorization: Bearer mast_..." https://mast.example.com/api/v1/targets
 
 Without a token, the command line acts for nobody: a command that
 needs a user says how to log in. Only `mast users add-first-admin`,

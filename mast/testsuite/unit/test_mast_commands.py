@@ -730,7 +730,9 @@ class TestDeclarations(unittest.TestCase):
     def test_core_commands_name_no_kind_of_a_plugin(self):
         for command in registry.commands("core"):
             with self.subTest(command=command.id):
-                self.assertEqual(command.targets, ())
+                # Only core's own kinds (an endpoint)
+                self.assertLessEqual(set(command.targets),
+                                     {k.name for k in plugins.CORE_KINDS})
                 self.assertTrue(set(command.needs) <= {
                     plugins.COLLECT_CRYPTO, plugins.TEST_CREDENTIALS,
                     plugins.COLLECT_STATUS})

@@ -212,7 +212,6 @@
 {% macro relevant_permissions(what, name) -%}
 {% set checker = may("core.check-permission") %}
 <div data-relevant data-what="{{ what }}" data-name="{{ name }}" data-may-check="{{ '1' if checker else '0' }}">
-    <p class="small mast-prose">To give someone one of these, add them to a group of that row, or copy the rule into a permission set. Replace a segment of the path with <code>*</code> to cover more: <code>mast/linux/*</code> for every Linux command.</p>
     {% if checker %}
     <form class="d-flex flex-wrap align-items-end gap-2 mb-2" data-relevant-form autocomplete="off">
         <div><label class="form-label small mb-0" for="relevant-user">Whether this user may</label>
@@ -222,9 +221,45 @@
     </form>
     {% endif %}
     <div class="alert alert-danger d-none" role="alert" data-relevant-error></div>
-    {{ table(["What", "Rule", "Granted by", "May", ""], body="data-relevant-rows", name="relevant", filter=true) }}
+    {{ table(["What", "Rule and its scope", "Granted by", "May", ""], body="data-relevant-rows", name="relevant", classes="mast-relevant") }}
 </div>
 <script type="module" src="{{ url_for('static', filename='js/relevant.js') }}"></script>
+{%- endmacro %}
+
+{#- The drawer that makes an API token (static/js/token-maker.js): for
+    the user of the page (My tokens), or with for_user, for a person that
+    an admin names. The token is shown once, with a button to copy it. -#}
+{% macro token_drawer(for_user=false) -%}
+{% call drawer("token-maker", "Make a token", help="A token acts as its user, with their permissions, for a script or an MCP client: it sends it as the header Authorization: Bearer TOKEN. It is shown once; MAST keeps only its hash. Revoke it when it leaks or is no longer used.") %}
+<form class="row g-2" data-token-form data-path="{{ '/tokens' if for_user else '/me/tokens' }}" autocomplete="off">
+    {% if for_user %}
+    <div class="col-12">
+        <label class="form-label small" for="tk-user">User</label>
+        <input class="form-control form-control-sm" id="tk-user" name="user" data-complete="user" required>
+        <div class="form-text">A person. A service account gets its token on the MAST host (mast users rotate-token).</div>
+    </div>
+    {% endif %}
+    <div class="col-12 col-sm-8">
+        <label class="form-label small" for="tk-name">What it is for</label>
+        <input class="form-control form-control-sm" id="tk-name" name="name" required maxlength="200" placeholder="MCP client on my laptop">
+    </div>
+    <div class="col-12 col-sm-4">
+        <label class="form-label small" for="tk-days">Expires in (days)</label>
+        <input class="form-control form-control-sm" id="tk-days" name="days" type="number" min="1" max="365" value="90" required>
+    </div>
+    <div class="alert alert-danger d-none col-12" role="alert" data-error></div>
+    <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Make the token</button></div>
+</form>
+<div class="mt-3 d-none" data-token-made>
+    <label class="form-label small fw-semibold" for="tk-value">The token</label>
+    <div class="input-group input-group-sm">
+        <input class="form-control font-monospace" id="tk-value" readonly data-token-value>
+        <button class="btn btn-outline-secondary" type="button" data-token-copy>Copy</button>
+    </div>
+    <p class="small text-body-secondary mt-1 mb-0">Copy it now: it is not shown again.</p>
+</div>
+{% endcall %}
+<script type="module" src="{{ url_for('static', filename='js/token-maker.js') }}"></script>
 {%- endmacro %}
 
 {#- The newest jobs of a filter of /api/v1/jobs, such as
