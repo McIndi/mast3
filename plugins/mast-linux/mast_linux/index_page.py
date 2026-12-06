@@ -22,11 +22,17 @@ from mast_linux.views import VIEWS
 
 __all__ = ["page"]
 
-blueprint = flask.Blueprint("linux_index", __name__,
-                            template_folder="templates")
+# The page is core's views_page.html, as for every plugin page of views
+blueprint = flask.Blueprint("linux_index", __name__)
 
 # A user who may see any view gets the page
 _COMMANDS = tuple(sorted({view.requires for view in VIEWS}))
+
+HELP = ("What MAST knows of each Linux host from the snapshots of its "
+        "index: the users, groups, packages, services, ports and firewall, "
+        "what the rules of the index find, and what changed. Nothing logs in "
+        "to a host: the Snapshot age column says how old each snapshot is, "
+        "and linux.collect-index (or a schedule) makes a new one.")
 
 # The views of the old searches (?record=), by their name then
 _RECORDS = {"packages": "packages", "users": "users", "groups": "groups",
@@ -57,7 +63,9 @@ def index_page():
                                             **wanted))
     targets = [n for value in args.getlist("targets")
                for n in value.replace(",", " ").split()]
-    return flask.render_template("linux_index.html", targets=targets)
+    return flask.render_template(
+        "views_page.html", provider="linux", title="Linux index",
+        help=HELP, targets=targets, path="/linux-index", kinds="linux")
 
 
 page = Page(name="linux-index", title="Linux index", order=22,

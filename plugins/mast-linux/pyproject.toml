@@ -42,8 +42,6 @@ include = ["mast_linux", "mast_linux.*"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-# The root helper that install-helper puts on a host, the template of
-# the Linux index page, and the Linux host of the integration tests (an
-# image that they build)
-"mast_linux" = ["helper/mast-helper", "templates/*",
-                "tests/integration/linux/*"]
+# The root helper that install-helper puts on a host, and the Linux host
+# of the integration tests (an image that they build)
+"mast_linux" = ["helper/mast-helper", "tests/integration/linux/*"]
