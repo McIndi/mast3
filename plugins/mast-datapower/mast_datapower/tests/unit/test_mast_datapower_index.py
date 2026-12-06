@@ -159,6 +159,17 @@ class TestViews(SqliteCase):
             "groups", "checkpoints", "changes", "crypto-profiles",
             "objects"])
 
+    def test_the_views_of_accounts_need_the_commands_that_read_them(self):
+        # Not the status: a viewer of core alone must not see the
+        # accounts and the access policies of an appliance
+        requires = {v.name: v.requires for v in views.VIEWS}
+        self.assertEqual(requires["users"], "datapower.list-users")
+        self.assertEqual(requires["groups"], "datapower.list-groups")
+        self.assertEqual(requires["checkpoints"],
+                         "datapower.list-checkpoints")
+        self.assertEqual(requires["findings"], "datapower.collect-index")
+        self.assertEqual(requires["changes"], "datapower.collect-index")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,8 +14,15 @@ the domains, the services and the objects that are down of each
 appliance, and a summary, from the detail of its last status poll (`mast.status`), with
 the commands that act on them next to them. Core shows each one on the
 page of an appliance, of a fleet and on the DataPower appliances page
-(`mast.web.views`), to a user who may read the status of the appliance.
-Nothing logs in to an appliance.
+(`mast.web.views`). Summary, Domains, Services and Objects down are
+shown to a user who may read the status of the appliance. The views of
+the index (`mast_datapower.index`) show accounts and access policies,
+so each needs the command that reads the same from the appliance, as
+the Linux plugin does: Users needs datapower.list-users, Groups
+datapower.list-groups, Checkpoints datapower.list-checkpoints, and
+Findings and Changes datapower.collect-index. A viewer of core alone
+does not see them; the datapower-reader set has them. Nothing logs in
+to an appliance.
 
 `VIEWS` and `ACTIONS` are the `Manifest.views` and `Manifest.actions`
 of the plugin.
@@ -354,7 +361,8 @@ VIEWS = (
                     values={"Domain": "{domain}"}, row=True)),
          help="The services of each domain (ServicesStatusPlus), from the "
               "status polls: each domain is read every 15 minutes."),
-    View("findings", "Findings", _KINDS, _HERE + "findings", _STATUS,
+    View("findings", "Findings", _KINDS, _HERE + "findings",
+         "datapower.collect-index",
          actions=(_COLLECT,
                   Action("datapower.enable-statistics", "Enable statistics",
                          values={"save_config": True}, row=True,
@@ -366,7 +374,8 @@ VIEWS = (
               "could be better: a privileged user other than admin, a "
               "group that allows everything, an application domain "
               "without a checkpoint, Statistics disabled."),
-    View("users", "Users", _KINDS, _HERE + "users", _STATUS,
+    View("users", "Users", _KINDS, _HERE + "users",
+         "datapower.list-users",
          actions=(_COLLECT,
                   Action("datapower.add-user", "Add a user"),
                   Action("datapower.change-password", "Change the password",
@@ -379,7 +388,8 @@ VIEWS = (
          help="The users of each appliance, from its last index: their "
               "access level, group and state. Collect the index to read "
               "them again."),
-    View("groups", "Groups", _KINDS, _HERE + "groups", _STATUS,
+    View("groups", "Groups", _KINDS, _HERE + "groups",
+         "datapower.list-groups",
          actions=(_COLLECT,
                   Action("datapower.add-group", "Add a group"),
                   Action("datapower.del-group", "Remove",
@@ -387,7 +397,7 @@ VIEWS = (
          help="The user groups of each appliance, from its last index, "
               "with their access policies (domain/resource?Access=...)."),
     View("checkpoints", "Checkpoints", _KINDS, _HERE + "checkpoints",
-         _STATUS,
+         "datapower.list-checkpoints",
          actions=(_COLLECT,
                   Action("datapower.set-checkpoint", "Set a checkpoint"),
                   Action("datapower.rollback-checkpoint", "Roll back",
@@ -400,7 +410,8 @@ VIEWS = (
                          row=True)),
          help="The checkpoints of each domain, from the last index: what a "
               "domain can be rolled back to."),
-    View("changes", "Changes", _KINDS, _HERE + "changes", _STATUS,
+    View("changes", "Changes", _KINDS, _HERE + "changes",
+         "datapower.collect-index",
          actions=(_COLLECT,),
          help="What changed between the two newest indexes of each "
               "appliance: users, groups, domains and checkpoints that were "
