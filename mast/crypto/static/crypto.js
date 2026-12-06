@@ -3,7 +3,7 @@
 // the address (#findings), so a link can open one. Every value is put in
 // the page as text, never as HTML, and the charts are inline SVG, so the
 // page needs no inline style.
-import {api, el, onTab, pageTabs, ref, refs, showError, when} from "/static/js/api.js";
+import {api, el, help, onTab, pageTabs, ref, refs, showError, when} from "/static/js/api.js";
 
 const errorBox = document.querySelector("[data-error]");
 const updated = document.querySelector("[data-updated]");
@@ -588,6 +588,13 @@ function drawFindings() {
     for (const rule of [...groups.keys()].sort((a, b) => order(a) - order(b) || a.localeCompare(b))) {
         const items = groups.get(rule);
         const info = rules[rule] || {title: rule, severity: items[0].severity, doc: ""};
+        // Say each thing once: the rule in the summary (its description
+        // behind a "?"), a fix shared by every row once over the table, and
+        // in each row only what differs from the others
+        const same = (key) => items.every((f) => f[key] === items[0][key]);
+        const oneFix = same("remediation");
+        const oneMessage = items.length > 1 && same("message");
+        const withDetail = !oneMessage || !oneFix || items.some((f) => f.exception);
         const body = el("tbody", {});
         for (const finding of items) {
             let subject = finding.subject;
@@ -601,23 +608,33 @@ function drawFindings() {
                 add.addEventListener("click", () => openException(finding));
                 actions.push(add);
             }
-            body.append(el("tr", {className: finding.exception ? "text-body-secondary" : ""},
-                el("td", {}, badge(finding.severity)), el("td", {}, ref("target", finding.appliance)),
-                el("td", {className: "mast-cell mast-subject"}, subject),
-                el("td", {className: "mast-cell"}, finding.message,
-                   finding.exception ? el("div", {className: "small"}, "Accepted until " + day(finding.exception.expires_at) +
-                       " by " + finding.exception.created_by + ": " + finding.exception.reason) : ""),
-                el("td", {}, ...actions)));
+            const detail = [];
+            if (!oneMessage) detail.push(el("div", {}, finding.message));
+            if (!oneFix && finding.remediation) {
+                detail.push(el("div", {className: "text-body-secondary"}, el("span", {className: "fw-semibold"}, "Fix: "), finding.remediation));
+            }
+            if (finding.exception) {
+                detail.push(el("div", {className: "small"}, "Accepted until " + day(finding.exception.expires_at) +
+                    " by " + finding.exception.created_by + ": " + finding.exception.reason));
+            }
+            const cells = [el("td", {}, badge(finding.severity)), el("td", {}, ref("target", finding.appliance)),
+                el("td", {className: "mast-cell mast-subject"}, subject)];
+            if (withDetail) cells.push(el("td", {className: "mast-cell"}, ...detail));
+            body.append(el("tr", {className: finding.exception ? "text-body-secondary" : ""}, ...cells, el("td", {}, ...actions)));
         }
-        const remediation = items.find((f) => !f.exception) || items[0];
-        box.append(el("details", {className: "mast-group mb-3", open: true},
-            el("summary", {}, badge(info.severity), " ", el("strong", {}, info.title), " ",
-               el("span", {className: "text-body-secondary small"}, "(" + rule + ", " + plural(items.length, "finding") + ")")),
-            el("p", {className: "small text-body-secondary mb-1 mt-1"}, info.doc),
-            el("p", {className: "small mb-1"}, el("span", {className: "fw-semibold"}, "Fix: "), remediation.remediation),
-            el("div", {className: "mast-table-wrap"}, el("table", {className: "table table-sm table-hover small align-top mast-table"},
-                el("thead", {}, el("tr", {}, el("th", {}, "Severity"), el("th", {}, "Target"), el("th", {}, "Object"),
-                                   el("th", {}, "Finding"), el("th", {}, ""))), body))));
+        const headers = ["Severity", "Target", "Object"];
+        if (withDetail) headers.push(oneMessage ? "Detail" : "Finding");
+        const summary = el("summary", {}, badge(info.severity), " ", el("strong", {}, info.title), " ",
+            el("span", {className: "text-body-secondary small"}, "(" + rule + ", " + plural(items.length, "finding") + ")"));
+        if (info.doc) summary.append(" ", help(info.doc, info.title));
+        const parts = [summary];
+        if (oneMessage) parts.push(el("p", {className: "small mb-1 mt-1"}, items[0].message));
+        if (oneFix && items[0].remediation) {
+            parts.push(el("p", {className: "small mb-1" + (oneMessage ? "" : " mt-1")}, el("span", {className: "fw-semibold"}, "Fix: "), items[0].remediation));
+        }
+        parts.push(el("div", {className: "mast-table-wrap"}, el("table", {className: "table table-sm table-hover small align-top mast-table"},
+            el("thead", {}, el("tr", {}, ...[...headers, ""].map((h) => el("th", {}, h)))), body)));
+        box.append(el("details", {className: "mast-group mb-3", open: true}, ...parts));
     }
 }
 
