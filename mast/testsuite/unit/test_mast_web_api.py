@@ -1022,6 +1022,51 @@ class TestAdminConfig(ApiCase):
         self.assertFalse(os.path.exists(self.local))
 
 
+class TestAdminSupport(ApiCase):
+
+    def setUp(self):
+        super().setUp()
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        os.makedirs(os.path.join(home, "var", "log", "mast"))
+        with open(os.path.join(home, "var", "log", "mast", "a.log"),
+                  "w") as out:
+            out.write("token=abc123\n")
+        patcher = mock.patch("mast.config.MAST_HOME", home)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def bundle(self, query=""):
+        import io
+        import zipfile
+        answer = self.get("/support/bundle" + query)
+        self.assertEqual(answer.status_code, 200, answer.get_data())
+        self.assertIn("attachment", answer.headers["Content-Disposition"])
+        archive = zipfile.ZipFile(io.BytesIO(answer.get_data()))
+        return {n: archive.read(n).decode() for n in archive.namelist()}
+
+    def test_an_admin_downloads_a_bundle(self):
+        self.login("admin")
+        page = self.client.get("/admin/support").get_data(as_text=True)
+        self.assertIn("do not attach it to a public issue", page)
+        found = self.bundle()
+        self.assertEqual(found["logs/mast/a.log"], "token=**REDACTED**\n")
+        self.assertEqual(json.loads(found["manifest.json"])["made_by"],
+                         "admin")
+        # The form sends logs=0, and logs=1 when its box is ticked
+        self.assertIn("logs/mast/a.log", self.bundle("?days=7&logs=0&logs=1"))
+        self.assertNotIn("logs/mast/a.log", self.bundle("?logs=0"))
+        self.assertEqual(self.get("/support/bundle?days=31").status_code,
+                         422)
+        self.assertEqual(self.get("/support/bundle?days=x").status_code,
+                         422)
+
+    def test_a_viewer_may_not(self):
+        self.login("viewer")
+        self.assertEqual(self.client.get("/admin/support").status_code, 403)
+        self.assertEqual(self.get("/support/bundle").status_code, 403)
+
+
 class TestApiPostgres(PostgresMixin, TestJobsApi):
     pass
 

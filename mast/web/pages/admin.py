@@ -662,6 +662,82 @@ def unset_config():
     return flask.jsonify(found.json() if found else None)
 
 
+# Support
+
+SUPPORT_PATH = "mast/core/export-support"
+
+
+def _authorize_support():
+    """Raise `Forbidden` unless the user has r on SUPPORT_PATH. mast
+    support export is a program, not a command, so the web checks the
+    action of core."""
+    from mast.web.auth import principal
+    who = principal()
+    if who.system:
+        return
+    decision = permissions.decide_at(who.acts_for, "r", SUPPORT_PATH, None,
+                                     permissions.rules_of(who.acts_for))
+    if not decision.allowed:
+        raise jobs_auth.Denied("{} may not download a support bundle (r on "
+                               "{})".format(who.acts_for, SUPPORT_PATH))
+
+
+@blueprint.get("/admin/support")
+def support_page():
+    """
+    _function_: `mast.web.pages.admin.support_page()`
+
+    Admin → Support: download a support bundle of this home (see
+    `mast.support`), with what is in it and who it is for.
+
+    Exposed at: `/admin/support` via GET
+    """
+    from mast import support
+    _authorize_support()
+    return flask.render_template("admin_support.html", days=support.DAYS,
+                                 max_days=support.MAX_DAYS,
+                                 choices=(1, 3, 7, 14, 30))
+
+
+@blueprint.get("/api/v1/support/bundle")
+def support_bundle():
+    """
+    _function_: `mast.web.pages.admin.support_bundle()`
+
+    A support bundle of this home, as a zip download: `days` (the logs
+    and the jobs of how many days, 1 to 30, 3 by default) and `logs`
+    (0 to leave the log files out). Needs r on
+    `mast/core/export-support`. The
+    bundle is made for the download and not kept.
+
+    Exposed at: `/api/v1/support/bundle` via GET
+    """
+    import os
+    import tempfile
+    from mast import support
+    _authorize_support()
+    try:
+        days = int(flask.request.args.get("days", support.DAYS))
+    except ValueError:
+        return _error(422, "The days must be a whole number.")
+    # The form of the page sends logs=0, and logs=1 too when its box
+    # is ticked
+    values = flask.request.args.getlist("logs")
+    logs = not values or any(v not in ("0", "false", "no") for v in values)
+    buffer = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+    try:
+        support.build(buffer, days=days, logs=logs,
+                      by=flask.g.mast_user.name)
+    except ValueError as exc:
+        buffer.close()
+        return _error(422, str(exc))
+    buffer.seek(0)
+    name = os.path.basename(support.default_path())
+    _log("Downloaded the support bundle {}".format(name))
+    return flask.send_file(buffer, mimetype="application/zip",
+                           as_attachment=True, download_name=name)
+
+
 page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
             blueprint=blueprint, nav=(("Users", "/admin/users"),
                                       ("Targets", "/admin/targets"),
@@ -670,6 +746,7 @@ page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
                                       ("Schedules", "/admin/schedules"),
                                       ("Monitoring", "/admin/monitoring"),
                                       ("Configuration", "/admin/config"),
+                                      ("Support", "/admin/support"),
                                       ("Plugins", "/admin/plugins")),
             # A viewer may list the plugins, also on the API; any user has
             # their own tokens (My tokens); issue_token checks its command

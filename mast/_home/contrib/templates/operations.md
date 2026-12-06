@@ -1721,6 +1721,7 @@ A path names a command or a resource, and its last segment may end in
 | `mast/targets/dp1`, `mast/fleets/lab` | A target, a fleet |
 | `mast/users/nightly` | Scheduling work that runs as the user `nightly` (`x`) |
 | `mast/core/read-all-jobs` | Reading every job, whatever its command and targets (`r`) |
+| `mast/core/export-support` | Downloading a support bundle on Admin → Support (`r`) |
 
 `r` reads (and discovers a command), `w` changes (and permits the
 change effects of a command), `x` executes a command or uses a
@@ -2121,6 +2122,65 @@ take the tables back instead.
 to do. Its targets, jobs, results and tables stay; its commands come
 back when it loads again. `mast jobs purge-tables -o PLUGIN -y` drops
 the tables of a plugin that you uninstalled for good.
+
+# Support bundle
+
+A support bundle is one zip file with what a support engineer first
+asks about a MAST home. When you ask McIndi Solutions for support, make
+a bundle first and send it with your request. Without a support
+contract, you can keep a bundle as a snapshot of your home, to debug it
+yourself or to compare it with a later one.
+
+    :::bash
+    ./mast support export                 # var/support/mast-support-HOST-TIME.zip
+    ./mast support export -d 7            # the logs and the jobs of 7 days (3 by default, 30 at most)
+    ./mast support export --no-logs -o /tmp/snapshot.zip
+
+On the web GUI, Admin → Support downloads the same file. The web GUI
+makes the bundle for the download and does not keep it.
+
+The bundle has:
+
+* `manifest.json`: when and by whom it was made, the version of MAST
+  and of each plugin, the plugins that were left out, its files, and
+  the parts that could not be read.
+* `system.json`: the operating system, Python and its packages, the
+  processors, the memory and the free disk space of the home.
+* `config.json`: each option of `etc/default` and `etc/local` and the
+  settings in the database, as `mast config list` shows them, and the
+  names (not the content) of the files in `etc/local`.
+* `health.json`: mastd, the workers, the revisions of the database, the
+  jobs by status and command, the last failed jobs and their errors,
+  the schedules, and how many targets, fleets and users there are.
+* `targets.json`: each target with its kind and its last status (not
+  its address).
+* `crontab.txt`: `etc/crontab`, if there is one.
+* `logs/`: the log files of the last days. Of a big file, only its end
+  (2 MiB). The logs stop at 64 MiB; `manifest.json` says how many were
+  left out.
+
+The bundle has no key file, no token, no credential, no password or
+password hash, and no parameter of a job. In the logs, the errors and
+`etc/crontab`, MAST replaces with `**REDACTED**` what looks like a
+password, a token, an authorization header, the password of a URL, a
+private key, or a long base64 blob (the content of a file). On a
+command line it replaces the whole value of `--password` and the like,
+and of `-c` and `--credentials` (the credentials of an appliance, and
+also the command of `mast schedules add`).
+
+Even without secrets, the configuration and the logs tell much about
+your network, your appliances and your users. Send a bundle only to the
+support of McIndi Solutions. Do not attach it to a public issue, such
+as an issue on GitHub: give the output of `mast version` and the lines
+of the log that matter there instead.
+
+`mast support export` needs no login, and it makes a bundle even if the
+database does not answer (`manifest.json` then says what could not be
+read). It reads only the files of the home, which the system user who
+runs it can read already. The file that it writes can be read only by
+its owner. MAST does not delete the files in `var/support`: delete them
+when you no longer need them. On the web GUI, Admin → Support needs
+`r` on `mast/core/export-support`; the admin set has it.
 
 # Troubleshooting
 

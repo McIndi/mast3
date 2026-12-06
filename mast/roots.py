@@ -83,6 +83,10 @@ ROOTS = {
     "config": Root(
         "mast.config.cli:cli",
         "The configuration: etc/default, etc/local and the database."),
+    "support": Root(
+        "mast.support.cli:program",
+        "Make a support bundle: versions, configuration, health and logs.",
+        program=True),
     "plugins": Root(
         "mast.plugins_cli:cli",
         "The installed plugins."),
