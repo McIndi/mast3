@@ -43,6 +43,7 @@ __all__ = ["IndexSnapshot", "read", "save", "newest", "findings",
            "differences", "collect_index", "RULES", "PARTS"]
 
 PARTS = ("users", "groups", "domains", "checkpoints")
+MGMT = "http://www.datapower.com/schemas/management"
 
 # The rules of the findings: (id, severity, title)
 RULES = {
@@ -83,9 +84,17 @@ def _text(element, tag):
 
 
 def _objects(appliance, cls):
-    """The objects of the class `cls` in the default domain."""
+    """The objects of the class `cls` in the default domain. A response
+    with no configuration (a dp:result error, a SOAP fault) raises
+    ValueError: read as a configuration, it would have no objects, and
+    the accounts would look removed."""
     response = appliance.get_config(cls, persisted=False)
-    return [e for e in response.xml.iter() if isinstance(e.tag, str)
+    root = response.xml.find(".//{%s}config" % MGMT)
+    if root is None:
+        said = " ".join("".join(response.xml.itertext()).split())[:200]
+        raise ValueError("the appliance did not return the configuration"
+                         + (": " + said if said else ""))
+    return [e for e in root.iter() if isinstance(e.tag, str)
             and e.tag.split("}")[-1] == cls and e.get("name")]
 
 
@@ -97,6 +106,9 @@ def read(appliance):
     `mast_datapower.datapower.DataPower`): `(data, problems)`.
     """
     data = {part: [] for part in PARTS}
+    # What could not be read: a part, or checkpoints/DOMAIN. Changes
+    # compares only what both snapshots read
+    data["unread"] = []
     problems = []
     try:
         for user in _objects(appliance, "User"):
@@ -107,6 +119,8 @@ def read(appliance):
                 "state": _text(user, "mAdminState") or "enabled",
                 "summary": _text(user, "UserSummary")})
     except Exception as exc:
+        data["users"] = []
+        data["unread"].append("users")
         problems.append("users: {}".format(exc))
     try:
         for group in _objects(appliance, "UserGroup"):
@@ -119,15 +133,19 @@ def read(appliance):
                              e.tag.split("}")[-1] == "AccessPolicies"
                              and e.text]})
     except Exception as exc:
+        data["groups"] = []
+        data["unread"].append("groups")
         problems.append("groups: {}".format(exc))
     try:
         data["domains"] = sorted(appliance.domains)
     except Exception as exc:
+        data["unread"] += ["domains", "checkpoints"]
         problems.append("domains: {}".format(exc))
     for domain in data["domains"]:
         try:
             found = appliance.get_existing_checkpoints(domain)
         except Exception as exc:
+            data["unread"].append("checkpoints/" + domain)
             problems.append("checkpoints of {}: {}".format(domain, exc))
             continue
         for name, when in sorted(found.items()):
@@ -251,16 +269,33 @@ def _records(data):
     return found
 
 
+def _was_read(key, unread):
+    """Whether both snapshots read the part of `key`: a part that one
+    of them could not read would show as removed, then added again."""
+    part = {"user": "users", "group": "groups", "domain": "domains",
+            "checkpoint": "checkpoints"}[key[0]]
+    if part in unread:
+        return False
+    if part == "checkpoints":
+        return "checkpoints/" + key[1].split("/", 1)[0] not in unread
+    return True
+
+
 def differences(old, new):
     """
     _function_: `mast_datapower.index.differences(old, new)`
 
     What changed between two index datas: `[(what, name, change,
-    before, after)]`, where change is added, removed or changed.
+    before, after)]`, where change is added, removed or changed. A part
+    that either of them could not read (`unread`) is left out.
     """
     before, after = _records(old or {}), _records(new or {})
+    unread = set((old or {}).get("unread") or ()) | set(
+        (new or {}).get("unread") or ())
     rows = []
     for key in sorted(set(before) | set(after)):
+        if not _was_read(key, unread):
+            continue
         if key not in before:
             rows.append((key[0], key[1], "added", "", after[key]))
         elif key not in after:
