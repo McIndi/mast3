@@ -1079,8 +1079,18 @@ class TestCryptoPage(WebCase):
         self.assertEqual(answer.status_code, 200, answer.get_json())
         from mast.jobs import schedules
         self.assertEqual(
-            schedules.get("crypto-inventory-endpoints").params["targets"],
+            schedules.get("crypto-endpoint-inventory").params["targets"],
             ["port1"])
+        # A credential called endpoints has its own schedule, apart
+        credentials.create("endpoints", "reader", "Read-0nly-pass",
+                           "collect", ["dp1"], principal=ADMIN)
+        answer = self.call("POST", "/crypto/schedule", {"targets": {
+            "dp1": "endpoints", "port1": "-"}}, client=self.as_role("admin"))
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(schedules.get("crypto-inventory-endpoints").command,
+                         "core.crypto-inventory")
+        self.assertEqual(schedules.get("crypto-endpoint-inventory").command,
+                         "core.crypto-collect-endpoint")
 
     def test_each_target_is_read_with_its_own_credential(self):
         # dp2 has a second credential, bound to it only (as a fleet of

@@ -1006,7 +1006,7 @@ that failed, with the reason. The group checks need Python 3.15.
 
 On the Crypto page, **Run the inventory** offers an endpoint **Read it
 (needs no credential)**. Run every day, the endpoints that you chose
-have a schedule of their own, `crypto-inventory-endpoints`, which runs
+have a schedule of their own, `crypto-endpoint-inventory`, which runs
 `mast crypto collect-endpoint` on them by name (a schedule of the
 inventory needs a stored credential). An inventory with `--credential`
 and no `-a` reads only the targets of the credential, not the
