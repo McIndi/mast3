@@ -166,6 +166,17 @@ def collector_of(target):
     return plugins.collector_of(target.kind)
 
 
+def needs_credential(target):
+    """
+    _function_: `mast.crypto.inventory.needs_credential(target)`
+
+    Whether the collector of `target` logs in to it (True), or reads it
+    without a credential (False, an endpoint). True with no collector.
+    """
+    found = collector_of(target)
+    return found is None or found[1].credential
+
+
 def child_params(collector, target, options):
     """
     _function_: `mast.crypto.inventory.child_params(collector, target,

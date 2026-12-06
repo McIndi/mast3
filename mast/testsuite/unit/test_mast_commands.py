@@ -548,7 +548,7 @@ class TestKinds(PluginsCase):
         # Core finds it by its capabilities
         self.assertEqual(
             registry.accepted_kinds(registry.resolve("core.crypto-inventory")),
-            ["apic-gateway", "device", "host"])
+            ["apic-gateway", "device", "endpoint", "host"])
         help_text = " ".join(registry.resolve("conformance.get-status")
                              .parser.format_help().split())
         self.assertIn("Targets: apic-gateway, device, host.", help_text)
@@ -649,10 +649,11 @@ class TestKinds(PluginsCase):
         self.assertEqual(plugins.collector_of("linux"),
                          ("linux", Collector("linux.files", ("linux",),
                                              "linux.collect")))
-        self.assertIsNone(plugins.collector_of("endpoint"))
+        # Core reads an endpoint itself
+        self.assertEqual(plugins.collector_of("endpoint")[0], "core")
         self.assertEqual([c.name for _, c in plugins.collectors()],
-                         ["conformance.config", "django.settings",
-                          "linux.files"])
+                         ["core.tls-endpoint", "conformance.config",
+                          "django.settings", "linux.files"])
 
     def test_extensions_in_a_circle(self):
         first, _ = fake_plugin("acme", kinds=(Kind("a", "A", extends="b"),))
@@ -701,7 +702,7 @@ class TestKinds(PluginsCase):
         self.use(entry_point)
         code, out, _ = run_mast("crypto", "inventory", "--help")
         self.assertEqual(code, 0)
-        self.assertIn("Targets: apic-gateway, device, host.",
+        self.assertIn("Targets: apic-gateway, device, endpoint, host.",
                       " ".join(out.split()))
 
     def test_the_command_line_lists_the_kinds(self):

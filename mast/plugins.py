@@ -66,7 +66,7 @@ from dataclasses import dataclass, field
 __all__ = ["View", "Action", "Table", "views", "actions",
            "SEE_ALL", "Manifest", "Kind", "Group", "Collector", "Monitor", "Metric",
            "Migrations", "Failure", "GROUP", "API", "APIS",
-           "CORE_KINDS", "COLLECT_CRYPTO", "COLLECT_STATUS",
+           "CORE_KINDS", "CORE_COLLECTORS", "COLLECT_CRYPTO", "COLLECT_STATUS",
            "TEST_CREDENTIALS", "ROLLUPS", "monitors", "monitor_of",
            "BROKEN", "INCOMPATIBLE", "CONFLICT", "INVALID", "MISSING",
            "manifests", "failures", "failure", "distribution", "fail",
@@ -233,6 +233,7 @@ class Kind(object):
 # TLS port that belongs to no plugin
 CORE_KINDS = (Kind(
     "endpoint", "A TCP or TLS port",
+    capabilities=(COLLECT_CRYPTO,),
     attributes=(Attribute("port", "port", required=True,
                           help="The port to connect to."),),
     endpoints=(Endpoint("tls", "tls", "port", "The TLS port"),)),)
@@ -270,6 +271,8 @@ class Collector(object):
     `firmware` of the newest snapshot (None if not known) and returns
     `(level, text)`: a level of `mast.crypto.page.SUPPORT_LEVELS` and
     what it means for people.
+    * `credential`: False if it reads a target without logging in (a
+    TLS handshake): the inventory then needs no credential for it.
     """
     name: str
     kinds: tuple
@@ -277,6 +280,14 @@ class Collector(object):
     params: str = None
     ports: str = None
     support: str = None
+    credential: bool = True
+
+
+# The collectors of core itself: the TLS of an endpoint, as a client
+# sees it (mast.crypto.endpoint)
+CORE_COLLECTORS = (Collector(
+    "core.tls-endpoint", ("endpoint",), "core.crypto-collect-endpoint",
+    params="mast.crypto.endpoint:child_params", credential=False),)
 
 
 @dataclass(frozen=True)
@@ -1340,13 +1351,16 @@ def collectors():
     """
     _function_: `mast.plugins.collectors()`
 
-    Return every `Collector` of the plugins that are used, with the
-    provider that gives it, as `[(provider, collector)]` in the order of
-    the providers.
+    Return every `Collector` of core (`CORE_COLLECTORS`) and of the
+    plugins that are used, with the provider that gives it, as
+    `[(provider, collector)]`: core's first, then in the order of the
+    providers.
     """
-    return [(name, collector)
-            for name, (manifest, _) in sorted(_loaded()[0].items())
-            for collector in manifest.collectors]
+    from mast.roots import CORE
+    return [(CORE, collector) for collector in CORE_COLLECTORS] + [
+        (name, collector)
+        for name, (manifest, _) in sorted(_loaded()[0].items())
+        for collector in manifest.collectors]
 
 
 def status_functions():
