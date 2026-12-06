@@ -26,6 +26,7 @@ from mast.plugins import (
     SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
     Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor)
+from mast_linux.views import ACTIONS, VIEWS
 
 __all__ = ["manifest", "LINUX", "GROUPS", "MONITOR"]
 
@@ -164,7 +165,7 @@ MONITOR = Monitor(
     kinds=("linux",),
     read="mast_linux.monitor:read",
     # The index of the host on its Targets page
-    panel="mast_linux.index_page:panel",
+    # The index of the host: its views (mast_linux.views), not a panel
     metrics=(
         Metric("load_per_cpu", "Load per CPU", rollup="avg",
                warn=1.0, critical=2.0),
@@ -201,6 +202,8 @@ manifest = Manifest(
     rule_packs=("mast_linux.rules",),
     pages=("mast_linux.index_page:page",),
     completions="mast_linux.complete:SOURCES",
+    views=VIEWS,
+    actions=ACTIONS,
     tests="mast_linux.tests",
     collectors=(Collector("linux.files", ("linux",), "linux.collect-crypto",
                           ports="mast_linux.crypto:ports"),),

@@ -1,64 +1,26 @@
 {% extends "base.html" %}
 {% import "_components.html" as ui %}
 {% block title %}Linux index · MAST{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views.js') }}"></script>{% endblock %}
 {% block content %}
-{% set help %}<p>The users, groups, packages, services, firewall and listening ports of each Linux host, from the snapshots of the index. A search reads the newest snapshot of each host that you may see, and logs in to no host. The last column says how old each snapshot is: <code>linux.collect-index</code> makes a new one, and a schedule keeps them fresh.</p>
-<p><strong>Findings</strong> runs the rules of the index: users with uid 0 or an empty or expired password, failed services, unexpected admins, pinned packages that differ in a fleet, hosts with no firewall and ports open to anyone. <strong>Changes</strong> gives what changed on each host between two snapshots. <strong>Run a command</strong> runs on the hosts of the result: update the hosts that run an old package, or restart a failed service where it failed.</p>{% endset %}
+{% set items = plugin_views(targets, "linux") %}
+{% set help %}<p>What MAST knows of each Linux host from the snapshots of its index: the users, groups, packages, services, ports and firewall, what the rules of the index find, and what changed. Every view lists everything first; the box over a table filters it as you type. Nothing logs in to a host: the Snapshot age column says how old each snapshot is, and <code>linux.collect-index</code> (or a schedule) makes a new one.</p>
+<p>These are the same views as on the page of each host and of each fleet. The buttons over a table act on every host listed; those in a row act on that host. Each opens Run a command with the values filled in, so you check them before anything runs.</p>{% endset %}
 {% call ui.page_header("Linux index", help=help) %}
-    {% if may_submit and hosts %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ hosts|join(' ') }}" data-run-kinds="linux">Run a command on {{ hosts|length }} host{{ "s" if hosts|length != 1 }}</button>{% endif %}
+    {% if may_submit and items %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-kinds="linux"{% if targets %} data-run-targets="{{ targets|join(' ') }}"{% endif %}>Run a command</button>{% endif %}
 {% endcall %}
 {{ ui.alerts() }}
-
-<ul class="nav nav-pills mb-3" aria-label="What to search">
-{% for key, (title, function, field, field_help) in searches.items() %}
-    <li class="nav-item"><a class="nav-link{% if key == record %} active" aria-current="page{% endif %}" href="/linux-index?record={{ key }}{% if targets %}&amp;targets={{ targets|urlencode }}{% endif %}">{{ title }}</a></li>
-{% endfor %}
-</ul>
-
-<form class="row g-2 align-items-end mb-3" method="get" action="/linux-index" data-linux-index-search>
-    <input type="hidden" name="record" value="{{ record }}">
-    <input type="hidden" name="search" value="1">
-    {% set field = searches[record][2] %}
-    {% if field %}
-    <div class="col-12 col-md-4">
-        <label class="form-label small" for="linux-index-q">{{ searches[record][3] }}</label>
-        <input class="form-control form-control-sm" id="linux-index-q" name="q" value="{{ query }}" autocomplete="off">
+<form class="row g-2 align-items-end mb-3" method="get" action="/linux-index">
+    <div class="col-12 col-md-5">
+        <label class="form-label small mb-0" for="linux-index-targets">Hosts and fleets (empty: all that you may see)</label>
+        <input class="form-control form-control-sm" id="linux-index-targets" name="targets" value="{{ targets|join(' ') }}" data-complete="scope" data-complete-many>
     </div>
-    {% endif %}
-    <div class="col-12 col-md-3">
-        <label class="form-label small" for="linux-index-targets">Hosts and fleets (empty: all that you may see)</label>
-        <input class="form-control form-control-sm" id="linux-index-targets" name="targets" value="{{ targets }}" autocomplete="off">
-    </div>
-    {% if record == "users" %}
-    <div class="col-auto">
-        <label class="form-label small" for="linux-index-password">Password</label>
-        <select class="form-select form-select-sm" id="linux-index-password" name="password">
-            {% for value in ("", "set", "empty", "locked", "unknown") %}<option value="{{ value }}"{% if args.get("password") == value %} selected{% endif %}>{{ value or "any" }}</option>{% endfor %}
-        </select>
-    </div>
-    <div class="col-auto form-check ms-2">
-        <input class="form-check-input" type="checkbox" id="linux-index-admin" name="admin"{% if args.get("admin") == "on" %} checked{% endif %}>
-        <label class="form-check-label small" for="linux-index-admin">Can become root</label>
-    </div>
-    {% elif record == "services" %}
-    <div class="col-auto">
-        <label class="form-label small" for="linux-index-state">State</label>
-        <select class="form-select form-select-sm" id="linux-index-state" name="state">
-            {% for value in ("", "running", "stopped", "failed", "exited") %}<option value="{{ value }}"{% if args.get("state") == value %} selected{% endif %}>{{ value or "any" }}</option>{% endfor %}
-        </select>
-    </div>
-    {% endif %}
-    <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit">Search</button></div>
+    <div class="col-auto"><button class="btn btn-sm btn-outline-secondary" type="submit">Show</button></div>
 </form>
-
-{% if error %}<div class="alert alert-warning" role="alert" data-icon="warning">{{ error }}</div>{% endif %}
-{% if header %}
-{% call ui.table(header, name="linux-index", filter=true) %}
-    {% for row in rows %}<tr>{% for cell in row %}<td>{% if loop.first %}<a href="/targets/{{ cell|urlencode }}">{{ cell }}</a>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
-    {% else %}<tr><td colspan="{{ header|length }}" class="text-body-secondary">Nothing found.</td></tr>{% endfor %}
-{% endcall %}
-{% elif not error %}
-<p class="text-body-secondary">Give a search above.</p>
+{% if items %}
+{{ ui.views(items, targets) }}
+{% else %}
+<p class="text-body-secondary">No Linux host that you may see the index of{% if targets %} among {{ targets|join(", ") }}{% endif %}.</p>
 {% endif %}
 {% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}
