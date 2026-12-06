@@ -12,22 +12,22 @@
 <form class="row g-2 align-items-end" data-check-form autocomplete="off" novalidate>
     <div class="col-12 col-sm-6 col-lg-2">
         <label class="form-label small" for="c-user">User</label>
-        <input class="form-control form-control-sm" id="c-user" name="user" required>
+        <input class="form-control form-control-sm" id="c-user" name="user" data-complete="user" required>
     </div>
     <div class="col-12 col-sm-6 col-lg-3">
         <label class="form-label small" for="c-command">Command (id)</label>
-        <input class="form-control form-control-sm font-monospace" id="c-command" name="command" placeholder="datapower.normal-backup">
+        <input class="form-control form-control-sm font-monospace" id="c-command" name="command" data-complete="command" placeholder="datapower.normal-backup">
     </div>
     <div class="col-12 col-sm-6 col-lg-3">
         <label class="form-label small" for="c-path">or path and capability</label>
         <div class="input-group input-group-sm">
-            <input class="form-control font-monospace" id="c-path" name="path" placeholder="mast/credentials/collector">
+            <input class="form-control font-monospace" id="c-path" name="path" data-complete="path" placeholder="mast/credentials/collector">
             <select class="form-select flex-grow-0 w-auto" name="capability" aria-label="Capability"><option>x</option><option>r</option><option>w</option></select>
         </div>
     </div>
     <div class="col-12 col-sm-6 col-lg-2">
         <label class="form-label small" for="c-targets">Targets</label>
-        <input class="form-control form-control-sm" id="c-targets" name="targets" placeholder="dp1, lab">
+        <input class="form-control form-control-sm" id="c-targets" name="targets" data-complete="scope" data-complete-many placeholder="dp1, lab">
     </div>
     <div class="col-12 col-lg-2"><button class="btn btn-sm btn-primary w-100" type="submit">Check</button></div>
 </form>
@@ -39,7 +39,7 @@
 <form class="row g-2 align-items-end mb-2" data-effective-form autocomplete="off" novalidate>
     <div class="col-12 col-sm-6 col-lg-3">
         <label class="form-label small" for="e-user">User</label>
-        <input class="form-control form-control-sm" id="e-user" name="user" required>
+        <input class="form-control form-control-sm" id="e-user" name="user" data-complete="user" required>
     </div>
     <div class="col-12 col-sm-6 col-lg-2"><button class="btn btn-sm btn-primary w-100" type="submit">Show the rules</button></div>
 </form>
@@ -62,11 +62,11 @@
     </div>
     <div class="col-12 col-sm-6 col-lg-3">
         <label class="form-label small" for="g-sets">Permission sets</label>
-        <input class="form-control form-control-sm" id="g-sets" name="sets" placeholder="viewer, backups">
+        <input class="form-control form-control-sm" id="g-sets" name="sets" data-complete="set" data-complete-many placeholder="viewer, backups">
     </div>
     <div class="col-12 col-sm-6 col-lg-2">
         <label class="form-label small" for="g-members">Members</label>
-        <input class="form-control form-control-sm" id="g-members" name="members" placeholder="alice, bob">
+        <input class="form-control form-control-sm" id="g-members" name="members" data-complete="user" data-complete-many placeholder="alice, bob">
     </div>
     <div class="col-12 col-lg-2 d-flex gap-1">
         <button class="btn btn-sm btn-primary flex-fill" type="submit" data-group-save>Add</button>
@@ -95,7 +95,7 @@
         <div class="row g-2 align-items-end">
             <div class="col-12">
                 <label class="form-label small mb-0" for="r-path">Path, or a rule to paste</label>
-                <input class="form-control form-control-sm font-monospace" id="r-path" data-rule-path placeholder="mast/linux/get-status">
+                <input class="form-control form-control-sm font-monospace" id="r-path" data-complete="path" data-rule-path placeholder="mast/linux/get-status">
             </div>
             <div class="col-auto">
                 <span class="form-label small mb-0 d-block">Capabilities</span>
@@ -115,7 +115,7 @@
             </div>
             <div class="col">
                 <label class="form-label small mb-0" for="r-names">Names</label>
-                <input class="form-control form-control-sm" id="r-names" data-rule-names placeholder="dp1, lab" disabled>
+                <input class="form-control form-control-sm" id="r-names" data-complete="scope" data-complete-many data-rule-names placeholder="dp1, lab" disabled>
             </div>
             <div class="col-auto"><button class="btn btn-sm btn-outline-primary" type="button" data-rule-add>Add the rule</button></div>
         </div>

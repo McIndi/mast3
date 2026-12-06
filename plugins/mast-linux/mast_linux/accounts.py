@@ -67,13 +67,13 @@ def list_groups(params: LinuxParams):
 
 
 class User(LinuxParams):
-    user: str = Option(short="u", help="The name of the user.")
+    user: str = Option(complete="linux.user", short="u", help="The name of the user.")
 
 
 class AddUser(User):
     uid: str = Option("", help="Its uid. The default is the next free one.")
     primary_group: str = Option(
-        "", short="g", help="Its primary group, which must exist. The "
+        "", complete="linux.group", short="g", help="Its primary group, which must exist. The "
                             "default is a new group of its name.")
     shell: str = Option("", short="s", help="Its shell (/bin/bash).")
     home: str = Option("", help="Its home. The default is /home/USER.")
@@ -239,7 +239,7 @@ user of MAST is refused."""
 
 
 class Group(LinuxParams):
-    group: str = Option(short="g", help="The name of the group.")
+    group: str = Option(complete="linux.group", short="g", help="The name of the group.")
 
 
 class AddGroup(Group):
@@ -271,7 +271,7 @@ a user, or has gid 0, is refused."""
 
 
 class Member(User):
-    group: str = Option(short="g", help="The name of the group.")
+    group: str = Option(complete="linux.group", short="g", help="The name of the group.")
 
 
 @accounts.command("add-group-member", effect="change", group="groups")
@@ -299,7 +299,7 @@ def del_group_member(params: Member):
 
 
 class UserGroups(User):
-    groups: list[str] = Option(
+    groups: list[str] = Option(complete="linux.group",
         default_factory=list, short="G",
         help="The groups (repeat it): the supplementary groups of the user "
              "become exactly these. None takes it out of all of them.")

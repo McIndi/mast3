@@ -42,6 +42,14 @@ function textValue(option) {
     return value === null || value === undefined ? "" : String(value);
 }
 
+// Autocomplete of an option that names its source (Option(complete=)),
+// about the targets of the target bar (complete.js)
+function completes(input, option) {
+    if (!option.complete) return;
+    input.dataset.complete = option.complete;
+    input.dataset.completeTargets = "bar";
+}
+
 // A control and a function that reads its value
 function control(option, id, context) {
     const kind = widgetControl(option.widget);
@@ -79,6 +87,16 @@ function control(option, id, context) {
         return {node: select, read: () => option.kind === "list"
             ? [...select.selectedOptions].map((o) => o.value) : select.value};
     }
+    if (option.kind === "list" && option.complete) {
+        // A list whose values autocomplete (complete.js): one line,
+        // values separated by spaces or commas
+        const input = el("input", {className: "form-control form-control-sm", id: id,
+                                   placeholder: "Values, separated by spaces or commas",
+                                   value: (option.default || []).join(" ")});
+        completes(input, option);
+        input.dataset.completeMany = "";
+        return {node: input, read: () => input.value.split(/[\s,]+/).filter(Boolean)};
+    }
     if (option.kind === "list") {
         const area = el("textarea", {className: "form-control form-control-sm", id: id, rows: 3,
                                      placeholder: "One value per line",
@@ -95,6 +113,7 @@ function control(option, id, context) {
         input.step = option.type === "int" ? "1" : "any";
     }
     input.required = option.required;
+    if (!option.secret) completes(input, option);
     return {node: input, read: () => {
         if (input.value === "") return null;
         if (option.type === "int") return parseInt(input.value, 10);
@@ -118,6 +137,9 @@ function choicesControl(option, id, context) {
     const text = el("input", {className: "form-control form-control-sm d-none", id: id + "-text",
                               placeholder: many ? "Values, separated by commas" : "Value",
                               "aria-label": label(option), value: chosen.join(", ")});
+    // Typed, it still completes from what MAST knows (complete.js)
+    completes(text, option);
+    if (many && option.complete) text.dataset.completeMany = "";
     const note = el("div", {className: "form-text"});
     const refresh = el("button", {type: "button", className: "btn btn-sm btn-link p-0 ms-2"}, "Reload");
     const configured = option.widget.startsWith("configured:");
@@ -177,7 +199,10 @@ function choicesControl(option, id, context) {
     const node = el("div", {}, select, text, el("div", {className: "d-flex align-items-baseline"}, note, refresh));
     return {node: node, read: () => {
         if (typed) {
-            const values = text.value.split(",").map((v) => v.trim()).filter(Boolean);
+            // A list that completes (data-complete-many) is separated by
+            // spaces or commas, as complete.js fills it
+            const values = text.value.split("completeMany" in text.dataset ? /[\s,]+/ : ",")
+                .map((v) => v.trim()).filter(Boolean);
             return many ? values : (values[0] || null);
         }
         return many ? [...select.selectedOptions].map((o) => o.value) : (select.value || null);

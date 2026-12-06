@@ -141,6 +141,7 @@ manifest = Manifest(
         head="0003", core="0008"),
     rule_packs=("mast_datapower.crypto.rules.datapower",),
     choices="mast_datapower.plugin_utils.choices",
+    completions="mast_datapower.complete:SOURCES",
     # The SOMA specs, its configuration and the scripts of contrib
     home="mast_datapower",
     tests="mast_datapower.tests",

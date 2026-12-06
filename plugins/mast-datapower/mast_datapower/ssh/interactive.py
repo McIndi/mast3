@@ -141,7 +141,7 @@ class SSH(Params):
              "appliance. If you would prefer to not use plain-text "
              "passwords, you can use the output of "
              "`mast datapower xor <username:password>`.")
-    domain: str = Option("default", short="d", help="The domain to log into")
+    domain: str = Option("default", complete="datapower.domain", short="d", help="The domain to log into")
     input_file: str = Option(
         "", short="i",
         help="If provided, it should point to a text file which "

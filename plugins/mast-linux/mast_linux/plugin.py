@@ -200,6 +200,7 @@ manifest = Manifest(
     retention="mast_linux.index:prune",
     rule_packs=("mast_linux.rules",),
     pages=("mast_linux.index_page:page",),
+    completions="mast_linux.complete:SOURCES",
     tests="mast_linux.tests",
     collectors=(Collector("linux.files", ("linux",), "linux.collect-crypto",
                           ports="mast_linux.crypto:ports"),),

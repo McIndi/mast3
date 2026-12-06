@@ -57,6 +57,7 @@ from mast.testsuite.unit.test_mast_credentials import (
     ADMIN, OPERATOR, make_cli)
 from mast.testsuite.unit.test_mast_jobs import PostgresMixin
 from mast.testsuite.unit.web_helpers import WebCase
+from mast.web import complete
 from mast.web.catalog import job_dir
 
 USERNAME = "reader"
@@ -398,6 +399,8 @@ class TestNoSecretLeaks(WebCase):
             "number": [1, 3],
             "command_id": ["datapower.list-domains", "credtest.look"],
             "filename": None,  # static files: not searched
+            # Autocomplete: every source, each about the leaky targets
+            "source": sorted(complete.sources()),
         }
         if rule.startswith("/api/v1/credentials/"):
             values["name"] = ["leaky"]

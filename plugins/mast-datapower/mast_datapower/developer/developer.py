@@ -55,7 +55,7 @@ cli = _provider.section("developer")
 
 
 class Import(ApplianceParams):
-    Domain: list[str] = Option(
+    Domain: list[str] = Option(complete="datapower.domain",
         default_factory=list, short="D", widget=configured("Domain"),
         help="The domain into which the configuration will be imported. "
              "Use `all-domains` for every domain on the appliance.")
@@ -146,7 +146,7 @@ def _import(params: Import):
 
 class Export(ApplianceParams):
     Domain: str = Option(
-        ..., short="D", widget=configured("Domain"),
+        ..., complete="datapower.domain", short="D", widget=configured("Domain"),
         help="The domain from which to export service/object")
     object_name: str = Option(
         short="o", help="The name of the object to export")
@@ -224,7 +224,7 @@ domain or appliance"""
 
 
 class ListProbes(ApplianceParams):
-    Domain: list[str] = Option(
+    Domain: list[str] = Option(complete="datapower.domain",
         default_factory=list, short="D", widget=configured("Domain"),
         help="One or more domains to inspect. Use `all-domains` for "
              "every domain on the appliance.")
