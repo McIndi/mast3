@@ -80,6 +80,9 @@ COMMAND = "core.crypto-inventory"
 # no stored credential (an inventory without one cannot be scheduled)
 ENDPOINT_COMMAND = "core.crypto-collect-endpoint"
 SCHEDULE = "crypto-inventory"
+# The schedule of the endpoints: not SCHEDULE + "-" + a name, which is
+# the schedule of a credential of that name
+ENDPOINT_SCHEDULE = "crypto-endpoint-inventory"
 PROBE_COMMAND = "core.crypto-probe"
 PROBE_SCHEDULE = "crypto-probe"
 # Sunday at 03:00
@@ -1079,7 +1082,7 @@ def schedule():
                 params = {} if every <= set(targets) else {
                     "targets": targets}
                 made.append(_set_schedule(
-                    SCHEDULE + "-endpoints", params, cron_text, who,
+                    ENDPOINT_SCHEDULE, params, cron_text, who,
                     ENDPOINT_COMMAND))
                 continue
             params = {"credential": credential}
