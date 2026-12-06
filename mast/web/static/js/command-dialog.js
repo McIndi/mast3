@@ -8,7 +8,9 @@
 // A button opens it (see the macro): data-run-command, data-run-targets,
 // data-run-selection (the selected rows of a <mast-table>, whose data-is-a
 // keeps the list to the commands that fit them all), data-run-category,
-// data-run-job ("Edit and run again": the form filled in from a job). So
+// data-run-job ("Edit and run again": the form filled in from a job),
+// data-run-values (JSON: the values of the form, from a button next to some
+// data, see views.js). So
 // does ?run=COMMAND (with ?appliance= and ?from=JOB) when the page loads.
 //
 // A job that starts stays on this page: the dialog says so, with a link to
@@ -242,7 +244,7 @@ if (dialog) {
         });
     }
 
-    // Open the dialog: {targets, kinds, command, job, category}
+    // Open the dialog: {targets, kinds, command, job, category, values}
     async function open(options) {
         showError(errorBox, null);
         kindsOf = options.kinds || null;
@@ -264,7 +266,8 @@ if (dialog) {
                 return;
             }
             const command = options.command && commands.find((c) => c.id === options.command);
-            if (command) showForm(command);
+            // A button next to some data fills values in (views.js)
+            if (command) showForm(command, options.values ? {values: options.values, notes: []} : undefined);
             else showPicker();
         } catch (error) {
             showError(errorBox, error);
@@ -299,6 +302,13 @@ if (dialog) {
         event.preventDefault();
         const options = {command: button.dataset.runCommand || null, job: button.dataset.runJob || null,
                          category: button.dataset.runCategory || ""};
+        if (button.dataset.runValues) {
+            try {
+                options.values = JSON.parse(button.dataset.runValues);
+            } catch (error) {
+                options.values = null;
+            }
+        }
         if (button.dataset.runTargets) {
             options.targets = button.dataset.runTargets.split(/\s+/).filter(Boolean);
             if (button.dataset.runKinds) {

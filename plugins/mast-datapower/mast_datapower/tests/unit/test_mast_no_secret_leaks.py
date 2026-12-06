@@ -42,7 +42,7 @@ from unittest import mock
 import paramiko
 from sqlalchemy import inspect, select, table, column
 
-from mast import jobs, registry
+from mast import jobs, plugins, registry
 from mast import logging as mast_logging
 from mast.config import MAST_HOME
 from mast.credentials import store
@@ -401,7 +401,13 @@ class TestNoSecretLeaks(WebCase):
             "filename": None,  # static files: not searched
             # Autocomplete: every source, each about the leaky targets
             "source": sorted(complete.sources()),
+            # The views of the plugins: each one, about the leaky targets
+            "provider": sorted({p for p, _ in plugins.views()}) or ["none"],
         }
+        if rule.startswith("/api/v1/views/"):
+            values["name"] = sorted({v.name for _, v in plugins.views()}) \
+                or ["none"]
+            return values
         if rule.startswith("/api/v1/credentials/"):
             values["name"] = ["leaky"]
         elif rule.startswith("/api/v1/permission-sets/"):
