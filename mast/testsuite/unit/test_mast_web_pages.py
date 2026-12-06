@@ -159,3 +159,25 @@ class TestAdminPermissions(PagesCase):
                 text = re.sub(r"<[^>]+>", " ", client.get(path).get_data(
                     as_text=True))
                 self.assertNotRegex(text, r"\b[Aa]ppliances?\b")
+
+
+class TestCryptoView(PagesCase):
+    """The Crypto view of a target and of a fleet: the same panel, for
+    one target or for the members."""
+
+    def test_an_admin_sees_it(self):
+        page = self.client_of("admin").get("/targets/dp1").get_data(
+            as_text=True)
+        self.assertIn('data-tab="crypto"', page)
+        self.assertIn('data-scope-crypto data-targets="dp1"', page)
+        self.assertIn("data-may-run", page)
+        page = self.client_of("admin").get("/fleets/lab").get_data(
+            as_text=True)
+        self.assertIn('data-scope-crypto data-targets="dp1 dp2" '
+                      'data-run-on="lab"', page)
+
+    def test_not_without_the_crypto_page(self):
+        page = self.client_of("bob").get("/targets/dp1").get_data(
+            as_text=True)
+        self.assertNotIn("data-scope-crypto", page)
+        self.assertNotIn('data-tab="crypto"', page)

@@ -183,3 +183,30 @@ function setUp(container) {
 }
 
 for (const container of document.querySelectorAll("[data-views]")) setUp(container);
+
+// The actions of the plugins next to a part of a page of core:
+//   <div data-near="network.addresses" data-near-targets="dp1"></div>
+// gets a button for each that the user may run on those targets.
+async function nearActions(box) {
+    const targets = (box.dataset.nearTargets || "").split(/\s+/).filter(Boolean);
+    const params = new URLSearchParams({near: box.dataset.near});
+    for (const name of targets) params.append("targets", name);
+    try {
+        const answer = await api.get("/actions?" + params);
+        box.replaceChildren(...answer.actions.map((a) => runButton(a, targets, a.values, true)));
+        box.hidden = !answer.actions.length;
+    } catch (error) {
+        box.hidden = true;
+    }
+}
+
+function allNear() {
+    for (const box of document.querySelectorAll("[data-near]:not([data-near-loaded])")) {
+        box.dataset.nearLoaded = "";
+        nearActions(box);
+    }
+}
+
+allNear();
+// A part that <mast-refresh> draws again comes without them
+document.addEventListener("mast:refreshed", allNear);

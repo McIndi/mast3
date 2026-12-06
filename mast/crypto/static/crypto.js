@@ -675,7 +675,8 @@ async function loadFindings() {
     await refreshFindings();
     if (!findingsAnswer) return;
     const appliance = q("[data-f-appliance]");
-    const chosen = appliance.value;
+    // ?target=dp1 (from the Crypto view of a target's page)
+    const chosen = appliance.value || new URLSearchParams(window.location.search).get("target") || "";
     for (const name of findingsAnswer.appliances) {
         appliance.append(el("option", {value: name, selected: name === chosen}, name));
     }
@@ -683,6 +684,7 @@ async function loadFindings() {
     for (const item of findingsAnswer.rules) ruleSelect.append(el("option", {value: item.id}, item.id + " — " + item.title));
     const exceptionAppliance = q("#e-appliance");
     for (const name of findingsAnswer.appliances) exceptionAppliance.append(el("option", {value: name}, name));
+    if (chosen) drawFindings();
 }
 
 for (const selector of ["[data-f-severity]", "[data-f-appliance]", "[data-f-pack]", "[data-f-excepted]"]) {

@@ -267,6 +267,11 @@ def create_app(server_conf=None, pages=None):
             return []
         return views.applicable(who, list(names), provider)
     app.jinja_env.globals["plugin_views"] = plugin_views
+    # fact_label("uptime_seconds") is "Uptime", fact_value(name, value)
+    # its value as one reads it (mast.web.facts)
+    from mast.web import facts
+    app.jinja_env.globals["fact_label"] = facts.label
+    app.jinja_env.globals["fact_value"] = facts.value
 
     @app.context_processor
     def template_functions():

@@ -10,8 +10,8 @@
 _module_: `mast_datapower.views`
 
 The views of the DataPower plugin in the web UI (`mast.plugins.View`):
-the domains and the objects that are down of each appliance, and a
-summary, from the detail of its last status poll (`mast.status`), with
+the domains, the services and the objects that are down of each
+appliance, and a summary, from the detail of its last status poll (`mast.status`), with
 the commands that act on them next to them. Core shows each one on the
 page of an appliance, of a fleet and on the DataPower page
 (`mast.web.views`), to a user who may read the status of the appliance.
@@ -228,7 +228,7 @@ def __getattr__(name):
         _PAGE.append(plugin_page(
             "datapower", "DataPower", 21, "core.list-status",
             help="What the status polls read of each appliance: its "
-                 "domains and the objects that are down. Nothing logs in "
+                 "domains, services and the objects that are down. Nothing logs in "
                  "to an appliance here; Admin → Monitoring sets how often "
                  "the polls run."))
     return _PAGE[0]

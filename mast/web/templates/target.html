@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_components.html" as ui %}
 {% block title %}{{ name }} · Targets · MAST{% endblock %}
-{% block scripts %}{% if status and may_history %}<script type="module" src="{{ url_for('static', filename='js/status-target.js') }}"></script>{% endif %}{% if plugin_views([name]) %}<script type="module" src="{{ url_for('static', filename='js/views.js') }}"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if status and may_history %}<script type="module" src="{{ url_for('static', filename='js/status-target.js') }}"></script>{% endif %}<script type="module" src="{{ url_for('static', filename='js/views.js') }}"></script>{% if nav_pages|selectattr("name", "equalto", "crypto")|list %}<script type="module" src="{{ url_for('static', filename='js/scope-crypto.js') }}"></script>{% endif %}{% endblock %}
 {% block content %}
 {% set plugin_items = plugin_views([name]) %}
 {% set kind = (row.kind if row else status.kind) %}
@@ -30,7 +30,7 @@
     {% call ui.fact("Polled") %}{{ ui.time(status.collected_at) }}{% if status.polled_by %} <span class="text-body-secondary">by {{ ui.ref("fleet", status.polled_by) }}, every {{ status.every_minutes }} min{% if status.credential %}, with {{ ui.ref("credential", status.credential) }}{% endif %}</span>{% endif %}{% endcall %}
     {% if status.last_ok_at and status.last_ok_at != status.collected_at %}{% call ui.fact("Last read") %}{{ ui.time(status.last_ok_at) }}{% endcall %}{% endif %}
     {% if status.crypto %}{% call ui.fact("Crypto posture") %}{{ ui.posture(status.crypto) }}{% endcall %}{% endif %}
-    {% for fact_name, value in (status.facts or {})|dictsort %}{% call ui.fact(fact_name) %}{{ value }}{% endcall %}{% endfor %}
+    {% for fact_name, value in (status.facts or {})|dictsort %}{% call ui.fact(fact_label(fact_name)) %}<span title="{{ fact_name }}: {{ value }}">{{ fact_value(fact_name, value) }}</span>{% endcall %}{% endfor %}
     {% endif %}
     {% if row and row.errors %}{% call ui.fact("Errors") %}{% for error in row.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}{% endcall %}{% endif %}
 </dl>
@@ -40,6 +40,8 @@
 {% set views = [] %}
 {% if status and may_history %}{% set _ = views.append(("charts", "Charts")) %}{% endif %}
 {% if network %}{% set _ = views.append(("network", "Network")) %}{% endif %}
+{% set sees_crypto = nav_pages|selectattr("name", "equalto", "crypto")|list %}
+{% if sees_crypto %}{% set _ = views.append(("crypto", "Crypto")) %}{% endif %}
 {% if plugin_items %}{% set _ = views.append(("plugin", plugin_items|map(attribute="plugin")|unique|join(", "))) %}{% endif %}
 {% if status and panel %}{% set _ = views.append(("detail", "Detail")) %}{% endif %}
 {% if sees_jobs %}{% set _ = views.append(("jobs", "Jobs")) %}{% endif %}
@@ -66,6 +68,7 @@
     <div class="row g-3">
         <div class="col-xl-4">
             <h3 class="h6 small text-body-secondary">IP addresses</h3>
+            {{ ui.near("network.addresses", [name]) }}
             {% call ui.table(["Interface", "Family", "Address"]) %}
             {% for a in network.addresses %}<tr><td>{{ a.interface }}</td><td>{{ a.family }}</td><td class="font-monospace">{{ a.address }}{% if a.prefix is not none %}/{{ a.prefix }}{% endif %}</td></tr>
             {% else %}<tr><td colspan="3" class="text-body-secondary">none</td></tr>{% endfor %}
@@ -73,6 +76,7 @@
         </div>
         <div class="col-xl-4">
             <h3 class="h6 small text-body-secondary">Routes</h3>
+            {{ ui.near("network.routes", [name]) }}
             {% call ui.table(["Destination", "Gateway", "Interface", "Metric"]) %}
             {% for r in network.routes %}<tr><td class="font-monospace">{{ r.destination }}</td><td class="font-monospace">{{ r.gateway or "—" }}</td><td>{{ r.interface }}</td><td>{{ r.metric if r.metric is not none else "" }}</td></tr>
             {% else %}<tr><td colspan="4" class="text-body-secondary">none</td></tr>{% endfor %}
@@ -80,6 +84,7 @@
         </div>
         <div class="col-xl-4">
             <h3 class="h6 small text-body-secondary">Listening ports</h3>
+            {{ ui.near("network.listening", [name]) }}
             {% call ui.table(["Protocol", "Address", "Port", "Service"]) %}
             {% for p in network.listening %}<tr><td>{{ p.protocol }}</td><td class="font-monospace">{{ p.address }}</td><td>{{ p.port }}</td><td>{{ p.service or "" }}</td></tr>
             {% else %}<tr><td colspan="4" class="text-body-secondary">none</td></tr>{% endfor %}
@@ -87,6 +92,9 @@
         </div>
     </div>
 {% endcall %}
+{% endif %}
+{% if sees_crypto %}
+{% call ui.tab_panel("crypto", help="The crypto inventory of this target: its open findings, worst first, and its certificates, the first to expire first. The Crypto page has the detail, the exceptions and the history.") %}{{ ui.crypto_panel([name], may_run=may_submit) }}{% endcall %}
 {% endif %}
 {% if plugin_items %}
 {% call ui.tab_panel("plugin", help="What MAST knows of this target from its plugin, without logging in to it: the same views as on the page of each fleet of the target and on the page of the plugin. The buttons open Run a command with the values filled in; you check them before it runs.") %}{{ ui.views(plugin_items, [name], single=true) }}{% endcall %}

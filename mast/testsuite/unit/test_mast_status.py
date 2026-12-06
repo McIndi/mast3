@@ -1127,7 +1127,9 @@ class TestTheApi(WebCase):
         self.assertIn("js/status-target.js", text)
         # The panel of the plugin, and its facts
         self.assertIn("<p>Polled 1 times</p>", text)
-        self.assertIn("<dt>version</dt><dd>1.0</dd>", text)
+        # A fact by its readable label, with its raw name and value on hover
+        self.assertIn('<dt>Version</dt><dd><span title="version: 1.0">'
+                      '1.0</span></dd>', text)
         self.assertEqual(self.client.get("/targets/nothing").status_code, 404)
         # The Overview counts the health, and links to the targets of each
         text = self.client.get("/overview").get_data(as_text=True)
