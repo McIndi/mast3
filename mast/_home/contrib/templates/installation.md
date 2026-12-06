@@ -256,7 +256,7 @@ in to `https://<server>:5000/`. The Operator's Guide has a short tour of the web
 
 7. Poll the status of a fleet with the stored credential (Admin → Monitoring, or
 `./mast monitoring set -f prod --every 5 --credential collector`). From then on
-the Status page shows the health of each of its appliances, as long as a worker
+the Targets page shows the health of each of its appliances, as long as a worker
 runs.
 
 # Installing mastd

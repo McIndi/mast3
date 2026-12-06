@@ -970,8 +970,13 @@ class TestTheApi(WebCase):
         text = self.client.get("/fleets/new").get_data(as_text=True)
         # The view is there, and says that there is nothing yet
         self.assertIn("No metrics yet", text)
-        for part in ("fleet-metrics", "fleet-crypto", "fleet-rows"):
+        for part in ("fleet-metrics", "fleet-rows"):
             self.assertIn('data-refresh="{}"'.format(part), text)
+        # A user who sees the Crypto page gets its panel (which loads
+        # itself) in the Crypto view, not the summary of the fleet
+        self.assertIn('data-scope-crypto data-targets="dev3" '
+                      'data-run-on="new"', text)
+        self.assertNotIn('data-refresh="fleet-crypto"', text)
         self.assertEqual(self.client.get("/fleets?fleet=lab").location,
                          "/fleets/lab")
         # Reading the status of a fleet's targets does not show the

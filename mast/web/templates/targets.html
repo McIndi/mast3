@@ -66,7 +66,7 @@
     {% for row in rows %}
     <tr data-target="{{ row.name }}" data-health="{{ row.health or '' }}" data-fleets="{{ row.fleets|join(' ') }}" data-is-a="{{ row.is_a|join(' ') }}">
         <td>{{ ui.ref("target", row.name) }}</td>
-        <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{% if row.health %}{{ ui.health(row.health) }}{% elif row.status_hidden %}<span class="text-body-secondary" title="You may not read its status">—</span>{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
+        <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{{ ui.row_health(row) }}</td>
         <td class="small">{{ row.reasons|join("; ") }}</td>
         <td class="small">{{ row.readings }}{% for item in row.plugins %}{% if row.readings or not loop.first %}<br>{% endif %}<span class="text-body-secondary">{{ item.provider }}:</span> {{ item.summary or "" }}{% endfor %}</td>
         <td class="mast-spark-cell"{% if row.chart and row.polled_at %} data-spark='{{ row.chart|tojson }}'{% endif %}></td>
@@ -74,16 +74,15 @@
         <td>{{ row.kind }}{% if row.extensions %} <span class="small text-body-secondary">+ {{ row.extensions|join(", ") }}</span>{% endif %}</td>
         <td class="small">{{ ui.refs("fleet", row.fleets) }}</td>
         {% set updated = row.last_collection or row.polled_at %}
-        <td class="small" data-freshness="{{ row.freshness or '' }}">{% if not updated and row.status_hidden %}<span class="text-body-secondary" title="You may not read its status">—</span>{% else %}{% if row.freshness == "stale" %}<span class="badge text-bg-warning" data-icon="hourglass">stale</span> {% endif %}{{ ui.time(updated) }}{% endif %}</td>
+        <td class="small" data-freshness="{{ row.freshness or '' }}">{{ ui.updated(updated, row.freshness, row.status_hidden) }}</td>
         <td class="small">{% for error in row.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}</td>
     </tr>
     {% endfor %}
 {% endcall %}
 {% endcall %}
 {% if may_list_fleets %}
-{% call ui.tab_panel("fleets", help="The fleets that you may see, with their members. Select targets in the Targets view first to add them to a fleet or take them out.") %}
+{% call ui.tab_panel("fleets", help="A fleet is a named group of targets of one kind: commands, polling and permissions can name it. Select targets in the Targets view first to add them to a fleet or take them out.") %}
 <div data-fleet-editor data-may-add="{{ 1 if may_fleets.add else '' }}" data-may-update="{{ 1 if may_fleets.change else '' }}" data-may-remove="{{ 1 if may_fleets.remove else '' }}">
-    <p class="small text-body-secondary">A fleet is a named group of targets of one kind: commands, polling and permissions can name it. Select targets in the table to add them to a fleet or take them out.</p>
     <div class="mast-fleet-list" data-fleet-list><p class="small text-body-secondary">Loading…</p></div>
     {% if may_fleets.add %}
     <h3 class="h6 mast-section-title d-flex align-items-center">New fleet{{ ui.help("A name, and the kind of its targets: only targets of that kind (or of a kind that extends it) can be its members.", "New fleet") }}</h3>

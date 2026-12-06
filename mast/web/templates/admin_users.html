@@ -14,9 +14,9 @@
 {{ ui.table(["User", "Groups", "State", "Last login", ""], body="data-user-rows", name="users", filter=true) }}
 {% endcall %}
 {% if may_tokens %}
-{% call ui.tab_panel("tokens", help="A token lets a script or mast login act as its user without a password. Revoke one that leaked or that is no longer used.") %}
+{% call ui.tab_panel("tokens", help="A token lets a script or mast login act as its user without a password. Revoke one that leaked or that is no longer used: whoever uses it is refused from then on.") %}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-    <p class="small text-body-secondary mb-0 me-auto mast-prose">The tokens of <code>mast login</code> and of the service accounts, never their secrets. Revoke one and whoever uses it is refused from then on. A service account and its token are made on the MAST host, with <code>mast users add-service</code> and <code>mast users rotate-token</code>, so that the token goes only to a file that the owner of the home can read.</p>
+    <p class="small text-body-secondary mb-0 me-auto mast-prose">Never their secrets. A service account and its token are made on the MAST host, with <code>mast users add-service</code> and <code>mast users rotate-token</code>, so that the token goes only to a file that the owner of the home can read.</p>
     <div class="form-check mb-0">
         <input class="form-check-input" type="checkbox" id="tokens-all" data-tokens-all>
         <label class="form-check-label small" for="tokens-all">Also revoked and expired</label>
@@ -26,7 +26,7 @@
 {% endcall %}
 {% endif %}
 {% endcall %}
-{% call ui.drawer("user-editor", "Add a user", help="Give a name, a temporary password and the groups. The user must choose a new password at the first login.") %}
+{% call ui.drawer("user-editor", "Add a user", help="Give a name, a temporary password and the groups. What a user may do is the permission sets of their groups (mast groups, mast permissions).") %}
 <form class="row g-2 align-items-end" data-add-user autocomplete="off">
     <div class="col-12 col-sm-4 col-lg-3">
         <label class="form-label small" for="new-name">Name</label>
@@ -45,7 +45,7 @@
     <div class="col-12 col-lg-2">
         <button class="btn btn-sm btn-primary" type="submit">Add</button>
     </div>
-    <p class="form-text col-12 mb-0">The user chooses their own password at the first login. At least {{ min_length }} characters. What a user may do is the permission sets of their groups (<code>mast groups</code>, <code>mast permissions</code>).</p>
+    <p class="form-text col-12 mb-0">At least {{ min_length }} characters.</p>
 </form>
 {% endcall %}
 {% endblock %}

@@ -118,8 +118,7 @@ def services(targets, query):
                          "backend": item.get("BackendUrl", ""),
                          "more": more})
     if found and not rows:
-        notes += ("No services at the last polls: the services of each "
-                  "domain are read every 15 minutes.",)
+        notes += ("No services at the last polls.",)
     return Table((("target", "Target"), ("domain", "Domain"),
                   ("class", "Class"), ("service", "Service"),
                   ("state", "State"), ("listens", "Listens on"),

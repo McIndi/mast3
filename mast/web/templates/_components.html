@@ -115,6 +115,19 @@
 <span class="badge mast-health-{{ value }}" data-term="{{ 'health:critical' if value == 'critical' else value }}">{{ value }}</span>
 {%- endmacro %}
 
+{#- The health of a row of targets (row.health, row.status_hidden): its
+    badge, or a dash that says why when the user may not read its status -#}
+{% macro row_health(row) -%}
+{% if row.health %}{{ health(row.health) }}{% else %}<span class="text-body-secondary"{% if row.status_hidden %} title="You may not read its status"{% endif %}>—</span>{% endif %}
+{%- endmacro %}
+
+{#- When a target was last collected: the time, with a stale badge when
+    freshness is "stale"; a dash that says why when there is none because
+    the user may not read its status (hidden) -#}
+{% macro updated(iso, freshness=none, hidden=false) -%}
+{% if not iso and hidden %}<span class="text-body-secondary" title="You may not read its status">—</span>{% else %}{% if freshness == "stale" %}<span class="badge text-bg-warning" data-icon="hourglass">stale</span> {% endif %}{{ time(iso) }}{% endif %}
+{%- endmacro %}
+
 {#- A small card for one page that is not part of the app (log in, set up) -#}
 {% macro narrow_card(title) -%}
 <section class="card mast-narrow mx-auto mt-4">
@@ -198,7 +211,7 @@
 {% macro relevant_permissions(what, name) -%}
 {% set checker = may("core.check-permission") %}
 <div data-relevant data-what="{{ what }}" data-name="{{ name }}" data-may-check="{{ '1' if checker else '0' }}">
-    <p class="small mast-prose">Each thing one can do with this {{ what }}, the most specific rule that allows it, and the groups that grant it today. To give someone one of them, add them to a group of that row, or copy the rule into a permission set. Replace a segment of the path with <code>*</code> to cover more: <code>mast/linux/*</code> for every Linux command.</p>
+    <p class="small mast-prose">To give someone one of these, add them to a group of that row, or copy the rule into a permission set. Replace a segment of the path with <code>*</code> to cover more: <code>mast/linux/*</code> for every Linux command.</p>
     {% if checker %}
     <form class="d-flex flex-wrap align-items-end gap-2 mb-2" data-relevant-form autocomplete="off">
         <div><label class="form-label small mb-0" for="relevant-user">Whether this user may</label>

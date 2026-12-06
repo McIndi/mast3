@@ -28,7 +28,7 @@
                 <td>{{ ui.ref("target", row.name) }}</td>
                 <td>{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
                 <td class="small">{{ row.reasons|join("; ") or row.errors|join("; ") }}</td>
-                <td class="small">{% if row.freshness == "stale" %}<span class="badge text-bg-warning" data-icon="hourglass">stale</span> {% endif %}{{ ui.time(row.last_collection or row.polled_at) }}</td>
+                <td class="small">{{ ui.updated(row.last_collection or row.polled_at, row.freshness) }}</td>
             </tr>
             {% endfor %}
         {% endcall %}
