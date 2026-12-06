@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% import "_components.html" as ui %}
+{% block title %}Support · Admin · MAST{% endblock %}
+{% block content %}
+{% set help %}A support bundle is one zip file with what a support engineer first asks about this MAST. <code>mast support export</code> makes the same file on the command line. On the command line it needs no login; here it needs <code>r</code> on <code>mast/core/export-support</code> (the admin group has it).{% endset %}
+{{ ui.page_header("Support", crumbs=[("Admin", "/admin")], help=help) }}
+<div class="alert alert-warning d-flex gap-2 align-items-start" role="note" data-support-advice>
+    <span data-icon="shield" aria-hidden="true"></span>
+    <div>Send the bundle only to the support of McIndi Solutions, or keep it as a snapshot of this MAST to debug it yourself. It has no secret, but the configuration and the logs say much about your network, your appliances and your users: do not attach it to a public issue, such as an issue on GitHub.</div>
+</div>
+{% call ui.section("Make a support bundle") %}
+<form class="row g-2 align-items-end" method="get" action="/api/v1/support/bundle" data-support-form>
+    <div class="col-auto">
+        <label class="form-label small" for="s-days">Logs and jobs of the last</label>
+        <select class="form-select form-select-sm" id="s-days" name="days">
+            {% for n in choices %}<option value="{{ n }}"{% if n == days %} selected{% endif %}>{{ n }} {{ "day" if n == 1 else "days" }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-auto">
+        <div class="form-check mb-1">
+            <input type="hidden" name="logs" value="0">
+            <input class="form-check-input" type="checkbox" id="s-logs" name="logs" value="1" checked>
+            <label class="form-check-label small" for="s-logs">With the log files</label>
+        </div>
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-sm btn-primary" type="submit">Download the support bundle</button>
+    </div>
+</form>
+<p class="small text-body-secondary mt-2 mb-0">The bundle is made when you ask for it, and it is not kept on this host. It can take a few seconds.</p>
+{% endcall %}
+{% call ui.section("What is in it") %}
+<ul class="small mb-2">
+    <li>The version of MAST and of each plugin, and the plugins that were left out.</li>
+    <li>The system: the operating system, Python and its packages, the processors, the memory and the free disk space.</li>
+    <li>The configuration: each option of <code>etc/default</code> and <code>etc/local</code> and the settings in the database, as Admin → Configuration shows them.</li>
+    <li>The health: mastd, the workers, the revisions of the database, the jobs by status and command, the last failed jobs and their errors, and the schedules.</li>
+    <li>Each target, with its kind and its last status (not its address).</li>
+    <li>The log files of the last days, the end of each big one.</li>
+</ul>
+<p class="small mb-0">What it does not have: no key file, no token, no credential, no password or password hash, and no parameter of a job. What looks like a password, a token or a private key in a log is replaced with <code>**REDACTED**</code>. <code>manifest.json</code> in the bundle lists its files.</p>
+{% endcall %}
+{% endblock %}

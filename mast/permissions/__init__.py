@@ -99,6 +99,9 @@ CORE_ACTIONS = {
                    "scoped to targets or fleets).",
     "manage-monitoring": "Change how a fleet is polled (w, scoped to "
                          "fleets).",
+    "export-support": "Download a support bundle on Admin → Support (r). "
+                      "It has no secret, but the configuration and the "
+                      "logs of MAST.",
 }
 
 # The roots of the paths that are resources, not commands. x on
