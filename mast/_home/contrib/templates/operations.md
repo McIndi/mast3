@@ -627,6 +627,15 @@ credential:
     profiles in the newest crypto inventory, with their protocols, the
     number of ciphers and the key-exchange groups. It needs the
     permission to read the crypto inventory.
+
+    The tabs of the index show the accounts and the access policies of
+    an appliance, so each needs the command that reads the same from
+    the appliance, as the Linux tabs do: Users needs
+    `datapower.list-users`, Groups `datapower.list-groups`,
+    Checkpoints `datapower.list-checkpoints`, and Changes and Findings
+    `datapower.collect-index`. The set `datapower-reader` has them; a
+    viewer of core, who may only read the status, does not see these
+    tabs.
 * **From 4.0.0-rc2:** the upgrade (`mast jobs upgrade-db`) moves the
 status history of the appliances into the tables of core. The
 appliances whose attribute `poll` was on go into the fleet
