@@ -155,9 +155,10 @@ class TestV3Names(unittest.TestCase):
         targets = set(v3.COMMANDS.values())
         new = [c.id for c in registry.commands("datapower")
                if c.id not in targets]
-        # New in 4.x: the SSH shell, the network of an appliance, and
-        # its Statistics
-        self.assertEqual(sorted(new), ["datapower.disable-statistics",
+        # New in 4.x: the SSH shell, the network of an appliance, its
+        # Statistics and its index
+        self.assertEqual(sorted(new), ["datapower.collect-index",
+                                       "datapower.disable-statistics",
                                        "datapower.enable-statistics",
                                        "datapower.get-network",
                                        "datapower.ssh"])

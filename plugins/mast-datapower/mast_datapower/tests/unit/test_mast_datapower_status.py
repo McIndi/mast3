@@ -603,7 +603,7 @@ class TestRevision0003(MigrationCase):
 
     def test_the_upgrade_moves_the_history_and_the_polling(self):
         schemas.upgrade(db.engine())
-        self.assertEqual(schemas.revisions(db.engine())["datapower"], "0003")
+        self.assertEqual(schemas.revisions(db.engine())["datapower"], "0004")
         tables = set(inspect(db.engine()).get_table_names())
         self.assertFalse({"status_latest", "status_samples",
                           "status_rollups"} & tables)
