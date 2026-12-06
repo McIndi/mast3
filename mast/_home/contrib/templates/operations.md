@@ -497,6 +497,64 @@ read-only user (see "A DataPower user that may only read") can read all
 three. The network is part of the status: a user who may read the status
 of a target sees it.
 
+### The page of a target and of a fleet
+
+The page of a target and the page of a fleet have the same views in
+the same order; only the scope changes. A fleet also has its members
+and the metrics over them.
+
+* **Charts** and **Network**, from the status polls. Next to the IP
+addresses, the routes and the listening ports are the actions of the
+plugins for them that you may run there: on an appliance **Add an
+address**, **Add a host alias** and **Add a route**; on a Linux host
+**Add an address**, **Add a route** and **Allow a port** (the
+firewall). Each opens Run a command with the targets filled in.
+* **Crypto**: the open findings, worst first, and the certificates, the
+first to expire first, with **Run the crypto inventory** and a link to
+the Crypto page filtered to the target (`/crypto?target=dp1`). It shows
+for a user who sees the Crypto page.
+* The views of the plugin of the target (**Linux**, **IBM DataPower**):
+see below. Each view is also on its plugin's own page (**Linux index**,
+**DataPower**) for every target that you see.
+* **Jobs** and **Permissions**.
+
+The facts of the last poll show as words and units: *Uptime 16 h 19
+min* for `uptime_seconds`. Point at one for its name and raw value.
+
+### The views of the plugins
+
+A plugin shows what MAST knows of its targets as views: one table for a
+target, the members of a fleet or every target, with the commands that
+act on each row next to it. The buttons open Run a command with the
+values filled in, and you check them before it runs; a row shows only
+the actions that fit it (Enable for a disabled domain) and that you may
+run on its target. Each table shows all its rows at once: type in
+Filter to narrow it. A view with a search (the packages of the Linux
+index) shows everything before you search. `?view=services` in the
+address opens a view.
+
+| Plugin | Views | Next to them |
+|---|---|---|
+| Linux | Summary, Findings, Users, Groups, Packages, Services, Ports, Firewall, Changes | add a user or group, install, update or remove a package, start, stop or restart a service, allow a port, and more |
+| DataPower | Summary, Domains, Services, Objects down | save, back up, checkpoints, quiesce, restart, enable or disable a domain; quiesce, unquiesce or export a service; list the objects of a class that is down; read a status provider, audit, fetch the logs, an error report, reboot |
+
+The DataPower views read the last status poll and nothing logs in to an
+appliance, so they need what the status needs (`r` on
+`mast/core/read-status`). The Linux views read the host index and need
+the search of the index that shows them (`linux.find-user` for the
+users).
+
+### Autocomplete
+
+The fields of the web UI that name something offer the names that you
+may see as you type: targets, fleets, users, groups, permission sets,
+credentials, commands, schedules and permission paths in core; in the
+command forms, the users, groups, packages, services and ports of a
+Linux host's index, and the domains and objects of an appliance's last
+status poll, for the targets that the dialog runs on. A plugin adds its
+own (`Manifest.completions`; `Option(complete="linux.user")`).
+`GET /api/v1/complete/<source>?q=&targets=` gives the same names.
+
 ### History and retention
 
 Each poll is kept as a sample, and summed up by hour and by day. The
@@ -513,7 +571,9 @@ pause, because DataPower answers a quick series of requests with
 "Authentication failure".
 * An object is down when it is enabled but not up; the objects that an
 admin disabled do not count. The domains other than `default` are asked
-for their objects every 15 minutes.
+for their objects and their services (`ServicesStatusPlus`) every 15
+minutes; a firmware that does not have that provider still polls,
+without services.
 * DataPower measures the CPU only while **Statistics** is enabled in
 the `default` domain, and it is disabled out of the box. Without it the
 CPU is empty and the page of the appliance says so. Enable the
@@ -1073,9 +1133,9 @@ one host taken as the baseline.
 
 The **Linux index** page of the web UI runs the same searches. Its
 **Run a command** button runs a command on the hosts of the result: find
-the hosts with an old package and update it there. The page of a host
-on the Targets page shows its newest snapshot in short with its
-findings. Snapshots are kept 90 days (`[retention] linux_index_days`
+the hosts with an old package and update it there. Each search shows every row
+before you search. The same views are on the page of each host (its
+**Linux** view) and of each fleet. Snapshots are kept 90 days (`[retention] linux_index_days`
 of `jobs.conf`), and the newest of each host stays.
 
 ### The network and the firewall of a Linux host

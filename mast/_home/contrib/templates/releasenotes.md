@@ -472,6 +472,35 @@ core's tables, the daily rollups first.
 
 ## New
 
+* **The web UI reworked: the same views everywhere, actions next to
+what they change** (rc4). The page of a target and of a fleet have the
+same views in the same order; only the scope changes:
+    * **Views of the plugins** (`mast.plugins.View`, `Action`,
+    `Manifest.views` and `actions`): a table for a target, a fleet or
+    every target, with the commands that act on each row next to it,
+    prefilled. The Linux plugin has Summary, Findings, Users, Groups,
+    Packages, Services, Ports, Firewall and Changes; the **Linux index**
+    page shows them for every host, all the rows before you search. The
+    DataPower plugin has Summary, Domains, **Services** and Objects down,
+    with the common tasks of an appliance (save, back up, checkpoints,
+    quiesce, reboot, error report), on the **IBM DataPower** view of an
+    appliance and a new **DataPower** page. The Detail panels are gone.
+    * **The status poll of an appliance reads its services**
+    (`ServicesStatusPlus`), each domain every 15 minutes.
+    * **Crypto on the page of a target**: its open findings and its
+    certificates, with Run the crypto inventory; the fleet's Crypto view
+    has the same tables for the members.
+    * **Actions next to the network**: Add an address, Add a route, Allow a
+    port, Add a host alias, next to the lists that they change.
+    * **Autocomplete** in the fields that name something: targets,
+    fleets, users, groups, sets, credentials, commands, schedules,
+    permission paths, and in the command forms the users, groups,
+    packages, services and ports of a Linux host and the domains and
+    objects of an appliance (`GET /api/v1/complete/<source>`,
+    `Manifest.completions`, `Option(complete=)`).
+    * The facts of a status poll read as words and units (*Uptime 16 h
+    19 min*).
+
 * **Which permission to grant** (rc4). The page of each target and of
 each fleet has a **Permissions** view: each thing that one can do with
 it (see it in the lists, read its status and its crypto inventory, each
