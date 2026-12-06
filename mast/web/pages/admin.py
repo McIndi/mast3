@@ -530,6 +530,138 @@ def list_plugins():
                           "left_out": left_out, "kinds": _kinds()})
 
 
+# Configuration
+# =============
+
+def _may(command):
+    from mast.web.auth import principal
+    try:
+        jobs_auth.authorize(principal(), "core." + command)
+    except jobs_auth.Denied:
+        return False
+    return True
+
+
+@blueprint.get("/admin/config")
+def config_page():
+    """
+    _function_: `mast.web.pages.admin.config_page()`
+
+    Admin → Configuration: the options of the files of etc/default and
+    etc/local, and the settings in the database, with Edit and Reset to
+    default (see `mast.config.settings`).
+
+    Exposed at: `/admin/config` via GET
+    """
+    _authorize("list-config")
+    return flask.render_template("admin_config.html")
+
+
+@blueprint.get("/api/v1/config")
+def list_config():
+    """
+    _function_: `mast.web.pages.admin.list_config()`
+
+    `{entries, database, files, intervals, may_change}`: what `mast
+    config list` shows, the names of the files, the intervals of the
+    polling, and whether the user may change the configuration
+    (`core.set-config`). Secret values are never sent.
+
+    Exposed at: `/api/v1/config` via GET
+    """
+    from mast.config import settings
+    from mast.status import monitoring
+    _authorize("list-config")
+    try:
+        entries = [e.json() for e in settings.entries()]
+    except settings.ConfigError as exc:
+        return _error(500, str(exc))
+    return flask.jsonify({
+        "entries": entries,
+        "database": [e.json() for e in settings.database_entries()],
+        "files": settings.files(),
+        "intervals": list(monitoring.INTERVALS),
+        "may_change": _may("set-config")})
+
+
+def _config_body():
+    body = json_object()
+    names = {}
+    for name in ("file", "section", "option"):
+        value = body.get(name)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("{} is required.".format(name))
+        names[name] = value.strip()
+    return body, names
+
+
+@blueprint.post("/api/v1/config/set")
+def set_config():
+    """
+    _function_: `mast.web.pages.admin.set_config()`
+
+    Set an option: `{file, section, option, value, new}`. A file is
+    changed in etc/local; `file` database sets the polling of a fleet
+    (`section` monitoring FLEET). Needs `core.set-config`. The options
+    that only the command line may change are refused.
+
+    Exposed at: `/api/v1/config/set` via POST
+    """
+    from mast.config import settings
+    from mast.web.auth import principal
+    _authorize("set-config")
+    try:
+        body, names = _config_body()
+        value = body.get("value")
+        if isinstance(value, bool):
+            value = "true" if value else "false"
+        if not isinstance(value, (str, int)):
+            raise ValueError("value is required.")
+        if names["file"] == settings.DATABASE:
+            section = names["section"]
+            if not section.startswith("monitoring "):
+                raise ValueError("The sections of the database are "
+                                 "monitoring FLEET.")
+            found = settings.set_database(
+                section[len("monitoring "):].strip(), names["option"],
+                str(value), principal())
+        else:
+            found = settings.set_option(
+                names["file"], names["section"], names["option"], str(value),
+                new=bool(body.get("new")), web=True)
+    except ValueError as exc:
+        return _error(422, str(exc))
+    _log("Set the configuration {} [{}] {} = {}".format(
+        found.file, found.section, found.option, found.value))
+    return flask.jsonify(found.json())
+
+
+@blueprint.post("/api/v1/config/unset")
+def unset_config():
+    """
+    _function_: `mast.web.pages.admin.unset_config()`
+
+    Remove an option from etc/local: `{file, section, option}`, so that
+    its default is used again. Needs `core.unset-config`.
+
+    Exposed at: `/api/v1/config/unset` via POST
+    """
+    from mast.config import settings
+    _authorize("unset-config")
+    try:
+        _, names = _config_body()
+        if names["file"] == settings.DATABASE:
+            raise ValueError("The settings in the database have no default.")
+        found = settings.unset_option(names["file"], names["section"],
+                                      names["option"], web=True)
+    except ValueError as exc:
+        return _error(422, str(exc))
+    _log("Removed the configuration {} [{}] {}".format(
+        settings.file_name(names["file"]), names["section"],
+        names["option"]))
+    return flask.jsonify(found.json() if found else None)
+
+
 page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
             blueprint=blueprint, nav=(("Users", "/admin/users"),
                                       ("Targets", "/admin/targets"),
@@ -537,6 +669,7 @@ page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
                                       ("Credentials", "/admin/credentials"),
                                       ("Schedules", "/admin/schedules"),
                                       ("Monitoring", "/admin/monitoring"),
+                                      ("Configuration", "/admin/config"),
                                       ("Plugins", "/admin/plugins")),
             # A viewer may list the plugins, also on the API; any user has
             # their own tokens (My tokens); issue_token checks its command

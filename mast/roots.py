@@ -80,6 +80,9 @@ ROOTS = {
     "groups": Root(
         "mast.permissions.cli:groups_cli",
         "Groups of users, and their permission sets."),
+    "config": Root(
+        "mast.config.cli:cli",
+        "The configuration: etc/default, etc/local and the database."),
     "plugins": Root(
         "mast.plugins_cli:cli",
         "The installed plugins."),
