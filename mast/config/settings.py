@@ -351,6 +351,9 @@ def _locate(lines, section, option):
     (None if there is none), the line after its last line, and the
     lines of the option with its continuation lines (None if absent)."""
     header, end, start, stop = None, len(lines), None, None
+    # The indentation of the option line before, while its value may
+    # go on
+    current = None
     for number, line in enumerate(lines):
         found = _HEADER.match(line)
         if found:
@@ -362,14 +365,20 @@ def _locate(lines, section, option):
             continue
         if header is None:
             continue
+        # As configparser reads it: a line indented more than the option
+        # that it follows continues that option; any other option line,
+        # indented or not, is an option of its own
+        indent = len(line) - len(line.lstrip())
+        if current is not None and line.strip() and indent > current:
+            continue
+        current = None
         if start is not None and stop is None:
-            if line[:1].isspace() and line.strip():
-                continue
             stop = number
-        name = _OPTION.match(line)
-        if start is None and name and \
-                name.group(1).strip().lower() == option:
-            start = number
+        name = _OPTION.match(line.lstrip())
+        if name:
+            current = indent
+            if start is None and name.group(1).strip().lower() == option:
+                start = number
     if start is not None and stop is None:
         stop = end
     return header, end, start, stop
@@ -409,7 +418,10 @@ def set_option(file, section, option, value, new=False, web=False):
     header, end, start, stop = _locate(lines, section, option)
     text = "{} = {}\n".format(option, value)
     if start is not None:
-        lines[start:stop] = [text]
+        # Its indentation stays: the lines indented more than it after
+        # it would otherwise become the rest of its value
+        old = lines[start]
+        lines[start:stop] = [old[:len(old) - len(old.lstrip())] + text]
     elif header is not None:
         at = end
         while at > header + 1 and not lines[at - 1].strip():

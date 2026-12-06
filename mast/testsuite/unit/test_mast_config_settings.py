@@ -165,6 +165,25 @@ class TestSet(HomeCase):
             settings.unset_option("xor", "global", "key", web=True)
 
 
+    def test_an_indented_option_is_found(self):
+        # configparser reads an indented option line as an option, and a
+        # line indented more than it as the rest of its value
+        self.write("local", "jobs.conf", "[worker]\n    concurrency = 4\n"
+                   "    poll_seconds = 5\n      and more\n    mastd = true\n")
+        settings.set_option("jobs", "worker", "concurrency", "3")
+        settings.set_option("jobs", "worker", "lease_seconds", "90")
+        self.assertEqual(self.read("jobs.conf"), "[worker]\n    concurrency = 3\n"
+                         "    poll_seconds = 5\n      and more\n"
+                         "    mastd = true\nlease_seconds = 90\n")
+        settings.unset_option("jobs", "worker", "poll_seconds")
+        self.assertEqual(self.read("jobs.conf"), "[worker]\n    concurrency = 3\n"
+                         "    mastd = true\nlease_seconds = 90\n")
+        found = settings.unset_option("jobs", "worker", "mastd")
+        self.assertEqual((found.value, found.source), ("true", "default"))
+        self.assertEqual(settings.entry("jobs", "worker", "concurrency").value,
+                         "3")
+
+
 class TestUnset(HomeCase):
 
     def test_it_goes_back_to_the_default(self):
