@@ -2163,7 +2163,10 @@ The bundle has no key file, no token, no credential, no password or
 password hash, and no parameter of a job. In the logs, the errors and
 `etc/crontab`, MAST replaces with `**REDACTED**` what looks like a
 password, a token, an authorization header, the password of a URL, a
-private key, or a long base64 blob (the content of a file).
+private key, or a long base64 blob (the content of a file). On a
+command line it replaces the whole value of `--password` and the like,
+and of `-c` and `--credentials` (the credentials of an appliance, and
+also the command of `mast schedules add`).
 
 Even without secrets, the configuration and the logs tell much about
 your network, your appliances and your users. Send a bundle only to the

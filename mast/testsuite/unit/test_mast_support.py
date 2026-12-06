@@ -47,6 +47,32 @@ class TestRedact(unittest.TestCase):
             self.assertNotIn(secret, found)
         self.assertIn("**REDACTED 400 characters**", found)
 
+    def test_the_whole_value_of_an_option_of_a_command_line(self):
+        for line, expected in (
+                ('--password "a secret with spaces" -n',
+                 "--password **REDACTED** -n"),
+                ("--password 'a secret with spaces' -n",
+                 "--password **REDACTED** -n"),
+                ("--password a\\ secret\\ with\\ spaces -n",
+                 "--password **REDACTED** -n"),
+                ('--password="a secret with spaces" -n',
+                 "--password=**REDACTED** -n"),
+                ('--password "a \\"secret\\" with spaces" -n',
+                 "--password **REDACTED** -n")):
+            self.assertEqual(support.redact(line), expected, line)
+
+    def test_the_credentials_of_an_appliance(self):
+        for line in ("-a prod -c admin:{} -n", "-a prod -c 'admin:{} x' -n",
+                     "-a prod --credentials admin:{} -n",
+                     "-a prod --credentials=admin:{} -n"):
+            found = support.redact(line.format(PASSWORD))
+            self.assertNotIn(PASSWORD, found)
+            self.assertTrue(found.startswith("-a prod -"), found)
+            self.assertTrue(found.endswith("**REDACTED** -n"), found)
+        # Not a -c inside a word, nor an option for a value
+        for line in ("-n nightly-c foo", "-c -n"):
+            self.assertEqual(support.redact(line), line)
+
     def test_a_redaction_stays_on_its_line(self):
         found = support.redact(LOG).splitlines()
         self.assertEqual(found[2], "'level'='DEBUG'; 'message'='Result: "
@@ -79,8 +105,9 @@ class BundleCase(SqliteCase):
         self.write("etc/local/jobs.key", "THE-KEY-ITSELF")
         self.write("etc/local/server.conf", "[server]\npassword = {}\n"
                    .format(PASSWORD))
-        self.write("etc/crontab", "0 1 * * * mast x --password {}\n".format(
-            PASSWORD))
+        self.write("etc/crontab", "0 1 * * * mast x --password {p}\n"
+                   "0 2 * * * mast datapower normal-backup -a prod -c "
+                   "admin:{p} -n\n".format(p=PASSWORD))
         self.write("var/log/mast/20261206/mast.jobs-1.log", LOG)
         old = self.write("var/log/mast/20261101/mast.jobs-0.log", "old\n")
         then = time.time() - 40 * 86400
@@ -140,6 +167,10 @@ class TestBuild(BundleCase):
                        "dXNlcjpwYXNzd29yZA"):
             self.assertNotIn(secret, everything)
         self.assertIn("--password **REDACTED**", files["crontab.txt"])
+        self.assertIn("-a prod -c **REDACTED** -n", files["crontab.txt"])
+        # Also without the logs
+        _, files = self.bundle(logs=False)
+        self.assertNotIn(PASSWORD, files["crontab.txt"])
 
     def test_the_jobs(self):
         from sqlalchemy import update

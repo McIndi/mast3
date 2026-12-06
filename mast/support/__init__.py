@@ -113,9 +113,15 @@ _SECRETS = [
                r"(?!(?:true|false|null|none)\b)(\"[^\"\n]*\""
                r"|'[^'\n]*'|(?:basic|bearer|token)[ \t]+\S+"
                r"|[^\s,;&\"'}<]+)"),
-    # An option of a command line: --password x, --api-token=x
-    re.compile(r"(?i)(--?[\w-]*(?:password|passwd|passphrase|secret|token)"
-               r"[\w-]*(?:=|[ \t]+))([^\s-]\S*)"),
+    # An option of a command line, with its whole value as a shell
+    # reads it ("a b", 'a b', a\ b): --password x, --api-token=x, and
+    # the credentials of an appliance, -c user:password or
+    # --credentials user:password (or their XOR form). -c is also the
+    # command of mast schedules add: that is redacted too
+    re.compile(r"(?i)((?<!\S)(?:--?[\w-]*(?:password|passwd|passphrase"
+               r"|secret|token|credentials?)[\w-]*|-c)(?:=|[ \t]+))"
+               r"((?:\"(?:[^\"\\\n]|\\.)*\"?|'[^'\n]*'?|\\.|[^\s\"'\\-])"
+               r"(?:\"(?:[^\"\\\n]|\\.)*\"?|'[^'\n]*'?|\\.|[^\s\"'\\])*)"),
     # A password in XML: <password>x</password>, <dp:Password>
     re.compile(r"(?i)(<(?:[\w-]+:)?(?:password|passphrase|secret)\b[^>]*>)"
                r"[^<]*"),
