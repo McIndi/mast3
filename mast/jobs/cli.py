@@ -556,5 +556,7 @@ def prune(params: Prune):
         "status_hourly_days": "hourly status",
         "status_daily_days": "daily status",
         "crypto_snapshots_days": "crypto inventory snapshots"}
+    # A rule of a plugin (Manifest.retention) is shown by its name
     return Table(("What", "Would delete" if params.dry_run else "Deleted"),
-                 [(what[rule], count) for rule, count in counts.items()])
+                 [(what.get(rule, rule), count)
+                  for rule, count in counts.items()])

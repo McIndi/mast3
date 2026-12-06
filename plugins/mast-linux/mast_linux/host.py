@@ -16,8 +16,9 @@ checks the host key as core says (`mast.trust.host_key_policy`: a
 pinned key must match, and with a stored credential an unpinned key is
 refused). `Host.run` runs one of `OPERATIONS`, and `Host.run_on` one of
 `PATH_OPERATIONS` on one path that `checked_path` accepts (absolute,
-under a permitted root, quoted), and nothing else: there is no way to
-give it a command line. Before each connection and each
+under a permitted root, quoted), and `Host.exchange` the operations of
+the root helper (`mast_linux.privileged`), and nothing else: there is
+no way to give it a command line. Before each connection and each
 operation the request guard of the job is asked (`mast.cli.checkpoint`),
 so that a job that was cancelled or revoked sends nothing more.
 """
@@ -27,7 +28,8 @@ import shlex
 
 from mast.cli import checkpoint
 
-__all__ = ["OPERATIONS", "PATH_OPERATIONS", "BATCH_OPERATIONS", "Host", "connect", "load_key",
+__all__ = ["OPERATIONS", "PATH_OPERATIONS", "BATCH_OPERATIONS", "TESTS", "Host",
+           "connect", "load_key",
            "HostError", "checked_path", "MISSING_TOOL"]
 
 # The only things that the plugin runs on a host
@@ -46,6 +48,19 @@ OPERATIONS = {
     "privileges": "id -u; id -Gn; for f in /etc/passwd /etc/shadow "
                   "/etc/sudoers /etc/sudoers.d; do test -w $f && "
                   "echo writable $f; done; true",
+    # The users and groups (mast_linux.inventory): no privilege, and no
+    # password (/etc/shadow is read by the root helper, as a summary)
+    "passwd": "getent passwd",
+    "group": "getent group",
+    # The interfaces and /etc/hosts (mast_linux.netconf)
+    "interfaces": "ip -o link show",
+    "hosts": "cat /etc/hosts",
+    # The root helper (mast_linux.privileged), with no sudo: its version
+    # (the script is readable) and the users that its sudoers rule
+    # names (/etc/mast-helper.conf)
+    "helper": "test -x /usr/local/libexec/mast-helper && sed -n "
+              "'s/^VERSION=/version /p' /usr/local/libexec/mast-helper; "
+              "grep '^user ' /etc/mast-helper.conf 2>/dev/null; true",
     # The network (mast_linux.network): the machine (the byte order of
     # /proc/net), the addresses and the main routing tables if `ip` is
     # there (iproute2 and BusyBox print these alike), then the sockets.
@@ -135,6 +150,26 @@ done
 }
 
 
+# The tests that a host makes of the network (`Host.run_test`), with no
+# privilege: $1 the remote host (letters, digits, . - : _ only), $2 the
+# port or the count, $3 the seconds
+TESTS = {
+    "tcp": r"""
+h=$1; p=$2; t=$3
+if command -v nc >/dev/null 2>&1; then
+    nc -z -w "$t" "$h" "$p" && echo "open (nc)"
+elif command -v bash >/dev/null 2>&1; then
+    timeout "$t" bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$h" "$p" && echo "open (bash)"
+else
+    echo "no nc and no bash"; exit 4
+fi
+""",
+    "ping": r"""
+ping -c "$2" -W 2 "$1" 2>&1
+""",
+}
+
+
 def checked_path(path, roots):
     """
     _function_: `mast_linux.host.checked_path(path, roots)`
@@ -205,10 +240,14 @@ class Host(object):
     call `close`.
     """
 
-    def __init__(self, name, client, timeout):
+    def __init__(self, name, client, timeout, username=None):
         self.name = name
         self.client = client
         self.timeout = timeout
+        # The user that logged in, and what the root helper said of it
+        # (mast_linux.privileged)
+        self.username = username
+        self.helper_state = None
 
     def run(self, operation):
         """
@@ -283,6 +322,47 @@ class Host(object):
                 self.name, operation, exc)) from None
         return status, out
 
+    def run_test(self, test, remote, number, seconds):
+        """
+        _method_: `mast_linux.host.Host.run_test(self, test, remote,
+        number, seconds)`
+
+        Run the network test `test` (a key of `TESTS`) towards `remote`
+        (a host name or an address that the caller checked). Returns
+        `(status, output)`.
+        """
+        command = "sh -c {} sh {} {} {}".format(
+            shlex.quote(TESTS[test]), shlex.quote(str(remote)),
+            shlex.quote(str(int(number))), shlex.quote(str(int(seconds))))
+        status, out, err = self.exchange(command,
+                                         timeout=max(30, int(seconds) + 20))
+        return status, (out + err).decode("utf-8", "replace")
+
+    def exchange(self, command, data=None, timeout=None):
+        """
+        _method_: `mast_linux.host.Host.exchange(self, command,
+        data=None, timeout=None)`
+
+        Run `command`, which a module of the plugin made from a fixed
+        script and quoted arguments (`mast_linux.privileged`), with
+        `data` (bytes) on its input. Returns `(status, stdout, stderr)`,
+        all output as bytes.
+        """
+        checkpoint()
+        stdin, stdout, stderr = self.client.exec_command(
+            command, timeout=timeout or self.timeout)
+        try:
+            if data is not None:
+                stdin.write(data)
+            stdin.channel.shutdown_write()
+            out = stdout.read()
+            err = stderr.read()
+            status = stdout.channel.recv_exit_status()
+        except OSError as exc:
+            raise HostError("{}: did not end: {}".format(
+                self.name, exc)) from None
+        return status, out, err
+
     def close(self):
         self.client.close()
 
@@ -334,4 +414,5 @@ def connect(target, username, password=None, identity=None, warn=None,
     except BaseException:
         client.close()
         raise
-    return Host(target.name, client, int(target.attr("command_timeout", 30)))
+    return Host(target.name, client, int(target.attr("command_timeout", 30)),
+                username=username)

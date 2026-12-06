@@ -6,8 +6,9 @@
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
-A Linux host for the integration tests of the Linux plugin: an Alpine
-container with OpenSSH and NGINX (`linux/Containerfile`), all open
+A Linux host for the integration tests of the Linux plugin: by default
+an Alpine container with OpenSSH and NGINX (`linux/Containerfile`), or
+an Ubuntu or Rocky Linux one for the root helper (`FAMILIES`), all open
 source, built and started with podman or docker
 (`MAST_TEST_CONTAINER_RUNTIME`, as for DataPower).
 
@@ -27,27 +28,34 @@ import uuid
 from mast.testsuite.integration.runtime import (
     ContainerUnavailable, find_runtime)
 
-__all__ = ["LinuxContainer", "PASSWORD", "USERNAME"]
+__all__ = ["LinuxContainer", "PASSWORD", "USERNAME", "FAMILIES"]
 
 USERNAME = "mast"
 PASSWORD = "Lab-Linux-2026x"
 _HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linux")
 
 
-def _image_tag():
-    digest = hashlib.sha256()
+# The Containerfile of each family of distributions (L2): Alpine, with
+# NGINX for the crypto tests, and Ubuntu and Rocky for the root helper
+FAMILIES = {"alpine": "Containerfile", "ubuntu": "Containerfile.ubuntu",
+            "rocky": "Containerfile.rocky"}
+
+
+def _image_tag(family="alpine"):
+    digest = hashlib.sha256(family.encode())
     for name in sorted(os.listdir(_HERE)):
         with open(os.path.join(_HERE, name), "rb") as handle:
             digest.update(name.encode() + b"\0" + handle.read())
-    return "mast-test-linux:" + digest.hexdigest()[:12]
+    return "mast-test-linux-{}:{}".format(family, digest.hexdigest()[:12])
 
 
 class LinuxContainer(object):
     """One running Linux host. Use `start()` and `stop()`."""
 
-    def __init__(self):
+    def __init__(self, family="alpine"):
         self.runtime = find_runtime()
-        self.image = _image_tag()
+        self.family = family
+        self.image = _image_tag(family)
         self.name = "mast-test-linux-" + uuid.uuid4().hex[:8]
         self.ssh_port = self.tls_port = None
 
@@ -64,14 +72,18 @@ class LinuxContainer(object):
     def start(self):
         if self._run("image", "exists", self.image,
                      check=False).returncode != 0:
-            self._run("build", "-q", "-t", self.image, _HERE)
-        self._run("run", "-d", "--name", self.name,
+            self._run("build", "-q", "-t", self.image, "-f",
+                      os.path.join(_HERE, FAMILIES[self.family]), _HERE)
+        # NET_ADMIN: the helper changes addresses, routes and nftables
+        # in the network namespace of the container
+        self._run("run", "-d", "--name", self.name, "--cap-add", "NET_ADMIN",
                   "-e", "MAST_PASSWORD=" + PASSWORD,
                   "-p", "127.0.0.1::2222", "-p", "127.0.0.1::8443",
                   self.image)
         try:
             self.ssh_port = self._port(2222)
-            self.tls_port = self._port(8443)
+            if self.family == "alpine":
+                self.tls_port = self._port(8443)
             self._wait_for_ssh()
         except Exception:
             self.stop()

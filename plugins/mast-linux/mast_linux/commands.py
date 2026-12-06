@@ -15,15 +15,15 @@ from mast import registry
 from mast.cli import Cli, Option, Params, Table, say
 from mast.cli.results import current_identity
 from mast_linux import host as hosts
-from mast_linux import status
+from mast_linux import privileged, status
 from mast_linux.terminal import Terminal
 
 __all__ = ["cli", "LinuxParams", "get_status", "get_network",
            "check_credentials", "collect_crypto", "terminal"]
 
 cli = Cli(
-    description="Linux hosts: their status, the test of a credential and "
-                "the crypto inventory, over SSH, with fixed operations.",
+    description="Linux hosts over SSH: their status, index and crypto "
+                "inventory, and changes through the root helper of MAST.",
     provider="linux", targets=("linux",), prog="mast linux")
 
 
@@ -145,7 +145,8 @@ def get_network(params: LinuxParams):
 @cli.command("check-credentials", effect="read", exclusive=False)
 def check_credentials(params: LinuxParams):
     """Whether the credential logs in to each host over SSH, and
-    whether its user can change the host: it is root, it is in a group
+    whether the root helper of MAST is installed for its user (read with
+    no sudo), and whether its user can change the host: it is root, it is in a group
     whose members can become root (wheel, sudo, admin, docker, lxd,
     incus-admin, disk), or it can write /etc/passwd, /etc/shadow or
     /etc/sudoers. It runs nothing that changes the host, and no sudo
@@ -160,17 +161,32 @@ def check_credentials(params: LinuxParams):
                                warn=say) as host:
                 release = status.os_release(host.run("os-release"))
                 can_change, why = status.privileges(host.run("privileges"))
+                helper = privileged.state(host)
             if can_change:
                 say("{}: {} can change the host: {}".format(
                     target.name, username, why))
             rows.append([target.name, "yes",
                          {True: "yes", False: "no"}.get(can_change,
                                                         "unknown"),
+                         _helper_cell(helper, username),
                          release.get("PRETTY_NAME") or "", ""])
         except Exception as exc:
-            rows.append([target.name, "no", "unknown", "", _problem(exc)])
-    return _Rows(("target", "works", "can change", "firmware", "problem"),
-                 rows)
+            rows.append([target.name, "no", "unknown", "", "",
+                         _problem(exc)])
+    return _Rows(("target", "works", "can change", "helper", "firmware",
+                  "problem"), rows)
+
+
+def _helper_cell(found, username):
+    """What check-credentials says of the root helper of a host."""
+    if found["version"] is None:
+        return "not installed"
+    if username not in found["users"]:
+        return "not for {}".format(username)
+    if privileged.VERSION and found["version"] < privileged.VERSION:
+        return "version {}: install-helper updates it".format(
+            found["version"])
+    return "version {}".format(found["version"])
 
 
 @cli.command("collect-crypto", effect="read", group="inventory",
@@ -225,3 +241,12 @@ lines and the answers of the hosts. The web server records it; it
 cannot be run as a command."""
     raise RuntimeError("linux.terminal is the record of a session of the "
                        "Terminal page; only the web server runs it.")
+
+
+# The commands of the other modules, in the order of the help
+from mast_linux import files  # noqa: E402,F401
+from mast_linux import accounts  # noqa: E402,F401
+from mast_linux import services  # noqa: E402,F401
+from mast_linux import backups  # noqa: E402,F401
+from mast_linux import netconf  # noqa: E402,F401
+from mast_linux import index  # noqa: E402,F401

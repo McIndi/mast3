@@ -25,9 +25,19 @@ CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
     SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
-    Endpoint, Group, Kind, Manifest, Metric, Monitor)
+    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor)
 
 __all__ = ["manifest", "LINUX", "GROUPS", "MONITOR"]
+
+# The default of file_deny (mast_linux.privileged.DEFAULT_DENY)
+FILE_DENY = "\n".join((
+    "/root",
+    "/home/*/.ssh/id_*",
+    "/etc/ssl/private",
+    "/etc/pki/tls/private",
+    "/etc/letsencrypt/archive",
+    "/etc/letsencrypt/keys",
+))
 
 LINUX = Kind(
     "linux", "Linux host",
@@ -63,22 +73,89 @@ LINUX = Kind(
                        "address, then the SNI name if the server needs "
                        "one (web1.example.com:443 shop.example.com). "
                        "MAST connects to each, as a client."),
+        # The root helper (mast_linux.privileged) and what it may touch
+        Attribute("file_deny", "text", default=FILE_DENY,
+                  help="The paths that the file commands never read or "
+                       "write, one shell pattern per line (* matches any "
+                       "text, / too); a directory covers what is under "
+                       "it. The root helper also has its own list (the "
+                       "sudoers files, /etc/shadow, the host keys of SSH) "
+                       "and the deny lines of /etc/mast-helper.conf."),
+        Attribute("backup_paths", "text", default="/etc",
+                  help="What mast linux backup saves: absolute paths, one "
+                       "per line, read through the root helper. A path of "
+                       "file_deny is left out."),
+        Attribute("confirm_seconds", "int", default=60,
+                  help="A change to the network or the firewall is undone "
+                       "after this many seconds unless MAST can log in "
+                       "again and confirm it."),
+        # The rules of the host index (mast_linux.index)
+        Attribute("admin_groups", "text", default="",
+                  help="The groups whose members may be in a sudo or "
+                       "wheel group, one per line. Empty: the rule "
+                       "linux.unexpected-admin is off."),
+        Attribute("pinned_packages", "text", default="",
+                  help="Packages that every host of a fleet must run at "
+                       "the same version, one per line."),
     ),
     endpoints=(Endpoint("ssh", "ssh", "ssh_port", "SSH"),),
     terminal="mast_linux.terminal:LinuxShell")
 
-# Every command of the plugin only reads, but the terminal (a change: it
-# needs w)
+# A path of the plugin's commands, on every host
+def _all(path, allow):
+    return {"path": "mast/linux/" + path, "allow": list(allow),
+            "scope": {"all": True}}
+
+
+# The reads that can show the content of any file of a host (L3 of
+# docs/design/mast-4.x-linux.md): not for linux-reader
+FILE_READS = ("get-file", "get-directory", "fetch-logs", "backup",
+              "get-diag-info")
+
+FILE_CHANGES = ("set-file", "copy-file", "del-file", "create-dir", "restore",
+                "predeploy", "deploy", "postdeploy")
+ACCOUNT_CHANGES = ("add-user", "del-user", "lock-user", "unlock-user",
+                   "change-password", "force-change-password", "set-shell",
+                   "add-authorized-key", "del-authorized-key", "add-group",
+                   "del-group", "add-group-member", "del-group-member",
+                   "set-user-groups")
+PACKAGE_CHANGES = ("install-package", "remove-package", "update-package",
+                   "apply-updates", "start-service", "stop-service",
+                   "restart-service", "enable-service", "disable-service")
+NETWORK_CHANGES = ("add-address", "del-address", "add-route", "del-route",
+                   "add-hosts-entry", "del-hosts-entry", "flush-dns-cache",
+                   "allow-port", "del-firewall-rule", "enable-firewall",
+                   "disable-firewall")
+
 GROUPS = (
     Group("linux-reader",
-          "Run the Linux commands that only read, on every host.",
-          ({"path": "mast/linux/*", "allow": ["r", "x"],
-            "scope": {"all": True}},) + SEE_ALL),
+          "Run the Linux commands that only read, on every host, but those "
+          "that show the content of files (get-file, get-directory, "
+          "fetch-logs, backup, get-diag-info).",
+          (_all("*", "rx"),) + tuple(
+              {"path": "mast/linux/" + name, "deny": ["x"], "scope": None}
+              for name in FILE_READS) + SEE_ALL),
+    Group("linux-files",
+          "Read and change the files of every host (but those of the deny "
+          "list), back them up and restore them, and deploy.",
+          tuple(_all(name, "rx") for name in FILE_READS) +
+          tuple(_all(name, "rwx") for name in FILE_CHANGES) + SEE_ALL),
+    Group("linux-accounts",
+          "Change the users, groups and SSH keys of every host.",
+          tuple(_all(name, "rwx") for name in ACCOUNT_CHANGES) + SEE_ALL),
+    Group("linux-packages",
+          "Install, remove and update the packages of every host, and "
+          "start, stop and enable its services.",
+          tuple(_all(name, "rwx") for name in PACKAGE_CHANGES) + SEE_ALL),
+    Group("linux-network",
+          "Change the addresses, routes, /etc/hosts and firewall of every "
+          "host.",
+          tuple(_all(name, "rwx") for name in NETWORK_CHANGES) + SEE_ALL),
     Group("linux-operator",
-          "Open a terminal on every host (the Terminal page): a shell "
-          "that can change anything.",
-          ({"path": "mast/linux/terminal", "allow": ["r", "w", "x"],
-            "scope": {"all": True}},) + SEE_ALL),
+          "Run every Linux command on every host, the changes too, and "
+          "open a terminal on it (the Terminal page): a shell that can "
+          "change anything.",
+          (_all("*", "rwx"),) + SEE_ALL),
 )
 
 # The status of a host, for the status monitoring of core
@@ -86,6 +163,8 @@ GROUPS = (
 MONITOR = Monitor(
     kinds=("linux",),
     read="mast_linux.monitor:read",
+    # The index of the host on its Targets page
+    panel="mast_linux.index_page:panel",
     metrics=(
         Metric("load_per_cpu", "Load per CPU", rollup="avg",
                warn=1.0, critical=2.0),
@@ -110,7 +189,17 @@ manifest = Manifest(
     commands="mast_linux.commands:cli",
     kinds=(LINUX,),
     groups=GROUPS,
+    # The host index (mast_linux.index, mast_linux.models.TABLES). It
+    # needs only targets.id of core
+    migrations=Migrations(
+        "mast_linux:migrations",
+        tables=("linux_index_snapshots", "linux_index_users",
+                "linux_index_groups", "linux_index_packages",
+                "linux_index_services"),
+        head="0001", core="0001"),
+    retention="mast_linux.index:prune",
     rule_packs=("mast_linux.rules",),
+    pages=("mast_linux.index_page:page",),
     tests="mast_linux.tests",
     collectors=(Collector("linux.files", ("linux",), "linux.collect-crypto",
                           ports="mast_linux.crypto:ports"),),

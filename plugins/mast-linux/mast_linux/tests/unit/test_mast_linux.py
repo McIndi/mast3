@@ -57,6 +57,22 @@ OUTPUTS = {
     # The user of the fake server is not root, in no admin group, and
     # can write no system file
     hosts.OPERATIONS["privileges"]: "1000\nops users\n",
+    # The root helper is not installed on the fake server
+    hosts.OPERATIONS["helper"]: "",
+    "getent passwd": "root:x:0:0:root:/root:/bin/bash\n"
+                     "ops:x:1000:1000:Ops:/home/ops:/bin/bash\n"
+                     "web:x:1001:1001::/srv/web:/sbin/nologin\n",
+    "getent group": "root:x:0:\nwheel:x:10:ops\nops:x:1000:\n"
+                    "web:x:1001:ops\n",
+    "ip -o link show": (
+        "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state "
+        "UNKNOWN mode DEFAULT group default qlen 1000\\    link/loopback "
+        "00:00:00:00:00:00 brd 00:00:00:00:00:00\n"
+        "2: eth0@if7: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc "
+        "noqueue state UP mode DEFAULT group default \\    link/ether "
+        "52:54:00:12:34:56 brd ff:ff:ff:ff:ff:ff\n"),
+    "cat /etc/hosts": "# The hosts\n127.0.0.1 localhost\n"
+                      "10.0.0.9 db1 db1.lab # the database\n",
     hosts.OPERATIONS["network"]: (
         "#arch\nx86_64\n#addr\n"
         "2: eth0    inet 10.0.0.5/24 brd 10.0.0.255 scope global eth0\n"
@@ -340,8 +356,12 @@ class TestCommands(LinuxCase):
         self.pin()
         result = commands.check_credentials(targets=["web1"],
                                             credentials=["ops:secret"])
-        self.assertEqual(result.rows[0][:3], ["web1", "yes", "no"])
+        self.assertEqual(result.rows[0][:4],
+                         ["web1", "yes", "no", "not installed"])
         self.assertIn(hosts.OPERATIONS["privileges"], self.server.commands)
+        # Whether the helper is there is read with no sudo
+        self.assertIn(hosts.OPERATIONS["helper"], self.server.commands)
+        self.assertFalse([c for c in self.server.commands if "sudo -" in c])
         self.assertNotIn("sudo -", hosts.OPERATIONS["privileges"])
 
     def test_a_wrong_password_is_a_failure(self):
@@ -349,7 +369,7 @@ class TestCommands(LinuxCase):
         result = commands.check_credentials(targets=["web1"],
                                             credentials=["ops:wrong"])
         self.assertEqual(result.rows[0][:3], ["web1", "no", "unknown"])
-        self.assertIn("Authentication", result.rows[0][4])
+        self.assertIn("Authentication", result.rows[0][-1])
         self.assertEqual(result.outcome, jobs.FAILED)
 
     def test_a_host_key_that_is_not_the_pin(self):
@@ -358,14 +378,14 @@ class TestCommands(LinuxCase):
         result = commands.check_credentials(targets=["web1"],
                                             credentials=["ops:secret"])
         self.assertEqual(result.rows[0][1], "no")
-        self.assertIn("HostKeyMismatch", result.rows[0][4])
+        self.assertIn("HostKeyMismatch", result.rows[0][-1])
         self.assertEqual(self.server.logins, [])
 
     def test_a_stored_credential_needs_a_pin(self):
         with stored_credential("deploy"):
             result = commands.check_credentials(
                 targets=["web1"], credentials=["ops:secret"])
-        self.assertIn("NotPinned", result.rows[0][4])
+        self.assertIn("NotPinned", result.rows[0][-1])
         self.assertEqual(self.server.logins, [])
 
     def test_a_key_in_memory(self):

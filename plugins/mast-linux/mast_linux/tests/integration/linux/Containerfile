@@ -1,9 +1,16 @@
 # The Linux host of the integration tests of the Linux plugin (step 10
-# of docs/design/mast-4.0.md): OpenSSH and NGINX, open source. The tests
-# write the certificates, keys and NGINX configuration into it.
+# of docs/design/mast-4.0.md, and docs/design/mast-4.x-linux.md): OpenSSH
+# and NGINX, open source. The tests write the certificates, keys and
+# NGINX configuration into it. `admin` may use sudo with its password,
+# to install the root helper of MAST; `mast` has no privilege.
 FROM docker.io/library/alpine:3.22
-RUN apk add --no-cache openssh-server openssl nginx findutils \
+RUN apk add --no-cache openssh-server openssl nginx findutils sudo \
+        iproute2 nftables \
     && adduser -D -s /bin/sh mast \
+    && adduser -D -s /bin/sh admin \
+    && addgroup admin wheel \
+    && echo '%wheel ALL=(ALL) ALL' > /etc/sudoers.d/wheel \
+    && chmod 0440 /etc/sudoers.d/wheel \
     && mkdir -p /run/nginx /etc/nginx/tls \
     && rm -f /etc/nginx/http.d/default.conf
 COPY start.sh /start.sh

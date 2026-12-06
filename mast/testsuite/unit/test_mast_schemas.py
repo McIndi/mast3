@@ -102,12 +102,20 @@ class SchemaCase(SqliteCase):
         db.configure(None)
         with self.plain().begin() as connection:
             # The tables of the plugins that it did not have (all but
-            # DataPower's, which it takes over)
-            for provider, found in schemas.plugin_migrations().items():
-                if provider not in schemas._TAKE_OVER:
-                    for name in found.tables:
-                        connection.execute(text(
-                            "DROP TABLE IF EXISTS {}".format(name)))
+            # DataPower's, which it takes over). Dropped by SQLAlchemy,
+            # which drops a table that has foreign keys to another first
+            names = [name
+                     for provider, found in schemas.plugin_migrations().items()
+                     if provider not in schemas._TAKE_OVER
+                     for name in found.tables]
+            present = [name for name in names
+                       if inspect(connection).has_table(name)]
+            dropped = MetaData()
+            # It reflects the tables they refer to too (targets), which
+            # stay
+            dropped.reflect(connection, only=present)
+            dropped.drop_all(connection, tables=[
+                dropped.tables[name] for name in present])
             for name in inspect(connection).get_table_names():
                 if name.startswith("mast_schema_"):
                     connection.execute(text("DROP TABLE {}".format(name)))

@@ -1,0 +1,17 @@
+# The Linux host of the integration tests of the root helper on the RHEL
+# family (docs/design/mast-4.x-linux.md, L2): Rocky Linux with OpenSSH,
+# sudo, iproute and nftables. `admin` is in wheel, which may use sudo
+# with its password, to install the helper; `mast` has no privilege.
+# There is no init.
+FROM quay.io/rockylinux/rockylinux:9
+RUN dnf install -y --setopt=install_weak_deps=False \
+        openssh-server sudo iproute nftables openssl passwd findutils \
+        procps-ng \
+    && dnf clean all \
+    && useradd -m -s /bin/sh mast \
+    && useradd -m -s /bin/sh -G wheel admin \
+    && mkdir -p /run/sshd /etc/ssh/sshd_config.d
+COPY start.sh /start.sh
+RUN chmod 0755 /start.sh
+EXPOSE 2222
+CMD ["/start.sh"]
