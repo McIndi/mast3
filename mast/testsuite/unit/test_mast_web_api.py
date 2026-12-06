@@ -307,9 +307,13 @@ class TestPages(ApiCase):
         self.assertEqual(sidebar.count('aria-current="page"'), 1)
         # Admin is a section, open on one of its pages; a box finds a link
         self.assertIn('data-nav-search', sidebar)
-        # Each plugin with pages has a section of its own
-        plugin = sidebar[sidebar.index('data-nav-group="datapower"'):]
-        self.assertIn('href="/datapower"', plugin[:plugin.index("</details>")])
+        # Each plugin with pages has a section of its own (a bundle may
+        # have no DataPower)
+        from mast import plugins
+        if "datapower" in plugins.manifests():
+            plugin = sidebar[sidebar.index('data-nav-group="datapower"'):]
+            self.assertIn('href="/datapower"',
+                          plugin[:plugin.index("</details>")])
         admin = sidebar[sidebar.index('data-nav-group="admin"'):]
         self.assertTrue(admin.split(">", 2)[1].strip().startswith(
             "<details open"), admin[:200])
