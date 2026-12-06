@@ -1078,9 +1078,10 @@ class TestCryptoPage(WebCase):
             "dp1": "collector", "port1": "-"}}, client=self.as_role("admin"))
         self.assertEqual(answer.status_code, 200, answer.get_json())
         from mast.jobs import schedules
+        # Every endpoint was chosen: the schedule names none, so one that
+        # is added later is read too
         self.assertEqual(
-            schedules.get("crypto-inventory-endpoints").params["targets"],
-            ["port1"])
+            schedules.get("crypto-inventory-endpoints").params["targets"], [])
 
     def test_each_target_is_read_with_its_own_credential(self):
         # dp2 has a second credential, bound to it only (as a fleet of

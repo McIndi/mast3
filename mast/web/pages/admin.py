@@ -288,7 +288,9 @@ def _new_token(user):
     if flask.g.get("mast_by_token"):
         return _error(403, "A token cannot make a token: make it in the "
                            "web UI, logged in.")
-    body = flask.request.get_json(silent=True) or {}
+    body = flask.request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return _error(422, "Send a JSON object.")
     name = str(body.get("name") or "").strip()
     if not name:
         return _error(422, "Say what the token is for (name).")
@@ -326,7 +328,9 @@ def issue_token():
     Exposed at: `/api/v1/tokens` via POST
     """
     _authorize("issue-token")
-    body = flask.request.get_json(silent=True) or {}
+    body = flask.request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return _error(422, "Send a JSON object.")
     return _new_token(str(body.get("user") or "").strip())
 
 

@@ -318,6 +318,10 @@ def _targets_of(row):
     params = row.params or {}
     if params.get("targets") or params.get("appliances"):
         return list(params.get("targets") or params.get("appliances"))
+    if row.command == ENDPOINT_COMMAND:
+        from mast import registry
+        return [t.name for t in registry.list_targets()
+                if t.kind == "endpoint"]
     from .inventory import Inventory
     try:
         return list(Inventory(**params).targets)
@@ -1067,11 +1071,16 @@ def schedule():
     try:
         for credential, targets in groups.items():
             if credential == NO_CREDENTIAL:
-                # The targets that need no credential (endpoints): those
-                # chosen, by name
+                # The targets that need no credential (endpoints): every
+                # one of the day when all are chosen (so that one added
+                # later is read too), else those chosen, by name
+                every = {t.name for t in _names().values()
+                         if t.kind == "endpoint"}
+                params = {} if every <= set(targets) else {
+                    "targets": targets}
                 made.append(_set_schedule(
-                    SCHEDULE + "-endpoints", {"targets": targets},
-                    cron_text, who, ENDPOINT_COMMAND))
+                    SCHEDULE + "-endpoints", params, cron_text, who,
+                    ENDPOINT_COMMAND))
                 continue
             params = {"credential": credential}
             name = SCHEDULE
@@ -1124,7 +1133,8 @@ def _set_schedule(name, params, cron_text, who, command=COMMAND):
                         "bound to, for the Crypto page".format(
                             params["credential"]) if params.get("credential")
             else "The crypto inventory of the endpoints {}, for the Crypto "
-                 "page".format(", ".join(params.get("targets") or ())))
+                 "page".format(", ".join(params.get("targets") or ())
+                               or "(every endpoint target)"))
     return schedules.update(name, principal=who, cron_text=cron_text,
                             params=params, enabled=True)
 

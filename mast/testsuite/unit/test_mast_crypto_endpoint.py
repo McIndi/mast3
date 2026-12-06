@@ -151,6 +151,10 @@ class TestCollector(EndpointCase):
         self.assertFalse(snapshot.ok)
         self.assertIn("ConnectionRefusedError", snapshot.error)
 
+    def test_with_no_targets_it_reads_every_endpoint(self):
+        result = endpoint.collect_endpoint()
+        self.assertEqual(result.outcomes(), [True])
+
     def test_the_inventory_reads_it_without_a_credential(self):
         result = inventory.inventory(targets=["port1"])
         self.assertEqual(result.outcomes(), [True])

@@ -153,8 +153,10 @@ def collect(target, timeout=10):
 
 class CollectEndpoint(Params):
     targets: list[str] = Option(
-        ..., short="a", target=True,
-        help="The registered endpoint targets (or fleets of them) to read.")
+        default_factory=list, short="a", target=True,
+        help="The registered endpoint targets (or fleets of them) to read. "
+             "The default is every endpoint target, as they are when it "
+             "runs (a daily schedule reads one added later too).")
     timeout: int = Option(10, help="The seconds to wait for each handshake.")
 
     @field_validator("timeout")
@@ -181,7 +183,11 @@ endpoint target. The group checks need Python 3.15."""
     from mast.jobs.runner import current_job
     job_id = current_job()
     rows = []
-    for target in registry.resolve(params.targets):
+    found = registry.resolve(params.targets) if params.targets else [
+        t for t in registry.list_targets() if t.kind == "endpoint"]
+    if not found:
+        say("There is no endpoint target to read.")
+    for target in found:
         if target.kind != "endpoint":
             rows.append([target.name, "", "", "", "",
                          "not an endpoint target ({})".format(target.kind)])
