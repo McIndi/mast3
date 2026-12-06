@@ -9,7 +9,7 @@
 """
 _module_: `mast_linux.index_page`
 
-The Linux index page (`/linux-index`): the views of the plugin
+The Linux hosts page (`/linux-index`): the views of the plugin
 (`mast_linux.views`) for every Linux host that the user sees, or for the
 hosts and fleets of `?targets=`. They are the same views as on the page
 of each host and of each fleet; each lists every row first. Nothing logs
@@ -45,7 +45,7 @@ def index_page():
     """
     _function_: `mast_linux.index_page.index_page()`
 
-    The Linux index page: the views of the plugin for every host that the
+    The Linux hosts page: the views of the plugin for every host that the
     user sees, or for `?targets=` (hosts and fleets). `?view=packages`
     opens a view and `?q=` searches it; the address of the old searches
     (`?record=packages&q=openssl`) still works.
@@ -64,9 +64,9 @@ def index_page():
     targets = [n for value in args.getlist("targets")
                for n in value.replace(",", " ").split()]
     return flask.render_template(
-        "views_page.html", provider="linux", title="Linux index",
+        "views_page.html", provider="linux", title="Linux hosts",
         help=HELP, targets=targets, path="/linux-index", kinds="linux")
 
 
-page = Page(name="linux-index", title="Linux index", order=22,
+page = Page(name="linux-index", title="Linux hosts", order=22,
             requires=_COMMANDS, blueprint=blueprint)

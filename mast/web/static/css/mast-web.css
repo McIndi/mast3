@@ -4,7 +4,10 @@
    static/js/components.js) are styled in the first part; plugins use the
    same classes. */
 
-/* Density: a smaller body text, so that tables show more rows */
+/* The text a little larger than the browser's 16px root: every size
+   below is in rem, so all of it grows together. The body text is still
+   smaller than the root, so that tables show more rows */
+html { font-size: 106.25%; }
 :root {
     --bs-body-font-size: 0.875rem;
     --mast-topbar-height: 3rem;
@@ -158,7 +161,7 @@ th[aria-sort="descending"] > .mast-sort::after { content: " \25BC"; font-size: 0
 .mast-health-unknown { background-color: var(--bs-secondary); color: #fff; }
 .mast-spark { width: 120px; height: 28px; display: block; }
 .mast-chart { width: 320px; height: 120px; display: block; }
-.mast-chart text { font-size: 9px; fill: currentColor; opacity: 0.7; }
+.mast-chart text { font-size: 10px; fill: currentColor; opacity: 0.7; }
 .mast-section-title { margin-top: 1.5rem; font-weight: 600; }
 
 /* A drawer (the drawer macro): the editor of a row, next to its table.
@@ -245,7 +248,7 @@ a.mast-stat:hover { background-color: var(--bs-tertiary-bg); }
 .mast-fleet-figure:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
 .mast-fleet-plot { position: relative; }
 .mast-fleet-chart { width: 100%; height: auto; display: block; touch-action: none; }
-.mast-fleet-chart text { font-size: 9px; fill: currentColor; opacity: 0.7; }
+.mast-fleet-chart text { font-size: 10px; fill: currentColor; opacity: 0.7; }
 .mast-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 .mast-legend li, .mast-chart-tip-row { display: flex; align-items: center; gap: 0.35rem; }
 .mast-chart-tip {

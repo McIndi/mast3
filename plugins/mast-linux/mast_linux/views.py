@@ -13,7 +13,7 @@ The views of the Linux plugin in the web UI (`mast.plugins.View`): the
 users, groups, packages, services, ports, firewall, findings and changes
 of the newest index snapshot of each host, with the commands that change
 them next to them. Core shows each one on the page of a host, of a fleet
-and on the Linux index page (`mast.web.views`); it gives each function
+and on the Linux hosts page (`mast.web.views`); it gives each function
 only the hosts whose rows the user may see. Nothing logs in to a host.
 
 `VIEWS` and `ACTIONS` are the `Manifest.views` and `Manifest.actions` of

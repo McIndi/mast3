@@ -26,7 +26,7 @@
         </div>
     {% endcall %}
     {% call ui.tab_panel("parameters", help="The options that the job ran with. A secret option is stored encrypted, is never shown, and is removed when the job finishes.") %}
-        <table class="table table-sm small mast-params"><tbody data-params></tbody></table>
+        {{ ui.table(["Option", "Value"], body="data-params", empty="", classes="small mast-params") }}
     {% endcall %}
     {% call ui.tab_panel("children", help="The jobs that this job started, one for each part of its work (a target, a step). Each has its own result.") %}
         <ul class="list-group list-group-flush small" data-children></ul>

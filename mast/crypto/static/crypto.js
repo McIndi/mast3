@@ -207,14 +207,19 @@ function showRunForm(answer) {
     const before = Object.fromEntries([...body.querySelectorAll("select")].map((s) => [s.name, s.value]));
     const unbound = [];
     body.replaceChildren(...[...answer.appliances].sort((a, b) => a.name.localeCompare(b.name)).map((target) => {
-        const names = target.credentials || [];
-        if (!names.length) unbound.push(target.name);
+        // A target whose collector needs no credential (an endpoint) is
+        // read as a client: "-"
+        const free = target.needs_credential === false;
+        const names = free ? [] : target.credentials || [];
+        if (!free && !names.length) unbound.push(target.name);
         const chosen = Object.prototype.hasOwnProperty.call(before, target.name)
             ? before[target.name] : (target.credential || "");
+        const choices = free ? [el("option", {value: "-", selected: chosen === "-"}, "Read it (needs no credential)")]
+            : names.map((name) => el("option", {value: name, selected: name === chosen}, name));
         const select = el("select", {className: "form-select form-select-sm w-auto", name: target.name,
-                                     disabled: !names.length, "aria-label": "Stored credential for " + target.name},
-            el("option", {value: ""}, names.length ? "Do not read it now" : "None is bound to it"),
-            ...names.map((name) => el("option", {value: name, selected: name === chosen}, name)));
+                                     disabled: !free && !names.length, "aria-label": "Stored credential for " + target.name},
+            el("option", {value: ""}, free || names.length ? "Do not read it now" : "None is bound to it"),
+            ...choices);
         return el("tr", {}, el("td", {}, ref("target", target.name)), el("td", {className: "text-body-secondary"}, target.kind || ""),
                   el("td", {}, select));
     }));
@@ -227,11 +232,12 @@ function showRunForm(answer) {
     note.classList.toggle("d-none", !unbound.length);
 }
 
-// The chosen credential of each target that has one
+// The chosen credential of each target that has one, in the rows that
+// the filter of the table shows
 function chosenTargets() {
     const found = {};
     for (const select of q("[data-run-targets]").querySelectorAll("select")) {
-        if (select.value) found[select.name] = select.value;
+        if (select.value && !select.closest("tr").hidden) found[select.name] = select.value;
     }
     return found;
 }
@@ -632,8 +638,8 @@ function drawFindings() {
         if (oneFix && items[0].remediation) {
             parts.push(el("p", {className: "small mb-1" + (oneMessage ? "" : " mt-1")}, el("span", {className: "fw-semibold"}, "Fix: "), items[0].remediation));
         }
-        parts.push(el("div", {className: "mast-table-wrap"}, el("table", {className: "table table-sm table-hover small align-top mast-table"},
-            el("thead", {}, el("tr", {}, ...[...headers, ""].map((h) => el("th", {}, h)))), body)));
+        parts.push(el("mast-table", {}, el("div", {className: "mast-table-wrap"}, el("table", {className: "table table-sm table-hover small align-top mast-table"},
+            el("thead", {}, el("tr", {}, ...[...headers, ""].map((h) => el("th", {}, h)))), body))));
         box.append(el("details", {className: "mast-group mb-3", open: true}, ...parts));
     }
 }

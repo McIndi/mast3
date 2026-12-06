@@ -575,14 +575,16 @@ class TestCommands(InventoryCase):
 
     def test_a_target_that_cannot_collect_is_refused(self):
         # A kind without collect-crypto is refused when the inventory is
-        # submitted, with the reason, as for any command
+        # submitted, with the reason, as for any command. An endpoint is
+        # read by core (mast.crypto.endpoint), so it is not refused
         registry.add("db1", "endpoint", "10.0.0.9", attributes={"port": 5432})
         self.assertEqual(core_inventory.Inventory(credentials=["u:p"]).targets,
-                         ["dp1", "dp2"])
-        with self.assertRaises(Exception) as found:
-            jobs.submit("core.crypto-inventory", {
-                "targets": ["db1", "dp1"], "credentials": ["u:p"]})
-        self.assertIn("db1 is of the kind endpoint", str(found.exception))
+                         ["db1", "dp1", "dp2"])
+        with mock.patch("mast.plugins.capabilities", return_value=set()):
+            with self.assertRaises(Exception) as found:
+                jobs.submit("core.crypto-inventory", {
+                    "targets": ["db1", "dp1"], "credentials": ["u:p"]})
+        self.assertIn("db1 is of the kind", str(found.exception))
 
     def test_the_collector_of_each_extension_is_tried(self):
         from mast.plugins import Collector

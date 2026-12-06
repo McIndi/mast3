@@ -504,7 +504,7 @@ of a target sees it.
 
 The sidebar lists the pages that you may see. The pages of core come
 first. Then each plugin with pages of its own has a section under its
-title (the DataPower page under IBM DataPower, the Linux index under
+title (DataPower appliances under IBM DataPower, Linux hosts under
 Linux), and Admin is a section with its pages. A section is collapsed
 unless the page shown is in it; click its title to open or close it.
 The **Find a page** box over the sidebar shows only the links whose
@@ -528,8 +528,8 @@ first to expire first, with **Run the crypto inventory** and a link to
 the Crypto page filtered to the target (`/crypto?target=dp1`). It shows
 for a user who sees the Crypto page.
 * The views of the plugin of the target (**Linux**, **IBM DataPower**):
-see below. Each view is also on its plugin's own page (**Linux index**,
-**DataPower**) for every target that you see.
+see below. Each view is also on its plugin's own page (**Linux hosts**,
+**DataPower appliances**) for every target that you see.
 * **Jobs** and **Permissions**.
 
 The facts of the last poll show as words and units: *Uptime 16 h 19
@@ -590,9 +590,15 @@ minutes; a firmware that does not have that provider still polls,
 without services.
 * DataPower measures the CPU only while **Statistics** is enabled in
 the `default` domain, and it is disabled out of the box. Without it the
-CPU is empty and the page of the appliance says so. Enable the
-`Statistics` object of the `default` domain; the CPU shows from the
-next poll.
+CPU chart of the appliance says "not measured: Statistics is disabled".
+**Enable statistics**, in each row of the **IBM DataPower** view (on the
+page of the appliance, of its fleet and on the DataPower appliances
+page) where Statistics is disabled, enables it and saves the `default`
+domain; the CPU shows from the next poll. From the command line:
+
+        :::bash
+        ./mast datapower enable-statistics -a dp1 --credential dp-admin --save-config
+        ./mast datapower disable-statistics -a dp1 --credential dp-admin
 * **From 4.0.0-rc2:** the upgrade (`mast jobs upgrade-db`) moves the
 status history of the appliances into the tables of core. The
 appliances whose attribute `poll` was on go into the fleet
@@ -612,7 +618,8 @@ only), the files of `cert:`, `pubcert:` and `sharedcert:`, and which
 object uses which, up to the listeners and the services. No password,
 key or file content is kept; a key with a plaintext password in its
 configuration is marked so. With no `-a`, every registered target that
-a collector can read (the DataPower appliances); `-d` names the domains.
+a collector can read (the DataPower appliances, the Linux hosts and the
+endpoints); `-d` names the domains.
 Each row of the result is a target, with its snapshot, how complete it
 is and the numbers of its assets and findings.
 
@@ -978,6 +985,33 @@ a parameter of the job, so it is not in the database even encrypted
 with the job. `connect_timeout` and `command_timeout` (seconds) are
 attributes of the target.
 
+### The crypto inventory of an endpoint
+
+An `endpoint` target (a TCP or TLS port of no plugin: `mast targets
+add -n web-tls -k endpoint -A web.example.com -s port=443`) is read by
+core itself, with `mast crypto collect-endpoint`, as a TLS client: it
+needs no credential. Its snapshot has the listener, its TLS server with
+the protocols (TLS 1.0 to 1.3) and the key-exchange groups (the hybrid
+PQC groups and the classical ones) that the port accepts, each offered
+on its own, and each certificate that the port sends. The cipher
+suites are not collected. The posture rules then run, so an expired
+certificate, an old protocol or no hybrid PQC group is a finding at
+once, and the probe of the port is kept as `mast crypto probe` keeps
+it. A port that does not answer, or that speaks no TLS, is a snapshot
+that failed, with the reason. The group checks need Python 3.15.
+
+    :::bash
+    ./mast crypto inventory -a web-tls      # no credential
+    ./mast crypto collect-endpoint -a web-tls
+
+On the Crypto page, **Run the inventory** offers an endpoint **Read it
+(needs no credential)**. Run every day, the endpoints that you chose
+have a schedule of their own, `crypto-endpoint-inventory`, which runs
+`mast crypto collect-endpoint` on them by name (a schedule of the
+inventory needs a stored credential). An inventory with `--credential`
+and no `-a` reads only the targets of the credential, not the
+endpoints.
+
 ### The crypto inventory of a Linux host
 
 `mast crypto inventory` reads a Linux host with `mast linux
@@ -1145,7 +1179,7 @@ one host taken as the baseline.
 | `linux.no-firewall` | medium | No firewall on, or a policy that accepts incoming traffic |
 | `linux.open-port` | low | A port that listens on an address other than loopback and that the firewall lets in from anywhere (the SSH port of the host is left out) |
 
-The **Linux index** page of the web UI runs the same searches. Its
+The **Linux hosts** page of the web UI runs the same searches. Its
 **Run a command** button runs a command on the hosts of the result: find
 the hosts with an old package and update it there. Each search shows every row
 before you search. The same views are on the page of each host (its

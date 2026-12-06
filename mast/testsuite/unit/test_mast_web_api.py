@@ -405,8 +405,10 @@ class TestPages(ApiCase):
                 '{% import "_components.html" as ui %}'
                 '{{ ui.table(["A"], name="jobs", filter=true) }}'
                 '{{ ui.table(["B"], sortable=false) }}')
-        self.assertIn('<mast-table name="jobs" filter>', options)
-        self.assertEqual(options.count("<mast-table"), 1)
+        self.assertIn('<mast-table name="jobs">', options)
+        # Every table filters; one that keeps its order does not sort
+        self.assertIn("<mast-table nosort>", options)
+        self.assertEqual(options.count("<mast-table"), 2)
         self.assertIn('<mast-time datetime="2026-12-03T10:00:00+00:00">', html)
         self.assertIn(">never</span>", html)
         self.assertIn('class="badge mast-health-warn"', html)

@@ -13,7 +13,7 @@ The views of the DataPower plugin in the web UI (`mast.plugins.View`):
 the domains, the services and the objects that are down of each
 appliance, and a summary, from the detail of its last status poll (`mast.status`), with
 the commands that act on them next to them. Core shows each one on the
-page of an appliance, of a fleet and on the DataPower page
+page of an appliance, of a fleet and on the DataPower appliances page
 (`mast.web.views`), to a user who may read the status of the appliance.
 Nothing logs in to an appliance.
 
@@ -148,10 +148,18 @@ VIEWS = (
                          "Generate an error report"),
                   Action("datapower.quiesce-appliance", "Quiesce"),
                   Action("datapower.unquiesce-appliance", "Unquiesce"),
-                  Action("datapower.reboot-appliance", "Reboot")),
+                  Action("datapower.reboot-appliance", "Reboot"),
+                  Action("datapower.enable-statistics", "Enable statistics",
+                         values={"save_config": True}, row=True,
+                         when={"statistics": ("disabled",)}),
+                  Action("datapower.disable-statistics",
+                         "Disable statistics", row=True,
+                         when={"statistics": ("enabled",)})),
          help="The last status poll of each appliance in short: its "
               "health, firmware, domains and the objects that are down. "
-              "Statistics off means that it does not measure its CPU."),
+              "With Statistics disabled, an appliance does not measure its "
+              "CPU, so its CPU chart stays empty: Enable statistics turns "
+              "it on and saves the configuration."),
     View("domains", "Domains", _KINDS, _HERE + "domains", _STATUS,
          actions=(
              Action("datapower.add-domain", "Add a domain"),
@@ -217,7 +225,7 @@ _PAGE = []
 
 
 def __getattr__(name):
-    """`page`: the DataPower page, the views of every appliance. It is
+    """`page`: the DataPower appliances page, the views of every appliance. It is
     made when the web UI asks for it (`Manifest.pages`), so that the
     command line does not import Flask."""
     if name != "page":
@@ -225,7 +233,7 @@ def __getattr__(name):
     if not _PAGE:
         from mast.web.views import plugin_page
         _PAGE.append(plugin_page(
-            "datapower", "DataPower", 21, "core.list-status",
+            "datapower", "DataPower appliances", 21, "core.list-status",
             help="What the status polls read of each appliance: its "
                  "domains, services and the objects that are down. Nothing logs in "
                  "to an appliance here; Admin → Monitoring sets how often "

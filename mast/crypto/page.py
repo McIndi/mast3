@@ -76,7 +76,13 @@ from .rules import RULES, SEVERITIES, _load
 __all__ = ["page", "COMMAND", "SCHEDULE", "PROBE_COMMAND", "PROBE_SCHEDULE"]
 
 COMMAND = "core.crypto-inventory"
+# What reads the endpoints every day: the collector itself, which needs
+# no stored credential (an inventory without one cannot be scheduled)
+ENDPOINT_COMMAND = "core.crypto-collect-endpoint"
 SCHEDULE = "crypto-inventory"
+# The schedule of the endpoints: not SCHEDULE + "-" + a name, which is
+# the schedule of a credential of that name
+ENDPOINT_SCHEDULE = "crypto-endpoint-inventory"
 PROBE_COMMAND = "core.crypto-probe"
 PROBE_SCHEDULE = "crypto-probe"
 # Sunday at 03:00
@@ -291,12 +297,15 @@ def crypto_page():
 # The overview
 # ============
 
-def _schedules(command=COMMAND):
+def _schedules(*commands):
+    """The schedules of `commands` (default: the inventory, and the
+    reading of the endpoints)."""
     from mast.jobs import db
     from mast.jobs.models import Schedule
+    commands = commands or (COMMAND, ENDPOINT_COMMAND)
     with db.session(write=False) as session:
         rows = session.scalars(select(Schedule).where(
-            Schedule.command == command).order_by(Schedule.name))
+            Schedule.command.in_(commands)).order_by(Schedule.name))
         may = _may("submit")
         return [{"name": row.name, "enabled": row.enabled, "cron": row.cron,
                  "credential": (row.params or {}).get("credential")
@@ -490,13 +499,17 @@ def overview():
     usable = _usable(appliances.values()) if may_run else {}
     chosen = _chosen(usable, schedules) if may_run else {}
     rows = []
+    from .inventory import needs_credential
     for appliance in appliances.values():
         snapshot = last.get(newest.get(appliance.id))
+        needs = needs_credential(appliance)
         rows.append({
             "name": appliance.name, "kind": appliance.kind,
             "environments": list(appliance.fleets),
+            "needs_credential": needs,
             "credentials": usable.get(appliance.name),
-            "credential": chosen.get(appliance.name),
+            "credential": chosen.get(appliance.name) if needs else (
+                NO_CREDENTIAL if may_run else None),
             "last": None if snapshot is None else {
                 "id": snapshot.id, "collected_at": _iso(snapshot.collected_at),
                 "ok": snapshot.ok, "error": snapshot.error,
@@ -925,6 +938,11 @@ def diff():
 # Running it
 # ==========
 
+# The credential of a target whose collector needs none (an endpoint),
+# in `targets` of POST /api/v1/crypto/run
+NO_CREDENTIAL = "-"
+
+
 def _credential(body):
     return str(body.get("credential") or "").strip()
 
@@ -935,8 +953,9 @@ def run_now():
     _function_: `mast.crypto.page.run_now()`
 
     Run the inventory now: `targets` maps each target to the stored
-    credential for collecting to read it with, and each credential is
-    one job of its targets. With `credential` alone, every registered
+    credential for collecting to read it with (`-` for a target whose
+    collector needs none, an endpoint), and each credential is one job
+    of its targets. With `credential` alone, every registered
     target is read with it. Operators and admins.
 
     Exposed at: `/api/v1/crypto/run` via POST
@@ -952,7 +971,8 @@ def run_now():
     ids = []
     try:
         for credential, targets in groups.items():
-            params = {"credential": credential}
+            params = {} if credential == NO_CREDENTIAL else {
+                "credential": credential}
             if targets:
                 params["targets"] = targets
             ids.append(jobs.submit(COMMAND, params, principal=principal()))
@@ -1042,13 +1062,20 @@ def schedule():
     # schedule holds no list of targets, so one that is not would be left
     # out without a word
     for credential, targets in groups.items():
-        if targets:
+        if targets and credential != NO_CREDENTIAL:
             try:
                 store.check_targets(credential, targets)
             except Forbidden as exc:
                 return _error(422, str(exc))
     try:
         for credential, targets in groups.items():
+            if credential == NO_CREDENTIAL:
+                # The targets that need no credential (endpoints): those
+                # chosen, by name
+                made.append(_set_schedule(
+                    ENDPOINT_SCHEDULE, {"targets": targets},
+                    cron_text, who, ENDPOINT_COMMAND))
+                continue
             params = {"credential": credential}
             name = SCHEDULE
             if targets:
@@ -1089,16 +1116,18 @@ def _left_out(credential, targets):
     return [name for name in bound if name.lower() not in chosen]
 
 
-def _set_schedule(name, params, cron_text, who):
+def _set_schedule(name, params, cron_text, who, command=COMMAND):
     from mast.jobs import schedules
     try:
         schedules.get(name, principal=who)
     except schedules.UnknownSchedule:
         return schedules.add(
-            name, COMMAND, params, cron_text, principal=who,
+            name, command, params, cron_text, principal=who,
             description="The crypto inventory of the targets that {} is "
                         "bound to, for the Crypto page".format(
-                            params.get("credential")))
+                            params["credential"]) if params.get("credential")
+            else "The crypto inventory of the endpoints {}, for the Crypto "
+                 "page".format(", ".join(params.get("targets") or ())))
     return schedules.update(name, principal=who, cron_text=cron_text,
                             params=params, enabled=True)
 

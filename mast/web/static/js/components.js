@@ -138,9 +138,11 @@ export function submitter(name) {
     return box;
 }
 
-// <mast-table name="jobs" filter>: the table inside it (from the table
-// macro, or made by a script) sorts by a click on a header, shows only the
-// rows that hold the text of its filter box (with `filter`), and counts
+// <mast-table name="jobs">: the table inside it (from the table macro, or
+// made by a script) sorts by a click on a header (not with `nosort`: rows
+// in an order of their own), shows only the rows that hold the text of
+// its filter box (every table has one, but with `nofilter`: a table with
+// a search of its own), and counts
 // its rows. A page script may redraw the rows at any time: the sort and
 // the filter are applied again. With a name, the sort and the filter are
 // kept in the URL (?jobs.sort=Status&jobs.q=dp1), so that a link or a
@@ -178,7 +180,7 @@ class MastTable extends HTMLElement {
         this.headers = [...this.table.tHead.rows[0].cells];
         this.headers.forEach((th, index) => {
             const label = th.textContent.trim();
-            if (!label || th.hasAttribute("data-nosort")) return;
+            if (!label || th.hasAttribute("data-nosort") || this.hasAttribute("nosort")) return;
             const button = document.createElement("button");
             button.type = "button";
             button.className = "mast-sort";
@@ -190,7 +192,7 @@ class MastTable extends HTMLElement {
             });
             th.replaceChildren(button);
         });
-        if (this.hasAttribute("filter")) {
+        if (!this.hasAttribute("nofilter")) {
             this.box = document.createElement("input");
             this.box.type = "search";
             this.box.className = "form-control form-control-sm mast-table-filter";
@@ -375,10 +377,11 @@ if (!customElements.get("mast-table")) customElements.define("mast-table", MastT
 // A table for a script, the same as the table macro makes: headers (text;
 // "" for a column of buttons), and the options of <mast-table>. Fill its
 // tbody (table.tBodies[0]) before or after it is on the page.
-export function dataTable(headers, {name = "", filter = false, scroll = false, rows = []} = {}) {
+export function dataTable(headers, {name = "", filter = true, sortable = true, scroll = false, rows = []} = {}) {
     const wrap = document.createElement("mast-table");
     if (name) wrap.setAttribute("name", name);
-    if (filter) wrap.setAttribute("filter", "");
+    if (!filter) wrap.setAttribute("nofilter", "");
+    if (!sortable) wrap.setAttribute("nosort", "");
     const box = document.createElement("div");
     box.className = "mast-table-wrap" + (scroll ? " mast-scroll" : "");
     const table = document.createElement("table");

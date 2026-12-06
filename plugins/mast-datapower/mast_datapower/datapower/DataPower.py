@@ -4052,6 +4052,26 @@ class DataPower(object):
 
     @correlate
     @logged("debug")
+    def set_statistics(self, enabled=True):
+        """
+        Sets the admin state of the Statistics object of the default
+        domain: enabled, the appliance measures its CPU, its
+        throughput and its transaction rates (CPUUsage answers only
+        then); disabled, it does not.
+        """
+        self.domain = "default"
+        self.request.clear()
+        req = self.request.request
+        modify_config = etree.SubElement(
+            req, f'{{{MGMT_NAMESPACE}}}modify-config')
+        statistics = etree.SubElement(modify_config, 'Statistics')
+        statistics.set('name', 'default')
+        admin_state = etree.SubElement(statistics, 'mAdminState')
+        admin_state.text = 'enabled' if enabled else 'disabled'
+        return self.send_request(boolean=True)
+
+    @correlate
+    @logged("debug")
     def add_domain(self, name):
         """
         Adds a domain to the appliance.

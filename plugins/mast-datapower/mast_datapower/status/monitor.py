@@ -42,6 +42,10 @@ def reading_of(values):
     values["fs_used_temporary_pct"] = None if not total or free is None \
         else 100.0 - 100.0 * free / total
     detail = values.pop("detail", None) or {}
+    if detail.get("statistics") == "disabled" and values.get("cpu_1m") is None:
+        detail = dict(detail, unmeasured={
+            "cpu_1m": "not measured: Statistics is disabled (Enable "
+                      "statistics, on the IBM DataPower view)"})
     return Reading(values={k: values.get(k) for k in METRICS},
                    facts={k: values.get(k) for k in FACTS},
                    detail=detail)

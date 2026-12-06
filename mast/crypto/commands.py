@@ -14,7 +14,7 @@ The commands of `mast crypto`. The Crypto page of the web UI is
 """
 from mast.crypto.cli import cli
 
-from mast.crypto import export  # noqa: E402,F401
+from mast.crypto import endpoint, export  # noqa: E402,F401
 from mast.crypto import inventory  # noqa: E402,F401
 from mast.crypto import posture, probe  # noqa: E402,F401
 

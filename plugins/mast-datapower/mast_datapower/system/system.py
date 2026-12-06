@@ -824,6 +824,36 @@ def enable_domain(params: AdminStateParams):
     return _admin_state(params, "enable_domain", "enable")
 
 
+def _statistics(params, enabled):
+    logger = make_logger("mast.system")
+    env = params.environment()
+    report = Report(env)
+    say("Attempting to {} statistics on {}".format(
+        "enable" if enabled else "disable", str(env.appliances)))
+    perform(env, report, logger, "set_statistics",
+            "enable_statistics" if enabled else "disable_statistics",
+            enabled=enabled)
+    if params.save_config:
+        save_default_domain(env, report, logger)
+    return report
+
+
+@cli.command('enable-statistics', effect="change", group='appliances')
+def enable_statistics(params: SaveConfigParams):
+    """Enables Statistics in the default domain of the appliances, so
+that they measure their CPU (and their throughput and transaction
+rates). The status poll reads the CPU only while it is enabled. Save
+the configuration to keep it after a restart."""
+    return _statistics(params, True)
+
+
+@cli.command('disable-statistics', effect="change", group='appliances')
+def disable_statistics(params: SaveConfigParams):
+    """Disables Statistics in the default domain of the appliances. The
+status poll then cannot read their CPU."""
+    return _statistics(params, False)
+
+
 @cli.command('restart-domain', effect="change", group='domains')
 def restart_domain(params: DomainsParams):
     """Restarts the specified domains on the specified appliances"""

@@ -87,7 +87,7 @@ function showThresholds(values) {
             fleet ? "No installed plugin reads the status of a " + fleet.kind + " target." : "Choose a fleet."));
         return;
     }
-    const table = el("table", {className: "table table-sm mb-0"},
+    const table = el("table", {className: "table table-sm mb-0 mast-table"},
         el("thead", {}, el("tr", {}, el("th", {}, "Metric"), el("th", {}, "Warning"), el("th", {}, "Critical"),
                               el("th", {title: "Never warn on this metric, whatever the plugin says"}, "None"))));
     const body = el("tbody", {});
@@ -113,7 +113,9 @@ function showThresholds(values) {
         body.append(row);
     }
     table.append(body);
-    thresholdsBox.append(table);
+    const wrap = el("mast-table", {}, el("div", {className: "mast-table-wrap"}, table));
+    wrap.setAttribute("nosort", "");
+    thresholdsBox.append(wrap);
 }
 
 function fill(setting) {

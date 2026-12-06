@@ -159,8 +159,11 @@ class TestAdminPermissions(PagesCase):
         client = self.client_of("admin")
         for path in ("/admin/credentials", "/admin/schedules"):
             with self.subTest(path=path):
-                text = re.sub(r"<[^>]+>", " ", client.get(path).get_data(
-                    as_text=True))
+                html = client.get(path).get_data(as_text=True)
+                # The sidebar holds the titles of the plugins' own pages
+                # (DataPower appliances), which are the plugin's words
+                html = re.sub(r'(?s)<ul[^>]*data-nav-links.*?</ul>\s*<p[^>]*data-nav-none', "", html)
+                text = re.sub(r"<[^>]+>", " ", html)
                 self.assertNotRegex(text, r"\b[Aa]ppliances?\b")
 
 

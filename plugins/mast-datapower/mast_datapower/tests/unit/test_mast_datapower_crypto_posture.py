@@ -1055,6 +1055,43 @@ class TestCryptoPage(WebCase):
                                     client=self.as_role("viewer"))
                           .get_json()["schedules"][0]["credential"])
 
+    def test_an_endpoint_is_read_without_a_credential(self):
+        registry.add("port1", "endpoint", "10.0.0.9",
+                     attributes={"port": 8443})
+        operator = self.as_role("operator")
+        rows = {row["name"]: row for row in self.call(
+            "GET", "/crypto/overview", client=operator)
+            .get_json()["appliances"]}
+        self.assertFalse(rows["port1"]["needs_credential"])
+        self.assertEqual(rows["port1"]["credential"], "-")
+        self.assertTrue(rows["dp1"]["needs_credential"])
+        # "-": a job of its own, with no credential
+        answer = self.call("POST", "/crypto/run", {"targets": {
+            "dp1": "collector", "port1": "-"}}, client=operator)
+        self.assertEqual(answer.status_code, 202, answer.get_json())
+        found = {jobs.get(i).params["targets"][0]:
+                 jobs.get(i).params.get("credential")
+                 for i in answer.get_json()["job_ids"]}
+        self.assertEqual(found, {"dp1": "collector", "port1": None})
+        # Every day: the endpoints have a schedule of their own, by name
+        answer = self.call("POST", "/crypto/schedule", {"targets": {
+            "dp1": "collector", "port1": "-"}}, client=self.as_role("admin"))
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        from mast.jobs import schedules
+        self.assertEqual(
+            schedules.get("crypto-endpoint-inventory").params["targets"],
+            ["port1"])
+        # A credential called endpoints has its own schedule, apart
+        credentials.create("endpoints", "reader", "Read-0nly-pass",
+                           "collect", ["dp1"], principal=ADMIN)
+        answer = self.call("POST", "/crypto/schedule", {"targets": {
+            "dp1": "endpoints", "port1": "-"}}, client=self.as_role("admin"))
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(schedules.get("crypto-inventory-endpoints").command,
+                         "core.crypto-inventory")
+        self.assertEqual(schedules.get("crypto-endpoint-inventory").command,
+                         "core.crypto-collect-endpoint")
+
     def test_each_target_is_read_with_its_own_credential(self):
         # dp2 has a second credential, bound to it only (as a fleet of
         # another kind would have its own)
