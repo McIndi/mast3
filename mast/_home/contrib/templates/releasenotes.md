@@ -472,6 +472,15 @@ core's tables, the daily rollups first.
 
 ## New
 
+* **The DataPower appliance index** (rc4). `mast datapower
+collect-index` reads the users, user groups, domains and checkpoints of
+each appliance into snapshots (the new table
+`datapower_index_snapshots`; run `mast jobs upgrade-db`). The IBM
+DataPower view gets the tabs Users, Groups, Checkpoints, Changes,
+Findings (four rules: `datapower.privileged-user`,
+`datapower.group-full-access`, `datapower.no-checkpoint`,
+`datapower.statistics-off`) and Crypto profiles (the TLS profiles of
+the crypto inventory).
 * **The web UI reworked: the same views everywhere, actions next to
 what they change** (rc4). The page of a target and of a fleet have the
 same views in the same order; only the scope changes:

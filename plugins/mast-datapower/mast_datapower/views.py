@@ -14,8 +14,15 @@ the domains, the services and the objects that are down of each
 appliance, and a summary, from the detail of its last status poll (`mast.status`), with
 the commands that act on them next to them. Core shows each one on the
 page of an appliance, of a fleet and on the DataPower appliances page
-(`mast.web.views`), to a user who may read the status of the appliance.
-Nothing logs in to an appliance.
+(`mast.web.views`). Summary, Domains, Services and Objects down are
+shown to a user who may read the status of the appliance. The views of
+the index (`mast_datapower.index`) show accounts and access policies,
+so each needs the command that reads the same from the appliance, as
+the Linux plugin does: Users needs datapower.list-users, Groups
+datapower.list-groups, Checkpoints datapower.list-checkpoints, and
+Findings and Changes datapower.collect-index. A viewer of core alone
+does not see them; the datapower-reader set has them. Nothing logs in
+to an appliance.
 
 `VIEWS` and `ACTIONS` are the `Manifest.views` and `Manifest.actions`
 of the plugin.
@@ -127,9 +134,163 @@ def services(targets, query):
                   ("backend", "Back end"), ("more", "More")), rows, notes)
 
 
+# The appliance index (mast_datapower.index)
+# ==========================================
+
+def _index(targets):
+    """`(last, before, notes)`: the newest index snapshot of each target
+    (`[(name, snapshot)]`) and the one before it, by target id."""
+    from mast_datapower import index
+    by_id = {t.id: t.name for t in targets}
+    last, before = index.newest(list(by_id))
+    found = sorted(((by_id[i], snap) for i, snap in last.items()),
+                   key=lambda item: item[0])
+    missing = sorted(set(by_id.values()) - {name for name, _ in found})
+    notes = ("No index yet of {}: run Collect the index (datapower "
+             "collect-index).".format(", ".join(missing)),) if missing \
+        else ()
+    notes += tuple("{}: {}".format(name, snap.problem) for name, snap
+                   in found if snap.problem)
+    return found, before, notes
+
+
+def users(targets, query):
+    found, _, notes = _index(targets)
+    rows = [{"target": name, "user": u.get("name") or "",
+             "access_level": u.get("access_level") or "",
+             "group": u.get("group") or "", "state": u.get("state") or "",
+             "summary": u.get("summary") or "",
+             "collected": snap.collected_at.isoformat()[:16].replace(
+                 "T", " ")}
+            for name, snap in found for u in snap.data.get("users") or []]
+    return Table((("target", "Target"), ("user", "User"),
+                  ("access_level", "Access level"), ("group", "Group"),
+                  ("state", "State"), ("summary", "Summary"),
+                  ("collected", "Read (UTC)")), rows, notes)
+
+
+def groups(targets, query):
+    found, _, notes = _index(targets)
+    rows = [{"target": name, "group": g.get("name") or "",
+             "state": g.get("state") or "",
+             "policies": "\n".join(g.get("policies") or ()),
+             "summary": g.get("summary") or ""}
+            for name, snap in found for g in snap.data.get("groups") or []]
+    return Table((("target", "Target"), ("group", "Group"),
+                  ("state", "State"), ("policies", "Access policies"),
+                  ("summary", "Summary")), rows, notes)
+
+
+def checkpoints(targets, query):
+    found, _, notes = _index(targets)
+    rows = [{"target": name, "domain": c.get("domain") or "",
+             "checkpoint": c.get("name") or "", "at": c.get("at") or ""}
+            for name, snap in found
+            for c in snap.data.get("checkpoints") or []]
+    if found and not rows:
+        notes += ("No checkpoints at the last index.",)
+    return Table((("target", "Target"), ("domain", "Domain"),
+                  ("checkpoint", "Checkpoint"), ("at", "Made")), rows, notes)
+
+
+def changes(targets, query):
+    """What changed between the two newest index snapshots of each
+    appliance."""
+    from mast_datapower import index
+    found, before, notes = _index(targets)
+    by_name = {t.name: t.id for t in targets}
+    rows = []
+    for name, snap in found:
+        old = before.get(by_name[name])
+        if old is None:
+            continue
+        for what, item, change, was, now in index.differences(old.data,
+                                                               snap.data):
+            rows.append({"target": name, "what": what, "name": item,
+                         "change": change, "before": was, "after": now,
+                         "between": "{} → {}".format(
+                             old.collected_at.isoformat()[:16].replace(
+                                 "T", " "),
+                             snap.collected_at.isoformat()[:16].replace(
+                                 "T", " "))})
+    if found and not rows:
+        notes += ("No changes between the two newest indexes (an "
+                  "appliance needs two).",)
+    return Table((("target", "Target"), ("what", "What"), ("name", "Name"),
+                  ("change", "Change"), ("before", "Before"),
+                  ("after", "After"), ("between", "Between (UTC)")),
+                 rows, notes)
+
+
+def findings(targets, query):
+    """The findings of the index and of the last status poll."""
+    from mast.status import store
+    from mast_datapower import index
+    found, _, notes = _index(targets)
+    details = {row["target"]: row["detail"] or {}
+               for row in store.statuses(kind="datapower")}
+    rows = [dict(item, target=name)
+            for name, snap in found
+            for item in index.findings(snap.data, details.get(name))]
+    order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+    rows.sort(key=lambda r: (order.get(r["severity"], 9), r["target"]))
+    if found and not rows:
+        notes += ("No findings.",)
+    return Table((("target", "Target"), ("severity", "Severity"),
+                  ("title", "Finding"), ("object", "Object"),
+                  ("message", "Detail"), ("rule", "Rule")), rows, notes)
+
+
+def crypto_profiles(targets, query):
+    """The TLS profiles (SSL server and client profiles, crypto profiles)
+    of the newest crypto inventory of each appliance."""
+    from sqlalchemy import func, select
+    from mast.crypto.models import CryptoAsset, CryptoSnapshot, CryptoTLS
+    from mast.jobs import db
+    by_id = {t.id: t.name for t in targets}
+    rows = []
+    with db.session(write=False) as session:
+        newest = dict(session.execute(
+            select(CryptoSnapshot.target_id, func.max(CryptoSnapshot.id))
+            .where(CryptoSnapshot.target_id.in_(list(by_id) or [0]),
+                   CryptoSnapshot.ok.is_(True))
+            .group_by(CryptoSnapshot.target_id)).all())
+        for target_id, snapshot_id in newest.items():
+            for asset, tls in session.execute(
+                    select(CryptoAsset, CryptoTLS)
+                    .join(CryptoTLS, CryptoTLS.asset_id == CryptoAsset.id,
+                          isouter=True)
+                    .where(CryptoAsset.snapshot_id == snapshot_id,
+                           CryptoAsset.role.in_(("tls-server",
+                                                 "tls-client")))):
+                rows.append({
+                    "target": by_id[target_id], "domain": asset.scope,
+                    "profile": asset.name,
+                    "class": asset.native_class or "",
+                    "side": "server" if asset.role == "tls-server"
+                    else "client", "state": asset.state,
+                    "protocols": " ".join((tls.protocols or ()) if tls
+                                          else ()),
+                    "ciphers": str(len(tls.ciphers)) if tls and
+                    tls.ciphers is not None else "",
+                    "groups": " ".join((tls.groups or ()) if tls else ())})
+    rows.sort(key=lambda r: (r["target"], r["domain"], r["profile"]))
+    missing = sorted(set(by_id.values()) - {r["target"] for r in rows})
+    notes = ("No TLS profile in the crypto inventory of {} (run the "
+             "crypto inventory).".format(", ".join(missing)),) if missing \
+        else ()
+    return Table((("target", "Target"), ("domain", "Domain"),
+                  ("profile", "Profile"), ("class", "Class"),
+                  ("side", "Side"), ("state", "State"),
+                  ("protocols", "Protocols"), ("ciphers", "Ciphers"),
+                  ("groups", "Key-exchange groups")), rows, notes)
+
+
 _HERE = "mast_datapower.views:"
 _KINDS = ("datapower",)
 _STATUS = "r:mast/core/read-status"
+_CRYPTO = "r:mast/core/crypto-inventory"
+_COLLECT = Action("datapower.collect-index", "Collect the index")
 _DOMAIN = {"Domain": "{domain}"}
 
 VIEWS = (
@@ -200,6 +361,68 @@ VIEWS = (
                     values={"Domain": "{domain}"}, row=True)),
          help="The services of each domain (ServicesStatusPlus), from the "
               "status polls: each domain is read every 15 minutes."),
+    View("findings", "Findings", _KINDS, _HERE + "findings",
+         "datapower.collect-index",
+         actions=(_COLLECT,
+                  Action("datapower.enable-statistics", "Enable statistics",
+                         values={"save_config": True}, row=True,
+                         when={"rule": ("datapower.statistics-off",)}),
+                  Action("datapower.set-checkpoint", "Set a checkpoint",
+                         values={"Domain": "{object}"}, row=True,
+                         when={"rule": ("datapower.no-checkpoint",)})),
+         help="What the appliance index and the last status poll say "
+              "could be better: a privileged user other than admin, a "
+              "group that allows everything, an application domain "
+              "without a checkpoint, Statistics disabled."),
+    View("users", "Users", _KINDS, _HERE + "users",
+         "datapower.list-users",
+         actions=(_COLLECT,
+                  Action("datapower.add-user", "Add a user"),
+                  Action("datapower.change-password", "Change the password",
+                         values={"User": "{user}"}, row=True),
+                  Action("datapower.force-change-password",
+                         "Force a new password", values={"User": "{user}"},
+                         row=True),
+                  Action("datapower.del-user", "Remove",
+                         values={"User": "{user}"}, row=True)),
+         help="The users of each appliance, from its last index: their "
+              "access level, group and state. Collect the index to read "
+              "them again."),
+    View("groups", "Groups", _KINDS, _HERE + "groups",
+         "datapower.list-groups",
+         actions=(_COLLECT,
+                  Action("datapower.add-group", "Add a group"),
+                  Action("datapower.del-group", "Remove",
+                         values={"UserGroup": "{group}"}, row=True)),
+         help="The user groups of each appliance, from its last index, "
+              "with their access policies (domain/resource?Access=...)."),
+    View("checkpoints", "Checkpoints", _KINDS, _HERE + "checkpoints",
+         "datapower.list-checkpoints",
+         actions=(_COLLECT,
+                  Action("datapower.set-checkpoint", "Set a checkpoint"),
+                  Action("datapower.rollback-checkpoint", "Roll back",
+                         values={"Domain": "{domain}",
+                                 "checkpoint_name": "{checkpoint}"},
+                         row=True),
+                  Action("datapower.remove-checkpoint", "Remove",
+                         values={"Domain": "{domain}",
+                                 "checkpoint_name": "{checkpoint}"},
+                         row=True)),
+         help="The checkpoints of each domain, from the last index: what a "
+              "domain can be rolled back to."),
+    View("changes", "Changes", _KINDS, _HERE + "changes",
+         "datapower.collect-index",
+         actions=(_COLLECT,),
+         help="What changed between the two newest indexes of each "
+              "appliance: users, groups, domains and checkpoints that were "
+              "added, removed or changed."),
+    View("crypto-profiles", "Crypto profiles", _KINDS,
+         _HERE + "crypto_profiles", _CRYPTO,
+         actions=(Action("core.crypto-inventory", "Run the crypto inventory"),),
+         help="The TLS profiles of each appliance (SSL server and client "
+              "profiles, crypto profiles), from its newest crypto "
+              "inventory: their protocols, how many ciphers, and their "
+              "key-exchange groups. The Crypto page has their findings."),
     View("objects", "Objects down", _KINDS, _HERE + "objects", _STATUS,
          actions=(Action("datapower.list-objects", "List the objects",
                          values={"Domain": "{domain}",
@@ -234,8 +457,9 @@ def __getattr__(name):
         from mast.web.views import plugin_page
         _PAGE.append(plugin_page(
             "datapower", "DataPower appliances", 21, "core.list-status",
-            help="What the status polls read of each appliance: its "
-                 "domains, services and the objects that are down. Nothing logs in "
-                 "to an appliance here; Admin → Monitoring sets how often "
-                 "the polls run."))
+            help="The views of every appliance that you may see: what the "
+                 "status polls read (domains, services, objects down), the "
+                 "appliance index (users, groups, checkpoints, changes, "
+                 "findings) and the TLS profiles of the crypto inventory. "
+                 "Nothing logs in to an appliance here."))
     return _PAGE[0]

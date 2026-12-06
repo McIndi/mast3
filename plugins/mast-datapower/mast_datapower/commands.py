@@ -24,6 +24,7 @@ from mast_datapower.developer import developer  # noqa: E402,F401
 from mast_datapower import crypto  # noqa: E402,F401
 from mast_datapower.crypto import inventory  # noqa: E402,F401
 from mast_datapower.status import collector  # noqa: E402,F401
+from mast_datapower import index  # noqa: E402,F401
 from mast_datapower.ssh import terminal, interactive  # noqa: E402,F401
 
 __all__ = ["cli", "CATEGORIES"]

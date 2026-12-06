@@ -599,6 +599,43 @@ domain; the CPU shows from the next poll. From the command line:
         :::bash
         ./mast datapower enable-statistics -a dp1 --credential dp-admin --save-config
         ./mast datapower disable-statistics -a dp1 --credential dp-admin
+* **The appliance index.** `mast datapower collect-index` reads (only
+reads) the users, user groups, domains and checkpoints of each appliance
+and keeps a snapshot of each. Schedule it every day with a read-only
+credential:
+
+        :::bash
+        ./mast datapower collect-index -a datapower-polled --credential dp-read
+
+    The **IBM DataPower** view (on the page of an appliance, of a fleet
+    and on the DataPower appliances page) then has these tabs. None of
+    them logs in to an appliance:
+    * **Users**: each user, its access level, group and state. It has
+    Add a user, Change the password, Force a new password and Remove.
+    * **Groups**: each user group and its access policies.
+    * **Checkpoints**: the checkpoints of each domain, with Roll back
+    and Remove.
+    * **Changes**: what was added, removed or changed between the two
+    newest snapshots of an appliance.
+    * **Findings**: a privileged user other than admin
+    (`datapower.privileged-user`), a group with `*/*/*?Access=r+w+a+d+x`
+    (`datapower.group-full-access`), an application domain without a
+    checkpoint (`datapower.no-checkpoint`) and Statistics disabled
+    (`datapower.statistics-off`). A finding has the action that fixes it
+    next to it, where there is one.
+    * **Crypto profiles**: the SSL server and client profiles and crypto
+    profiles in the newest crypto inventory, with their protocols, the
+    number of ciphers and the key-exchange groups. It needs the
+    permission to read the crypto inventory.
+
+    The tabs of the index show the accounts and the access policies of
+    an appliance, so each needs the command that reads the same from
+    the appliance, as the Linux tabs do: Users needs
+    `datapower.list-users`, Groups `datapower.list-groups`,
+    Checkpoints `datapower.list-checkpoints`, and Changes and Findings
+    `datapower.collect-index`. The set `datapower-reader` has them; a
+    viewer of core, who may only read the status, does not see these
+    tabs.
 * **From 4.0.0-rc2:** the upgrade (`mast jobs upgrade-db`) moves the
 status history of the appliances into the tables of core. The
 appliances whose attribute `poll` was on go into the fleet

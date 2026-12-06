@@ -71,7 +71,7 @@ DATAPOWER = Kind(
 # effects of the commands the same)
 READ_COMMANDS = (
     "cert-audit", "cert-file-audit", "check-connectivity",
-    "check-credentials", "collect-crypto", "collect-status",
+    "check-credentials", "collect-crypto", "collect-index", "collect-status",
     "copy-directory", "display-ethernet-interface", "display-routing-table",
     "export", "fetch-logs", "get-config", "get-encrypted-filesystem",
     "get-error-reports", "get-file", "get-filestore", "get-network",
@@ -135,12 +135,13 @@ manifest = Manifest(
     groups=GROUPS,
     migrations=Migrations(
         "mast_datapower:migrations",
-        tables=("crypto_cert_cache",),
+        tables=("crypto_cert_cache", "datapower_index_snapshots"),
         # Its 0002 makes crypto_cert_cache, which core's 0006 drops: core
         # is upgraded first, and both look whether the table is there.
         # Its 0003 moves the status history into core's monitor_* tables
-        # (core's 0008) and drops its own
-        head="0003", core="0008"),
+        # (core's 0008) and drops its own. Its 0004 makes the appliance
+        # index (mast_datapower.index)
+        head="0004", core="0008"),
     rule_packs=("mast_datapower.crypto.rules.datapower",),
     choices="mast_datapower.plugin_utils.choices",
     completions="mast_datapower.complete:SOURCES",

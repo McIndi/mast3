@@ -36,13 +36,19 @@ ROGUE = Migrations(FIXTURE + "rogue", tables=("test_rogue",),
                    head="0001", core="0001")
 
 
+# The first revision of a plugin that needs the core of its manifest
+# (Migrations.core); the default is its head. DataPower's 0003 needs
+# core's 0008, and its 0004 comes after it.
+NEEDS_CORE = {"datapower": "0003"}
+
+
 def downgrade_core(revision, target=None):
-    """Take core back to `revision`, after taking each plugin whose head
-    needs a newer core back one revision (DataPower's 0003 needs core's
-    0008)."""
+    """Take core back to `revision`, after taking each plugin that needs a
+    newer core back to the revision before the one that needs it."""
     for name, found in schemas.plugin_migrations().items():
         if int(found.core) > int(revision):
-            db.downgrade("{:04d}".format(int(found.head) - 1), target,
+            first = NEEDS_CORE.get(name, found.head)
+            db.downgrade("{:04d}".format(int(first) - 1), target,
                          owner=name)
     db.downgrade(revision, target)
 
