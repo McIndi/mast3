@@ -80,6 +80,22 @@ class TestRead(unittest.TestCase):
         data, problems = index.read(appliance)
         self.assertEqual(len(data["users"]), 3)
         self.assertIn("checkpoints of default: refused", problems)
+        self.assertEqual(data["unread"], ["checkpoints/app",
+                                          "checkpoints/default"])
+
+
+    def test_an_error_instead_of_the_configuration_is_a_problem(self):
+        # Not an empty list of users: they would look removed
+        appliance = FakeAppliance()
+        error = ("<env xmlns:dp='{}'><dp:response><dp:result>Authentication "
+                 "failure</dp:result></dp:response></env>").format(NS)
+        appliance.get_config = lambda cls, persisted=False: SimpleNamespace(
+            xml=etree.fromstring(error.encode()))
+        data, problems = index.read(appliance)
+        self.assertEqual(data["users"], [])
+        self.assertEqual(data["unread"], ["users", "groups"])
+        self.assertIn("users: the appliance did not return the "
+                      "configuration: Authentication failure", problems)
 
 
 class TestFindingsAndChanges(unittest.TestCase):
@@ -110,6 +126,16 @@ class TestFindingsAndChanges(unittest.TestCase):
         self.assertIn(("checkpoint", "app/before", "removed",
                        "2026-12-01 10:00:00", ""), rows)
         self.assertEqual(index.differences(DATA, DATA), [])
+
+    def test_what_one_snapshot_could_not_read_is_not_a_change(self):
+        unread = dict(DATA, users=[], checkpoints=[],
+                      unread=["users", "checkpoints/app"])
+        self.assertEqual(index.differences(DATA, unread), [])
+        self.assertEqual(index.differences(unread, DATA), [])
+        # The rest is still compared
+        changed = dict(unread, domains=["app", "default"])
+        self.assertEqual(index.differences(DATA, changed),
+                         [("domain", "spare", "removed", "", "")])
 
 
 class TestViews(SqliteCase):
