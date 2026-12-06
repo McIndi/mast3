@@ -476,7 +476,10 @@ that is not on every member is marked, so a member that was set up
 differently shows. **Run a command on FLEET** opens the command dialog
 with the fleet as its target; select members to run on some of them.
 The page shows the fleets that you may list, and only the members that
-you may see.
+you may see. **Add a fleet** (with `core.add-fleet`) adds one: a name,
+the kind of its targets (the kind of the fleet shown, to start with),
+and its members if you know them; the page of the new fleet opens. The
+Targets page (Fleets) and Admin → Targets add fleets too.
 
 ### The network of a target
 
@@ -496,6 +499,17 @@ it, but they do not name the program that listens. An appliance's
 read-only user (see "A DataPower user that may only read") can read all
 three. The network is part of the status: a user who may read the status
 of a target sees it.
+
+### The sidebar
+
+The sidebar lists the pages that you may see. The pages of core come
+first. Then each plugin with pages of its own has a section under its
+title (the DataPower page under IBM DataPower, the Linux index under
+Linux), and Admin is a section with its pages. A section is collapsed
+unless the page shown is in it; click its title to open or close it.
+The **Find a page** box over the sidebar shows only the links whose
+name holds what you type, and opens the sections that have one:
+**Enter** opens the first, **Escape** clears the box.
 
 ### The page of a target and of a fleet
 

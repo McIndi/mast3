@@ -4,9 +4,11 @@
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views.js') }}"></script>{% endblock %}
 {% block content %}
 {% set items = plugin_views(targets, provider) %}
-{% set page_help %}<p>{{ help }}</p><p>These are the same views as on the page of each target and of each fleet; each lists everything first, and the box over a table filters it as you type. The buttons over a table act on every target listed; those in a row act on that target. Each opens Run a command with the values filled in, so you check them before anything runs.</p>{% endset %}
+{#- help: what the plugin knows; kinds: the kinds that Run a command offers
+    commands for (empty: every kind) -#}
+{% set page_help %}<p>{{ help }}</p><p>These are the same views as on the page of each target and of each fleet. Each lists everything first; the box over a table filters it as you type. The buttons over a table act on every target listed, those in a row on that target. Each opens Run a command with the values filled in, so you check them before anything runs.</p>{% endset %}
 {% call ui.page_header(title, help=page_help) %}
-    {% if may_submit and items %}<button class="btn btn-sm btn-primary" type="button" data-run-command=""{% if targets %} data-run-targets="{{ targets|join(' ') }}"{% endif %}>Run a command</button>{% endif %}
+    {% if may_submit and items %}<button class="btn btn-sm btn-primary" type="button" data-run-command=""{% if kinds %} data-run-kinds="{{ kinds }}"{% endif %}{% if targets %} data-run-targets="{{ targets|join(' ') }}"{% endif %}>Run a command</button>{% endif %}
 {% endcall %}
 {{ ui.alerts() }}
 <form class="row g-2 align-items-end mb-3" method="get" action="{{ path }}">

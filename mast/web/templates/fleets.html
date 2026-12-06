@@ -7,8 +7,7 @@
 <span title="{{ item.members|join(', ') }}"{% if not item.everywhere %} class="text-warning-emphasis"{% endif %}>{{ item.members|length }} of {{ total }}</span>{% if not item.everywhere %} <span class="small text-body-secondary">({{ item.members|join(", ") }})</span>{% endif %}
 {%- endmacro %}
 {% block content %}
-{% set help %}<p>One fleet as a whole. Choose it at the top. <strong>Charts</strong> draws each metric with a line for each member that you may read, over the range that you choose; point at a chart (or focus it and use the arrow keys) to read every member's value at that time. A member keeps its color; past eight members, the others are gray. <strong>Metrics</strong> gives each metric over the members: the lowest, the average, the highest, and the member that is worst, against the thresholds of the fleet that polls it.</p>
-<p><strong>Network</strong> comes from the status polls (read every {{ network_minutes }} minutes): each listening port and each route with the members that have it, so that a member that differs shows; and the addresses of each member, without loopback. <strong>Run a command</strong> runs on the whole fleet; select members to run on some of them. <strong>Permissions</strong> says which rule gives each thing that one can do with the fleet, and which groups grant it. The page refreshes every minute.</p>{% endset %}
+{% set help %}One fleet as a whole: its members, their charts and metrics, the network they share, their crypto, the views of their plugin, their jobs, and who may do what with the fleet. Choose the fleet at the top; the "?" of each view explains it. Run a command runs on the whole fleet. The page refreshes every minute.{% endset %}
 {% set chooser %}{% if fleets %}<select class="form-select form-select-sm w-auto d-inline-block ms-2" data-fleet-choice aria-label="Fleet">
     {% for name in fleets %}<option value="{{ name }}"{% if fleet and name == fleet.name %} selected{% endif %}>{{ name }}</option>{% endfor %}
 </select>{% endif %}{% endset %}
@@ -20,10 +19,11 @@
     {% if may_manage %}<a class="btn btn-sm btn-outline-secondary" href="/admin/monitoring">Polling</a>{% endif %}
     {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ fleet.name }}" data-run-kinds="{{ fleet.kind }}">Run a command on {{ fleet.name }}</button>{% else %}{{ ui.no_commands() }}{% endif %}
     {% endif %}
+    {% if may_add %}<button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#fleet-editor">Add a fleet</button>{% endif %}
 {% endcall %}
 {{ ui.alerts() }}
 {% if not fleet %}
-<p class="text-body-secondary" data-no-fleets>There are no fleets that you may see. A fleet is a named group of targets of one kind: add one on the Targets page (Fleets).</p>
+<p class="text-body-secondary" data-no-fleets>There are no fleets that you may see. A fleet is a named group of targets of one kind{% if may_add %}: add one with Add a fleet{% endif %}.</p>
 {% else %}
 <div data-fleet="{{ fleet.name }}">
 <dl class="mast-facts" data-refresh="fleet-facts">
@@ -56,13 +56,13 @@
     {% for row in rows %}
     <tr data-target="{{ row.name }}" data-health="{{ row.health or '' }}" data-is-a="{{ row.is_a|join(' ') }}">
         <td>{{ ui.ref("target", row.name) }}</td>
-        <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{% if row.health %}{{ ui.health(row.health) }}{% else %}<span class="text-body-secondary"{% if row.status_hidden %} title="You may not read its status"{% endif %}>—</span>{% endif %}</td>
+        <td data-sort="{{ healths.index(row.health) if row.health in healths else 9 }}">{{ ui.row_health(row) }}</td>
         <td class="small">{{ row.reasons|join("; ") }}</td>
         <td class="small">{{ row.readings }}</td>
         <td class="mast-spark-cell"{% if row.chart and row.polled_at %} data-spark='{{ row.chart|tojson }}'{% endif %}></td>
         <td data-sort="{{ row.crypto.score if row.crypto else -1 }}">{{ ui.posture(row.crypto) }}</td>
         {% set updated = row.last_collection or row.polled_at %}
-        <td class="small">{% if row.freshness == "stale" %}<span class="badge text-bg-warning" data-icon="hourglass">stale</span> {% endif %}{{ ui.time(updated) }}</td>
+        <td class="small">{{ ui.updated(updated, row.freshness, row.status_hidden) }}</td>
     </tr>
     {% else %}
     <tr><td colspan="7" class="text-body-secondary">No member that you may see.</td></tr>
@@ -71,7 +71,7 @@
 {% endcall %}
 
 {% if may_status and may_history %}
-{% call ui.tab_panel("charts", help="A line for each member that you may read. Point at a chart, or focus it and use the arrow keys, to read the value of every member at that time.") %}
+{% call ui.tab_panel("charts", help="A line for each member that you may read, over the range that you choose. Point at a chart, or focus it and use the arrow keys, to read the value of every member at that time. A member keeps its color; past eight members, the others are gray.") %}
 {# Drawn by fleet-chart.js, again on each refresh: not a refresh part #}
 <div data-fleet-charts="{{ fleet.name }}">
     <div class="d-flex align-items-center gap-2 mb-2">
@@ -110,12 +110,12 @@
 {% endcall %}
 
 {% if may_status %}
-{% call ui.tab_panel("network", help="Each listening port and route, with the members that have it: one that is not on every member is marked, so a member that differs shows.") %}
+{% call ui.tab_panel("network", help="From the status polls (read every " ~ network_minutes ~ " minutes): each listening port and route with the members that have it, marked when it is not on every member, so a member that differs shows; and the addresses of each member, without loopback.") %}
 <div data-refresh="fleet-network">
 {% if not network.read %}
 <p class="small text-body-secondary">No member has a network yet: it comes from the status polls of a monitor that reads it.</p>
 {% else %}
-<p class="small text-body-secondary mb-2">Of {{ network.read|length }} of {{ network.total }} members{% if network.missing %}; not known for {{ network.missing|join(", ") }}{% endif %}. A port or a route that is not on every member is marked.</p>
+<p class="small text-body-secondary mb-2">Of {{ network.read|length }} of {{ network.total }} members{% if network.missing %}; not known for {{ network.missing|join(", ") }}{% endif %}.</p>
 {% for member, error in network.errors|dictsort %}<p class="small text-danger mb-1">{{ member }}: {{ error }}</p>{% endfor %}
 <div class="row g-3">
     <div class="col-xl-6">
@@ -148,7 +148,9 @@
 {% endcall %}
 {% endif %}
 
-{% call ui.tab_panel("crypto", help="The crypto inventory of the members: how many have one, the open findings by severity, then the open findings and the certificates of each member, as on the page of each member. The Crypto page has the detail.") %}
+{% set sees_crypto = nav_pages|selectattr("name", "equalto", "crypto")|list %}
+{% call ui.tab_panel("crypto", help="The crypto inventory of the members: their open findings, worst first, and their certificates, the first to expire first, as on the page of each member. The Crypto page has the detail.") %}
+{% if sees_crypto %}{{ ui.crypto_panel(rows|map(attribute="name")|list, run_on=fleet.name, may_run=may_submit) }}{% else %}
 <div data-refresh="fleet-crypto">
 {% if crypto.scored %}
 <p class="small mb-2">{{ crypto.scored }} of {{ rows|length }} members have a crypto inventory. Open findings:
@@ -164,11 +166,11 @@
 <p class="small text-body-secondary">No member has a crypto inventory yet.</p>
 {% endif %}
 </div>
-{% if nav_pages|selectattr("name", "equalto", "crypto")|list %}<div class="mt-3">{{ ui.crypto_panel(rows|map(attribute="name")|list, run_on=fleet.name, may_run=may_submit) }}</div>{% endif %}
+{% endif %}
 {% endcall %}
 
 {% if plugin_items %}
-{% call ui.tab_panel("plugin", help="What MAST knows of the members from their plugin, without logging in to them: the same views as on the page of each member and on the page of the plugin, with a Target column. The buttons over a table act on the whole fleet; those in a row act on that member.") %}{{ ui.views(plugin_items, [fleet.name]) }}{% endcall %}
+{% call ui.tab_panel("plugin", help="What MAST knows of the members from their plugin, without logging in to them: the same views as on the page of each member and on the page of the plugin, with a Target column. The buttons over a table act on every member listed in it, those in a row on that member.") %}{{ ui.views(plugin_items, [fleet.name]) }}{% endcall %}
 {% endif %}
 
 {% if nav_pages|selectattr("name", "equalto", "jobs")|list %}
@@ -178,6 +180,38 @@
 {% endcall %}
 </div>
 {{ ui.auto_refresh(60) }}
+{% endif %}
+{% if may_add %}
+{% call ui.drawer("fleet-editor", "Add a fleet", help="A name, and the kind of its targets: only targets of that kind (or of a kind that extends it) can be its members. Commands, polling and permissions can name it. The Targets page and Admin → Targets add fleets too.") %}
+<form class="row g-2" data-new-fleet autocomplete="off">
+    <div class="col-12 col-sm-6">
+        <label class="form-label small" for="nf-name">Name</label>
+        <input class="form-control form-control-sm" id="nf-name" name="name" required>
+    </div>
+    <div class="col-12 col-sm-6">
+        <label class="form-label small" for="nf-kind">Kind of its targets</label>
+        <select class="form-select form-select-sm" id="nf-kind" name="kind" required>
+            {% for kind in kinds %}<option{% if fleet and kind == fleet.kind %} selected{% endif %}>{{ kind }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-12">
+        <label class="form-label small" for="nf-members">Members</label>
+        <input class="form-control form-control-sm" id="nf-members" name="members" data-complete="target" data-complete-many placeholder="dp1, dp2">
+        <div class="form-text">Optional: targets of that kind, separated by spaces or commas.</div>
+    </div>
+    <div class="col-12">
+        <label class="form-label small" for="nf-description">Description</label>
+        <input class="form-control form-control-sm" id="nf-description" name="description">
+    </div>
+    <div class="col-12">
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="nf-production" name="production">
+            <label class="form-check-label small" for="nf-production">Production</label>
+        </div>
+    </div>
+    <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Add the fleet</button></div>
+</form>
+{% endcall %}
 {% endif %}
 {% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}

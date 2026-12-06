@@ -272,6 +272,11 @@ def create_app(server_conf=None, pages=None):
     from mast.web import facts
     app.jinja_env.globals["fact_label"] = facts.label
     app.jinja_env.globals["fact_value"] = facts.value
+    # nav_sections(): the sidebar of the user, its links and the sections
+    # of Admin and of each plugin (mast.web.nav)
+    from mast.web import nav
+    app.jinja_env.globals["nav_sections"] = \
+        lambda: nav.sections(visible_pages(), flask.request.path)
 
     @app.context_processor
     def template_functions():

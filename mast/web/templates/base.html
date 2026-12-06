@@ -53,23 +53,31 @@
                 <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#mast-nav" aria-label="Close"></button>
             </div>
             <div class="offcanvas-body">
-                <ul class="nav flex-column">
-                    {% for page in nav_pages %}
-                    {% set here = request.path == page.path %}
-                    {% set inside = here or request.path.startswith(page.path + '/') %}
-                    <li class="nav-item{% if page.nav %} mast-nav-group{% endif %}">
-                        <a class="nav-link{% if here or (inside and not page.nav) %} active{% endif %}"{% if here %} aria-current="page"{% endif %} href="{{ page.path }}">{{ page.title }}</a>
-                        {% if page.nav %}
-                        <ul class="nav flex-column">
-                            {% for title, path in page.nav %}
-                            {% set sub = request.path == path or request.path.startswith(path + '/') %}
-                            <li class="nav-item"><a class="nav-link{% if sub %} active{% endif %}"{% if sub %} aria-current="page"{% endif %} href="{{ path }}">{{ title }}</a></li>
-                            {% endfor %}
-                        </ul>
-                        {% endif %}
+                {#- The links of the pages, then a section for each plugin and for
+                    Admin: collapsed unless the page shown is in it (mast.web.nav).
+                    The box finds a link by its text (shell.js). #}
+                <input class="form-control form-control-sm mb-2" type="search" placeholder="Find a page" aria-label="Find a page" aria-controls="mast-nav-links" autocomplete="off" data-nav-search>
+                {% macro nav_link(link) -%}
+                <li class="nav-item"><a class="nav-link{% if link.active %} active{% endif %}"{% if link.current %} aria-current="page"{% endif %} href="{{ link.path }}">{{ link.title }}</a></li>
+                {%- endmacro %}
+                <ul class="nav flex-column" id="mast-nav-links" data-nav-links>
+                    {% for entry in nav_sections() %}
+                    {% if entry.links is defined %}
+                    <li class="nav-item mast-nav-group" data-nav-group="{{ entry.key }}">
+                        <details{% if entry.open %} open{% endif %}>
+                            <summary class="nav-link">{{ entry.title }}</summary>
+                            <ul class="nav flex-column">
+                                {% for link in entry.links %}{{ nav_link(link) }}
+                                {% endfor %}
+                            </ul>
+                        </details>
                     </li>
+                    {% else %}
+                    {{ nav_link(entry) }}
+                    {% endif %}
                     {% endfor %}
                 </ul>
+                <p class="small text-body-secondary px-2 mt-1" data-nav-none hidden>No page has that name.</p>
             </div>
         </nav>
         {% endif %}

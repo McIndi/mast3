@@ -7,7 +7,7 @@
 {% set kind = (row.kind if row else status.kind) %}
 {% set fleets = (row.fleets if row else status.fleets) %}
 {% set after %}{% if status %}{{ ui.health(status.health) }} {% endif %}<span class="small text-body-secondary">{{ kind }}{% if fleets %} · {{ ui.refs("fleet", fleets) }}{% endif %}</span>{% endset %}
-{% set help %}One target: its health from its newest status poll, then what MAST knows of it (its address, its last collection, its crypto inventory, what its plugin reports). The views below show its charts, its network, the detail of its plugin and its jobs. Edit changes it in Admin → Targets. The Permissions view says which rule gives each thing that one can do with it, and which groups grant it.{% endset %}
+{% set help %}One target: its health from its newest status poll and what MAST knows of it, then its views; the "?" of each view explains it. Edit changes it in Admin → Targets.{% endset %}
 <div data-target="{{ name }}">
 {% call ui.page_header(name, crumbs=[("Targets", "/targets")], after_title=after, help=help) %}
     <a class="btn btn-sm btn-outline-secondary" href="/jobs?target={{ name|urlencode }}">Jobs</a>
@@ -21,7 +21,7 @@
     {% if row %}
     {% call ui.fact("Address") %}<span class="font-monospace">{{ row.address }}</span>{% endcall %}
     {% if row.extensions %}{% call ui.fact("Extensions") %}{{ row.extensions|join(", ") }}{% endcall %}{% endif %}
-    {% call ui.fact("Last collection") %}{% if not row.last_collection and row.status_hidden %}<span class="text-body-secondary" title="You may not read its status">—</span>{% else %}{% if row.freshness == "stale" %}<span class="badge text-bg-warning" data-icon="hourglass">stale</span> {% endif %}{{ ui.time(row.last_collection) }}{% endif %}{% endcall %}
+    {% call ui.fact("Last collection") %}{{ ui.updated(row.last_collection, row.freshness, row.status_hidden) }}{% endcall %}
     {% call ui.fact("Crypto inventory") %}{% if row.inventory %}{{ row.inventory.completeness or "" }} · {{ ui.time(row.inventory.collected_at) }}{% else %}<span class="text-body-secondary">none</span>{% endif %}{% endcall %}
     {% for item in row.status if item.provider != "core" %}{% call ui.fact(item.provider) %}{{ item.summary or "" }}{% endcall %}{% endfor %}
     {% endif %}

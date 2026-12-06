@@ -500,6 +500,11 @@ same views in the same order; only the scope changes:
     `Manifest.completions`, `Option(complete=)`).
     * The facts of a status poll read as words and units (*Uptime 16 h
     19 min*).
+    * **The sidebar** groups the pages of each plugin under its title,
+    and Admin, in sections that are collapsed unless the page shown is
+    in one; **Find a page** over it finds a link by its name.
+    * **Add a fleet** on the Fleets page, besides the Targets page and
+    Admin → Targets.
 
 * **Which permission to grant** (rc4). The page of each target and of
 each fleet has a **Permissions** view: each thing that one can do with

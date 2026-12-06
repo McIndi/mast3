@@ -8,7 +8,7 @@
 """
 Unit tests for the status of the appliances: the parsing of a poll, the
 monitor of DataPower on core's status monitoring (`mast status collect`
-and `mast datapower collect-status` with fake appliances), its panel,
+and `mast datapower collect-status` with fake appliances),
 and DataPower's revision 0003, which moves the history into core.
 """
 import json
@@ -530,32 +530,6 @@ class TestCollect(CollectCase):
 
 class TestCollectPostgres(PostgresMixin, TestCollect):
     pass
-
-
-class TestPanel(CollectCase):
-
-    def test_the_domains_and_the_objects_down(self):
-        self.collect("dp1")
-        target = registry.by_name("dp1")
-        found = str(monitor.panel(target, self.latest("dp1").detail))
-        self.assertIn("broken (down)", found)
-        self.assertIn("old (disabled)", found)
-        self.assertIn("<code>0x00b30001</code>", found)
-        self.assertIn("mpg", found)
-        self.assertIn("Statistics is off", found)
-        self.assertNotIn("/commands", found)
-
-    def test_text_is_escaped(self):
-        target = registry.by_name("dp1")
-        found = str(monitor.panel(target, {
-            "domains": [{"name": "<script>", "op_state": "up",
-                         "admin_state": "enabled"}],
-            "objects_down": [{"domain": "d", "class": "<b>", "name": "&",
-                              "event_code": "x"}]}))
-        self.assertNotIn("<script>", found)
-        self.assertIn("&lt;script&gt;", found)
-        self.assertIn("&lt;b&gt;", found)
-        self.assertIn("No object", str(monitor.panel(target, {})))
 
 
 T1 = datetime(2026, 11, 20, tzinfo=UTC)

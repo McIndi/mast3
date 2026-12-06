@@ -28,8 +28,7 @@
         {% endfor %}
 {% endcall %}
 {% endcall %}
-{% call ui.tab_panel("kinds", help="Each kind of target: its plugin, the kind it extends, and its capabilities (what its commands can do), with those it inherits.") %}
-<p class="small text-body-secondary">A target has one base kind and any number of extensions. An extension extends another kind, of its own plugin or another one, and has that kind's capabilities as well as its own. A command that accepts a kind accepts every kind that extends it. <code>mast plugins kinds</code> shows the same.</p>
+{% call ui.tab_panel("kinds", help="Each kind of target: its plugin, the kind it extends, and its capabilities (what its commands can do), with those it inherits. A target has one base kind and any number of extensions; a command that accepts a kind accepts every kind that extends it. mast plugins kinds shows the same.") %}
 {% call ui.table(["Kind", "Title", "Plugin", "Extends", "Capabilities", "Inherited"], body="data-kind-rows", name="kinds") %}
         {% for kind in kinds %}
             <tr><td class="font-monospace">{{ kind.name }}</td><td>{{ kind.title }}</td><td>{{ kind.provider }}</td><td class="font-monospace">{{ kind.extends or "base kind" }}</td><td class="small">{{ kind.capabilities|join(", ") or "—" }}</td><td class="small">{{ kind.inherited|join(", ") or "—" }}</td></tr>

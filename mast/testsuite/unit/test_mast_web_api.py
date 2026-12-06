@@ -291,7 +291,8 @@ class TestPages(ApiCase):
         self.assertIn('id="target-bar"', page)
         self.assertIn("data-target-password", page)
         # Closed, the bar still shows that the TLS check is off
-        summary = page[page.index("<summary"):page.index("</summary>")]
+        bar = page[page.index('id="target-bar"'):]
+        summary = bar[bar.index("<summary"):bar.index("</summary>")]
         self.assertIn("data-target-no-check-warning", summary)
 
     def test_the_sidebar_lists_the_pages_and_the_admin_sections(self):
@@ -304,6 +305,23 @@ class TestPages(ApiCase):
         # The page that is shown is marked, and only it
         self.assertIn('class="nav-link active" aria-current="page" href="/admin/users"', sidebar)
         self.assertEqual(sidebar.count('aria-current="page"'), 1)
+        # Admin is a section, open on one of its pages; a box finds a link
+        self.assertIn('data-nav-search', sidebar)
+        # Each plugin with pages has a section of its own (a bundle may
+        # have no DataPower)
+        from mast import plugins
+        if "datapower" in plugins.manifests():
+            plugin = sidebar[sidebar.index('data-nav-group="datapower"'):]
+            self.assertIn('href="/datapower"',
+                          plugin[:plugin.index("</details>")])
+        admin = sidebar[sidebar.index('data-nav-group="admin"'):]
+        self.assertTrue(admin.split(">", 2)[1].strip().startswith(
+            "<details open"), admin[:200])
+        # Elsewhere it is collapsed
+        other = self.client.get("/jobs").get_data(as_text=True)
+        other = other[other.index('data-nav-group="admin"'):]
+        self.assertTrue(other.split(">", 2)[1].strip() == "<details",
+                        other[:200])
         # The user menu stays in the top bar
         top = page[:page.index('id="mast-nav"')]
         self.assertIn('action="/logout"', top)
