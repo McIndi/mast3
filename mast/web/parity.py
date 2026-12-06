@@ -104,6 +104,7 @@ PAGES = {
     "core.delete-user": _USERS,
     "core.list-users": _USERS,
     "core.list-tokens": _TOKENS,
+    "core.issue-token": _TOKENS,
     "core.revoke-token": _TOKENS,
     # mast permissions
     "core.add-permission-set": _SETS,

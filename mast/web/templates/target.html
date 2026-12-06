@@ -106,7 +106,7 @@
 {% if sees_jobs %}
 {% call ui.tab_panel("jobs", help="The newest jobs that ran on this target, also those that schedules started. The link below opens all of them on the Jobs page.") %}{{ ui.job_list("target=" ~ name|urlencode) }}{% endcall %}
 {% endif %}
-{% call ui.tab_panel("permissions", help="Who may do what with this target: for each thing, the rule to grant (scoped to this target), the groups whose permission sets grant it today, and whether you may. mast targets permissions shows the same.") %}{{ ui.relevant_permissions("target", name) }}{% endcall %}
+{% call ui.tab_panel("permissions", help="Each row is one thing that someone can do with this target. What: the thing. Rule: the permission that allows it, which is a path (mast/core/read-status, or mast/PLUGIN/COMMAND for a command), its letters (r reads, w changes, x runs or uses) and its scope (this target only). Granted by: the groups whose permission sets hold a rule that covers it today. May: whether you (or the user that you choose) may do it now; Why? opens the checker of Admin → Permissions. To let someone do it: add them to one of its groups in Admin → Users, or copy the rule (JSON for the editor of a permission set, Command for mast permissions add-rule) into a set of one of their groups. Replace a segment of the path with * to cover more (mast/linux/* is every Linux command), or widen the scope to every target. mast targets permissions shows the same.") %}{{ ui.relevant_permissions("target", name) }}{% endcall %}
 {% endcall %}
 {% endif %}
 {% if may_submit %}{{ ui.command_dialog() }}{% endif %}

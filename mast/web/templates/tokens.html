@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "_components.html" as ui %}
+{% block title %}My tokens · MAST{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/tokens.js') }}"></script>{% endblock %}
+{% block content %}
+{% set help %}Your API tokens. A token lets a script or an MCP client act as you, with your permissions, without your password: it sends the header <code>Authorization: Bearer TOKEN</code> to <code>/api/v1</code>. Each token expires; revoke one that leaked or that you no longer use. The tokens of <code>mast login</code> are here too.{% endset %}
+{% call ui.page_header("My tokens", help=help) %}
+    <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#token-maker">Make a token</button>
+{% endcall %}
+{{ ui.alerts() }}
+<div class="form-check mb-2">
+    <input class="form-check-input" type="checkbox" id="my-tokens-all" data-tokens-all>
+    <label class="form-check-label small" for="my-tokens-all">Also revoked and expired</label>
+</div>
+{{ ui.table(["For", "Created", "Last used", "Expires", "State", ""], body="data-token-rows", name="tokens") }}
+{{ ui.token_drawer() }}
+{% endblock %}

@@ -179,19 +179,41 @@ function newFleet(rows) {
     fleetForm.elements.name.focus();
 }
 
+// A fleet: its kind, its members and its description; Edit opens a form
+// for the description and Production, Remove removes it (its targets stay)
 function fleetCard(fleet) {
-    const description = el("input", {className: "form-control form-control-sm", value: fleet.description || "",
-                                      "aria-label": "Description of " + fleet.name, disabled: !may.update});
-    const production = el("input", {className: "form-check-input", type: "checkbox", checked: fleet.production,
-                                     id: "fp-" + fleet.name, disabled: !may.update});
-    const actions = el("div", {className: "d-flex gap-1"});
+    const id = "fe-" + fleet.name;
+    const actions = el("div", {className: "d-flex gap-1 ms-auto"});
+    let editor = null;
     if (may.update) {
-        const save = el("button", {type: "button", className: "btn btn-sm btn-outline-primary"}, "Save");
-        save.addEventListener("click", () => act(
-            api.patch("/fleets/" + encodeURIComponent(fleet.name),
-                      {description: description.value, production: production.checked}),
-            "Saved the fleet " + fleet.name + "."));
-        actions.append(save);
+        const description = el("input", {className: "form-control form-control-sm", id: id + "-d", value: fleet.description || "",
+                                          placeholder: "What the fleet is for"});
+        const production = el("input", {className: "form-check-input", type: "checkbox", checked: fleet.production, id: id + "-p"});
+        const save = el("button", {type: "submit", className: "btn btn-sm btn-primary"}, "Save");
+        const cancel = el("button", {type: "button", className: "btn btn-sm btn-outline-secondary"}, "Cancel");
+        editor = el("form", {className: "row g-2 align-items-end mt-1", hidden: true},
+            el("div", {className: "col-12 col-md-7"},
+               el("label", {className: "form-label small mb-0", for: id + "-d"}, "Description"), description),
+            el("div", {className: "col-auto"},
+               el("div", {className: "form-check mb-1"}, production,
+                  el("label", {className: "form-check-label small", for: id + "-p"}, "Production"),
+                  el("div", {className: "form-text mt-0"}, "Its members are marked production."))),
+            el("div", {className: "col-auto d-flex gap-1"}, save, cancel));
+        const edit = el("button", {type: "button", className: "btn btn-sm btn-outline-primary"}, "Edit");
+        edit.addEventListener("click", () => { editor.hidden = false; edit.hidden = true; description.focus(); });
+        cancel.addEventListener("click", () => {
+            editor.hidden = true;
+            edit.hidden = false;
+            description.value = fleet.description || "";
+            production.checked = fleet.production;
+        });
+        editor.addEventListener("submit", (event) => {
+            event.preventDefault();
+            act(api.patch("/fleets/" + encodeURIComponent(fleet.name),
+                          {description: description.value, production: production.checked}),
+                "Saved the fleet " + fleet.name + ".");
+        });
+        actions.append(edit);
     }
     if (may.remove) {
         const remove = el("button", {type: "button", className: "btn btn-sm btn-outline-danger"}, "Remove");
@@ -215,13 +237,11 @@ function fleetCard(fleet) {
         el("div", {className: "d-flex align-items-baseline gap-2"},
            el("strong", {}, ref("fleet", fleet.name)), el("span", {className: "small text-body-secondary"}, fleet.kind),
            fleet.production ? el("span", {className: "badge text-bg-danger", dataset: {icon: "shield"}}, "production") : null,
-           el("span", {className: "ms-auto"}, show)),
-        el("div", {className: "small mb-1"}, refs("target", fleet.members, "No targets.")),
-        el("div", {className: "d-flex flex-wrap align-items-center gap-2"},
-           el("div", {className: "flex-grow-1"}, description),
-           el("div", {className: "form-check mb-0"}, production,
-              el("label", {className: "form-check-label small", for: "fp-" + fleet.name}, "Production")),
-           actions));
+           show, actions),
+        el("div", {className: "small" + (fleet.description ? "" : " text-body-secondary fst-italic")},
+           fleet.description || "No description."),
+        el("div", {className: "small mb-1"}, "Members: ", refs("target", fleet.members, "none yet")),
+        editor);
 }
 
 async function loadFleets() {

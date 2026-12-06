@@ -17,6 +17,8 @@ import ssl
 import tempfile
 import threading
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -150,6 +152,25 @@ class TestCollector(EndpointCase):
         snapshot = self.snapshot()
         self.assertFalse(snapshot.ok)
         self.assertIn("ConnectionRefusedError", snapshot.error)
+
+    def test_with_no_targets_it_reads_every_endpoint(self):
+        result = endpoint.collect_endpoint()
+        self.assertEqual(result.outcomes(), [True])
+
+    def test_with_no_targets_a_job_reads_only_what_it_may(self):
+        # The job was checked with no target, which a rule scoped to one
+        # endpoint allows: it reads only the endpoints of its principal
+        registry.add("port2", "endpoint", "127.0.0.1",
+                     attributes={"port": 1})
+        who = SimpleNamespace(name="alice")
+        with mock.patch("mast.jobs.queue.get", return_value=SimpleNamespace(
+                submitted_by="alice", run_as=None)), \
+                mock.patch("mast.jobs.auth.job_principal", return_value=who), \
+                mock.patch("mast.jobs.auth.may",
+                           side_effect=lambda who, action, command, targets:
+                           targets == ["port1"]):
+            found = endpoint._allowed_endpoints("job1")
+        self.assertEqual([t.name for t in found], ["port1"])
 
     def test_the_inventory_reads_it_without_a_credential(self):
         result = inventory.inventory(targets=["port1"])

@@ -32,7 +32,6 @@ from datetime import datetime, timezone
 from pydantic import field_validator
 
 from mast.cli import Option, Params, Table, say
-from mast.plugins import COLLECT_CRYPTO
 
 from mast.crypto.cli import section as cli
 
@@ -154,8 +153,11 @@ def collect(target, timeout=10):
 
 class CollectEndpoint(Params):
     targets: list[str] = Option(
-        ..., short="a", target=True,
-        help="The registered endpoint targets (or fleets of them) to read.")
+        default_factory=list, short="a", target=True,
+        help="The registered endpoint targets (or fleets of them) to read. "
+             "The default is every endpoint target that you may read, as "
+             "they are when it runs (a daily schedule reads one added "
+             "later too).")
     timeout: int = Option(10, help="The seconds to wait for each handshake.")
 
     @field_validator("timeout")
@@ -166,7 +168,28 @@ class CollectEndpoint(Params):
         return value
 
 
-@cli.command("collect-endpoint", effect="read", needs=(COLLECT_CRYPTO,),
+def _allowed_endpoints(job_id):
+    """Every endpoint target, for a job that names none: those on which
+    the principal of the job may run this command. The job was checked
+    with no target, which a rule scoped to one target allows too."""
+    from mast import registry
+    found = [t for t in registry.list_targets() if t.kind == "endpoint"]
+    if job_id is None:
+        return found
+    from mast.jobs import queue
+    from mast.jobs.auth import job_principal, may
+    info = queue.get(job_id)
+    who = job_principal(info.submitted_by, info.run_as)
+    allowed = [t for t in found
+               if may(who, "submit", command="core.crypto-collect-endpoint",
+                      targets=[t.name])]
+    if len(allowed) < len(found):
+        say("{} of the {} endpoint targets are left out: {} may not read "
+            "them.".format(len(found) - len(allowed), len(found), who.name))
+    return allowed
+
+
+@cli.command("collect-endpoint", effect="read", targets=("endpoint",),
              id="crypto-collect-endpoint", group="inventory",
              exclusive=False, passive=True)
 def collect_endpoint(params: CollectEndpoint):
@@ -182,7 +205,11 @@ endpoint target. The group checks need Python 3.15."""
     from mast.jobs.runner import current_job
     job_id = current_job()
     rows = []
-    for target in registry.resolve(params.targets):
+    found = registry.resolve(params.targets) if params.targets else \
+        _allowed_endpoints(job_id)
+    if not found:
+        say("There is no endpoint target to read.")
+    for target in found:
         if target.kind != "endpoint":
             rows.append([target.name, "", "", "", "",
                          "not an endpoint target ({})".format(target.kind)])

@@ -4,7 +4,7 @@
 {% block scripts %}<script type="module" src="{{ url_for('static', filename='js/target-list.js') }}"></script>{% endblock %}
 {% block content %}
 {% set help %}<p>Each target that you may see, or whose status you may read, worst health first. <strong>Health</strong> comes from its last poll and the thresholds of the fleet that polls it: <em>unreachable</em> when the last poll failed, <em>unknown</em> when it was never polled, or not for three intervals of its fleet (a day, for a target that no fleet polls). Admin → Monitoring sets how each fleet is polled.</p>
-<p><strong>Updated</strong> is its last collection: the status, the crypto inventory, and what its plugin says. One older than {{ stale_hours }} hours is stale. An admin adds targets in Admin → Targets. The page refreshes every minute.</p>{% endset %}
+<p><strong>Updated</strong> is its last collection: the status, the crypto inventory, and what its plugin says. One older than {{ stale_hours }} hours is stale. Add a target adds one (Admin → Targets also changes them and pins their certificates). The page refreshes every minute.</p>{% endset %}
 {% call ui.page_header("Targets", help=help) %}
     <span class="small text-body-secondary" data-updated aria-live="polite"></span>
     {% if may("core.export-status") %}
@@ -19,6 +19,7 @@
         </ul>
     </div>
     {% endif %}
+    {% if may("core.add-target") %}<button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#target-adder">Add a target</button>{% endif %}
     {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="">Run a command</button>{% else %}{{ ui.no_commands() }}{% endif %}
     {% if fleets %}
     <select class="form-select form-select-sm" data-fleet aria-label="Fleet">
@@ -29,7 +30,7 @@
 {% endcall %}
 {{ ui.alerts() }}
 {% if not rows %}
-<p class="text-body-secondary" data-no-targets>There are no targets that you may see.</p>
+<p class="text-body-secondary" data-no-targets>There are no targets that you may see{% if may("core.add-target") %}: add one with Add a target{% endif %}.</p>
 {% else %}
 {% call ui.tabs([("targets", "Targets")] + ([("fleets", "Fleets")] if may_list_fleets else [])) %}
 {% call ui.tab_panel("targets", help="Filter by health with the buttons, by text with the box, by fleet at the top. Select targets to run a command on them or to add them to a fleet. Values are the readings of the last poll; Last day draws one of them.") %}
@@ -121,4 +122,31 @@
 {{ ui.auto_refresh(60) }}
 {% endif %}
 {% if may_submit %}{{ ui.command_dialog() }}{% endif %}
+{% if may("core.add-target") %}
+{% call ui.drawer("target-adder", "Add a target", help="The name is what users type; the address is where MAST connects. The kind decides the other fields, and never changes. Its page opens once it is added; Admin → Targets pins its certificate or host key.") %}
+<form class="row g-2" data-add-target autocomplete="off">
+    <div class="col-12 col-sm-6">
+        <label class="form-label small" for="at-name">Name</label>
+        <input class="form-control form-control-sm" id="at-name" name="name" required>
+    </div>
+    <div class="col-12 col-sm-6">
+        <label class="form-label small" for="at-kind">Kind</label>
+        <select class="form-select form-select-sm" id="at-kind" name="kind" required></select>
+    </div>
+    <div class="col-12 col-sm-6">
+        <label class="form-label small" for="at-address">Address</label>
+        <input class="form-control form-control-sm" id="at-address" name="address" placeholder="the name">
+        <div class="form-text">Hostname or IP address.</div>
+    </div>
+    <div class="col-12 col-sm-6">
+        <label class="form-label small" for="at-notes">Notes</label>
+        <input class="form-control form-control-sm" id="at-notes" name="notes">
+    </div>
+    <fieldset class="col-12 row g-2 m-0 p-0" data-attributes></fieldset>
+    <div class="alert alert-danger d-none col-12" role="alert" data-error></div>
+    <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Add the target</button></div>
+</form>
+{% endcall %}
+<script type="module" src="{{ url_for('static', filename='js/target-add.js') }}"></script>
+{% endif %}
 {% endblock %}

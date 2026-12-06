@@ -30,6 +30,17 @@ function capabilities(need) {
     return need.capabilities.join("");
 }
 
+// The scope of a rule for people: {"targets": [dp1]}, {"fleets": [lab]},
+// {"all": true}, or none
+function scopeText(scope) {
+    if (!scope) return "scope: none (a rule that names no target)";
+    if (scope.all) return "scope: every target";
+    const parts = [];
+    if (scope.targets && scope.targets.length) parts.push((scope.targets.length > 1 ? "targets " : "target ") + scope.targets.join(", "));
+    if (scope.fleets && scope.fleets.length) parts.push((scope.fleets.length > 1 ? "fleets " : "fleet ") + scope.fleets.join(", "));
+    return "scope: " + (parts.join("; ") || "none");
+}
+
 function verdict(need) {
     if (need.allowed === undefined) return null;
     return el("span", {className: "badge " + (need.allowed ? "text-bg-success" : "text-bg-secondary"),
@@ -52,7 +63,8 @@ function row(what, name, user, need, mayCheck) {
     return el("tr", {},
         el("td", {}, need.action),
         el("td", {}, el("code", {className: "small"}, need.path), " ",
-           el("span", {className: "font-monospace small", title: "r reads, w changes, x runs or uses"}, capabilities(need))),
+           el("span", {className: "badge text-bg-light border font-monospace", title: "r reads, w changes, x runs or uses"}, capabilities(need)),
+           el("div", {className: "small text-body-secondary"}, scopeText(need.rule.scope))),
         el("td", {}, need.groups.length ? refs("group", need.groups)
             : el("span", {className: "text-body-secondary small"}, "no group")),
         el("td", {}, verdict(need)),

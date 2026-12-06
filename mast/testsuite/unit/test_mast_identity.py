@@ -364,6 +364,23 @@ class TestMastUsersService(IdentityCase):
                                       "-g", "no-such-group")
         self.assertEqual(status, 1)
 
+    def test_issue_a_token_for_a_person(self):
+        status, out, _ = self.run_cli("issue-token", "-u", "alice",
+                                      "-n", "mcp", "-d", "30")
+        self.assertEqual(status, 0)
+        token = out.strip().splitlines()[-1]
+        self.assertEqual(tokens.authenticate(token).name, "alice")
+        found = [t for t in tokens.list_tokens("alice") if t.name == "mcp"]
+        self.assertEqual(len(found), 1)
+        self.assertIsNotNone(found[0].expires_at)
+        self.run_cli("add-service", "-u", "robot")
+        status, _, err = self.run_cli("issue-token", "-u", "robot", "-n", "x")
+        self.assertEqual(status, 1)
+        self.assertIn("rotate-token", err)
+        status, _, err = self.run_cli("issue-token", "-u", "alice", "-n",
+                                      "x", "-d", "400")
+        self.assertEqual(status, 1)
+
 
 class TestApiTokens(WebCase):
 
