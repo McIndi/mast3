@@ -54,6 +54,35 @@ change:
 MAST reads the files again each time a program starts. Restart `mastd`,
 `mast web` and `mast worker` after a change.
 
+`mast config` does the same without an editor, and Admin →
+Configuration in the web GUI does it too:
+
+    :::bash
+    ./mast config list                  # every option, its default, where it comes from
+    ./mast config list --changed        # only what etc/local sets, and the database
+    ./mast config list -f crypto -x     # what each option does
+    ./mast config set -f jobs -s worker -o concurrency -v 2
+    ./mast config unset -f jobs -s worker -o concurrency   # back to the default
+
+A change goes to `etc/local`, and keeps its comments; `etc/default` is
+never changed. The value must be of the kind of its default (a whole
+number, or true or false), and an option that the default file does not
+have needs `--new`. The values of secret options (a password, a token,
+the password of a database URL) are never shown. The web GUI cannot
+change `[database]`, `[secrets]` and `[credentials]` of `jobs.conf`,
+`[server]` of `server.conf` and `xor.conf`: a wrong value there would
+stop MAST or the web GUI, which could then not undo it. Use `mast config
+set` for them.
+
+The database has the settings that all the hosts of MAST share: how
+each fleet is polled (`-f database`, section `monitoring FLEET`, the
+options `every_minutes`, `enabled` and `credential`). A change there
+takes effect at once. The settings of one target are its attributes
+(`mast targets update`).
+
+Listing needs `core.list-config`, and changing needs `core.set-config`
+or `core.unset-config`; the admin set has them.
+
 | File | What it configures |
 |---|---|
 | `appliances.conf` | The defaults for every appliance (`[global]`): ports, the SOMA spec file and so on. The appliances themselves, their own settings and the environments are in the database (`mast targets`). |

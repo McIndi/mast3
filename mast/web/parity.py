@@ -127,6 +127,10 @@ PAGES = {
     "core.add-group-member": _GROUPS,
     "core.remove-group-member": _GROUPS,
     # mast plugins
+    # mast config
+    "core.list-config": "/admin/config",
+    "core.set-config": "/admin/config",
+    "core.unset-config": "/admin/config",
     "core.list-plugins": "/admin/plugins#plugins",
     "core.list-kinds": "/admin/plugins#kinds",
     # The shells of the plugins: the Terminal page

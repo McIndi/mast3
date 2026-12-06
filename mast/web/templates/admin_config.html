@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_components.html" as ui %}
+{% block title %}Configuration · Admin · MAST{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/admin-config.js') }}"></script>{% endblock %}
+{% block content %}
+{% set help %}The configuration of this MAST. The files are in <code>etc/default</code>, with the defaults that MAST and its plugins ship, and <code>etc/local</code>, which overrides them option by option. A change here is written to <code>etc/local</code>; the default files are never changed. The database holds the settings that all the hosts of MAST share: how each fleet is polled. <code>mast config list</code>, <code>set</code> and <code>unset</code> do the same on the command line. Changing an option needs <code>core.set-config</code>.{% endset %}
+{% call ui.page_header("Configuration", crumbs=[("Admin", "/admin")], help=help) %}
+    <button class="btn btn-sm btn-outline-secondary" type="button" data-add-option hidden>Add an option</button>
+{% endcall %}
+<div class="alert alert-info d-flex gap-2 align-items-start" role="note" data-restart-note>
+    <span data-icon="info" aria-hidden="true"></span>
+    <div>A new configuration may only take effect after MAST is restarted: restart mastd, and any <code>mast worker</code> that runs on its own. A change in the database takes effect at once.</div>
+</div>
+{{ ui.alerts() }}
+{% call ui.tabs([("files", "Files"), ("database", "Database")]) %}
+{% call ui.tab_panel("files", help="Each option of each file: its value, its default, and where the value comes from. default: the value of etc/default. local: etc/local overrides the default. local only: etc/local has an option that the default file does not. Reset to default removes the option from etc/local. The value of a secret option is not shown. An option marked command line only can be changed only with mast config set: a wrong value would stop MAST or this page.") %}
+{{ ui.table(["File", "Section", "Option", "Value", "Default", "Source", ""], body="data-file-rows", name="config") }}
+{% endcall %}
+{% call ui.tab_panel("database", help="The settings in the database: how each fleet is polled for its status. They take effect at once. Admin → Monitoring changes the thresholds too.") %}
+{{ ui.table(["Fleet", "Option", "Value", "What it does", ""], body="data-database-rows", name="database") }}
+{% endcall %}
+{% endcall %}
+
+{% call ui.drawer("config-editor", "Change an option", title_attr="data-editor-title", help="The new value is written to etc/local. It must be of the kind of its default: a whole number, or true or false. Restart MAST for it to take effect.") %}
+<form class="row g-2" data-config-form autocomplete="off" novalidate>
+    <div class="col-12 col-sm-4">
+        <label class="form-label small" for="c-file">File</label>
+        <select class="form-select form-select-sm" id="c-file" name="file" required></select>
+    </div>
+    <div class="col-12 col-sm-4">
+        <label class="form-label small" for="c-section">Section</label>
+        <input class="form-control form-control-sm font-monospace" id="c-section" name="section" required>
+    </div>
+    <div class="col-12 col-sm-4">
+        <label class="form-label small" for="c-option">Option</label>
+        <input class="form-control form-control-sm font-monospace" id="c-option" name="option" required>
+    </div>
+    <div class="col-12 small text-body-secondary" data-option-help></div>
+    <div class="col-12" data-value-box></div>
+    <div class="col-12">
+        <button class="btn btn-sm btn-primary" type="submit">Save</button>
+    </div>
+</form>
+{% endcall %}
+{% endblock %}

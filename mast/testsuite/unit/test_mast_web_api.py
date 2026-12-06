@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import unittest
 from unittest import mock
 
@@ -965,6 +966,60 @@ class TestAdminUsers(ApiCase):
         text = "\n".join(logs.output)
         self.assertIn("Added the user dora in viewer (by admin", text)
         self.assertNotIn("a temporary password", text)
+
+
+class TestAdminConfig(ApiCase):
+
+    def setUp(self):
+        super().setUp()
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        for where in ("default", "local"):
+            os.makedirs(os.path.join(home, "etc", where))
+        with open(os.path.join(home, "etc", "default", "jobs.conf"),
+                  "w") as out:
+            out.write("[database]\nurl = sqlite:///x.db\n\n[worker]\n"
+                      "# Jobs at a time\nconcurrency = 1\n")
+        patcher = mock.patch("mast.config.MAST_HOME", home)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.local = os.path.join(home, "etc", "local", "jobs.conf")
+
+    def test_an_admin_lists_sets_and_resets(self):
+        self.login("admin")
+        self.assertIn("may only take effect after MAST is restarted",
+                      self.client.get("/admin/config").get_data(as_text=True))
+        answer = self.get("/config").get_json()
+        self.assertTrue(answer["may_change"])
+        self.assertEqual(answer["files"], ["jobs.conf"])
+        found = {(e["section"], e["option"]): e for e in answer["entries"]}
+        self.assertEqual(found[("worker", "concurrency")]["help"],
+                         "Jobs at a time")
+        self.assertTrue(found[("database", "url")]["protected"])
+        body = {"file": "jobs", "section": "worker", "option": "concurrency"}
+        answer = self.api_post("/config/set", dict(body, value="3"))
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(answer.get_json()["source"], "local")
+        with open(self.local) as handle:
+            self.assertEqual(handle.read(), "[worker]\nconcurrency = 3\n")
+        self.assertEqual(self.api_post("/config/set", dict(
+            body, value="three")).status_code, 422)
+        # The web may not change what could lock it out
+        self.assertEqual(self.api_post("/config/set", {
+            "file": "jobs", "section": "database", "option": "url",
+            "value": "sqlite://"}).status_code, 422)
+        answer = self.api_post("/config/unset", body)
+        self.assertEqual(answer.get_json()["source"], "default")
+        self.assertFalse(os.path.exists(self.local))
+        self.assertEqual(self.api_post("/config/set", "x").status_code, 400)
+
+    def test_a_viewer_may_not(self):
+        self.login("viewer")
+        self.assertEqual(self.get("/config").status_code, 403)
+        self.assertEqual(self.api_post("/config/set", {
+            "file": "jobs", "section": "worker", "option": "concurrency",
+            "value": "3"}).status_code, 403)
+        self.assertFalse(os.path.exists(self.local))
 
 
 class TestApiPostgres(PostgresMixin, TestJobsApi):
