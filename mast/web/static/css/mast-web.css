@@ -23,7 +23,15 @@
 .mast-sidebar .nav-link { padding: 0.3rem 0.65rem; border-radius: var(--bs-border-radius); color: var(--bs-body-color); }
 .mast-sidebar .nav-link:hover, .mast-sidebar .nav-link:focus-visible { background-color: var(--bs-secondary-bg); }
 .mast-sidebar .nav-link.active { background-color: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); font-weight: 600; }
-.mast-nav-group > .nav { margin: 0.1rem 0 0.35rem 0.85rem; padding-left: 0.35rem; border-left: 1px solid var(--bs-border-color); }
+.mast-nav-group .nav { margin: 0.1rem 0 0.35rem 0.85rem; padding-left: 0.35rem; border-left: 1px solid var(--bs-border-color); }
+/* A section of the sidebar (Admin, a plugin): a <details> whose summary
+   looks like a link, with a caret that turns when it is open */
+.mast-nav-group summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 0.35rem; }
+.mast-nav-group summary::-webkit-details-marker { display: none; }
+.mast-nav-group summary::before { content: ""; width: 0.4rem; height: 0.4rem; border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; flex: none; }
+.mast-nav-group details[open] > summary::before { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .mast-nav-group summary::before { transition: none; } }
 @media (min-width: 768px) {
     .mast-sidebar {
         flex: 0 0 var(--mast-sidebar-width); width: var(--mast-sidebar-width);

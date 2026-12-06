@@ -118,6 +118,9 @@ class Page(object):
     * `own_checks`: The endpoints (`blueprint.function`) of the page
     that check what the user may do themselves, and so are not behind
     `requires`.
+    * `provider`, `plugin`: The provider and the title of the plugin of
+    the page (empty for a page of core). `load_pages` sets them; the
+    sidebar groups the pages of each plugin under its title.
     """
     name: str
     title: str
@@ -126,6 +129,8 @@ class Page(object):
     blueprint: flask.Blueprint
     nav: tuple = field(default_factory=tuple)
     own_checks: tuple = field(default_factory=tuple)
+    provider: str = ""
+    plugin: str = ""
 
     def __post_init__(self):
         self.blueprint.before_request(_guard(self))
@@ -300,6 +305,8 @@ def load_pages():
                 if page.name in pages or page.name in found:
                     raise _NameTaken("the page {} takes the name {!r} of "
                                      "another page".format(target, page.name))
+                page.provider = provider
+                page.plugin = manifest.title or provider
                 found[page.name] = page
         except Exception as exc:
             logger.exception("The pages of the plugin {} did not "
