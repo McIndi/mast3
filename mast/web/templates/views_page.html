@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "_components.html" as ui %}
+{% block title %}{{ title }} · MAST{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/views.js') }}"></script>{% endblock %}
+{% block content %}
+{% set items = plugin_views(targets, provider) %}
+{% set page_help %}<p>{{ help }}</p><p>These are the same views as on the page of each target and of each fleet; each lists everything first, and the box over a table filters it as you type. The buttons over a table act on every target listed; those in a row act on that target. Each opens Run a command with the values filled in, so you check them before anything runs.</p>{% endset %}
+{% call ui.page_header(title, help=page_help) %}
+    {% if may_submit and items %}<button class="btn btn-sm btn-primary" type="button" data-run-command=""{% if targets %} data-run-targets="{{ targets|join(' ') }}"{% endif %}>Run a command</button>{% endif %}
+{% endcall %}
+{{ ui.alerts() }}
+<form class="row g-2 align-items-end mb-3" method="get" action="{{ path }}">
+    <div class="col-12 col-md-5">
+        <label class="form-label small mb-0" for="views-targets">Targets and fleets (empty: all that you may see)</label>
+        <input class="form-control form-control-sm" id="views-targets" name="targets" value="{{ targets|join(' ') }}" data-complete="scope" data-complete-many>
+    </div>
+    <div class="col-auto"><button class="btn btn-sm btn-outline-secondary" type="submit">Show</button></div>
+</form>
+{% if items %}
+{{ ui.views(items, targets) }}
+{% else %}
+<p class="text-body-secondary">No target that you may see this for{% if targets %} among {{ targets|join(", ") }}{% endif %}.</p>
+{% endif %}
+{% if may_submit %}{{ ui.command_dialog() }}{% endif %}
+{% endblock %}

@@ -30,7 +30,8 @@ import importlib
 import re
 import string
 
-__all__ = ["UnknownView", "applicable", "table", "near", "scope"]
+__all__ = ["UnknownView", "applicable", "table", "near", "scope",
+           "plugin_page"]
 
 
 class UnknownView(KeyError):
@@ -83,11 +84,15 @@ def scope(who, names):
 
 def _targets_of(who, view, targets):
     """The targets of the scope that the view is about and that the user
-    may see its rows of."""
-    from mast import registry
-    return [t for t in targets
-            if any(registry.is_a(t, kind) for kind in view.kinds)
-            and _may(who, view.requires, [t.name])]
+    may see its rows of (`View.requires`: a command, or `cap:path`)."""
+    from mast import permissions, registry
+    targets = [t for t in targets
+               if any(registry.is_a(t, kind) for kind in view.kinds)]
+    capability, sep, path = view.requires.partition(":")
+    if sep and path.startswith("mast/"):
+        allowed = permissions.allowed_target_ids(who, capability, path)
+        return [t for t in targets if allowed is None or t.id in allowed]
+    return [t for t in targets if _may(who, view.requires, [t.name])]
 
 
 def _find(provider, name):
@@ -238,3 +243,31 @@ def near(who, part, names):
             found.append({"command": action.command, "label": action.label,
                           "values": dict(action.values or {})})
     return found
+
+
+def plugin_page(provider, title, order, requires, help=""):
+    """
+    _function_: `mast.web.views.plugin_page(provider, title, order,
+    requires, help="")`
+
+    A `mast.web.page.Page` at `/<provider>` with the views of `provider`
+    for every target that the user sees, or for the targets and fleets
+    of `?targets=`: the third place of each view, next to the page of a
+    target and of a fleet. `requires` is what a user must be allowed to
+    see it (see `Page`).
+    """
+    import flask
+    from mast.web.page import Page
+    blueprint = flask.Blueprint(provider + "_views", __name__)
+
+    @blueprint.get("/" + provider)
+    def show():
+        args = flask.request.args
+        targets = [n for value in args.getlist("targets")
+                   for n in value.replace(",", " ").split()]
+        return flask.render_template(
+            "views_page.html", provider=provider, title=title,
+            help=help, targets=targets, path="/" + provider)
+
+    return Page(name=provider, title=title, order=order, requires=requires,
+                blueprint=blueprint)
