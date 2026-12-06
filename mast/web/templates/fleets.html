@@ -19,10 +19,11 @@
     {% if may_manage %}<a class="btn btn-sm btn-outline-secondary" href="/admin/monitoring">Polling</a>{% endif %}
     {% if may_submit %}<button class="btn btn-sm btn-primary" type="button" data-run-command="" data-run-targets="{{ fleet.name }}" data-run-kinds="{{ fleet.kind }}">Run a command on {{ fleet.name }}</button>{% else %}{{ ui.no_commands() }}{% endif %}
     {% endif %}
+    {% if may_add %}<button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#fleet-editor">Add a fleet</button>{% endif %}
 {% endcall %}
 {{ ui.alerts() }}
 {% if not fleet %}
-<p class="text-body-secondary" data-no-fleets>There are no fleets that you may see. A fleet is a named group of targets of one kind: add one on the Targets page (Fleets).</p>
+<p class="text-body-secondary" data-no-fleets>There are no fleets that you may see. A fleet is a named group of targets of one kind{% if may_add %}: add one with Add a fleet{% endif %}.</p>
 {% else %}
 <div data-fleet="{{ fleet.name }}">
 <dl class="mast-facts" data-refresh="fleet-facts">
@@ -179,6 +180,38 @@
 {% endcall %}
 </div>
 {{ ui.auto_refresh(60) }}
+{% endif %}
+{% if may_add %}
+{% call ui.drawer("fleet-editor", "Add a fleet", help="A name, and the kind of its targets: only targets of that kind (or of a kind that extends it) can be its members. Commands, polling and permissions can name it. The Targets page and Admin → Targets add fleets too.") %}
+<form class="row g-2" data-new-fleet autocomplete="off">
+    <div class="col-12 col-sm-6">
+        <label class="form-label small" for="nf-name">Name</label>
+        <input class="form-control form-control-sm" id="nf-name" name="name" required>
+    </div>
+    <div class="col-12 col-sm-6">
+        <label class="form-label small" for="nf-kind">Kind of its targets</label>
+        <select class="form-select form-select-sm" id="nf-kind" name="kind" required>
+            {% for kind in kinds %}<option{% if fleet and kind == fleet.kind %} selected{% endif %}>{{ kind }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-12">
+        <label class="form-label small" for="nf-members">Members</label>
+        <input class="form-control form-control-sm" id="nf-members" name="members" data-complete="target" data-complete-many placeholder="dp1, dp2">
+        <div class="form-text">Optional: targets of that kind, separated by spaces or commas.</div>
+    </div>
+    <div class="col-12">
+        <label class="form-label small" for="nf-description">Description</label>
+        <input class="form-control form-control-sm" id="nf-description" name="description">
+    </div>
+    <div class="col-12">
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="nf-production" name="production">
+            <label class="form-check-label small" for="nf-production">Production</label>
+        </div>
+    </div>
+    <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Add the fleet</button></div>
+</form>
+{% endcall %}
 {% endif %}
 {% if may_submit %}{{ ui.command_dialog() }}{% endif %}
 {% endblock %}

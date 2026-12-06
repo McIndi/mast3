@@ -258,6 +258,15 @@ def history(who, name, hours):
             "series": series}
 
 
+def _adding(who):
+    """What the Add a fleet drawer of the page needs: whether the user
+    may add a fleet, and the kinds that a fleet can be of."""
+    from mast import plugins
+    may_add = _may(who, "core.add-fleet")
+    return {"may_add": may_add,
+            "kinds": sorted(plugins.kinds()) if may_add else []}
+
+
 @blueprint.get("/fleets")
 def fleets_page():
     """
@@ -277,7 +286,7 @@ def fleets_page():
         return flask.redirect("/fleets/" + quote(
             wanted or sorted(found)[0], safe=""))
     return flask.render_template("fleets.html", fleet=None,
-                                 fleets=sorted(found))
+                                 fleets=sorted(found), **_adding(who))
 
 
 @blueprint.get("/fleets/<name>")
@@ -334,7 +343,7 @@ def fleet_page(name):
         crypto=_crypto_summary(members, now),
         may_status=_may(who, "core.list-status"),
         may_history=_may(who, "core.status-history"),
-        history_hours=HISTORY_HOURS)
+        history_hours=HISTORY_HOURS, **_adding(who))
 
 
 page = Page(name="fleets", title="Fleets", order=6,

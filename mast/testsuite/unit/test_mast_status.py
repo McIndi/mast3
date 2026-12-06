@@ -918,6 +918,29 @@ class TestTheApi(WebCase):
         self.assertEqual(self.client.get("/api/v1/status/dev1")
                          .status_code, 200)
 
+    def test_the_fleets_page_adds_a_fleet(self):
+        # A user who may add a fleet gets Add a fleet, with the kinds and
+        # the kind of the fleet shown chosen
+        self.login("admin")
+        text = self.client.get("/fleets/lab").get_data(as_text=True)
+        self.assertIn('data-bs-target="#fleet-editor"', text)
+        self.assertIn("data-new-fleet", text)
+        self.assertIn('<option selected>device</option>', text)
+        self.assertIn('data-complete="target" data-complete-many', text)
+        # What it sends adds the fleet, with its members
+        answer = self.client.post(
+            "/api/v1/fleets", json={"name": "more", "kind": "device",
+                                    "members": ["dev1"], "description": "",
+                                    "production": False},
+            headers={"X-CSRF-Token": self.token()})
+        self.assertIn(answer.status_code, (200, 201), answer.get_data())
+        self.assertEqual(registry.fleet_get("more").members, ["dev1"])
+        # A viewer does not get it
+        self.login("viewer")
+        text = self.client.get("/fleets/lab").get_data(as_text=True)
+        self.assertNotIn("data-new-fleet", text)
+        self.assertNotIn("#fleet-editor", text)
+
     def test_the_fleets_page(self):
         from mast.status import network
         with db.session() as session:
