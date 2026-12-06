@@ -25,8 +25,8 @@ def page(name, title, provider="", plugin="", subpages=()):
 PAGES = [
     page("overview", "Overview"),
     page("targets", "Targets"),
-    page("datapower", "DataPower", "datapower", "IBM DataPower"),
-    page("linux-index", "Linux index", "linux", "Linux"),
+    page("datapower", "DataPower appliances", "datapower", "IBM DataPower"),
+    page("linux-index", "Linux hosts", "linux", "Linux"),
     page("jobs", "Jobs"),
     page("admin", "Admin", subpages=(("Users", "/admin/users"),
                                      ("Targets", "/admin/targets"))),

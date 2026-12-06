@@ -29,10 +29,12 @@
         <details class="mt-2 d-none" data-run-details>
             <summary class="small">Run the inventory: a stored credential for collecting for each target</summary>
             <form class="mt-2" data-run-form>
-                <table class="table table-sm align-middle mb-2 mast-run-targets">
+                <mast-table><div class="mast-table-wrap">
+                <table class="table table-sm align-middle mb-2 mast-table mast-run-targets">
                     <thead><tr><th scope="col">Target</th><th scope="col">Kind</th><th scope="col">Stored credential for collecting</th></tr></thead>
                     <tbody data-run-targets></tbody>
                 </table>
+                </div></mast-table>
                 <p class="small mb-2 d-none" data-run-unbound></p>
                 <div class="d-flex flex-wrap gap-2">
                     <button class="btn btn-sm btn-primary" type="submit" data-run-now>Run inventory now</button>

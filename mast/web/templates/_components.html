@@ -70,11 +70,12 @@
     the call block. scroll: the table scrolls inside the page, under a
     header that stays. It sorts by a click on a header (<mast-table>, in
     components.js), unless sortable is false (rows that belong together);
-    filter adds a filter box; name keeps the sort and the filter in the
+    each has a filter box, unless filter is false (a table with a search
+    of its own); name keeps the sort and the filter in the
     URL; selectable adds a column of checkboxes (see action_bar). A
     header "" is a column of buttons. -#}
-{% macro table(headers, body=none, empty="Loading…", scroll=false, classes="", name=none, filter=false, sortable=true, selectable=false) -%}
-{% if sortable %}<mast-table{% if name %} name="{{ name }}"{% endif %}{% if filter %} filter{% endif %}{% if selectable %} selectable{% endif %}>{% endif %}
+{% macro table(headers, body=none, empty="Loading…", scroll=false, classes="", name=none, filter=true, sortable=true, selectable=false) -%}
+<mast-table{% if name %} name="{{ name }}"{% endif %}{% if not filter %} nofilter{% endif %}{% if not sortable %} nosort{% endif %}{% if selectable %} selectable{% endif %}>
 <div class="mast-table-wrap{% if scroll %} mast-scroll{% endif %}">
     <table class="table table-sm table-hover align-middle mast-table {{ classes }}">
         <thead><tr>{% for header in headers %}<th scope="col">{{ header }}</th>{% endfor %}</tr></thead>
@@ -83,7 +84,7 @@
         </tbody>
     </table>
 </div>
-{% if sortable %}</mast-table>{% endif %}
+</mast-table>
 {%- endmacro %}
 
 {#- A time: relative ("5 min ago"), with the exact time on hover -#}

@@ -59,7 +59,7 @@ async function load(box) {
         el("td", {}, text(f.object_class ? f.object_class + " " : ""), text(f.name || f.subject)),
         el("td", {className: "small"}, text(f.message))));
     if (!rows.length) rows.push(el("tr", {}, el("td", {colSpan: headers.length, className: "text-body-secondary"}, "None.")));
-    parts.push(dataTable(headers, {filter: open.length > 10, rows}));
+    parts.push(dataTable(headers, {rows}));
 
     parts.push(el("h3", {className: "h6 small text-body-secondary mt-3"}, "Certificates (" + certs.length + "), the first to expire first"));
     const certHeaders = (single ? [] : ["Target"]).concat(["Domain", "Certificate", "State", "Expires", "Findings", "Used by"]);
@@ -78,7 +78,7 @@ async function load(box) {
     });
     if (!certRows.length) certRows.push(el("tr", {}, el("td", {colSpan: certHeaders.length, className: "text-body-secondary"},
         "None: no crypto inventory yet, or it found no certificate.")));
-    parts.push(dataTable(certHeaders, {filter: certs.length > 10, rows: certRows}));
+    parts.push(dataTable(certHeaders, {rows: certRows}));
     box.replaceChildren(...parts);
 }
 

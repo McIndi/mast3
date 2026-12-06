@@ -479,12 +479,12 @@ same views in the same order; only the scope changes:
     `Manifest.views` and `actions`): a table for a target, a fleet or
     every target, with the commands that act on each row next to it,
     prefilled. The Linux plugin has Summary, Findings, Users, Groups,
-    Packages, Services, Ports, Firewall and Changes; the **Linux index**
+    Packages, Services, Ports, Firewall and Changes; the **Linux hosts**
     page shows them for every host, all the rows before you search. The
     DataPower plugin has Summary, Domains, **Services** and Objects down,
     with the common tasks of an appliance (save, back up, checkpoints,
     quiesce, reboot, error report), on the **IBM DataPower** view of an
-    appliance and a new **DataPower** page. The Detail panels are gone.
+    appliance and a new **DataPower appliances** page. The Detail panels are gone.
     * **The status poll of an appliance reads its services**
     (`ServicesStatusPlus`), each domain every 15 minutes.
     * **Crypto on the page of a target**: its open findings and its
@@ -505,6 +505,21 @@ same views in the same order; only the scope changes:
     in one; **Find a page** over it finds a link by its name.
     * **Add a fleet** on the Fleets page, besides the Targets page and
     Admin → Targets.
+    * **Every table has a filter box.** The text is a little larger.
+    * **The charts** widen their range on their own when it holds no
+    poll (and say so), and a metric that a target does not measure says
+    why (*not measured: Statistics is disabled*).
+    * The plugin pages are **Linux hosts** and **DataPower appliances**.
+
+* **The crypto inventory of an endpoint** (rc4). An `endpoint` target is
+read by core as a TLS client, without a credential (`mast crypto
+collect-endpoint`, run by `mast crypto inventory`): the protocols and
+key-exchange groups that it accepts, its certificates, and their
+findings. The Crypto page runs it, and runs it every day.
+
+* **Enable statistics** (rc4): `mast datapower enable-statistics` and
+`disable-statistics`, and a button in the IBM DataPower view of an
+appliance whose Statistics is disabled, so that its CPU is measured.
 
 * **Which permission to grant** (rc4). The page of each target and of
 each fleet has a **Permissions** view: each thing that one can do with
