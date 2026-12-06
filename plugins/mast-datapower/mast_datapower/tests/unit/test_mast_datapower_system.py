@@ -89,6 +89,7 @@ class FakeAppliance(object):
     RestartDomain = record("RestartDomain")
     disable_domain = record("disable_domain")
     enable_domain = record("enable_domain")
+    set_statistics = record("set_statistics")
     Shutdown = record("Shutdown")
     ssh_connect = record("ssh_connect")
     ssh_issue_command = record("ssh_issue_command", "ssh> ")
@@ -353,6 +354,20 @@ class TestSystemCommands(SystemTestCase):
                 self.call(command, appliances=["dp1"],
                           Domain=["all-domains"], **kwargs)
                 self.assertEqual(3, len(self.calls()))
+
+    def test_enable_and_disable_statistics(self):
+        for command, enabled in ((system.enable_statistics, True),
+                                 (system.disable_statistics, False)):
+            with self.subTest(enabled=enabled):
+                FakeAppliance.log = []
+                result, _ = self.call(command, save_config=enabled)
+                # One call to the appliances of the environment
+                self.assertEqual(
+                    [("dp1,dp2", {"enabled": enabled})],
+                    [(host, kwargs) for host, _, kwargs in
+                     self.calls("set_statistics")])
+                # Saved only when asked (the button of the view asks)
+                self.assertEqual(enabled, bool(self.calls("SaveConfig")))
 
     def test_enable_and_disable_domain(self):
         for command, method in ((system.disable_domain, "disable_domain"),
@@ -850,7 +865,7 @@ class TestSystemCommandLine(SystemTestCase):
         self.assertNotIn("hunter2", repr(params))
 
     def test_no_command_takes_a_web_parameter(self):
-        self.assertEqual(48, len(cli.commands))
+        self.assertEqual(50, len(cli.commands))
         for command in cli.commands.values():
             self.assertIsNotNone(command.model, command.name)
             self.assertNotIn("web", command.model.model_fields)

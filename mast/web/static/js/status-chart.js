@@ -59,3 +59,22 @@ export function chart(points, key, options) {
     svg.setAttribute("aria-label", options.label + ", " + (latest === null ? "no data" : format(latest) + (options.unit || "")));
     return svg;
 }
+
+// The range of a chart's select, widened when it holds no poll: on the
+// first draw only (a range that the user chooses stays), the next range
+// up is tried until one has a poll. Returns true if it chose a wider
+// range (draw again); `note` then says why, above the charts.
+export function widen(select, hasPolls, state, note) {
+    if (hasPolls || state.chosen || select.selectedIndex >= select.options.length - 1) {
+        if (state.from && note) {
+            note.textContent = hasPolls
+                ? "No poll in the last " + state.from + ", so the range is " + select.selectedOptions[0].text + "."
+                : "";
+        }
+        state.chosen = true;
+        return false;
+    }
+    if (!state.from) state.from = select.selectedOptions[0].text;
+    select.selectedIndex += 1;
+    return true;
+}

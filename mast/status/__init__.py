@@ -45,7 +45,9 @@ class Reading(object):
     * `values`: `{metric: number or None}`: None when the target does not
     give one. A metric that the monitor does not declare is not kept.
     * `facts`: `{fact: text or number}`, shown and not charted.
-    * `detail`: JSON for the panel of the monitor and its next poll.
+    * `detail`: JSON for the views of the plugin and its next poll. Its
+    key `unmeasured`, `{metric: reason}`, says why a metric is None (the
+    chart of the metric shows the reason in place of "no data").
     """
     values: dict = field(default_factory=dict)
     facts: dict = field(default_factory=dict)

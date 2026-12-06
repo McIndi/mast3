@@ -5,7 +5,7 @@
 // arrow keys). Made with the DOM, never with HTML text: member names are
 // data.
 import {api, el, showError} from "./api.js";
-import {format} from "./status-chart.js";
+import {format, widen} from "./status-chart.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 // The categorical slots of mast-web.css (--mast-series-1 to 8): a member
@@ -191,6 +191,9 @@ export function fleetCharts(box) {
     const legendBox = box.querySelector("[data-legend]");
     const errorBox = box.querySelector("[data-chart-error]");
     const hoursSelect = box.querySelector("[data-hours]");
+    const rangeNote = box.querySelector("[data-range-note]");
+    // The range is widened on the first draw if it holds no poll
+    const range = {};
     let latest = 0;
     async function draw() {
         const hours = Number(hoursSelect.value);
@@ -210,13 +213,14 @@ export function fleetCharts(box) {
                 "No member has a status that you may read yet."));
             return;
         }
+        if (widen(hoursSelect, answer.series.some((s) => s.points.length), range, rangeNote)) return draw();
         const by = answer.period === "sample" ? "each poll" : answer.period === "hour" ? "by hour" : "by day";
         legendBox.replaceChildren(legend(answer.series));
         const now = Date.now();
         charts.replaceChildren(...answer.metrics.map((metric) => fleetChart(answer.series, metric, {
             hours: hours, now: now, by: by + (answer.period === "sample" ? "" : ", " + metric.rollup)})));
     }
-    hoursSelect.addEventListener("change", draw);
+    hoursSelect.addEventListener("change", () => { range.chosen = true; if (rangeNote) rangeNote.textContent = ""; draw(); });
     document.addEventListener("mast:refreshed", draw);
     draw();
 }

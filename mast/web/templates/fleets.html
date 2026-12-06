@@ -79,6 +79,7 @@
         <select class="form-select form-select-sm w-auto" id="f-hours" data-hours>
             {% for hours in history_hours %}<option value="{{ hours }}"{% if hours == 6 %} selected{% endif %}>{% if hours < 24 %}{{ hours }} hour{{ "s" if hours > 1 }}{% else %}{{ hours // 24 }} day{{ "s" if hours > 24 }}{% endif %}</option>{% endfor %}
         </select>
+        <p class="small text-body-secondary mb-0" role="status" data-range-note></p>
     </div>
     <div class="alert alert-danger d-none" role="alert" data-chart-error></div>
     <div data-legend></div>

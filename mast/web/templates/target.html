@@ -51,6 +51,7 @@
 {% if status and may_history %}
 {% call ui.tab_panel("charts", help="Each value of the status polls over the range that you choose. A dashed line is a threshold of the fleet that polls the target: past it, the health is warn or critical.") %}
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <p class="small text-body-secondary mb-0" role="status" data-range-note></p>
         <label class="small text-body-secondary ms-auto" for="s-hours">Range</label>
         <select class="form-select form-select-sm w-auto" id="s-hours" data-hours>
             <option value="1" selected>1 hour</option><option value="6">6 hours</option><option value="24">1 day</option>
