@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from importlib import metadata
 
 from mast.testsuite.unit.test_mast_plugin_dev import PLUGINS, install, mast
 
@@ -79,6 +80,13 @@ class TestPackage(unittest.TestCase):
         names = {c["name"].lower() for c in bom["components"]}
         self.assertIn("mcindi-mast", names)
         self.assertIn("sqlalchemy", names)
+        # The extras that a requirement asks for: psycopg[binary]
+        try:
+            metadata.distribution("psycopg-binary")
+        except metadata.PackageNotFoundError:
+            pass
+        else:
+            self.assertIn("psycopg-binary", names)
         root = [d for d in bom["dependencies"]
                 if d["ref"] == "pkg:pypi/mast-acme@0.1.0"]
         self.assertTrue(any(ref.startswith("pkg:pypi/mcindi-mast@")
@@ -87,9 +95,10 @@ class TestPackage(unittest.TestCase):
         self.assertEqual([e.message for e in cyclonedx_errors(bom)], [])
 
         # The same commit gives the same bytes, also when the files are
-        # newer
-        for name in ("plugin.py", "commands.py"):
-            os.utime(os.path.join(self.plugin, "mast_acme", name))
+        # newer (a new clone) or older (an old checkout) than the commit
+        os.utime(os.path.join(self.plugin, "mast_acme", "plugin.py"))
+        os.utime(os.path.join(self.plugin, "mast_acme", "commands.py"),
+                 (946684800, 946684800))
         again = self.package()
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual(self.sums(), sums)
@@ -104,6 +113,30 @@ class TestPackage(unittest.TestCase):
         self.assertIn("the wheel lacks 1 files of the package: "
                       "mast_acme/data/rules.txt", done.stderr)
         self.assertIn("[tool.setuptools.package-data]", done.stderr)
+
+    def test_a_src_layout(self):
+        # The package in src/: the check of the wheel walks it there
+        shutil.move(os.path.join(self.plugin, "mast_acme"),
+                    os.path.join(self.plugin, "src", "mast_acme"))
+        pyproject = os.path.join(self.plugin, "pyproject.toml")
+        with open(pyproject) as source:
+            text = source.read()
+        with open(pyproject, "w") as out:
+            out.write(text.replace("[tool.setuptools.packages.find]\n",
+                                   "[tool.setuptools.packages.find]\n"
+                                   "where = [\"src\"]\n"))
+        site = os.path.join(self.folder, "site")
+        self.path = os.pathsep.join([site, os.path.join(self.plugin, "src")])
+        done = self.package()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        data = os.path.join(self.plugin, "src", "mast_acme", "data")
+        os.makedirs(data)
+        with open(os.path.join(data, "rules.txt"), "w") as out:
+            out.write("a rule\n")
+        done = self.package()
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("the wheel lacks 1 files of the package: "
+                      "mast_acme/data/rules.txt", done.stderr)
 
     def test_a_failed_check_builds_nothing(self):
         manifest = os.path.join(self.plugin, "mast_acme", "plugin.py")

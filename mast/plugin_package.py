@@ -107,6 +107,9 @@ def _installed_here(project, folder):
     spec = find_spec(project["package"])
     origin = os.path.realpath(os.path.dirname(spec.origin)) \
         if spec and spec.origin else ""
+    # The folder of the package, as installed from FOLDER: FOLDER/PACKAGE
+    # or FOLDER/src/PACKAGE. The check of the wheel walks it
+    project["location"] = origin
     if not origin.startswith(os.path.realpath(folder) + os.sep):
         raise PackageError(
             "the package {} is loaded from {}, not from {}. Run: pip "
@@ -183,9 +186,9 @@ def _build(folder, out, project, builder, epoch):
 
 def _normal_sdist(path, epoch):
     """Write the source distribution again so that one commit always
-    gives the same bytes: its members in order, no time later than the
-    commit, no owner, and no time in the gzip header. setuptools sets
-    neither."""
+    gives the same bytes: its members in order, each with the time of the
+    commit, no owner, fixed modes, and no time in the gzip header.
+    setuptools sets none of these."""
     epoch = int(epoch)
     with tarfile.open(path, "r:gz") as source:
         members = [(m, source.extractfile(m).read() if m.isfile() else None)
@@ -198,7 +201,9 @@ def _normal_sdist(path, epoch):
             with tarfile.open(fileobj=zipped, mode="w",
                               format=tarfile.PAX_FORMAT) as target:
                 for member, data in members:
-                    member.mtime = min(int(member.mtime), epoch)
+                    # Every member: an older file of an old checkout
+                    # must not differ from the same file of a new clone
+                    member.mtime = epoch
                     # The umask of the machine that built it must not
                     # matter: 755 for folders and programs, else 644
                     member.mode = 0o755 if member.isdir() or \
@@ -233,7 +238,8 @@ def wheel_problems(wheel, folder, project, core):
             if info_dir + "/entry_points.txt" in names else ""
         metadata = archive.read(info_dir + "/METADATA").decode() \
             if info_dir + "/METADATA" in names else ""
-    root = os.path.join(folder, project["package"])
+    root = project.get("location") or os.path.join(folder,
+                                                    project["package"])
     missing = []
     for here, folders, files in os.walk(root):
         folders[:] = [f for f in folders if f != "__pycache__"
@@ -241,7 +247,10 @@ def wheel_problems(wheel, folder, project, core):
         for name in files:
             if name.endswith((".pyc", ".pyo")):
                 continue
-            path = os.path.relpath(os.path.join(here, name), folder)
+            # Its path in the wheel: from the folder that holds the
+            # package (FOLDER, or FOLDER/src)
+            path = os.path.relpath(os.path.join(here, name),
+                                   os.path.dirname(root))
             if path.replace(os.sep, "/") not in names:
                 missing.append(path.replace(os.sep, "/"))
     if missing:
@@ -298,22 +307,31 @@ def _licenses(meta):
 
 def _closure(installed):
     """The installed distributions that `installed` needs, at every
-    depth: {normal name: distribution}, and the edges {normal name:
-    [normal names]}, and the requirements that are not installed."""
+    depth, with the extras that are asked of them (`psycopg[binary]`
+    needs psycopg-binary): {normal name: distribution}, the edges
+    {normal name: [normal names]}, and the requirements that are not
+    installed."""
     from importlib import metadata
     from packaging.requirements import Requirement
     found, edges, missing = {}, {}, []
-    todo = [installed]
+    done = {}  # normal name: the extras whose requirements were read
+    todo = [(installed, frozenset())]
     while todo:
-        dist = todo.pop()
+        dist, extras = todo.pop()
         key = _normal(dist.metadata["Name"])
-        if key in edges:
+        seen = done.setdefault(key, set())
+        new = ({""} | set(extras)) - seen
+        if not new:
             continue
-        edges[key] = []
+        seen |= new
+        edges.setdefault(key, [])
         for line in dist.requires or ():
             requirement = Requirement(line)
-            if requirement.marker and not requirement.marker.evaluate(
-                    {"extra": ""}):
+            if requirement.marker and not any(
+                    requirement.marker.evaluate({"extra": extra})
+                    for extra in new):
+                continue
+            if not requirement.marker and "" not in new:
                 continue
             name = _normal(requirement.name)
             try:
@@ -323,8 +341,9 @@ def _closure(installed):
                 missing.append(str(requirement))
                 continue
             found[name] = needed
-            edges[key].append(name)
-            todo.append(needed)
+            if name not in edges[key]:
+                edges[key].append(name)
+            todo.append((needed, frozenset(requirement.extras)))
     return found, edges, missing
 
 
