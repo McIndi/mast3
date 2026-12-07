@@ -11,9 +11,11 @@ _module_: `mast.web.api`
 
 Version 1 of the JSON API of the web UI, under `/api/v1`.
 
-Every route needs a login, and every route that is not a GET needs
-the CSRF token of the session in the `X-CSRF-Token` header (see
-`mast.web.app`). An error is `{"error": "...", "fields": {...}}`, where
+Every route needs a login: the session of the web UI, or a token in
+`Authorization: Bearer TOKEN`, for scripts (`mast.auth.tokens`; `mast
+remote` is a client). With a session, every route that is not a GET
+needs the CSRF token of the session in the `X-CSRF-Token` header (see
+`mast.web.app`); with a token, none does. An error is `{"error": "...", "fields": {...}}`, where
 `fields` says what is wrong with each parameter, if that is the
 problem.
 
@@ -29,7 +31,7 @@ as one types (`mast.web.complete`), as `{"names": [...]}`.
 * `GET /views?targets=&provider=`, `GET /views/<provider>/<name>?
 targets=&q=` and `GET /actions?near=&targets=`: the views of the plugins
 and their actions (`mast.web.views`).
-* `POST /jobs`: `{command, params}`. Validates the parameters with the
+* `POST /jobs`: `{command, params, ref}`. Validates the parameters with the
 model of the command and puts the job in the queue.
 * `POST /uploads`: A file for an `upload` option. Returns a token.
 * `GET /jobs`, `GET /jobs/<id>`, `GET /jobs/<id>/events?after=N`,
@@ -683,7 +685,9 @@ def submit():
     """
     _function_: `mast.web.api.submit()`
 
-    Run a command. The body is `{"command": "<id>", "params": {...}}`.
+    Run a command. The body is `{"command": "<id>", "params": {...}}`,
+    and may have `"ref"`: what the job is for, such as the commit that a
+    pipeline deploys. It is kept with the job and in the audit trail.
     The parameters are checked with the model of the command, as the
     command line checks them: on a problem the
     answer is 422, with a message for each field, and nothing is
@@ -699,6 +703,10 @@ def submit():
     found = catalog.find(str(body.get("command") or ""))
     command_id = found.id
     who = principal()
+    try:
+        ref = queue.clean_ref(body.get("ref"))
+    except queue.BadRef as exc:
+        return error(422, str(exc), {"ref": str(exc)})
     job_id = jobs.new_job_id()
     values, problems = catalog.job_values(
         found, body.get("params"), job_id, _upload_path)
@@ -727,7 +735,8 @@ def submit():
     if targets is not None:
         jobs_auth.authorize(who, "submit", command=command_id,
                             targets=targets)
-    jobs_client.start(command_id, params, principal=who, job_id=job_id)
+    jobs_client.start(command_id, params, principal=who, job_id=job_id,
+                      ref=ref)
     make_logger("mast.web.access").info(
         "{} submitted the job {} ({})".format(who.name, job_id, command_id))
     return flask.jsonify({"job_id": job_id}), 201

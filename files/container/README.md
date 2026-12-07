@@ -22,6 +22,15 @@ The entry point, `mast-container ROLE`, has these roles:
 | `worker` | A worker of the job queue. Every worker also queues the jobs of the schedules, once for all of them: there is no other scheduler. |
 | any other | That root of `mast`: `mast-container users add-first-admin -u NAME`. |
 
+## In a pipeline
+
+`remote` needs no home, no `init` and no volume: the image is then only
+the client of a MAST server that runs elsewhere ("Pipelines and the API"
+in the Operator's Guide). `VERSION-core` is enough for every plugin:
+
+    docker run --rm -e MAST_URL -e MAST_TOKEN -v "$PWD:/work" -w /work \
+        ghcr.io/mcindi/mast:VERSION-core remote run linux deploy ...
+
 ## Several containers, with PostgreSQL
 
 `compose.yaml` runs PostgreSQL, `init`, `web` and a worker:

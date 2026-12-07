@@ -78,10 +78,11 @@ def core_pages(me):
     return [p["name"] for p in me["pages"] if p["name"] in CORE_PAGES]
 
 
-def start_in_queue(command, params, principal, job_id):
+def start_in_queue(command, params, principal, job_id, ref=None):
     """Stands in for jobs.client.start: queue the job, and do not run
     it in a thread."""
-    return queue.submit(command, params, principal=principal, job_id=job_id)
+    return queue.submit(command, params, principal=principal, job_id=job_id,
+                        ref=ref)
 
 
 class ApiCase(WebCase):

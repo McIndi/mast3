@@ -126,6 +126,7 @@ class JobInfo(BaseModel):
     error: str | None
     passive: bool = False
     schedule_id: int | None = None
+    ref: str | None = None
     targets: list[str] = []
 
     @property
@@ -361,13 +362,41 @@ class NotPassive(ValueError):
     passive."""
 
 
+# The longest ref of a job (the column jobs.ref)
+MAX_REF = 200
+
+
+class BadRef(ValueError):
+    """The ref of a job is not one line of at most `MAX_REF`
+    characters."""
+
+
+def clean_ref(ref):
+    """
+    _function_: `mast.jobs.queue.clean_ref(ref)`
+
+    Return the ref of a job without the space around it, or None if it
+    is None or empty. Raises `BadRef`.
+    """
+    if ref is None:
+        return None
+    if not isinstance(ref, str):
+        raise BadRef("The ref must be text.")
+    ref = ref.strip()
+    if len(ref) > MAX_REF or not ref.isprintable():
+        raise BadRef("The ref must be one line of at most {} "
+                     "characters.".format(MAX_REF))
+    return ref or None
+
+
 def submit(command, params=None, principal=SYSTEM, exclusive=None,
            parent_id=None, reserved_for=None, attached=False, job_id=None,
-           passive=False, schedule_id=None):
+           passive=False, schedule_id=None, ref=None):
     """
     _function_: `mast.jobs.queue.submit(command, params=None,
     principal=SYSTEM, exclusive=None, parent_id=None, reserved_for=None,
-    attached=False, job_id=None, passive=False, schedule_id=None)`
+    attached=False, job_id=None, passive=False, schedule_id=None,
+    ref=None)`
 
     Put a job in the queue and return its id.
 
@@ -399,6 +428,8 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
     `passive` (`mast.cli.Command`) are passive anyway, unless
     `exclusive` is True.
     * `schedule_id`: The id of the schedule that submits the job.
+    * `ref`: What the job is for, such as the commit that a pipeline
+    deploys (see `clean_ref`). MAST records it, and does not check it.
 
     A job with a stored credential (the parameter with the widget
     `stored_credential`) is queued only if `principal` may use that
@@ -406,6 +437,7 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
     `mast.credentials.store.check_use`. Otherwise `Forbidden` says why.
     Only the name of the credential is stored with the job.
     """
+    ref = clean_ref(ref)
     cmd = registry.resolve(command)
     if not getattr(cmd, "queued", True):
         raise NotQueued(command)
@@ -459,7 +491,8 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
             reserved_for=reserved_for,
             attached_until=_lease(now, None) if attached else None,
             passive=bool(passive),
-            schedule_id=schedule_id))
+            schedule_id=schedule_id,
+            ref=ref))
         session.flush()
         for name, target in locked:
             session.add(JobTarget(
@@ -473,7 +506,7 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
                        principal=None if principal == SYSTEM else principal,
                        targets=[name for name, _ in locked],
                        params=secrets.scrub(job.params), effect=job.effect,
-                       run_as=job.run_as)
+                       run_as=job.run_as, **({"ref": ref} if ref else {}))
     return job_id
 
 

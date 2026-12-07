@@ -286,6 +286,9 @@ jobs:
           docker logs web
           test "$code" = "503"
           docker exec web id -u | grep -qx 10001
+      - name: Use the image as the client of a pipeline, with no home
+        run: |
+          docker run --rm --read-only --user 12345:12345 mast remote run --help
 
   # Each bundle of the installer (step 14 of docs/design/mast-4.0.md),
   # tested as it is installed: the packages of the plugins that are not

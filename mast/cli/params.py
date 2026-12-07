@@ -29,18 +29,18 @@ The supported types are `str`, `int`, `float`, `bool`, `pathlib.Path`,
 `typing.Literal`, an `enum.Enum`, `Optional` of one of these, and a
 `list` of one of these (except `bool`).
 """
-import argparse
 import enum
 import pathlib
 import types
 import typing
-from dataclasses import dataclass
 from textwrap import dedent
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_core import PydanticUndefined
 
-__all__ = ["Params", "Option", "OptionSpec", "options"]
+from mast._options import OptionSpec, add_options
+
+__all__ = ["Params", "Option", "OptionSpec", "options", "add_options"]
 
 _META = "mast"
 
@@ -118,54 +118,6 @@ def Option(default=PydanticUndefined, *, help="", short=None, widget=None,
     return Field(default, **kwargs)
 
 
-@dataclass(frozen=True)
-class OptionSpec(object):
-    """
-    _class_: `mast.cli.params.OptionSpec`
-
-    One parameter of a `Params` model, in the form that the command
-    line parser and the web GUI need.
-
-    * `name`: The name of the field in the model.
-    * `kind`: `"flag"` for a `bool`, `"list"` for a `list`, otherwise
-    `"value"`.
-    * `type`: `str`, `int` or `float`. For a list, the type of one item.
-    * `default`: The default value. `None` if the parameter is required.
-    * `required`: True if the parameter has no default.
-    * `choices`: The permitted values, or `None` if any value is permitted.
-    * `help`, `short`, `widget`, `secret`, `target`, `complete`: As
-    given to `Option`.
-    """
-    name: str
-    kind: str
-    type: type
-    default: object
-    required: bool
-    choices: typing.Optional[tuple]
-    help: str
-    short: typing.Optional[str]
-    widget: typing.Optional[str]
-    secret: bool
-    target: bool = False
-    complete: typing.Optional[str] = None
-
-    @property
-    def long(self):
-        """The long option. A flag that is on by default gets `--no-`,
-        because giving the flag turns it off."""
-        name = self.name.replace("_", "-")
-        if self.kind == "flag" and self.default:
-            return "--no-" + name
-        return "--" + name
-
-    @property
-    def flags(self):
-        """The option strings, short option first."""
-        if self.short:
-            return ("-" + self.short, self.long)
-        return (self.long,)
-
-
 def _classify(annotation):
     """Return `(kind, type, choices)` for the annotation of a field."""
     origin = typing.get_origin(annotation)
@@ -241,43 +193,10 @@ def add_arguments(parser, model):
     """
     _function_: `mast.cli.params.add_arguments(parser, model)`
 
-    Add one option to the `argparse` parser for each field of `model`.
-    Two fields that ask for the same option string are an error.
-
-    The parser does not fill in defaults. An option that is not on the
-    command line is absent from the namespace, and the model supplies
-    its default.
+    Add one option to the `argparse` parser for each field of `model`
+    (see `add_options`).
     """
-    for spec in options(model):
-        kwargs = {
-            "dest": spec.name,
-            "default": argparse.SUPPRESS,
-            "help": _cli_help(spec),
-        }
-        if spec.kind == "flag":
-            kwargs["action"] = "store_false" if spec.default else "store_true"
-        else:
-            kwargs["type"] = spec.type
-            kwargs["metavar"] = spec.name.upper()
-            if spec.choices:
-                kwargs["choices"] = spec.choices
-                kwargs["metavar"] = "{" + ",".join(
-                    str(c) for c in spec.choices) + "}"
-            if spec.kind == "list":
-                kwargs["action"] = "append"
-            kwargs["required"] = spec.required
-        parser.add_argument(*spec.flags, **kwargs)
-
-
-def _cli_help(spec):
-    text = spec.help
-    if spec.kind == "list":
-        text += " Give the option again for each value."
-    elif spec.kind == "value" and spec.default not in (None, "") \
-            and not spec.secret:
-        text += " (default: {})".format(spec.default)
-    # argparse expands %-sequences in help strings.
-    return text.strip().replace("%", "%%")
+    add_options(parser, options(model))
 
 
 def from_namespace(model, namespace):
