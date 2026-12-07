@@ -285,13 +285,21 @@ def _revision_files(location):
             tree = ast.parse(source.read(), path)
         revision, down = None, None
         for node in tree.body:
-            if isinstance(node, ast.Assign) and len(node.targets) == 1 \
-                    and isinstance(node.targets[0], ast.Name) and \
-                    isinstance(node.value, ast.Constant):
-                if node.targets[0].id == "revision":
-                    revision = node.value.value
-                elif node.targets[0].id == "down_revision":
-                    down = node.value.value
+            # revision = "0001", or revision: str = "0001" (the
+            # template of Alembic)
+            if isinstance(node, ast.Assign) and len(node.targets) == 1:
+                variable = node.targets[0]
+            elif isinstance(node, ast.AnnAssign):
+                variable = node.target
+            else:
+                continue
+            if not isinstance(variable, ast.Name) or \
+                    not isinstance(node.value, ast.Constant):
+                continue
+            if variable.id == "revision":
+                revision = node.value.value
+            elif variable.id == "down_revision":
+                down = node.value.value
         functions = {node.name: node for node in tree.body
                      if isinstance(node, ast.FunctionDef)}
         found[name] = (revision, down, functions.get("downgrade"))

@@ -151,8 +151,9 @@ class TestCheck(unittest.TestCase):
                 import sqlalchemy as sa
                 from alembic import op
 
-                revision = "0001"
-                down_revision = None
+                # Annotated, as in the template of Alembic
+                revision: str = "0001"
+                down_revision: str | None = None
 
 
                 def upgrade():
@@ -189,7 +190,8 @@ class TestCheck(unittest.TestCase):
         self.assertIn("mast_badcheck.helpers",
                       results["manifest imports"]["detail"])
         self.assertEqual(results["core = requirement"]["result"], "failed")
-        self.assertIn("the head is 0002",
+        # The newest revision is found, annotated or not
+        self.assertIn("the head is 0002 but the newest revision is 0001",
                       results["migrations"]["detail"])
         self.assertIn("0001_items.py has no downgrade()",
                       results["migrations"]["detail"])
