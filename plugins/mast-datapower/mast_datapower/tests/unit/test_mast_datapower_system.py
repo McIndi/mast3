@@ -18,12 +18,12 @@ import os
 import tempfile
 import unittest
 
-from mast.testsuite.unit.registry_helpers import register
 from xml.etree import ElementTree as etree
 
 from unittest import mock
 
 import mast_datapower.system as system
+from mast.testing import PluginCase
 from mast.cli import Table, Text, captured
 from mast_datapower.system.system import XMLResults, cli
 from mast_datapower.plugin_utils.results import (
@@ -155,9 +155,10 @@ class FakeEnvironment(object):
     perform_async_action = perform_action
 
 
-class SystemTestCase(unittest.TestCase):
+class SystemTestCase(PluginCase):
 
     def setUp(self):
+        super().setUp()
         FakeAppliance.log = []
         FakeEnvironment.made = []
         for target, new in (
@@ -816,7 +817,8 @@ class TestFilesAndAudits(SystemTestCase):
 class TestSystemCommandLine(SystemTestCase):
 
     def test_command_line(self):
-        register("dp1", "dp2")
+        self.register_target("dp1", "datapower")
+        self.register_target("dp2", "datapower")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cli.run(["xor", "-s", "user:pass"])

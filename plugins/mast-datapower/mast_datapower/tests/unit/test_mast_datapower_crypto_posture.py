@@ -27,14 +27,15 @@ from mast.crypto.models import CryptoException, CryptoFinding, CryptoSnapshot
 from mast.crypto.rules import Settings
 from mast.jobs import db
 from mast.jobs.auth import Forbidden, Principal
-from mast.testsuite.unit.test_mast_auth import as_role
 from mast.testsuite.unit.test_mast_credentials import ADMIN, role_users
-from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
+from mast.testing import PluginCase, PostgresMixin
 from mast.testsuite.unit.web_helpers import WebCase
 
 T0 = datetime(2026, 11, 23, 18, 0, tzinfo=timezone.utc)
 D = "app1"
 OPERATOR = Principal("otto")
+# What an operator of DataPower has
+OPERATOR_GROUPS = ["viewer", "operator", "datapower-operator"]
 
 
 def obj(cls, name, attrs=None, state="enabled", plaintext=False,
@@ -89,13 +90,14 @@ def baseline_only(case):
         case.addCleanup(patcher.stop)
 
 
-class PostureCase(SqliteCase):
+class PostureCase(PluginCase):
     # The tests of the pqc pack set it to True
     pqc = False
 
     def setUp(self):
         super().setUp()
-        role_users(self)
+        self.as_user(ADMIN.name, ["admin"])
+        self.as_user(OPERATOR.name, OPERATOR_GROUPS)
         if not self.pqc:
             baseline_only(self)
         registry.add("dp1", "datapower", "10.0.0.1")
@@ -669,9 +671,8 @@ class TestCommands(PostureCase):
         self.assertEqual(len(export.load()), 1)
 
     def test_exceptions_through_the_queue(self):
-        from mast.auth import users
-        users.add("ada", "a-long-password-1", as_role("admin"))
-        users.add("otto", "a-long-password-2", as_role("operator"))
+        self.as_user("ada", ["admin"])
+        self.as_user("otto", OPERATOR_GROUPS)
         from mast.jobs.auth import Forbidden
         posture.evaluate(self.snapshot_id)
         job = jobs.submit("core.crypto-exception-add", {

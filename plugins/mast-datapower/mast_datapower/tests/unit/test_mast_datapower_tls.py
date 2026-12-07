@@ -36,7 +36,7 @@ from mast.cli.results import stored_credential
 from mast import trust as tls
 from mast_datapower.datapower import DataPower
 from mast.registry import cli as registry_cli
-from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
+from mast.testing import PluginCase, PostgresMixin
 from mast.testsuite.unit.web_helpers import WebCase
 
 SECRET = "Tls-Test-Secret-41"
@@ -190,7 +190,7 @@ class TLSServer(object):
                    for data in self.received)
 
 
-class TLSCase(SqliteCase):
+class TLSCase(PluginCase):
 
     @classmethod
     def setUpClass(cls):
@@ -304,7 +304,7 @@ class TestTLS(TLSCase):
                 tls.normalize_fingerprint(bad)
 
 
-class TestPolicy(SqliteCase):
+class TestPolicy(PluginCase):
 
     def test_the_mode_comes_from_the_registry(self):
         registry.add("dp1", "datapower")
@@ -505,7 +505,7 @@ class SSHServer(object):
         self._socket.close()
 
 
-class SSHCase(SqliteCase):
+class SSHCase(PluginCase):
 
     @classmethod
     def setUpClass(cls):

@@ -17,12 +17,12 @@ import os
 import tempfile
 import unittest
 
-from mast.testsuite.unit.registry_helpers import register
 from xml.etree import ElementTree as etree
 
 from unittest import mock
 
 import mast_datapower.developer as developer
+from mast.testing import PluginCase
 from mast.cli import captured
 from mast_datapower.developer.developer import cli
 from mast_datapower.plugin_utils.results import ActionResults, ListResults, SeeDownload
@@ -81,9 +81,10 @@ class FakeEnvironment(object):
         return {"dp1": FakeResponse()}
 
 
-class TestDeveloperCommands(unittest.TestCase):
+class TestDeveloperCommands(PluginCase):
 
     def setUp(self):
+        super().setUp()
         patch = mock.patch(
             "mast_datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
@@ -152,7 +153,8 @@ class TestDeveloperCommands(unittest.TestCase):
         self.assertIn("MultiProtocolGateway - probed", result.html())
 
     def test_command_line(self):
-        register("dp1", "dp2")
+        self.register_target("dp1", "datapower")
+        self.register_target("dp2", "datapower")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cli.run([

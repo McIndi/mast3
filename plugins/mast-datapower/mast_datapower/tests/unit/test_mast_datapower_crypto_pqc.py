@@ -485,8 +485,7 @@ import ssl  # noqa: E402
 import tempfile  # noqa: E402
 import threading  # noqa: E402
 
-from mast.testsuite.unit.test_mast_jobs import (  # noqa: E402
-    PostgresMixin, SqliteCase)
+from mast.testing import PluginCase, PostgresMixin  # noqa: E402
 from mast_datapower.tests.unit.test_mast_datapower_tls import Certificates  # noqa: E402
 
 GROUPS = hasattr(ssl.SSLContext, "set_groups")
@@ -528,7 +527,7 @@ class HandshakeServer(object):
         self.socket.close()
 
 
-class TestProbe(SqliteCase):
+class TestProbe(PluginCase):
     # The tests that keep results run on Postgres too (TestProbePostgres)
 
     @classmethod
@@ -686,12 +685,10 @@ class TestProbe(SqliteCase):
 
     def test_who_may_probe_a_port_that_is_no_target(self):
         # A review found any operator probing any host:port from MAST
-        from mast.auth import users
-        from mast.jobs.auth import Denied, Principal
-        from mast.testsuite.unit.test_mast_auth import as_role
-        users.add("otto", "a-long-password-2", as_role("operator"))
-        users.add("ada", "a-long-password-1", as_role("admin"))
-        otto, ada = Principal("otto"), Principal("ada")
+        from mast.jobs.auth import Denied
+        otto = self.as_user("otto", ["viewer", "operator",
+                                     "datapower-operator"])
+        ada = self.as_user("ada", ["admin"])
         nets = probe_module.allowed_networks(
             "10.20.0.0/16, 192.0.2.10:8443, [::1]:443")
         check = probe_module.check_extra

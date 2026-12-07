@@ -17,7 +17,7 @@ from unittest import mock
 
 from mast import registry
 from mast.registry import files
-from mast.testsuite.unit.test_mast_jobs import SqliteCase
+from mast.testing import PluginCase
 from mast.testsuite.unit.test_mast_registry import TestMastTargets as _Cli
 
 HOSTS = """\
@@ -54,7 +54,7 @@ web_port: 9443
 """
 
 
-class FilesCase(SqliteCase):
+class FilesCase(PluginCase):
 
     def write(self, name, text):
         path = os.path.join(self.tmp, name)

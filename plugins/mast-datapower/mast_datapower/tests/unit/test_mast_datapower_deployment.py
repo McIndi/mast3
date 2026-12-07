@@ -16,12 +16,12 @@ import os
 import tempfile
 import unittest
 
-from mast.testsuite.unit.registry_helpers import register
 from xml.etree import ElementTree as etree
 
 from unittest import mock
 
 import mast_datapower.deployment as deployment
+from mast.testing import PluginCase
 from mast.cli import Text, captured
 from mast_datapower.deployment.deployment import cli
 from mast_datapower.plugin_utils.results import Report, SeeDownload
@@ -85,9 +85,10 @@ class FakeEnvironment(object):
     perform_async_action = perform_action
 
 
-class TestDeploymentCommands(unittest.TestCase):
+class TestDeploymentCommands(PluginCase):
 
     def setUp(self):
+        super().setUp()
         patch = mock.patch(
             "mast_datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
@@ -176,7 +177,8 @@ class TestDeploymentCommands(unittest.TestCase):
         self.assertIn("CryptoCertificate must be specified", err.getvalue())
 
     def test_command_line(self):
-        register("dp1", "dp2")
+        self.register_target("dp1", "datapower")
+        self.register_target("dp2", "datapower")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cli.run(["get-file", "-a", "dp1", "-c", "user:pass", "-n",

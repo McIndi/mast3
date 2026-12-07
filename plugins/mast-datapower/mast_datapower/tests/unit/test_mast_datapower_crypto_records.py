@@ -30,10 +30,10 @@ from mast_datapower.tests.integration.crypto_lab import (
 from mast_datapower.tests.unit.test_mast_datapower_crypto_inventory import (
     DOMAIN, T0, FakeAppliance)
 from mast.testsuite.unit.test_mast_schemas import downgrade_core
-from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
+from mast.testing import PluginCase, PostgresMixin
 
 
-class TestDataPower(SqliteCase):
+class TestDataPower(PluginCase):
     """The records of the lab domain, as the collector keeps them."""
 
     def setUp(self):
@@ -218,7 +218,7 @@ class TestDataPowerPostgres(PostgresMixin, TestDataPower):
     pass
 
 
-class TestOlderTables(SqliteCase):
+class TestOlderTables(PluginCase):
     """The table crypto_cert_cache, which DataPower's migrations keep."""
 
     def test_the_cert_cache_is_datapower_s(self):

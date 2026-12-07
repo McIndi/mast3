@@ -17,13 +17,13 @@ import os
 import tempfile
 import unittest
 
-from mast.testsuite.unit.registry_helpers import register
 import zipfile
 from xml.etree import ElementTree as etree
 
 from unittest import mock
 
 import mast_datapower.backups as backups
+from mast.testing import PluginCase
 from mast.cli import captured
 from mast_datapower.backups.backups import cli
 from mast_datapower.plugin_utils.results import (
@@ -117,9 +117,10 @@ class FakeEnvironment(object):
     perform_async_action = perform_action
 
 
-class TestBackupsCommands(unittest.TestCase):
+class TestBackupsCommands(PluginCase):
 
     def setUp(self):
+        super().setUp()
         for patch in (
                 mock.patch(
                     "mast_datapower.plugin_utils.params.Environment", FakeEnvironment),
@@ -325,7 +326,8 @@ class TestBackupsCommands(unittest.TestCase):
                          [call[2]["domain"] for call in calls])
 
     def test_command_line(self):
-        register("dp1", "dp2")
+        self.register_target("dp1", "datapower")
+        self.register_target("dp2", "datapower")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cli.run(["normal-backup", "-a", "dp1", "-c", "user:pass", "-n",
