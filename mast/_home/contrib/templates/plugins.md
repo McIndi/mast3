@@ -42,7 +42,7 @@ Start with `mast plugins new`. It needs no MAST home and no network:
     mast plugins new acme --tables
     cd mast-acme
     python -m venv .venv && . .venv/bin/activate
-    pip install -e ".[test]"
+    pip install -e ".[dev]"
     mast plugins check acme
     python -m pytest
 
@@ -57,6 +57,7 @@ plugins check` at once:
 | `mast_acme/tests/unit/test_acme.py` | Its tests, with `mast.testing`: it loads, its command runs as a job and is in the audit trail, and a user without its groups may not run it |
 | `conftest.py` | Imports `mast.testing` first, so the tests make a MAST home of their own |
 | `.github/workflows/tests.yml` | The check and the tests with the oldest and the newest MAST of its range |
+| `.github/workflows/release.yml` | On a tag `vVERSION`: `mast plugins package`, attestations, and a release with every file |
 | `README.md` | How to develop it |
 
 `--tables` adds a table of its own: `models.py`, `migrations/env.py`,
@@ -99,6 +100,39 @@ another module is a warning: it may change in any release.
 
 `--json` writes the result for a program. `--public` lists the public
 modules.
+
+## mast plugins package
+
+`mast plugins package [FOLDER]` makes a release of the plugin in FOLDER
+(here), in `FOLDER/dist`. The plugin must be installed from FOLDER (`pip
+install -e FOLDER`). It needs no MAST home:
+
+1. It runs the checks of `mast plugins check`. If one fails, it builds
+nothing.
+2. It builds the wheel and the source distribution with `python -m
+build` (in the `dev` extra of a new plugin), or with `uv build`.
+3. It checks the wheel: every file of the package is in it, its entry
+point names the manifest, and it needs `mcindi-mast` in the versions of
+`core`. A file that `[tool.setuptools.package-data]` leaves out (a
+template, a data file) fails here, not on the machine of a user.
+4. It writes `NAME-VERSION.cdx.json`, the SBOM (CycloneDX 1.6) of the
+wheel and of every package that it needs, as installed.
+5. It writes `NAME-VERSION.plugin.json`: what the plugin gives an
+installation (its kinds, its commands and which of them change their
+targets, its groups and their rules, its tables) and the results of the
+checks. Give it to the admins who decide whether to install the plugin.
+6. It writes `SHA256SUMS` of these files.
+
+In a git checkout, the time of the last commit is the time of every
+file (`SOURCE_DATE_EPOCH`), so that two builds of one commit give the
+same bytes, and anyone can build it again to compare.
+
+A new plugin has `.github/workflows/release.yml`: when you push a tag
+`vVERSION`, it runs `mast plugins package`, attests where the files were
+built and their SBOM, and publishes them as a release of the
+repository. Check a file with `gh attestation verify FILE -R
+OWNER/REPOSITORY`. It can also publish to PyPI (see the comments in
+it).
 
 ## The public modules
 
@@ -453,9 +487,11 @@ oldest versions of your own dependencies.
 
 # Before a release
 
-* `mast plugins check` passes. It checks that the plugin loads, the
-  imports of its manifest, `core` against `mcindi-mast`, the migrations
-  and the fixtures.
+* `mast plugins package` passes. It runs `mast plugins check` (the
+  plugin loads, the imports of its manifest, `core` against
+  `mcindi-mast`, the migrations and the fixtures), and checks the wheel.
+* Read `NAME-VERSION.plugin.json`: the commands that change their
+  targets, and the rules of each group, are what you mean.
 * The commands that change have `effect="change"`, and only the
   commands that read are in the reader group.
 * `mast permissions check` gives the expected answer for a user of each

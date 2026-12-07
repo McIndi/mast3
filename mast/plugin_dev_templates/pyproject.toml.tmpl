@@ -18,7 +18,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+# What a developer needs: the tests, and build for mast plugins package
+dev = ["pytest>=8", "build>=1.2"]
 
 # MAST finds the plugin through this entry point
 [project.entry-points.mast_plugin]

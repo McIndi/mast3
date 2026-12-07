@@ -79,7 +79,11 @@ def _private_home():
     os.environ.pop("MAST_TOKEN_FILE", None)
     atexit.register(shutil.rmtree, folder, ignore_errors=True)
     from mast import home as _home
+    # Enter it, but stay in the current folder: pytest finds the tests
+    # of `testpaths` and the tests open their files from there
+    here = os.getcwd()
     _home.enter(home)
+    os.chdir(here)
 
 
 _private_home()

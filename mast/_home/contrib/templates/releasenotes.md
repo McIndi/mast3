@@ -32,6 +32,14 @@ requirement of `mcindi-mast`, its migrations, its fixtures, and the
 modules of MAST that it imports. `mast.testing` is the test harness of
 a plugin. Both commands need no MAST home. See "Develop a plugin" in
 the Plugin Author's Guide.
+* **`mast plugins package`** makes a release of a plugin: the checks,
+the wheel and the source distribution, a check that the wheel has every
+file of the package, an SBOM (CycloneDX 1.6), `NAME-VERSION.plugin.json`
+(what the plugin gives an installation, for the admins who decide
+whether to install it) and `SHA256SUMS`. Two builds of one commit give
+the same bytes. A new plugin has a release workflow that runs it on a
+tag, attests the files and their SBOM, and publishes them; its `test`
+extra is now `dev`, with `build`.
 * **The public modules.** `mast plugins check --public` lists the
 modules of MAST that a plugin may import. The 4.x promise (Plugin API 1)
 covers them; any other may change in any release.

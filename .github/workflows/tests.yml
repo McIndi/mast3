@@ -104,6 +104,10 @@ jobs:
       - name: Run its tests
         working-directory: ${{ runner.temp }}/mast-acme
         run: "$GITHUB_WORKSPACE/.venv/bin/python -m pytest -v"
+      - name: Package it
+        run: |
+          .venv/bin/mast plugins package "$RUNNER_TEMP/mast-acme"
+          cd "$RUNNER_TEMP/mast-acme/dist" && sha256sum -c SHA256SUMS
 
   # The oldest and the newest versions of the dependencies that MAST
   # supports (step 14 of docs/design/mast-4.0.md): the lower bounds of
