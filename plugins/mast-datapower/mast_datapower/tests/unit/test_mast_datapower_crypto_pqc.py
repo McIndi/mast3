@@ -480,6 +480,7 @@ class TestTheCollectorReadsStatusAndPorts(unittest.TestCase):
 # The TLS probe
 # =============
 
+import shutil  # noqa: E402
 import socket  # noqa: E402
 import ssl  # noqa: E402
 import tempfile  # noqa: E402
@@ -534,6 +535,7 @@ class TestProbe(PluginCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.directory = tempfile.mkdtemp()
+        cls.addClassCleanup(shutil.rmtree, cls.directory, ignore_errors=True)
         cls.certificates = Certificates(cls.directory)
 
     def server(self, groups=None):

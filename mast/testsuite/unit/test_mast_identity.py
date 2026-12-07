@@ -11,6 +11,7 @@ users add-service and the tokens, and tokens on the API."""
 import contextlib
 import io
 import os
+import shutil
 import stat
 import sys
 import tempfile
@@ -34,6 +35,7 @@ def _private(case):
     """Keep the identity of the command line to the test: its own config
     folder, no token in the environment, and nothing cached."""
     folder = tempfile.mkdtemp(prefix="mast-identity-")
+    case.addCleanup(shutil.rmtree, folder, ignore_errors=True)
     patcher = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": folder,
                                            "APPDATA": folder})
     patcher.start()
@@ -49,6 +51,7 @@ def _private(case):
     patcher.start()
     case.addCleanup(patcher.stop)
     home = tempfile.mkdtemp(prefix="mast-identity-home-")
+    case.addCleanup(shutil.rmtree, home, ignore_errors=True)
     patcher = mock.patch.object(identity, "_home", lambda: home)
     patcher.start()
     case.addCleanup(patcher.stop)
