@@ -211,5 +211,104 @@ class TestCheck(unittest.TestCase):
         self.assertIn("not installed", done.stderr)
 
 
+
+
+def install(folder, into):
+    """Install the new plugin in `folder` as pip install -e would, for
+    a new process with `into` on its PYTHONPATH: its dist-info, from its
+    pyproject.toml, and the folder itself."""
+    import tomllib
+    with open(os.path.join(folder, "pyproject.toml"), "rb") as source:
+        project = tomllib.load(source)["project"]
+    info = os.path.join(into, "{}-{}.dist-info".format(
+        project["name"].replace("-", "_"), project["version"]))
+    os.makedirs(info)
+    with open(os.path.join(info, "METADATA"), "w") as out:
+        out.write("Metadata-Version: 2.1\nName: {}\nVersion: {}\n".format(
+            project["name"], project["version"]))
+        for requirement in project["dependencies"]:
+            out.write("Requires-Dist: {}\n".format(requirement))
+    with open(os.path.join(info, "entry_points.txt"), "w") as out:
+        for group, entries in project["entry-points"].items():
+            out.write("[{}]\n".format(group))
+            for name, value in entries.items():
+                out.write("{} = {}\n".format(name, value))
+    return os.pathsep.join([into, folder] + [
+        p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p])
+
+
+@unittest.skipUnless(os.path.isdir(PLUGINS), "needs a checkout")
+class TestNew(unittest.TestCase):
+    """B3: a new plugin passes its own tests and mast plugins check at
+    once, with and without --tables. The CI also installs it with pip
+    (.github/workflows/tests.yml, plugin-new)."""
+
+    def make(self, *options):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        done = mast("plugins", "new", "acmebox", "--directory", folder,
+                    *options)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("mast plugins check acmebox", done.stdout)
+        return os.path.join(folder, "mast-acmebox"), folder
+
+    def passes(self, plugin, folder):
+        path = install(plugin, os.path.join(folder, "site"))
+        env = {"PYTHONPATH": path, "MAST_TEST_CONFORMANCE": ""}
+        done = mast("plugins", "check", "--json", "acmebox", env=env)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        checks = json.loads(done.stdout)["acmebox"]
+        self.assertEqual({c["result"] for c in checks}, {"ok"},
+                         json.dumps(checks, indent=2))
+        environment = {key: value for key, value in os.environ.items()
+                       if key not in ("MAST_HOME", "MAST_TESTING_HOME",
+                                      "MAST_TEST_CONFORMANCE")}
+        environment["PYTHONPATH"] = path
+        tests = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"],
+            cwd=plugin, env=environment, capture_output=True, text=True,
+            timeout=900)
+        self.assertEqual(tests.returncode, 0, tests.stdout + tests.stderr)
+        return checks, tests.stdout
+
+    def assert_passed(self, out, tests):
+        """Its TestPlugin passed `tests` tests, and its PostgreSQL copy
+        as many when MAST_TEST_JOBS_DB_URL is set (it skips them if
+        not)."""
+        if os.environ.get("MAST_TEST_JOBS_DB_URL"):
+            tests *= 2
+        self.assertIn("{} passed".format(tests), out)
+
+    def test_a_new_plugin_passes_at_once(self):
+        plugin, folder = self.make()
+        self.assertFalse(os.path.exists(os.path.join(plugin, "mast_acmebox",
+                                                     "migrations")))
+        self.assertFalse(os.path.exists(os.path.join(plugin, "LICENSE")))
+        checks, out = self.passes(plugin, folder)
+        self.assert_passed(out, 4)
+        self.assertIn("the plugin has no tables",
+                      {c["name"]: c for c in checks}["migrations"]["detail"])
+
+    def test_with_tables(self):
+        plugin, folder = self.make("--tables")
+        checks, out = self.passes(plugin, folder)
+        self.assert_passed(out, 5)
+        self.assertIn("acmebox_readings",
+                      {c["name"]: c for c in checks}["migrations"]["detail"])
+
+    def test_a_name_that_a_plugin_cannot_have(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        for name in ("Acme", "jobs", "a_b", "a-b", "1a"):
+            done = mast("plugins", "new", name, "--directory", folder)
+            self.assertEqual(done.returncode, 1, name)
+            self.assertIn("cannot be the name of a plugin", done.stderr)
+        done = mast("plugins", "new", "acme", "--directory", folder)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        again = mast("plugins", "new", "acme", "--directory", folder)
+        self.assertEqual(again.returncode, 1)
+        self.assertIn("exists already", again.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,31 @@
+# $title: a plugin of MAST (McIndi's Automated Solutions Tool), made by
+# `mast plugins new $provider` with MAST $mast_version.
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "$distribution"
+version = "0.1.0"
+description = "$title: a plugin of MAST"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    # The core of MAST: the same range as CORE in $package/plugin.py.
+    # `mast plugins check` fails if they differ
+    "mcindi-mast$core",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+# MAST finds the plugin through this entry point
+[project.entry-points.mast_plugin]
+$provider = "$package.plugin:manifest"
+
+[tool.setuptools.packages.find]
+include = ["$package", "$package.*"]
+
+[tool.pytest.ini_options]
+testpaths = ["$package/tests"]

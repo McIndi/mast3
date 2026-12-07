@@ -139,7 +139,7 @@ include-package-data = false
 [tool.setuptools.package-data]
 "mast.web" = ["templates/*", "static/css/*", "static/js/*", "static/icons/*", "static/vendor/*/*"]
 # The files that core gives a home (mast setup install)
-"mast" = ["_home/**/*", "_home/**/.*"]
+"mast" = ["_home/**/*", "_home/**/.*", "plugin_dev_templates/*"]
 "mast.crypto" = ["templates/*", "static/*"]
 "mast.terminal" = ["templates/*", "static/*"]
 # The CycloneDX schemas, for the tests

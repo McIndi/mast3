@@ -1,0 +1,46 @@
+"""The tests of $title, with the test harness of MAST (mast.testing)."""
+import os
+import unittest
+
+from mast import plugins
+from mast.testing import PluginCase, PostgresMixin, check_fixtures
+
+TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class TestPlugin(PluginCase):
+    def test_it_loads(self):
+        self.assertIn("$provider", plugins.manifests())
+        self.assertIsNone(plugins.failure("$provider"))
+
+    def test_a_reader_lists_the_targets(self):
+        self.register_target("dev1", "$provider", "192.0.2.10",
+                             api_port=8443)
+        reader = self.as_user("rita", groups=["$provider-reader"])
+        result, job = self.run_command("$provider.list-targets",
+                                       user=reader, appliances=["dev1"])
+        self.assertEqual(job.status, "succeeded", job.error)
+        self.assertIn("dev1", result.text)
+        self.assertIn("8443", result.text)
+        # Every job that a person submits is in the audit trail
+        self.assert_audited("core.job.submit", "job:" + job.id)
+
+    def test_a_user_without_the_group_may_not(self):
+        self.register_target("dev1", "$provider")
+        viewer = self.as_user("victor", groups=["viewer"])
+        with self.assertRaises(self.Forbidden):
+            self.run_command("$provider.list-targets", user=viewer,
+                             appliances=["dev1"])
+
+    def test_the_fixtures_hold_no_secret(self):
+        from $package.tests import KNOWN_FAKE_SECRETS
+        check_fixtures(TESTS, allowed=KNOWN_FAKE_SECRETS)
+$tables_test
+
+# The same on PostgreSQL, when MAST_TEST_JOBS_DB_URL is set
+class TestPluginPostgres(PostgresMixin, TestPlugin):
+    pass
+
+
+if __name__ == "__main__":
+    unittest.main()

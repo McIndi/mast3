@@ -1,0 +1,38 @@
+# $title
+
+A plugin of [MAST](https://pypi.org/project/mcindi-mast/), made by
+`mast plugins new $provider` with MAST $mast_version. It gives the kind
+of target `$provider`, the groups `$provider-reader` and
+`$provider-operator`, and the command `mast $provider list-targets`.
+
+## Develop it
+
+    python -m venv .venv
+    . .venv/bin/activate
+    pip install -e ".[test]"
+    mast plugins check $provider
+    python -m pytest
+
+`mast plugins check` and the tests need no MAST home: each makes a
+temporary one. `conftest.py` imports `mast.testing` first for that.
+
+To try it in a MAST home, install it in the Python of that home
+(`pip install -e PATH`) and restart mastd.
+
+## What next
+
+* "Develop a plugin" in the Plugin Author's Guide of MAST explains the
+  manifest, commands, tests, status monitoring, terminals, the crypto
+  inventory and pages.
+* Import only the modules that `mast plugins check --public` lists: the
+  others may change in any release of MAST, and `mast plugins check`
+  warns about them.
+* `CORE` in the manifest and the dependency on `mcindi-mast` say which
+  releases of MAST the plugin works with. The CI
+  (`.github/workflows/tests.yml`) tests the oldest and the newest of
+  that range.
+
+## License
+
+This folder has no license file. Choose the license of your plugin and
+add it: a plugin of MAST may have any license.
