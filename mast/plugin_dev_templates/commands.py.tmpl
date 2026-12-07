@@ -1,0 +1,26 @@
+"""
+The commands of $title: `mast $provider ...`, the web UI and the API.
+Each runs as a job of MAST, as the user that submitted it.
+"""
+from mast import registry
+from mast.cli import Cli, Option, Params, Table
+
+cli = Cli(description="$title.", provider="$provider",
+          targets=("$provider",), prog="mast $provider")
+
+
+class TargetParams(Params):
+    appliances: list[str] = Option(
+        default_factory=list, short="a", widget="appliances", target=True,
+        help="The targets and fleets of the kind $provider.")
+
+
+@cli.command("list-targets", effect="read", exclusive=False)
+def list_targets(params: TargetParams):
+    """List the targets that you give, with their address and the port
+    of their API. It reads only the registry of MAST."""
+    rows = []
+    for target in registry.resolve(list(params.appliances)):
+        rows.append((target.name, target.address,
+                     target.attr("api_port")))
+    return Table(("target", "address", "api port"), rows)

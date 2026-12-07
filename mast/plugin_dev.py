@@ -11,8 +11,10 @@ _module_: `mast.plugin_dev`
 
 The tools to write a plugin (part B of docs/design/mast-4.1.md):
 
-* `mast plugins check [PROVIDER]`: check an installed plugin, as its CI
-would. It exits with 1 if a check fails.
+* `mast plugins new PROVIDER [--tables]`: make `./mast-PROVIDER`, a new
+plugin that passes its own tests and `mast plugins check` at once.
+* `mast plugins check [PROVIDER ...]`: check an installed plugin, as its
+CI would. It exits with 1 if a check fails.
 
 These commands need no MAST home: the CI of a plugin has none. `check`
 makes a temporary home, runs the checks in a new process there, and
@@ -27,6 +29,7 @@ import argparse
 import ast
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -34,7 +37,7 @@ import tempfile
 from dataclasses import asdict, dataclass
 
 __all__ = ["PUBLIC", "Check", "check_program", "run_checks", "imports_of",
-           "is_public"]
+           "is_public", "new_program", "make_plugin"]
 
 # The modules of MAST that a plugin may import. The list started with
 # what the DataPower and Linux plugins import (4.1), with mast.audit and
@@ -548,6 +551,165 @@ def check_program(argv):
     failed = any(c["result"] == FAIL for checks in results.values()
                  for c in checks)
     return 1 if failed else 0
+
+
+# mast plugins new
+# ================
+
+_TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "plugin_dev_templates")
+
+
+def _files(package, provider, table, tables):
+    """(template, path) of each file of a new plugin; a template of None
+    is an empty file."""
+    files = [
+        ("pyproject.toml.tmpl", "pyproject.toml"),
+        ("README.md.tmpl", "README.md"),
+        ("gitignore.tmpl", ".gitignore"),
+        ("tests.yml.tmpl", ".github/workflows/tests.yml"),
+        ("conftest.py.tmpl", "conftest.py"),
+        ("package_init.py.tmpl", package + "/__init__.py"),
+        ("plugin.py.tmpl", package + "/plugin.py"),
+        ("commands.py.tmpl", package + "/commands.py"),
+        ("tests_init.py.tmpl", package + "/tests/__init__.py"),
+        (None, package + "/tests/unit/__init__.py"),
+        ("test_plugin.py.tmpl", "{}/tests/unit/test_{}.py".format(
+            package, provider)),
+    ]
+    if tables:
+        files += [
+            ("models.py.tmpl", package + "/models.py"),
+            (None, package + "/migrations/__init__.py"),
+            ("env.py.tmpl", package + "/migrations/env.py"),
+            (None, package + "/migrations/versions/__init__.py"),
+            ("0001_revision.py.tmpl",
+             "{}/migrations/versions/0001_{}.py".format(package, table)),
+        ]
+    return files
+
+
+_TABLES_TEST = '''
+    def test_its_tables(self):
+        from datetime import datetime, timezone
+        from mast.jobs import db
+        from {package}.models import Reading
+        target = self.register_target("dev1", "{provider}")
+        with db.session() as session:
+            session.add(Reading(target_id=target.id, name="version",
+                                read_at=datetime.now(timezone.utc),
+                                value="1.0"))
+        with db.session(write=False) as session:
+            self.assertEqual(session.query(Reading).count(), 1)
+'''
+
+
+def _mast_version():
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return version("mcindi-mast")
+    except PackageNotFoundError:
+        from mast import __version__
+        return __version__
+
+
+def make_plugin(provider, folder, tables=False):
+    """
+    _function_: `mast.plugin_dev.make_plugin(provider, folder,
+    tables=False)`
+
+    Make a new plugin `provider` in `folder` (which must not exist), and
+    return the paths of its files. With `tables`, it has a table and its
+    migration. Raises `ValueError` for a name that a plugin cannot have.
+    """
+    from string import Template
+    from packaging.version import Version
+    from mast import roots
+    # The provider, and the name of its kind of target: both rules
+    if not re.match(r"^[a-z][a-z0-9]{0,30}$", provider or "") or \
+            provider in roots.RESERVED:
+        raise ValueError(
+            "{!r} cannot be the name of a plugin: lower-case letters and "
+            "digits, starting with a letter, and not a root of mast "
+            "({})".format(provider, ", ".join(sorted(roots.RESERVED))))
+    if os.path.exists(folder):
+        raise ValueError("{} exists already".format(folder))
+    mast_version = _mast_version()
+    parsed = Version(mast_version)
+    package = "mast_" + provider
+    table = provider + "_readings"
+    values = {
+        "provider": provider,
+        "package": package,
+        "distribution": "mast-" + provider,
+        "title": provider.title(),
+        "core": ">={},<{}".format(mast_version, parsed.major + 1),
+        "mast_version": mast_version,
+        "table": table,
+        "tables_import": ", Migrations" if tables else "",
+        "tables_manifest": (
+            '\n    migrations=Migrations(\n        "{}:migrations", '
+            'tables=("{}",), head="0001"),'.format(package, table)
+            if tables else ""),
+        "tables_test": _TABLES_TEST.format(package=package,
+                                           provider=provider)
+        if tables else "",
+    }
+    made = []
+    for template, path in _files(package, provider, table, tables):
+        target = os.path.join(folder, *path.split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        text = ""
+        if template is not None:
+            with open(os.path.join(_TEMPLATES, template),
+                      encoding="utf-8") as source:
+                text = Template(source.read()).substitute(values)
+        with open(target, "w", encoding="utf-8") as out:
+            out.write(text)
+        made.append(path)
+    return made
+
+
+def new_program(argv):
+    """
+    _function_: `mast.plugin_dev.new_program(argv)`
+
+    `mast plugins new PROVIDER [--tables]`. It needs no MAST home.
+    """
+    parser = argparse.ArgumentParser(
+        prog="mast plugins new",
+        description="Make ./mast-PROVIDER, a new plugin of MAST that "
+        "passes its own tests and `mast plugins check` at once: its "
+        "manifest (a kind of target, the groups PROVIDER-reader and "
+        "PROVIDER-operator), a command that reads (list-targets), its "
+        "tests with mast.testing, and a CI workflow. It needs no MAST "
+        "home and no network.")
+    parser.add_argument("provider", help="The name of the plugin: its "
+                        "commands are mast PROVIDER ..., and its kind of "
+                        "target is PROVIDER. Lower-case letters and "
+                        "digits.")
+    parser.add_argument("--tables", action="store_true",
+                        help="Add a table of its own, its model and its "
+                        "first migration.")
+    parser.add_argument("--directory", default=".",
+                        help="Where to make mast-PROVIDER (here).")
+    args = parser.parse_args(argv)
+    folder = os.path.join(os.path.abspath(args.directory),
+                          "mast-" + args.provider)
+    try:
+        made = make_plugin(args.provider, folder, tables=args.tables)
+    except ValueError as exc:
+        print("mast plugins new: {}".format(exc), file=sys.stderr)
+        return 1
+    print("Made {} ({} files). Next:\n\n"
+          "    cd {}\n"
+          "    pip install -e \".[test]\"\n"
+          "    mast plugins check {}\n"
+          "    python -m pytest\n\n"
+          "Then see README.md, and \"Develop a plugin\" in the Plugin "
+          "Author's Guide.".format(folder, len(made), folder,
+                                   args.provider))
+    return 0
 
 
 def _main(providers):

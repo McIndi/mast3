@@ -1,0 +1,31 @@
+# The check and the tests of $title, with the oldest and the newest
+# release of MAST that it works with (mcindi-mast$core)
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mast: ["oldest", "newest"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          if [ "$${{ matrix.mast }}" = "oldest" ]; then
+            pip install "mcindi-mast==$mast_version"
+          fi
+          pip install -e ".[test]"
+      - name: Check
+        run: mast plugins check $provider
+      - name: Test
+        run: python -m pytest

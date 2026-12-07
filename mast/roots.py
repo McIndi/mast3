@@ -98,8 +98,9 @@ ROOTS = {
         program=True),
     "plugins": Root(
         "mast.plugins_cli:cli",
-        "The installed plugins; check one (needs no home).",
-        local={"check": "mast.plugin_dev:check_program"}),
+        "The installed plugins; make a new one, check one (no home).",
+        local={"new": "mast.plugin_dev:new_program",
+               "check": "mast.plugin_dev:check_program"}),
     "setup": Root(
         "mast.setup.cli:main",
         "Make a MAST home, or bring one up to date (needs no home).",
