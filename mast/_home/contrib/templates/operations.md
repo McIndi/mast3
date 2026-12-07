@@ -2153,7 +2153,7 @@ it does not give the stored passwords.
 appliance: no page and no answer of the API shows one. A user can use a
 stored credential only with a rule that allows it, on the targets that it
 is bound to, and one of purpose `collect` only for commands that only
-read. (For the exception, see `predeploy` below.)
+read.
 * A user who points a stored credential at a host of their own: it is
 sent only to the registered appliances that it is bound to.
 * Someone in between MAST and an appliance: a stored credential is
@@ -2170,15 +2170,6 @@ MAST does not protect against:
 have the database and the key files, and so the passwords. Keep the
 account and the server for MAST alone.
 * Someone who can read the memory of a worker while a job runs.
-* A user who may run `mast datapower predeploy` or `postdeploy`. Their
-options `--predeploy-command` and `--postdeploy-command` run a program on
-the MAST server, as the account that runs MAST, also from the web UI and
-the API. Such a user can read what that account can read, the key files
-too. The group `datapower-operator` may run both. Give it only to people
-whom you trust with the server. For others, and for the token of a
-pipeline, make a permission set that names the commands that they need
-(`mast/datapower/deploy`), or deny these two (`mast permissions add-rule
---deny x`).
 
 An external key store (Vault, the key service of a cloud, the key ring
 of the system) would close part of the first gap. MAST is ready for one
