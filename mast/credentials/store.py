@@ -645,7 +645,10 @@ def audit_events(name=None, limit=200):
     first. If `name` is given, only those of that credential.
     """
     with db.session(write=False) as session:
-        query = select(AuditEvent)
+        # The trail of all MAST (mast.audit): only the actions of the
+        # credential store
+        query = select(AuditEvent).where(
+            AuditEvent.action.like("core.credential.%"))
         if name is not None:
             query = query.where(
                 AuditEvent.object == "credential:{}".format(name))
