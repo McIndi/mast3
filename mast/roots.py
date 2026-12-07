@@ -92,6 +92,10 @@ ROOTS = {
     "config": Root(
         "mast.config.cli:cli",
         "The configuration: etc/default, etc/local and the database."),
+    "remote": Root(
+        "mast.remote:program",
+        "Run a command on a MAST server, from a pipeline (needs no home).",
+        program=True),
     "support": Root(
         "mast.support.cli:program",
         "Make a support bundle: versions, configuration, health and logs.",

@@ -1499,8 +1499,8 @@ their uses and the audit of their changes. No page shows a password.
 * **Admin → Schedules** (admin): the schedules, with the form of their
 command, the next runs and **Run now** (see "Scheduled jobs").
 
-The web UI has a JSON API under `/api/v1` that its pages use. It needs
-the same login and the CSRF token, so it is not yet meant for scripts.
+The web UI has a JSON API under `/api/v1` that its pages use. Scripts
+and pipelines use it too, with a token (see "Pipelines and the API").
 
 ## A short tour
 
@@ -1676,6 +1676,9 @@ another site.
     ./mast users tokens                     # never the secrets; -a for old ones
     ./mast users revoke-token -i 12
 
+A pipeline does not need its own requests to the API: `mast remote run`
+makes them (see "Pipelines and the API").
+
 A person (not a service account) can have API tokens of their own, for
 a script or an MCP client that acts as them, with their permissions:
 **My tokens** in the user menu of the web UI makes one (what it is for,
@@ -1702,6 +1705,115 @@ The jobs of MAST 3.x are recorded as `local` or `os:<account>`: nobody
 acts for them any more, so a queued one does not run; an admin can
 cancel it. A schedule of MAST 3.x made on the command line pauses for
 the same reason: add it again as a user.
+
+## Pipelines and the API
+
+A pipeline (GitHub Actions, GitLab CI, Jenkins) deploys with the MAST
+server that you already run. The server keeps the targets, the stored
+credentials, the permissions, the jobs and the audit trail. The pipeline
+has only the address of the server and a token. It does not install or
+configure a MAST of its own.
+
+On the server, make a service account that may do only what the
+pipeline does. A command that changes its targets needs `w` and `x`, and
+`r` lets the pipeline read its own job. With `cancel-own-job`, Ctrl-C
+(SIGINT) in the client cancels the job. If the client is killed in
+another way, the job goes on:
+
+    :::bash
+    ./mast permissions add -n web-deploy
+    ./mast permissions add-rule -n web-deploy -p mast/linux/deploy \
+        --allow rwx --fleet web
+    ./mast permissions add-rule -n web-deploy -p mast/credentials/web-ops \
+        --allow x --fleet web
+    ./mast permissions add-rule -n web-deploy -p mast/core/cancel-own-job \
+        --allow x --all-targets
+    ./mast groups add -n web-deploy -s web-deploy
+    ./mast users add-service -u ci-shop -g web-deploy --print-token
+
+Keep the token as a secret of the pipeline. Then the pipeline runs `mast
+remote run`, with the same command and options as on the server:
+
+    :::bash
+    export MAST_URL=https://mast.example.com MAST_TOKEN=...
+    mast remote run --ref "$GITHUB_SHA" --download backups \
+        linux deploy -a web --credential web-ops -f bundle.tgz --all
+
+`mast remote` needs no MAST home and no plugin: it asks the server which
+options the command has (`mast remote run linux deploy --help`). It
+sends the files, shows the progress and the result, and its exit status
+fails the step of the pipeline:
+
+| Exit status | Meaning |
+|---|---|
+| 0 | The job succeeded. |
+| 1 | The job did not succeed, also if it failed on only some of its targets; or the server did not say how it ended. |
+| 2 | No job was queued: an option is wrong, or the server refused it. |
+| 130 | The job was cancelled, or the client stopped waiting for it (Ctrl-C twice). |
+
+| Option | What it does |
+|---|---|
+| `--url` | The server. The default is `MAST_URL`. It must be HTTPS. |
+| `--ca-file` | The certificate authority of the server, or its self-signed certificate, as a PEM file. The default is `MAST_CA_FILE`. |
+| `--ref` | What the job is for, such as the commit: one line of at most 200 characters. `mast jobs show`, the page of the job and the audit trail show it. MAST does not check it. |
+| `--download` | Saves the files that the job wrote in this folder. |
+| `--detach` | Prints the id of the job and does not wait. |
+
+The token is in `MAST_TOKEN`, or in the file that `MAST_TOKEN_FILE`
+names. There is no option for it, because other users of a host can read
+the options of a process.
+
+The server chooses where a job of the API writes its files, so options
+such as `--out-dir` are not there. It deletes those files with their job,
+after 90 days by default (`jobs_days`, see "Old jobs"). This includes the
+backups that a deployment makes, which `restore` needs to undo it. To
+keep them longer, use `--download`, and then copy the folder from the
+runner to storage that lasts: many runners empty their workspace. The
+backups hold the files of your hosts, with any secret in them, so choose
+storage that only the right people can read.
+
+If the connection is lost while a job runs, the client asks again for
+two minutes. It never sends a job twice. If the answer to that one
+request is lost, it exits with 1 and says that the job may be queued.
+
+A workflow of GitHub Actions, with the image of MAST. The runner must
+reach the server:
+
+    :::yaml
+    on:
+      push:
+        tags: ["v*"]
+    jobs:
+      deploy:
+        runs-on: self-hosted
+        environment: production
+        steps:
+          - uses: actions/checkout@v4
+          - run: cd deploy && tar czf ../bundle.tgz *
+          - name: Deploy with MAST
+            env:
+              MAST_URL: https://mast.example.com
+              MAST_TOKEN: ${{ secrets.MAST_TOKEN }}
+            run: >
+              docker run --rm --user "$(id -u):$(id -g)"
+              -e MAST_URL -e MAST_TOKEN -v "$PWD:/work" -w /work
+              ghcr.io/mcindi/mast:VERSION-core
+              remote run --ref "$GITHUB_SHA" --download backups
+              linux deploy -a web --credential web-ops -f bundle.tgz --all
+
+Any other client can use the API itself. Send the token in
+`Authorization: Bearer TOKEN`:
+
+| Request | What it does |
+|---|---|
+| `GET /api/v1/commands/linux.deploy` | The options of a command. |
+| `POST /api/v1/uploads` | Sends a file, as the form field `file`. The answer has its `token`, which is the value of the option. |
+| `POST /api/v1/jobs` | `{"command": "linux.deploy", "params": {...}, "ref": "..."}`. The answer has the `job_id`. |
+| `GET /api/v1/jobs/ID` | The job: its `status`, `finished` and `files`. |
+| `GET /api/v1/jobs/ID/events?after=N` | Its progress after the event `N`. |
+| `GET /api/v1/jobs/ID/result` | Its result: `text`, `html` and `data`. |
+| `GET /api/v1/jobs/ID/files/NAME` | A file that it wrote. |
+| `POST /api/v1/jobs/ID/cancel` | Cancels it. |
 
 ## Permission sets and groups
 

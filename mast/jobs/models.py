@@ -135,7 +135,9 @@ class Job(Base):
     # The schedule that submitted the job
     schedule_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("schedules.id", ondelete="SET NULL"), index=True)
-
+    # What the job was submitted for, as its submitter says: the commit
+    # or the release that a pipeline deploys
+    ref: Mapped[str | None] = mapped_column(String(200))
 
 
 # A job that a schedule submitted. A deleted schedule leaves its jobs

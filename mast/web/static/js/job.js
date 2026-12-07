@@ -31,6 +31,7 @@ function summary(job) {
                    ["Runs as", submitter(job.run_as || job.submitted_by)],
                    ["Started", when(job.started_at)], ["Finished", when(job.finished_at)],
                    ["Targets", refs("target", job.targets)], ["Worker", job.worker_id || ""]];
+    if (job.ref) items.push(["Ref", job.ref]);
     if (job.parent_id) items.push(["Parent", ref("job", job.parent_id)]);
     if (job.error) items.push(["Error", job.error]);
     for (const [name, value] of items) {

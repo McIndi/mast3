@@ -196,7 +196,11 @@ def _run(home_path, root, rest):
                 # mast --home PATH setup upgrade: the home to upgrade,
                 # which setup reads from MAST_HOME (find_home)
                 os.environ["MAST_HOME"] = os.path.abspath(home_path)
-            elif root not in ("version", "setup"):
+            elif root == "remote" and _as is not None:
+                # Its token is in this home, not for another server
+                return _fail("--as is for this home. Give the token for "
+                             "the server of mast remote in MAST_TOKEN.")
+            elif root not in ("version", "setup", "remote"):
                 _enter(home_path)
                 program = roots.load(found.target)
                 with _cli_actor():

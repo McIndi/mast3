@@ -40,17 +40,25 @@ whether to install it) and `SHA256SUMS`. Two builds of one commit give
 the same bytes. A new plugin has a release workflow that runs it on a
 tag, attests the files and their SBOM, and publishes them; its `test`
 extra is now `dev`, with `build`.
+* **`mast remote run`** runs a command on a MAST server from a pipeline:
+it sends the files, shows the progress and the result, saves the files
+that the job wrote (`--download`), and exits with the status of the job.
+It needs a URL and a token, and no MAST home or plugin. `--ref` records
+what the job is for, such as the commit, on the job and in the audit
+trail (`ref` of `POST /api/v1/jobs`). See "Pipelines and the API" in the
+Operator's Guide.
 * **The public modules.** `mast plugins check --public` lists the
 modules of MAST that a plugin may import. The 4.x promise (Plugin API 1)
 covers them; any other may change in any release.
 
 ## Changes that need your attention
 
-* `mast jobs upgrade-db` brings the tables of core to revision `0012`.
+* `mast jobs upgrade-db` brings the tables of core to revision `0013`.
 Revision `0010` gives the events of the credential store the prefix
 `core.` (`core.credential.create`) and chains them. Revision `0011`
 adds the group `auditor`, unless you have a set or a group of that
-name already. Revision `0012` adds the cursors of the destinations.
+name already. Revision `0012` adds the cursors of the destinations. Revision `0013`
+adds the ref of a job.
 * The retention of `audit_events_days` now removes only the oldest
 events, and records each prune (`core.audit.prune`).
 * A plugin that records a change outside a job calls
