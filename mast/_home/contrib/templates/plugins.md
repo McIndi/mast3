@@ -34,6 +34,80 @@ A plugin cannot change the tables of core, give a kind or a command
 that core or another plugin has, or run a command without a job: core
 checks each of these and leaves out a plugin that breaks one.
 
+# Develop a plugin
+
+Start with `mast plugins new`. It needs no MAST home and no network:
+
+    :::text
+    mast plugins new acme --tables
+    cd mast-acme
+    python -m venv .venv && . .venv/bin/activate
+    pip install -e ".[test]"
+    mast plugins check acme
+    python -m pytest
+
+It makes `./mast-acme`, a plugin that passes its own tests and `mast
+plugins check` at once:
+
+| File | What it is |
+|---|---|
+| `pyproject.toml` | The distribution `mast-acme`, its entry point, and the range of `mcindi-mast` of the MAST that made it |
+| `mast_acme/plugin.py` | The manifest: the kind `acme`, the groups `acme-reader` and `acme-operator`, and `tests` |
+| `mast_acme/commands.py` | A `Cli` with one command that reads, `list-targets` |
+| `mast_acme/tests/unit/test_acme.py` | Its tests, with `mast.testing`: it loads, its command runs as a job and is in the audit trail, and a user without its groups may not run it |
+| `conftest.py` | Imports `mast.testing` first, so the tests make a MAST home of their own |
+| `.github/workflows/tests.yml` | The check and the tests with the oldest and the newest MAST of its range |
+| `README.md` | How to develop it |
+
+`--tables` adds a table of its own: `models.py`, `migrations/env.py`,
+the first migration, and `Migrations` in the manifest. There is no
+`LICENSE` file: choose the license yourself (see Licensing).
+
+A provider is lower-case letters and digits. It is also the name of the
+kind, the root of the commands (`mast acme ...`) and the start of the
+permission paths (`mast/acme/...`), of the groups and of the actions of
+the audit trail (`acme.widget.reset`).
+
+Then make it yours, a step at a time, and run `mast plugins check` and
+the tests after each one:
+
+1. Give the kind the attributes of a target, and its credential types
+(see The manifest).
+2. Write the commands (see Commands). Put each command that only reads
+in `READ_COMMANDS`, so that the reader group gets it.
+3. Add status monitoring, a terminal, the crypto inventory or pages if
+you need them. The sections below show each one.
+
+## mast plugins check
+
+`mast plugins check [PROVIDER ...]` checks an installed plugin as its
+CI would. It makes a MAST home in a temporary folder, checks there, and
+removes it. It exits with 1 if a check fails:
+
+* The plugin and its commands load.
+* The module of the manifest imports nothing else of the plugin.
+* `core` in the manifest is the requirement of `mcindi-mast` of the
+distribution.
+* The migrations: `head` is the newest revision, each revision has a
+`downgrade()` that does something, the migrations make the tables of
+`Migrations.tables` and no other, and a downgrade to base drops them.
+* The fixtures of the tests hold no password, key or token. Name the
+fake values that look like secrets in `KNOWN_FAKE_SECRETS` of the
+package of the tests.
+* Each module of MAST that the plugin imports is public. An import of
+another module is a warning: it may change in any release.
+
+`--json` writes the result for a program. `--public` lists the public
+modules.
+
+## The public modules
+
+A plugin made for 4.0 loads on every 4.x release (Plugin API 1). That
+promise covers the modules that `mast plugins check --public` lists:
+the modules that the DataPower and Linux plugins use, `mast.audit` and
+`mast.testing`. MAST may change any other module in any release. If
+your plugin needs another one, ask for it to be added.
+
 # A plugin is a Python distribution
 
 A plugin is a distribution (a wheel) with one entry point in the group
@@ -300,19 +374,65 @@ it writes to the database:
 
 Put the tests in the package, in `tests/unit` (and `tests/integration`
 for those that need a real target), and name the package in
-`Manifest.tests`. `mast selftest -u` then runs them with the tests of
-core, in a copy of the home, in every installation that has the plugin.
+`Manifest.tests`. `python -m pytest` runs them in the folder of the
+plugin. `mast selftest -u` runs them with the tests of core, in a copy
+of the home, in every installation that has the plugin.
 
-The conformance plugin of core's tests,
-`mast/testsuite/conformance` in the
-[repository](https://github.com/McIndi/mast3), uses every part of the
-plugin API with devices that are not real. Read it as a complete
-example. Its fixtures follow the rule of every plugin's: no real
-password, key or token; `mast.testsuite.fixtures.scan` finds them, and
-your tests can call it on your own fixtures.
+`mast.testing` is the test harness of MAST for plugins, and part of the
+public modules:
+
+    :::python
+    from mast.testing import PluginCase, PostgresMixin, check_fixtures
+
+
+    class TestWidgets(PluginCase):
+        def test_a_reader_lists_and_may_not_reset(self):
+            self.register_target("w1", "acme", "192.0.2.10", api_port=8443)
+            reader = self.as_user("rita", groups=["acme-reader"])
+            result, job = self.run_command("acme.list-targets",
+                                           user=reader, appliances=["w1"])
+            self.assertEqual(job.status, "succeeded", job.error)
+            with self.assertRaises(self.Forbidden):
+                self.run_command("acme.reset", user=reader,
+                                 appliances=["w1"])
+            self.assert_audited("core.job.submit", "job:" + job.id)
+
+
+    class TestWidgetsPostgres(PostgresMixin, TestWidgets):
+        pass
+
+* `PluginCase` gives each test a database of its own (SQLite, made at
+its first use with the tables of core and of the plugins at their
+head), a folder (`self.tmp`), and a key for the stored credentials.
+* `register_target(name, kind, address=None, **attributes)` and
+`register_fleet(name, kind, members)` register targets and fleets. Use
+an address that is reserved for documentation (192.0.2.x).
+* `as_user(name, groups)` adds a user in the groups of core and of the
+plugins, and returns it for `run_command`.
+* `run_command(id, user=None, **params)` runs a command as a job, as a
+worker runs it: the permissions, the stored credential, the worker and
+the result. It returns the result and the job, and raises `Forbidden`
+if the user may not run it.
+* `assert_audited(action, object=None, outcome=None, **detail)` fails
+unless the audit trail has the event.
+* `PostgresMixin` runs the same tests on the PostgreSQL database at
+`MAST_TEST_JOBS_DB_URL` (its tables are dropped first), and skips them
+if it is not set.
+* `check_fixtures(folder, allowed=())` fails if a file holds what looks
+like a real password, private key or token. `ssh_key()` makes a new
+SSH key.
+* Importing `mast.testing` with no MAST home makes one in a temporary
+folder, so the tests never write to a home that is in use. Import it
+first, in `conftest.py`.
+
+The conformance plugin of core's tests, `mast/testsuite/conformance` in
+the [repository](https://github.com/McIndi/mast3), uses every part of
+the plugin API with devices that are not real. Read it as a complete
+example.
 
 Test your plugin with the oldest and the newest version of MAST that
-`core` admits, and with the oldest versions of your own dependencies.
+`core` admits (the CI that `mast plugins new` makes does), and with the
+oldest versions of your own dependencies.
 
 # Versions and deployments
 
@@ -333,15 +453,15 @@ Test your plugin with the oldest and the newest version of MAST that
 
 # Before a release
 
-* `mast plugins list` shows the plugin as loaded, in a new home.
-* The commands that change have `effect="change"`.
+* `mast plugins check` passes. It checks that the plugin loads, the
+  imports of its manifest, `core` against `mcindi-mast`, the migrations
+  and the fixtures.
+* The commands that change have `effect="change"`, and only the
+  commands that read are in the reader group.
 * `mast permissions check` gives the expected answer for a user of each
   of your groups.
-* `core` in the manifest and `mcindi-mast` in `pyproject.toml` say the
-  same versions.
-* `mast selftest -u` passes in an installation with your plugin and in
-  one without it.
-* Your fixtures hold no secret.
+* The tests pass with the oldest and the newest MAST of your range, and
+  `mast selftest -u` passes in an installation with your plugin.
 
 # Licensing
 

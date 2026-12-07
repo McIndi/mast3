@@ -24,6 +24,17 @@ signed with HMAC-SHA256), in order, and tries again while a destination
 is down.
 * **The group `auditor`.** It reads, exports and verifies the audit
 trail and reads the rest of MAST, without being an admin.
+* **Tools to write a plugin.** `mast plugins new PROVIDER [--tables]`
+makes a plugin that passes its own tests and the check at once, with a
+CI workflow. `mast plugins check` checks a plugin as its CI would: it
+loads, its manifest imports nothing else of it, `core` is its
+requirement of `mcindi-mast`, its migrations, its fixtures, and the
+modules of MAST that it imports. `mast.testing` is the test harness of
+a plugin. Both commands need no MAST home. See "Develop a plugin" in
+the Plugin Author's Guide.
+* **The public modules.** `mast plugins check --public` lists the
+modules of MAST that a plugin may import. The 4.x promise (Plugin API 1)
+covers them; any other may change in any release.
 
 ## Changes that need your attention
 
@@ -36,6 +47,11 @@ name already. Revision `0012` adds the cursors of the destinations.
 events, and records each prune (`core.audit.prune`).
 * A plugin that records a change outside a job calls
 `mast.audit.record()`, with an action that starts with its name.
+* The DataPower and Linux manifests declare their views themselves:
+`mast_datapower.views.VIEWS` and `mast_linux.views.VIEWS` still work.
+* The tests of the DataPower and Linux plugins use `mast.testing`, and
+the real groups (`operator`, `datapower-operator`) where they used the
+groups of the tests of core.
 
 # MAST 4.0 (in development)
 
