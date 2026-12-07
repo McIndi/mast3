@@ -13,13 +13,13 @@ import contextlib
 import io
 import unittest
 
-from mast.testsuite.unit.registry_helpers import register
 import urllib.error
 from xml.etree import ElementTree as etree
 
 from unittest import mock
 
 import mast_datapower.network as network
+from mast.testing import PluginCase
 from mast.cli import Table, captured
 from mast_datapower.network.network import (
     EthernetInterfaceResults, cli)
@@ -123,9 +123,10 @@ class FakeEnvironment(object):
     perform_async_action = perform_action
 
 
-class TestNetworkCommands(unittest.TestCase):
+class TestNetworkCommands(PluginCase):
 
     def setUp(self):
+        super().setUp()
         patch = mock.patch(
             "mast_datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
@@ -316,7 +317,8 @@ class TestNetworkCommands(unittest.TestCase):
         return 0
 
     def test_command_line(self):
-        register("dp1", "dp2")
+        self.register_target("dp1", "datapower")
+        self.register_target("dp2", "datapower")
         out = io.StringIO()
         status = {}
         with contextlib.redirect_stdout(out), \

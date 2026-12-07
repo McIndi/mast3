@@ -7,12 +7,12 @@
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """
 The fixtures of DataPower's tests hold no secret but their canaries
-(step 14 of docs/design/mast-4.0.md, `mast.testsuite.fixtures`).
+(step 14 of docs/design/mast-4.0.md, `mast.testing.check_fixtures`).
 """
 import os
 import unittest
 
-from mast.testsuite import fixtures
+from mast.testing import check_fixtures
 from mast_datapower.tests.integration.crypto_lab import PLAINTEXT_PASSWORD
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,8 +30,7 @@ CANARIES = (
 class TestFixtures(unittest.TestCase):
 
     def test_the_fixtures_hold_no_secret_but_the_canaries(self):
-        found = fixtures.scan(HERE, allowed=CANARIES)
-        self.assertEqual(found, [], "\n".join(map(str, found)))
+        check_fixtures(HERE, allowed=CANARIES)
 
     def test_the_canaries_are_still_there(self):
         """A canary that is gone would excuse nothing: drop it here."""

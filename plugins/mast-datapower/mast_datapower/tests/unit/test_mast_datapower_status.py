@@ -28,7 +28,7 @@ from mast.jobs.models import PARTIAL
 from mast.status import Login, store as status_store
 from mast.status.models import (
     MonitorLatest, MonitorRollup, MonitorSample, MonitorSetting)
-from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
+from mast.testing import PluginCase, PostgresMixin
 from mast_datapower.status import collector, monitor
 
 UTC = timezone.utc
@@ -186,7 +186,7 @@ class FakeAppliance(object):
         return Response(PROVIDERS[provider])
 
 
-class TestPoll(SqliteCase):
+class TestPoll(PluginCase):
 
     def test_parse_uptime(self):
         for text, seconds in (("5 days 15:51:12", 5 * 86400 + 57072),
@@ -364,7 +364,7 @@ class TestPoll(SqliteCase):
 
 
 
-class CollectCase(SqliteCase):
+class CollectCase(PluginCase):
 
     def setUp(self):
         super().setUp()
@@ -545,7 +545,7 @@ def _timed(sql):
     return found
 
 
-class MigrationCase(SqliteCase):
+class MigrationCase(PluginCase):
     """DataPower at 0002, with the status of an rc2 database: dp1 and
     dp2 polled, dp3 not, and the schedule status-poll."""
 

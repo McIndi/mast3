@@ -48,6 +48,9 @@ for _name in ("etc/local", "tmp", "var/log"):
     os.makedirs(os.path.join(_home, *_name.split("/")), exist_ok=True)
 # MAST reads its home from MAST_HOME when mast.config is imported, below
 os.environ["MAST_HOME"] = _home
+# mast.testing (the harness of the plugins) uses this home, and makes
+# none of its own
+os.environ["MAST_TESTING_HOME"] = _home
 atexit.register(shutil.rmtree, _tmp, ignore_errors=True)
 
 

@@ -15,13 +15,13 @@ import os
 import tempfile
 import unittest
 
-from mast.testsuite.unit.registry_helpers import register
 from xml.etree import ElementTree as etree
 
 from unittest import mock
 import openpyxl
 
 import mast_datapower.crypto as crypto
+from mast.testing import PluginCase
 from mast.cli import Table, captured
 from mast_datapower.plugin_utils.results import Report, SeeDownload
 
@@ -93,9 +93,10 @@ class FakeEnvironment(object):
     del _Env
 
 
-class TestCryptoCommands(unittest.TestCase):
+class TestCryptoCommands(PluginCase):
 
     def setUp(self):
+        super().setUp()
         for target, new in (
                 ("mast_datapower.plugin_utils.params.Environment", FakeEnvironment),
                 ("mast_datapower.crypto.make_logger", mock.Mock()),
@@ -175,7 +176,8 @@ class TestCryptoCommands(unittest.TestCase):
         self.assertIn("\t\t enabled-cert", messages)
 
     def test_command_line(self):
-        register("dp1", "dp2")
+        self.register_target("dp1", "datapower")
+        self.register_target("dp2", "datapower")
         out_file = os.path.join(self.out_dir, "files.xlsx")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

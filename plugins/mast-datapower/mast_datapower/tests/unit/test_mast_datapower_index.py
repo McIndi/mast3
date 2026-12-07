@@ -18,7 +18,7 @@ from unittest import mock
 from lxml import etree
 
 from mast import registry
-from mast.testsuite.unit.test_mast_jobs import SqliteCase
+from mast.testing import PluginCase
 from mast_datapower import index, views
 
 NS = "http://www.datapower.com/schemas/management"
@@ -138,7 +138,7 @@ class TestFindingsAndChanges(unittest.TestCase):
                          [("domain", "spare", "removed", "", "")])
 
 
-class TestViews(SqliteCase):
+class TestViews(PluginCase):
 
     def setUp(self):
         super().setUp()
