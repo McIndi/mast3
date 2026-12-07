@@ -47,7 +47,8 @@ from typing import Callable
 
 __all__ = ["Actor", "OUTCOMES", "SOURCES", "GENESIS", "InvalidEvent",
            "acting", "actor", "begin", "end", "record", "digest",
-           "canonical", "verify", "Verification", "prune", "PRUNE"]
+           "canonical", "verify", "Verification", "prune", "PRUNE",
+           "Event", "find", "get", "export", "FORMATS", "UnknownEvent"]
 
 OK, DENIED, FAILED = "ok", "denied", "failed"
 OUTCOMES = (OK, DENIED, FAILED)
@@ -68,6 +69,10 @@ _REDACTED = "**REDACTED**"
 # What is nested deeper than this is not examined, and not recorded
 _DEPTH = 8
 _TOO_DEEP = "**REDACTED: nested too deep**"
+
+
+class UnknownEvent(LookupError):
+    """There is no event with that id."""
 
 
 class InvalidEvent(ValueError):
@@ -236,6 +241,9 @@ def _clean(value, depth=0):
 
 
 def _iso(at):
+    if isinstance(at, str):
+        # An exported event: its time as _iso wrote it
+        return at
     if at.tzinfo is None:
         at = at.replace(tzinfo=timezone.utc)
     return at.astimezone(timezone.utc).isoformat()
@@ -246,7 +254,7 @@ def canonical(event):
     _function_: `mast.audit.canonical(event)`
 
     The canonical JSON of an event (an `AuditEvent`, or a dict with
-    its columns), without its id and hashes: the keys sorted, no
+    its columns, such as an exported event), without its id and hashes: the keys sorted, no
     spaces, ASCII only.
     """
     get = event.get if isinstance(event, dict) else \
@@ -459,3 +467,163 @@ def prune(cutoff, dry_run=False, batch=1000):
         if len(rows) < batch:
             break
     return counted
+
+
+# Reading
+# =======
+
+FORMATS = ("jsonl", "csv")
+
+
+@dataclass(frozen=True)
+class Event(object):
+    """
+    _class_: `mast.audit.Event`
+
+    One event of the audit trail, as it is read.
+    """
+    id: int
+    at: datetime
+    principal: str
+    source: str
+    address: str
+    action: str
+    object: str
+    outcome: str
+    detail: dict
+    prev_hash: str
+    hash: str
+
+    def json(self):
+        return {"id": self.id, "at": _iso(self.at),
+                "principal": self.principal, "source": self.source,
+                "address": self.address, "action": self.action,
+                "object": self.object, "outcome": self.outcome,
+                "detail": self.detail, "prev_hash": self.prev_hash,
+                "hash": self.hash}
+
+
+def _event(row):
+    return Event(id=row.id, at=row.at, principal=row.principal,
+                 source=row.source, address=row.address, action=row.action,
+                 object=row.object, outcome=row.outcome,
+                 detail=row.detail or {}, prev_hash=row.prev_hash,
+                 hash=row.hash)
+
+
+def _like(text):
+    """A filter: `x*` matches what starts with x, else the whole value."""
+    return text[:-1].replace("%", r"\%").replace("_", r"\_") + "%" \
+        if text.endswith("*") else None
+
+
+def _filters(since=None, until=None, principal=None, action=None,
+             object=None, outcome=None, source=None):
+    from mast.audit.models import AuditEvent
+    where = []
+    if since is not None:
+        where.append(AuditEvent.at >= since)
+    if until is not None:
+        where.append(AuditEvent.at < until)
+    for column, value in ((AuditEvent.principal, principal),
+                          (AuditEvent.action, action),
+                          (AuditEvent.object, object),
+                          (AuditEvent.outcome, outcome),
+                          (AuditEvent.source, source)):
+        if not value:
+            continue
+        pattern = _like(value)
+        where.append(column.like(pattern, escape="\\") if pattern
+                     else column == value)
+    return where
+
+
+def find(since=None, until=None, principal=None, action=None, object=None,
+         outcome=None, source=None, limit=200, before=None):
+    """
+    _function_: `mast.audit.find(since=None, until=None, principal=None,
+    action=None, object=None, outcome=None, source=None, limit=200,
+    before=None)`
+
+    Return the events that match, the newest first, as `Event`s. A
+    filter that ends with `*` matches what starts with it
+    (`action="core.user.*"`). `since` and `until` are times with a
+    zone. `before` is an id: only older events (the next page).
+    """
+    from sqlalchemy import select
+    from mast.audit.models import AuditEvent
+    from mast.jobs import db
+    where = _filters(since, until, principal, action, object, outcome,
+                     source)
+    if before is not None:
+        where.append(AuditEvent.id < before)
+    with db.session(write=False) as session:
+        return [_event(row) for row in session.scalars(
+            select(AuditEvent).where(*where)
+            .order_by(AuditEvent.id.desc()).limit(max(1, min(limit, 5000))))]
+
+
+def get(event_id):
+    """
+    _function_: `mast.audit.get(event_id)`
+
+    Return the `Event` with the id `event_id`. Raises `UnknownEvent`.
+    """
+    from mast.audit.models import AuditEvent
+    from mast.jobs import db
+    with db.session(write=False) as session:
+        row = session.get(AuditEvent, int(event_id))
+        if row is None:
+            raise UnknownEvent("There is no event {}.".format(event_id))
+        return _event(row)
+
+
+_CSV = ("id", "at", "principal", "source", "address", "action", "object",
+        "outcome", "detail", "prev_hash", "hash")
+
+
+def export(out, format="jsonl", batch=1000, **filters):
+    """
+    _function_: `mast.audit.export(out, format="jsonl", batch=1000,
+    **filters)`
+
+    Write the events that match `filters` (as `find`) to the text
+    stream `out`, the oldest first, as JSON lines or CSV, and record the
+    export (`core.audit.export`). Each event has its hashes, so that a
+    copy can be checked against the chain. Return how many.
+    """
+    import csv
+    from sqlalchemy import select
+    from mast.audit.models import AuditEvent
+    from mast.jobs import db
+    if format not in FORMATS:
+        raise ValueError("The format of an export is {}.".format(
+            " or ".join(FORMATS)))
+    where = _filters(**filters)
+    writer = None
+    if format == "csv":
+        writer = csv.writer(out)
+        writer.writerow(_CSV)
+    count, last = 0, 0
+    with db.session(write=False) as session:
+        while True:
+            rows = session.scalars(
+                select(AuditEvent).where(AuditEvent.id > last, *where)
+                .order_by(AuditEvent.id).limit(batch)).all()
+            if not rows:
+                break
+            for row in rows:
+                data = _event(row).json()
+                if writer is None:
+                    out.write(json.dumps(data, sort_keys=True) + "\n")
+                else:
+                    data["detail"] = json.dumps(data["detail"],
+                                                sort_keys=True)
+                    writer.writerow([data[key] for key in _CSV])
+                count += 1
+            last = rows[-1].id
+    record("core.audit.export", "audit:events", format=format, count=count,
+           filters={key: value.isoformat() if isinstance(value, datetime)
+                    else value for key, value in filters.items()
+                    if value is not None})
+    return count

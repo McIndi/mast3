@@ -80,6 +80,10 @@ ROOTS = {
     "groups": Root(
         "mast.permissions.cli:groups_cli",
         "Groups of users, and their permission sets."),
+    "audit": Root(
+        "mast.audit.cli:cli",
+        "The audit trail: who changed what, from where. Read, export, "
+        "verify."),
     "config": Root(
         "mast.config.cli:cli",
         "The configuration: etc/default, etc/local and the database."),
