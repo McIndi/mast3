@@ -152,7 +152,7 @@ class TestTokens(Case):
         self.assertEqual(found[0][3], "alice")
         self.assertEqual(found[0][4]["token_id"], info.id)
         self.assertEqual(found[3][4], {"count": 1})
-        self.assertNotIn(secret.split("_")[-1], str(found))
+        self.assertNotIn(secret.split("_", 2)[2], str(found))
 
 
 class TestPermissions(Case):
