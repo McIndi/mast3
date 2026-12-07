@@ -6,6 +6,11 @@
 {{ ui.page_header("Overview", help=help) }}
 
 <div data-refresh="overview">
+{% if audit_behind %}
+<div class="alert alert-warning" role="status" data-audit-behind>
+    The copy of the audit trail is behind at {% for d in audit_behind %}<strong>{{ d.name }}</strong> ({{ d.behind }} events, {{ d.failures }} failed {{ "try" if d.failures == 1 else "tries" }}: {{ d.last_error }}){{ ", " if not loop.last }}{% endfor %}. MAST tries again, with a longer wait each time. <a href="/admin/audit#destinations">Admin → Audit</a>
+</div>
+{% endif %}
 {% if sees_targets %}
 <div class="mast-stats" aria-label="Health of the targets">
     {{ ui.stat("targets", total, "/targets") }}

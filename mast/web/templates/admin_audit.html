@@ -61,6 +61,25 @@
 </form>
 <p class="small text-body-secondary mt-2 mb-0">A value that ends with <code>*</code> matches what starts with it. An export has the events that match, the oldest first, with their hashes; it is recorded.</p>
 {% endcall %}
+{% call ui.section("Destinations", id="destinations", help="A copy of each event goes to the destinations of audit.conf: syslog and webhooks. It is the witness outside MAST: who can write to the database could calculate the whole chain again. mastd sends the new events each minute, and tries a destination that is down again later.") %}
+{% if destinations %}
+<table class="table table-sm small" data-audit-destinations>
+    <thead><tr><th>Destination</th><th>Where</th><th>Last event</th><th>Behind</th><th>Sent (UTC)</th><th>Failures</th><th>Error</th></tr></thead>
+    <tbody>
+    {% for d in destinations %}
+    <tr{% if d.failures %} class="table-warning"{% endif %}>
+        <td>{{ d.name }}</td><td class="text-break">{{ d.where }}</td><td>{{ d.last_id }}</td><td>{{ d.behind }}</td>
+        <td class="text-nowrap">{{ d.sent_at.strftime("%Y-%m-%d %H:%M:%S") if d.sent_at else "never" }}</td>
+        <td>{{ d.failures }}{% if d.next_try_at %} <span class="text-body-secondary">(next try {{ d.next_try_at.strftime("%H:%M:%S") }})</span>{% endif %}</td>
+        <td class="text-break">{{ d.last_error or "" }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="small mb-0">No destination is turned on: the trail is only in the database. Turn on syslog or add a webhook in <code>etc/local/audit.conf</code> (Admin → Configuration, or <code>mast config set -f audit</code>).</p>
+{% endif %}
+{% endcall %}
 {% call ui.section("Events") %}
 {% if events %}
 <div class="table-responsive">
