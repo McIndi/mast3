@@ -388,7 +388,11 @@ Backups are not in this table: the commands that take them, or that
 keep a copy of what they delete or change (`normal-backup`,
 `secure-backup`, `developer export`, `del-file -b`, `clean-up`,
 `predeploy`, `deploy`, `firmware-upgrade`), write to `var/backups` by
-default, which MAST never empties. Give `-o` a folder outside `tmp` for
+default, which MAST never empties. From the web UI, the API and `mast
+remote`, they write to `var/backups/jobs/JOB`, where `JOB` is the id of
+the job. Those backups stay when the job is deleted, but then only the
+MAST server has them: the download was on the page of the job. Watch the
+size of `var/backups`, and delete what you no longer need. Give `-o` a folder outside `tmp` for
 anything else that you want to keep.
 
 A child job goes with its parent, and a parent stays while one of its
@@ -1764,13 +1768,13 @@ names. There is no option for it, because other users of a host can read
 the options of a process.
 
 The server chooses where a job of the API writes its files, so options
-such as `--out-dir` are not there. It deletes those files with their job,
-after 90 days by default (`jobs_days`, see "Old jobs"). This includes the
-backups that a deployment makes, which `restore` needs to undo it. To
-keep them longer, use `--download`, and then copy the folder from the
-runner to storage that lasts: many runners empty their workspace. The
-backups hold the files of your hosts, with any secret in them, so choose
-storage that only the right people can read.
+such as `--out-dir` are not there. The backups that a deployment makes,
+which `restore` needs to undo it, stay on the server in
+`var/backups/jobs/JOB`. Any other file goes with its job, after 90 days
+by default (`jobs_days`, see "Old jobs"). `--download` also saves the
+files on the runner. Many runners empty their workspace, and backups
+hold the files of your hosts, with any secret in them: if you copy them
+from the runner, choose storage that only the right people can read.
 
 If the connection is lost while a job runs, the client asks again for
 two minutes. It never sends a job twice. If the answer to that one

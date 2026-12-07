@@ -26,7 +26,8 @@ target (`mast.crypto.models`);
 * the files in `tmp/` (reports, exports and downloads of the command
 line), and the folders that they leave empty, but not the folders of
 the jobs of the web UI (`tmp/web/jobs`), which go with their jobs.
-Backups go to `var/backups` by default, which is never emptied.
+Backups go to `var/backups` by default, also those of the jobs of the
+web UI and the API (`var/backups/jobs/<id>`). It is never emptied.
 
 `prune` deletes in batches of `BATCH` rows, each in its own
 transaction, so that it never holds the SQLite lock for long. The
@@ -35,6 +36,7 @@ workers run it each day (`[retention] schedule`, see
 find little left. `mast jobs prune` runs it now, and with `--dry-run`
 only counts.
 """
+import contextlib
 import os
 import shutil
 from datetime import datetime, timedelta, timezone
@@ -91,11 +93,15 @@ def _family(session, ids):
 
 def _remove_job_files(job_ids):
     # Imported here: the directory of the files is the web UI's
-    from mast.web.catalog import job_dir
+    from mast.web.catalog import backup_dir, job_dir
     for job_id in job_ids:
         path = os.path.join(MAST_HOME, job_dir(job_id))
         if os.path.isdir(path):
             shutil.rmtree(path, ignore_errors=True)
+        # Its backups stay. rmdir removes only a folder with nothing in
+        # it, of a job that had nothing to back up
+        with contextlib.suppress(OSError):
+            os.rmdir(os.path.join(MAST_HOME, backup_dir(job_id)))
 
 
 def _prune_jobs(now, dry_run, counts):

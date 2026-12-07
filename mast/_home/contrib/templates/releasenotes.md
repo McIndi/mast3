@@ -59,6 +59,10 @@ Revision `0010` gives the events of the credential store the prefix
 adds the group `auditor`, unless you have a set or a group of that
 name already. Revision `0012` adds the cursors of the destinations. Revision `0013`
 adds the ref of a job.
+* The commands that take backups (`predeploy`, `deploy`, `normal-backup`
+and others) now keep them in `var/backups/jobs/JOB` when the web UI or
+the API runs them. Before, they were deleted with their job, after 90
+days. MAST never empties `var/backups`: watch its size.
 * The retention of `audit_events_days` now removes only the oldest
 events, and records each prune (`core.audit.prune`).
 * A plugin that records a change outside a job calls
