@@ -122,6 +122,8 @@ def list_users():
     """
     _function_: `mast.web.pages.admin.list_users()`
 
+    The users, never a password or a hash.
+
     Exposed at: `/api/v1/users` via GET
     """
     _authorize("list-users")
@@ -133,6 +135,9 @@ def list_users():
 def add_user():
     """
     _function_: `mast.web.pages.admin.add_user()`
+
+    Add a user: `{name, groups, password}`. The password is temporary:
+    the user chooses a new one at the first login.
 
     Exposed at: `/api/v1/users` via POST
     """
@@ -159,6 +164,9 @@ def add_user():
 def change_user(name):
     """
     _function_: `mast.web.pages.admin.change_user(name)`
+
+    Change a user: `{groups}` (every group of the user), `{disabled}`
+    or `{password}` (a new temporary password).
 
     Exposed at: `/api/v1/users/<name>` via PATCH
     """
@@ -223,6 +231,8 @@ def change_user(name):
 def delete_user(name):
     """
     _function_: `mast.web.pages.admin.delete_user(name)`
+
+    Delete a user.
 
     Exposed at: `/api/v1/users/<name>` via DELETE
     """

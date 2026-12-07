@@ -414,6 +414,9 @@ class TestNoSecretLeaks(WebCase):
             return values
         if rule.startswith("/api/v1/credentials/"):
             values["name"] = ["leaky"]
+        elif rule.startswith("/docs/"):
+            from mast import docs
+            values["name"] = list(docs.DOCUMENTS)
         elif rule.startswith("/api/v1/permission-sets/"):
             values["name"] = ["admin", "viewer"]
         elif rule.startswith("/api/v1/groups/"):

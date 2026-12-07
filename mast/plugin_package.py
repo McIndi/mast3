@@ -487,12 +487,8 @@ def _summary(done):
     return "\n".join(lines)
 
 
-def package_program(argv):
-    """
-    _function_: `mast.plugin_package.package_program(argv)`
-
-    `mast plugins package [FOLDER]`. It needs no MAST home.
-    """
+def package_parser():
+    """The options of `mast plugins package`."""
     parser = argparse.ArgumentParser(
         prog="mast plugins package",
         description="Make a release of the plugin in FOLDER: run the "
@@ -512,7 +508,16 @@ def package_program(argv):
                         "installed (auto).")
     parser.add_argument("--json", action="store_true",
                         help="Write the result as JSON.")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def package_program(argv):
+    """
+    _function_: `mast.plugin_package.package_program(argv)`
+
+    `mast plugins package [FOLDER]`. It needs no MAST home.
+    """
+    args = package_parser().parse_args(argv)
     try:
         done = package(args.folder, out=args.out, builder=args.builder)
     except PackageError as exc:

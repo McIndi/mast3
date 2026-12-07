@@ -553,12 +553,8 @@ def describe(provider):
     }
 
 
-def check_program(argv):
-    """
-    _function_: `mast.plugin_dev.check_program(argv)`
-
-    `mast plugins check [PROVIDER ...]`. It needs no MAST home.
-    """
+def check_parser():
+    """The options of `mast plugins check`."""
     parser = argparse.ArgumentParser(
         prog="mast plugins check",
         description="Check an installed plugin as its CI would: it loads, "
@@ -575,7 +571,16 @@ def check_program(argv):
                         help="List the public modules of MAST and exit.")
     parser.add_argument("--json", action="store_true",
                         help="Write the checks as JSON.")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def check_program(argv):
+    """
+    _function_: `mast.plugin_dev.check_program(argv)`
+
+    `mast plugins check [PROVIDER ...]`. It needs no MAST home.
+    """
+    args = check_parser().parse_args(argv)
     if args.public:
         print("\n".join(sorted(PUBLIC)))
         return 0
@@ -729,12 +734,8 @@ def make_plugin(provider, folder, tables=False):
     return made
 
 
-def new_program(argv):
-    """
-    _function_: `mast.plugin_dev.new_program(argv)`
-
-    `mast plugins new PROVIDER [--tables]`. It needs no MAST home.
-    """
+def new_parser():
+    """The options of `mast plugins new`."""
     parser = argparse.ArgumentParser(
         prog="mast plugins new",
         description="Make ./mast-PROVIDER, a new plugin of MAST that "
@@ -752,7 +753,16 @@ def new_program(argv):
                         "first migration.")
     parser.add_argument("--directory", default=".",
                         help="Where to make mast-PROVIDER (here).")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def new_program(argv):
+    """
+    _function_: `mast.plugin_dev.new_program(argv)`
+
+    `mast plugins new PROVIDER [--tables]`. It needs no MAST home.
+    """
+    args = new_parser().parse_args(argv)
     folder = os.path.join(os.path.abspath(args.directory),
                           "mast-" + args.provider)
     try:

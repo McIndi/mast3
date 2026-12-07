@@ -238,7 +238,8 @@ def _command_parser(command, specs, words):
     return parser
 
 
-def _parser():
+def run_parser():
+    """The options of `mast remote run`."""
     parser = argparse.ArgumentParser(
         prog=PROG, allow_abbrev=False,
         usage="{} [OPTIONS] ROOT COMMAND [OPTIONS OF THE COMMAND]".format(
@@ -399,7 +400,7 @@ def _download(server, job, folder):
 
 
 def _run(argv):
-    parser = _parser()
+    parser = run_parser()
     args = parser.parse_args(argv)
     if not args.url:
         parser.error("give the server with --url or MAST_URL")

@@ -89,6 +89,9 @@ def list_credentials():
     """
     _function_: `mast.web.credentials.list_credentials()`
 
+    The stored credentials, never a password or a key. With
+    `appliances`, only those that can be used on every one of them.
+
     Exposed at: `/api/v1/credentials` via GET
     """
     who = principal()
@@ -120,6 +123,10 @@ def _uses_any(who):
 def add_credential():
     """
     _function_: `mast.web.credentials.add_credential()`
+
+    Store a credential: `{name, username, type, password, purpose,
+    bindings, description}`; for the `type` `ssh-key`, `private_key` and
+    `passphrase` in place of `password`.
 
     Exposed at: `/api/v1/credentials` via POST
     """
@@ -153,6 +160,10 @@ def _secret(body):
 def change_credential(name):
     """
     _function_: `mast.web.credentials.change_credential(name)`
+
+    Change a credential: `{password, username}` or `{private_key,
+    passphrase, username}` (a new secret of its type), `{description,
+    purpose}` or `{bindings}`.
 
     Exposed at: `/api/v1/credentials/<name>` via PATCH
     """
@@ -188,6 +199,8 @@ def change_credential(name):
 def delete_credential(name):
     """
     _function_: `mast.web.credentials.delete_credential(name)`
+
+    Delete a credential.
 
     Exposed at: `/api/v1/credentials/<name>` via DELETE
     """
@@ -261,6 +274,9 @@ def credential_uses(name):
     """
     _function_: `mast.web.credentials.credential_uses(name)`
 
+    The uses of a credential: the jobs that used it, and on which
+    target.
+
     Exposed at: `/api/v1/credentials/<name>/uses` via GET
     """
     jobs_auth.authorize(principal(), "core.list-credential-uses")
@@ -276,6 +292,8 @@ def credential_uses(name):
 def credential_audit(name):
     """
     _function_: `mast.web.credentials.credential_audit(name)`
+
+    The audit events of a credential.
 
     Exposed at: `/api/v1/credentials/<name>/audit` via GET
     """

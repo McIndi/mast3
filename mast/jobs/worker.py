@@ -433,6 +433,11 @@ def main(params: Main):
         raise SystemExit(1)
 
 
+def worker_parser():
+    """The options of `mast worker`."""
+    return Cli(main=main, prog="mast worker").parser
+
+
 def program(argv):
     """
     _function_: `mast.jobs.worker.program(argv)`

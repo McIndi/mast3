@@ -31,7 +31,7 @@ needs is in it, and everything MAST writes goes into it.
 | `var/www/uploads` | Files uploaded in the web UI, for a day. | MAST's |
 | `tmp` | The reports, exports and downloads that commands write. Files older than 30 days are deleted (`tmp_days`). | MAST's |
 | `contrib` | Scripts that come with MAST, and the sources of this guide. | MAST's |
-| `doc` | This documentation. | MAST's |
+| `doc` | Where `contrib/gendocs.py` writes this documentation, if you run it. The web UI serves it at `/docs/` without that. | MAST's |
 
 The launchers set `MAST_HOME`, change to it and start the Python of
 MAST, so a launcher works from any directory. MAST runs with its home
@@ -92,6 +92,20 @@ or `core.unset-config`; the admin set has them.
 | `logging.conf` | The level and the size of the logs. |
 | `ssh.conf` | `mast datapower ssh` and the Terminal page: the timeouts, whether host keys that are not pinned are accepted, and how long a session of the Terminal page lasts. |
 | `xor.conf` | The key of `mast datapower xor`. |
+| `audit.conf` | Where the audit trail is sent: syslog and webhooks (see "Syslog and webhooks"). |
+
+The largest file that the web UI and the API take is
+`max_file_upload_size` of `[server]` in `server.conf`, in bytes (512 MB by
+default).
+
+These environment variables change what MAST does:
+
+| Variable | What it does |
+|---|---|
+| `MAST_HOME` | The home, if `--home` is not given. |
+| `MAST_TOKEN`, `MAST_TOKEN_FILE` | The token of the command line, or the file that holds it (see "Who the command line acts for"). |
+| `MAST_JOBS_DB_URL` | The URL of the database, in place of `url` in `jobs.conf`. The containers use it. |
+| `MAST_URL`, `MAST_CA_FILE` | The server of `mast remote`, and its certificate authority (see "Pipelines and the API"). |
 
 # Running MAST as a service
 
@@ -1029,6 +1043,56 @@ into the registry once, as targets and fleets of the kind `datapower`;
 `mast targets export` writes them back for a return to an older MAST.
 Back up the database (see "Backups") to keep the registry.
 
+## DataPower appliances
+
+A DataPower appliance is a target of the kind `datapower`. MAST uses its
+XML management interface (SOMA, port 5550), and SSH for `mast datapower
+ssh` and the Terminal page. The [Getting Started
+Guide](./getting-started.html) adds appliances, users and domains step by
+step. The [CLI Reference](./CLIReference.html#mast-datapower) lists every
+command with its group. These are the groups:
+
+| Group | For example |
+|---|---|
+| Backups and checkpoints | `normal-backup`, `secure-backup`, `restore-normal-backup`, `set-checkpoint`, `rollback-checkpoint` |
+| Deployment | `predeploy`, `deploy`, `postdeploy`, `add-password-map-alias` |
+| Services and objects | `import`, `export`, `list-probes`, `list-objects`, `get-config`, `object-audit` |
+| Domains | `list-domains`, `add-domain`, `quiesce-domain`, `restart-domain` |
+| The appliance | `save`, `quiesce-appliance`, `reload-appliance`, `reboot-appliance`, `firmware-upgrade` |
+| Files | `get-file`, `set-file`, `copy-file`, `copy-directory`, `get-filestore`, `clean-up` |
+| Users and groups | `list-users`, `add-user`, `change-password`, `list-groups`, `add-rbm-fallback` |
+| Network | `get-network`, `tcp-connection-test`, `add-static-route`, `add-host-alias`, `add-secondary-address` |
+| Caches | `flush-dns-cache`, `flush-document-cache`, `flush-stylesheet-cache` |
+| Logs and support | `get-status`, `fetch-logs`, `generate-error-report`, `get-pmr-info` |
+
+### Deploy a configuration
+
+A deployment has three steps. Try the import first with `--dry-run`, and
+with `--no-quiesce-domain`: without it, also a dry run quiesces the
+domain, which stops its traffic for a time:
+
+    :::bash
+    ./mast datapower deploy -a qa --credential dp-deploy -D shop \
+        -f shop.zip --dry-run --no-quiesce-domain
+    ./mast datapower predeploy -a qa --credential dp-deploy -D shop \
+        -C "shop 1.4"
+    ./mast datapower deploy -a qa --credential dp-deploy -D shop -f shop.zip
+    ./mast datapower postdeploy -a qa --credential dp-deploy -D shop
+
+1. `predeploy` takes normal backups and sets a checkpoint in the domain
+and in `default`. With `-d` it also takes a secure backup.
+2. `deploy` takes one appliance at a time. It quiesces the domain,
+imports the file (with a deployment policy, if you give `-d`), unquiesces
+the domain, and compares the running configuration with the saved one. It
+does not save.
+3. `postdeploy` saves the configuration. If you leave it out, a reload of
+the appliance goes back to the configuration before the deployment.
+
+To go back, use `rollback-checkpoint`, or `restore-normal-backup` with a
+backup of `predeploy`. Backups use temporary space of the appliance: look
+at it first (`get-temporary-filesystem`), because an appliance that runs
+out of space can reload.
+
 ## Linux hosts
 
 A Linux host is a target of the kind `linux`. MAST logs in over SSH,
@@ -1327,7 +1391,9 @@ and `--help` say that it only reads). Some of these read secrets:
 `get-file` can download the files in `cert:`, and `normal-backup` and
 `export` the configuration. Bind a `collect` credential only to the
 appliances whose files and configuration its users may read. The
-purpose `change` is for any command, and only admins may use it.
+purpose `change` is for any command. Both need `x` on the credential
+(`mast/credentials/NAME`), so give that only to those who may change the
+targets with it.
 * A stored credential is sent only to a target whose certificate is
 checked (`ca` or `pin`, see "Checking who the target is"): not with
 `--no-check-hostname`, not to an endpoint with the trust `none` or a pin
@@ -1419,18 +1485,18 @@ group that does; the
 classic GUI of earlier releases is gone; see the release notes for what
 replaced each of its tabs):
 
-* **Appliances** (viewer), the first page after the login: one row for
-each appliance, the ones with a problem first. It shows whether the
-appliance answered and when, its firmware, its CPU, memory and
-temporary space, its domains and the objects that are down, and
-warnings: a certificate or a host key that changed, a credential of the
-poll that could change the appliance, a status that is old. A row opens
-to show the domains, the objects that are down, the charts of the last
-24 hours, and links to its jobs and to run a command on it. The page
-refreshes every 30 seconds. With no schedule that polls, it says how to
-start one (see "The status of the appliances"). Its last two columns,
-the certificate that expires first and the posture score, come from the
-crypto inventory and link to the Crypto page.
+* **Overview**, the first page after the login: what needs a look. The
+health of the targets, those that need attention, the jobs that run or
+failed, and the certificates that expire within 30 days. Each part is
+there only if you may see what it is made of.
+* **Targets** (viewer): each target that you may see, with its health and
+why, its values and the last hour, its crypto posture, its fleets and its
+last collection. Each target has a page with its facts, its charts (from
+an hour to 400 days) and what its plugin adds. See "Monitoring".
+* **Fleets** (viewer): one fleet as a whole. The health of its members,
+each metric over them, their network, and their crypto posture.
+* **Linux hosts**, if the Linux plugin is installed: the indexed facts
+of the hosts, to search. The DataPower plugin has such pages too.
 * **Crypto** (viewer): the crypto inventory and its posture (see "The
 posture rules"), in four views. **Overview**: the score and the
 findings of each appliance, the certificate that expires first, the
@@ -1473,7 +1539,7 @@ page and is sent only when you run a command. Running a command starts
 its job, and the dialog links to it. **Test** checks the login to each
 target (see "Testing the login to the appliances"). The links of the
 Commands page of rc2 (`/commands?appliance=...`) open the dialog.
-* **Fleets** (on the Targets page): select targets to add them to a
+* **Change the fleets** (on the Targets page): select targets to add them to a
 fleet or take them out, or make a new fleet with them; the Fleets
 drawer adds, changes and removes fleets.
 * **Terminal** (operator): an SSH shell on the targets of the target
@@ -1502,6 +1568,23 @@ pins them.
 their uses and the audit of their changes. No page shows a password.
 * **Admin → Schedules** (admin): the schedules, with the form of their
 command, the next runs and **Run now** (see "Scheduled jobs").
+* **Admin → Permissions** (admin): the groups and the permission sets,
+and why a user may or may not do something (see "Permission sets and
+groups").
+* **Admin → Monitoring** (admin): how each fleet is polled (see
+"Monitoring").
+* **Admin → Configuration** (admin): the settings, and where each value
+comes from (see "Configuration").
+* **Admin → Audit** (auditor): the audit trail (see "The audit trail").
+* **Admin → Support** (admin): a support bundle (see "Support bundle").
+* **Admin → Plugins** (admin): the installed plugins, and those that were
+left out, with what to do.
+* **My tokens** (the menu of the user): your own API tokens.
+* **Docs** (the top bar, for every user): this documentation, at `/docs/`.
+It is made from the MAST that runs, so its references have exactly the
+commands, the plugins and the API requests of this server. It needs no
+internet access. `./mast-python contrib/gendocs.py -o FOLDER` writes the
+same documents to files.
 
 The web UI has a JSON API under `/api/v1` that its pages use. Scripts
 and pipelines use it too, with a token (see "Pipelines and the API").
@@ -1549,8 +1632,8 @@ pane has **Download transcript** and, when it lost its connection,
 the shell of the kind: `datapower.terminal` for appliances (the group
 `datapower-operator`), `linux.terminal` for Linux hosts (the group
 `linux-operator`); the page is for the users who may run one of them.
-A user types a user name and a password in the target bar. An admin
-may also choose a stored credential of purpose `change` (a password,
+A user types a user name and a password in the target bar, or chooses a
+stored credential that they may use, of purpose `change` (a password,
 or an SSH key for a Linux host), bound to every target and only on
 targets whose SSH host key is pinned (Admin → Targets).
 * **Each session is a job** (`datapower.terminal`, `linux.terminal`)
@@ -1819,6 +1902,8 @@ Any other client can use the API itself. Send the token in
 | `GET /api/v1/jobs/ID/files/NAME` | A file that it wrote. |
 | `POST /api/v1/jobs/ID/cancel` | Cancels it. |
 
+The [HTTP API Reference](./HTTPAPI.html) has every request.
+
 ## Permission sets and groups
 
 What a user may do is permission sets: rules over the *paths* of
@@ -2065,9 +2150,10 @@ MAST protects against:
 * A copy of the database, or of a backup of it, without the key file:
 it does not give the stored passwords.
 * A user of the web UI who is not an admin and wants a password of an
-appliance: no page and no answer of the API shows one, and an operator
-can use a stored credential only for commands that only read, on the
-appliances that it is bound to.
+appliance: no page and no answer of the API shows one. A user can use a
+stored credential only with a rule that allows it, on the targets that it
+is bound to, and one of purpose `collect` only for commands that only
+read. (For the exception, see `predeploy` below.)
 * A user who points a stored credential at a host of their own: it is
 sent only to the registered appliances that it is bound to.
 * Someone in between MAST and an appliance: a stored credential is
@@ -2084,6 +2170,15 @@ MAST does not protect against:
 have the database and the key files, and so the passwords. Keep the
 account and the server for MAST alone.
 * Someone who can read the memory of a worker while a job runs.
+* A user who may run `mast datapower predeploy` or `postdeploy`. Their
+options `--predeploy-command` and `--postdeploy-command` run a program on
+the MAST server, as the account that runs MAST, also from the web UI and
+the API. Such a user can read what that account can read, the key files
+too. The group `datapower-operator` may run both. Give it only to people
+whom you trust with the server. For others, and for the token of a
+pipeline, make a permission set that names the commands that they need
+(`mast/datapower/deploy`), or deny these two (`mast permissions add-rule
+--deny x`).
 
 An external key store (Vault, the key service of a cloud, the key ring
 of the system) would close part of the first gap. MAST is ready for one

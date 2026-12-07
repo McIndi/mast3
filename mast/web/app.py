@@ -130,6 +130,8 @@ def create_app(server_conf=None, pages=None):
     app.url_map.converters["int"] = _RowId
     app.register_blueprint(auth.blueprint)
     app.register_blueprint(api.blueprint)
+    from mast.web import docs
+    app.register_blueprint(docs.blueprint)
     pages = load_pages() if pages is None else list(pages)
     for page in pages:
         app.register_blueprint(page.blueprint)
