@@ -37,6 +37,7 @@ are enough.
 """
 import json
 import sys
+from datetime import timezone
 from typing import Literal
 
 from mast.cli import Cli, Option, Params, Table, Text
@@ -56,8 +57,17 @@ schedules_cli = Cli(description="Manage the schedules: commands that the "
 
 
 def _when(time):
+    """A time in the zone of this computer, which it names: the times of
+    the jobs and of the schedules."""
     return "" if time is None else time.astimezone().strftime(
-        "%Y-%m-%d %H:%M:%S")
+        "%Y-%m-%d %H:%M:%S %Z")
+
+
+def _utc(time):
+    """A run of a schedule in UTC, as its cron fields are (and as Admin
+    -> Schedules shows it)."""
+    return "" if time is None else time.astimezone(
+        timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
 def _job(prefix):
@@ -383,7 +393,7 @@ def _show_schedule(info):
         "Command:   {}".format(info.command),
         "Cron:      {} (UTC)".format(info.cron),
         "Next runs: {}".format(", ".join(
-            _when(t) for t in schedules.next_runs(info.cron, count=3))),
+            _utc(t) for t in schedules.next_runs(info.cron, count=3))),
         "Made by:   {} at {}".format(info.created_by, _when(info.created_at)),
         "Runs as:   {}".format(schedules.run_as_of(info)),
     ]
@@ -517,7 +527,7 @@ def schedule_list(params: Params):
         upcoming = schedules.next_runs(info.cron, count=1)
         rows.append((info.name, "yes" if info.enabled else "paused",
                      info.cron, info.command,
-                     _when(upcoming[0]) if upcoming else "",
+                     _utc(upcoming[0]) if upcoming else "",
                      _when(info.last_fired_at), info.last_job_id or "",
                      info.last_skip_reason or ""))
     return Table(("Name", "Enabled", "Cron (UTC)", "Command", "Next run",

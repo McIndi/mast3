@@ -740,10 +740,13 @@ class TestCommandLine(ScheduleCase):
             "add", "-n", "look", "-c", "credtest.look", "-t", "0 2 * * *",
             "-s", 'appliances=["lab"]', "-s", "credential=ro", "-d", "nightly")
         self.assertEqual(code, 0, out)
-        self.assertIn("Next runs:", out)
+        # In UTC, as the cron fields are, whatever the zone of this
+        # computer: 0 2 * * * runs at 02:00 UTC
+        self.assertRegex(out, r"Next runs: \d{4}-\d\d-\d\d 02:00 UTC, ")
         self.assertEqual(schedules.get("look").created_by, SYSTEM.name)
         code, out = self.run_cli("list")
-        self.assertRegex(out, r"look +yes +0 2 \* \* \* +credtest.look")
+        self.assertRegex(out, r"look +yes +0 2 \* \* \* +credtest.look +"
+                              r"\d{4}-\d\d-\d\d 02:00 UTC")
         code, out = self.run_cli("run", "-n", "look")
         self.assertIn("Queued the job", out)
         code, out = self.run_cli("run", "-n", "look")
