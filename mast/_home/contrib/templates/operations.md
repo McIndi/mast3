@@ -2063,10 +2063,19 @@ The chain does not protect against everything. A user who can write to
 the database can change an event and calculate the whole chain again.
 A copy of the events outside MAST is the witness: send the events to
 syslog or to a webhook. Each copy has the hashes, so you can compare
-the copy with the chain at any time. To check an export, start from the
-`prev_hash` of its first event: each next event must follow the one
-before it, and its `hash` must be `sha256(prev_hash + canonical JSON)`.
-`mast.audit.digest` does this calculation.
+the copy with the chain at any time.
+
+To check an export, calculate the hash of each event again: its `hash`
+must be `sha256(prev_hash + canonical JSON)`, with its own `prev_hash`.
+`mast.audit.digest` does this calculation. This finds an event that was
+changed. An export without filters (or with only `-s` and `-U`) is one
+piece of the chain: there, each event must also follow the one before
+it (its `prev_hash` is the `hash` of the event before it), which finds
+an event that was removed. An export with other filters (a user, an
+action, an outcome) leaves out the events between, so its events do not
+follow each other. To check that nothing is missing from such an
+export, compare it with a full copy: a full export, or the copy at
+syslog or at a webhook.
 
 ## Retention
 
