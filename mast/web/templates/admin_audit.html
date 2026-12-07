@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% import "_components.html" as ui %}
+{% block title %}Audit · Admin · MAST{% endblock %}
+{% block content %}
+{% set help %}Who changed what, from where, and with which result: logins, users and tokens, permissions, targets and fleets, credentials, schedules, the configuration, and every job that changes or that a person submits. A refused change is recorded too. Each event holds the hash of the event before it, so that a change to the trail shows. <code>mast audit</code> does the same on the command line. Reading it needs <code>mast/core/read-audit</code> (the groups admin and auditor have it).{% endset %}
+{{ ui.page_header("Audit", crumbs=[("Admin", "/admin")], help=help) }}
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+{% if checked %}
+<div class="alert {{ 'alert-success' if checked.ok else 'alert-danger' }}" role="status" data-audit-verify>
+    {% if checked.ok %}The chain is whole: {{ checked.checked }} events checked.
+    {% else %}The chain is broken{% if checked.broken_at %} at the event {{ checked.broken_at }}{% endif %}: {{ checked.reason }}. {{ checked.checked }} events before it are whole.{% endif %}
+</div>
+{% endif %}
+{% call ui.section("Filters") %}
+<form class="row g-2 align-items-end" method="get" action="/admin/audit" data-audit-filters>
+    <div class="col-6 col-md-2">
+        <label class="form-label small" for="a-since">Since (UTC)</label>
+        <input class="form-control form-control-sm" id="a-since" name="since" value="{{ args.get('since', '') }}" placeholder="2026-12-01">
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small" for="a-until">Until (UTC)</label>
+        <input class="form-control form-control-sm" id="a-until" name="until" value="{{ args.get('until', '') }}">
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small" for="a-user">User</label>
+        <input class="form-control form-control-sm" id="a-user" name="principal" value="{{ args.get('principal', '') }}" data-complete="user" autocomplete="off">
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small" for="a-action">Action</label>
+        <input class="form-control form-control-sm" id="a-action" name="action" value="{{ args.get('action', '') }}" placeholder="core.user.*">
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small" for="a-object">Object</label>
+        <input class="form-control form-control-sm" id="a-object" name="object" value="{{ args.get('object', '') }}" placeholder="target:dp1">
+    </div>
+    <div class="col-3 col-md-1">
+        <label class="form-label small" for="a-outcome">Outcome</label>
+        <select class="form-select form-select-sm" id="a-outcome" name="outcome">
+            <option value="">any</option>
+            {% for value in outcomes %}<option{% if args.get('outcome') == value %} selected{% endif %}>{{ value }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-3 col-md-1">
+        <label class="form-label small" for="a-source">From</label>
+        <select class="form-select form-select-sm" id="a-source" name="source">
+            <option value="">any</option>
+            {% for value in sources %}<option{% if args.get('source') == value %} selected{% endif %}>{{ value }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-12 d-flex flex-wrap gap-2">
+        <button class="btn btn-sm btn-primary" type="submit">Show</button>
+        <a class="btn btn-sm btn-outline-secondary" href="/admin/audit">Clear</a>
+        {% if may_export %}
+        <a class="btn btn-sm btn-outline-secondary" href="/api/v1/audit/export?{{ query }}{{ '&' if query else '' }}format=jsonl" data-audit-export>Export as JSON lines</a>
+        <a class="btn btn-sm btn-outline-secondary" href="/api/v1/audit/export?{{ query }}{{ '&' if query else '' }}format=csv">Export as CSV</a>
+        {% endif %}
+        {% if may_verify %}
+        <a class="btn btn-sm btn-outline-secondary" href="/admin/audit?{{ query }}{{ '&' if query else '' }}verify=1" data-audit-verify-link>Verify the chain</a>
+        {% endif %}
+    </div>
+</form>
+<p class="small text-body-secondary mt-2 mb-0">A value that ends with <code>*</code> matches what starts with it. An export has the events that match, the oldest first, with their hashes; it is recorded.</p>
+{% endcall %}
+{% call ui.section("Events") %}
+{% if events %}
+<div class="table-responsive">
+<table class="table table-sm align-middle small" data-audit-rows>
+    <thead><tr><th>Id</th><th>When (UTC)</th><th>Who</th><th>From</th><th>Action</th><th>Object</th><th>Outcome</th><th>Detail</th></tr></thead>
+    <tbody>
+    {% for event in events %}
+    <tr data-event="{{ event.id }}">
+        <td>{{ event.id }}</td>
+        <td class="text-nowrap">{{ event.at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+        <td>{{ event.principal }}</td>
+        <td>{{ event.source }}{% if event.address %} <span class="text-body-secondary">{{ event.address }}</span>{% endif %}</td>
+        <td><code>{{ event.action }}</code></td>
+        <td>{{ event.object }}</td>
+        <td><span class="badge {{ 'text-bg-success' if event.outcome == 'ok' else ('text-bg-warning' if event.outcome == 'denied' else 'text-bg-danger') }}">{{ event.outcome }}</span></td>
+        <td>
+            <details>
+                <summary class="small">{{ event.detail | length }} {{ "value" if event.detail | length == 1 else "values" }}</summary>
+                <pre class="small mb-1">{{ event.detail | tojson(indent=2) }}</pre>
+                <div class="small text-body-secondary font-monospace text-break">hash {{ event.hash }}<br>after {{ event.prev_hash }}</div>
+            </details>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% if older %}<a class="btn btn-sm btn-outline-secondary" href="/admin/audit{{ older }}">Older events</a>{% endif %}
+{% else %}
+<p class="small mb-0">No event matches. Clear the filters, or widen the time.</p>
+{% endif %}
+{% endcall %}
+{% endblock %}

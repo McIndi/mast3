@@ -37,7 +37,14 @@ _GROUPS = "/admin/permissions#groups"
 _SETS = "/admin/permissions#sets"
 _CHECK = "/admin/permissions#check"
 
+_AUDIT = "/admin/audit"
+
 PAGES = {
+    # mast audit
+    "core.read-audit": _AUDIT,
+    "core.show-audit": _AUDIT,
+    "core.export-audit": _AUDIT,
+    "core.verify-audit": _AUDIT,
     # mast monitoring
     "core.set-monitoring": _MONITORING,
     "core.list-monitoring": _MONITORING,

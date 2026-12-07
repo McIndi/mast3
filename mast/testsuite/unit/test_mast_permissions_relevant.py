@@ -76,8 +76,9 @@ class TestRelevant(PermissionsCase):
         self.assertIn("viewer", found["mast/core/list-targets"].groups)
         self.assertIn("conformance-reader",
                       found["mast/core/list-targets"].groups)
+        # auditor has the set viewer
         self.assertEqual(found["mast/core/read-status"].groups,
-                         ("admin", "viewer"))
+                         ("admin", "auditor", "viewer"))
         reader = found["mast/conformance/list-items"].groups
         self.assertIn("conformance-reader", reader)
         self.assertIn("conformance-operator", reader)
