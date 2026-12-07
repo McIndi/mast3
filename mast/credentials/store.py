@@ -38,6 +38,7 @@ from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import delete, select
 
+from mast import audit
 from mast.cli import READ as READ_EFFECT
 from mast.credentials import keys as _keys
 from mast.credentials.models import (
@@ -161,6 +162,9 @@ class Audit(BaseModel):
     action: str
     object: str
     detail: dict
+    source: str = "system"
+    address: str | None = None
+    outcome: str = "ok"
 
 
 def _now():
@@ -199,9 +203,11 @@ def _unseal(fernet, record):
 
 
 def _audit(session, principal, action, name, **detail):
-    session.add(AuditEvent(
-        at=_now(), principal=getattr(principal, "name", str(principal)),
-        action=action, object="credential:{}".format(name), detail=detail))
+    # SYSTEM is the default of the callers: the actor of the context
+    # (mast.audit.acting) knows better
+    audit.record(
+        "core." + action, "credential:{}".format(name), session=session,
+        principal=None if principal == SYSTEM else principal, **detail)
 
 
 def _check_name(name):

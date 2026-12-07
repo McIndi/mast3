@@ -135,10 +135,15 @@ def _prune_jobs(now, dry_run, counts):
 
 def _prune_rows(now, dry_run, counts):
     # Imported here: the credential store is needed only for this
-    from mast.credentials.models import AuditEvent, CredentialUse
+    from mast import audit
+    from mast.credentials.models import CredentialUse
+    cutoff = _cutoff(now, "audit_events_days")
+    if cutoff is not None:
+        # The events are a chain: audit.prune removes the oldest and
+        # records where the chain starts now
+        counts["audit_events_days"] = audit.prune(cutoff, dry_run, BATCH)
     for rule, model, column in (
-            ("credential_uses_days", CredentialUse, CredentialUse.used_at),
-            ("audit_events_days", AuditEvent, AuditEvent.at)):
+            ("credential_uses_days", CredentialUse, CredentialUse.used_at),):
         cutoff = _cutoff(now, rule)
         if cutoff is None:
             continue

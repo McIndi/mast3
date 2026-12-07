@@ -390,9 +390,11 @@ class TestStore(CredentialsCase):
         store.delete_credential("ro", principal=ADMIN)
         events = store.audit_events()
         self.assertEqual([e.action for e in reversed(events)], [
-            "credential.create", "credential.replace", "credential.update",
-            "credential.rebind", "credential.test", "credential.rotate-key",
-            "credential.delete"])
+            "core.credential.create", "core.credential.replace",
+            "core.credential.update",
+            "core.credential.rebind", "core.credential.test",
+            "core.credential.rotate-key",
+            "core.credential.delete"])
         self.assertEqual({e.principal for e in events}, {"alice"})
         self.assertEqual(events[-1].detail["bindings"], ["fleet:lab"])
         text = json.dumps([e.model_dump(mode="json") for e in events])
