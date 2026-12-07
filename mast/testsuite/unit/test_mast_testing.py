@@ -98,7 +98,9 @@ class TestTheHome(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         home, cwd = done.stdout.split()
         self.assertIn("mast-testing-", home)
-        self.assertEqual(os.path.realpath(cwd), os.path.realpath(home))
+        # The tests stay in their folder: pytest resolves `testpaths`
+        # from there after conftest.py imports mast.testing
+        self.assertEqual(os.path.realpath(cwd), os.path.realpath(folder))
         self.assertFalse(os.path.exists(home), "removed at exit")
 
 
