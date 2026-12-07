@@ -449,17 +449,25 @@ tests with `mast selftest --unit`.
 * **The README** is the front page of the repository: what MAST does,
 the quick start, the job queue, development and tests.
 * **This documentation** is made from the files in
-`mast/_home/contrib/templates`. `contrib/gendocs.py` turns them
-into HTML, and adds the CLI Reference and the API Reference from the
-code:
+`mast/_home/contrib/templates`. `mast.docs` turns them into HTML, and
+makes the CLI, HTTP API and Python API References from the code. The web
+UI serves it at `/docs/`; restart `mast web` to see a change. To write it
+to files:
 
         :::bash
         .dev/mast_home/mast-python contrib/gendocs.py -o /tmp/mast-doc
 
+    A new guide needs an entry in `DOCUMENTS` of `mast/docs.py`, and a
+    new program of `mast` one in `PARSERS`. The docstring of a route of
+    the API is its text in the HTTP API Reference. The tests
+    (`test_mast_docs.py`) fail if one of these is missing, if a link or
+    the name of a section leads nowhere, or if the options of a `mast`
+    command in an example do not exist.
+
     The version replaces each zero in braces in a template, and nothing
     else does: other braces (JSON, Python) are written as they are.
-* **The release notes** (`releasenotes.md`) get an entry under "Next
-Release" for every change that users notice. Changes that can break a
+* **The release notes** (`releasenotes.md`) get an entry in the newest
+section for every change that users notice. Changes that can break a
 script go under "Changes that need your attention".
 * **The road map** (`roadmap.md`) lists the next steps and the known
 issues. Remove an item when it is done, and add a known issue when you
@@ -483,9 +491,9 @@ then the installers for Windows, Linux and macOS, each one tested,
 then a GitHub release with the installers, the audit report and a
 software bill of materials.
 
-To release, a maintainer sets `version` in `pyproject.toml` (the
-version of MAST follows the Python that the installer bundles, set in
-`[tool.mast-setup]`, with a fourth number for a later release with the
-same Python, such as 3.15.2.1), moves "Next Release" in the release notes to the
-new version, merges that, and pushes the tag `v<version>` on `main`.
-The release workflow refuses a tag that does not match the version.
+To release, a maintainer sets `version` in `pyproject.toml`, gives the
+newest section of the release notes that version, merges that, and
+pushes the tag `v<version>` on `main` (`v<version>-rc1` for a release
+candidate). The release workflow refuses a tag that does not match the
+version. (The versions of MAST 3.x, on the branch `version_3`, follow the
+Python of the installer, such as 3.15.2.1.)

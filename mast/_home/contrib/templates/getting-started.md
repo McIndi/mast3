@@ -140,6 +140,8 @@ replaced the key pair for the xml management interface, or the key-pair
 is not in your system's trust-store, you will need to add a "-n" to each
 of these commands to disable hostname verification.
 
+This documentation is also in the web UI: **Docs**, in the top bar.
+
 We will cover some basic usage of MAST here, but for more details see the
 [CLI Reference](./CLIReference.html) and the [API Reference](./APIReference.html). We
 will go over some common use-case scenarios and complete them using the CLI.
@@ -320,6 +322,21 @@ that's done, you can save the configuration with the following command:
 That's it, simple really, but this is all in dev. There are a lot more
 restrictions about making changes in our qa and prod environments.
 
+# A Linux host
+
+With the Linux plugin, a Linux host is a target too. Add it, compare and
+pin its SSH host key, and give yourself the commands that only read:
+
+    :::bash
+    $ ./mast targets add -n web1 -k linux -A web1.example.com
+    $ ./mast targets pin -n web1 -e ssh
+    $ ./mast groups add-member -n linux-reader -u NAME
+    $ ./mast linux get-status -a web1 -c username:password
+
+"Linux hosts" in the [Operator's Guide](./operations.html#linux-hosts)
+explains SSH keys, and the root helper that the commands that change a
+host need.
+
 # Jobs
 
 Each command that we ran above was recorded as a job, with its progress,
@@ -342,10 +359,13 @@ job and returns at once:
     $ ./mast datapower normal-backup -a dev -c username:password -D all-domains --detach
     $ ./mast jobs follow -j 3f2a
 
+To run commands from a pipeline or from another host, see [Pipelines and
+the API](./operations.html#pipelines-and-the-api) (`mast remote run`).
+
 The [Installation Guide](./installation.html) explains how to set up the
 job queue, including how to use a PostgreSQL database.
 
 # Conclusion
 
-That concludes our getting started guide. Please contact [support@mcindi.com](mailto://support@mcindi.com)
+That concludes our getting started guide. Please contact [support@mcindi.com](mailto:support@mcindi.com)
 if you have additional questions about getting started.

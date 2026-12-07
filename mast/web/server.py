@@ -205,6 +205,16 @@ def main():
             "Sorry, an unhandled exception occurred while starting CherryPy")
 
 
+def web_parser():
+    """The options of `mast web`."""
+    import argparse
+    return argparse.ArgumentParser(
+        prog="mast web",
+        description="Serve the web UI, its API and the documentation on "
+                    "the host and port of etc/local/server.conf, until it "
+                    "gets SIGTERM or Ctrl + C.")
+
+
 def program(argv):
     """
     _function_: `mast.web.server.program(argv)`
@@ -212,13 +222,7 @@ def program(argv):
     `mast web`: start the web server, as `main` does. It takes no
     arguments but `--help`. Return the exit status.
     """
-    import argparse
-    parser = argparse.ArgumentParser(
-        prog="mast web",
-        description="Serve the web UI and its API on the host and port "
-                    "of etc/local/server.conf, until it gets SIGTERM or "
-                    "Ctrl + C.")
-    parser.parse_args(argv)
+    web_parser().parse_args(argv)
     logger = make_logger("mast.web")
     logger.info("Attempting to start web gui.")
     try:

@@ -1470,6 +1470,8 @@ def remove_target(name):
     """
     _function_: `mast.web.api.remove_target(name)`
 
+    Remove a target from the registry.
+
     Exposed at: `/api/v1/targets/<name>` via DELETE
     """
     from mast import registry
@@ -1749,6 +1751,8 @@ def change_fleet(name):
 def remove_fleet(name):
     """
     _function_: `mast.web.api.remove_fleet(name)`
+
+    Remove a fleet. Its targets stay.
 
     Exposed at: `/api/v1/fleets/<name>` via DELETE
     """

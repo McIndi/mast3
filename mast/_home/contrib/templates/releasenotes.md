@@ -47,6 +47,15 @@ It needs a URL and a token, and no MAST home or plugin. `--ref` records
 what the job is for, such as the commit, on the job and in the audit
 trail (`ref` of `POST /api/v1/jobs`). See "Pipelines and the API" in the
 Operator's Guide.
+* **The documentation is in the web UI.** `mast web` and `mastd` serve it
+at `/docs/` (**Docs** in the top bar), for every user who is logged in,
+with no internet access. Its references are made from the MAST that runs.
+The CLI Reference now also has the programs (`mast remote`, `setup`,
+`login`, `worker` and others) and a table of the commands of each root.
+The HTTP API Reference is new. The Python API Reference has every public
+module. The Operator's Guide has a section on DataPower appliances, and
+says what the commands of `predeploy` and `postdeploy` mean for the
+security of the server.
 * **The public modules.** `mast plugins check --public` lists the
 modules of MAST that a plugin may import. The 4.x promise (Plugin API 1)
 covers them; any other may change in any release.

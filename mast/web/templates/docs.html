@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "_components.html" as ui %}
+{% block title %}{{ document.title }} · MAST{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="{{ url_for('static', filename='css/docs.css') }}">
+    <script type="module" src="{{ url_for('static', filename='js/docs.js') }}"></script>{% endblock %}
+{#- The contents: the sections, and the headings in each #}
+{% macro item(token) -%}
+<li>
+    {% if token.children %}
+    <details>
+        <summary><a href="#{{ token.id }}">{{ token.name|safe }}</a></summary>
+        <ul>{% for child in token.children %}<li><a href="#{{ child.id }}">{{ child.name|safe }}</a></li>{% endfor %}</ul>
+    </details>
+    {% else %}<a href="#{{ token.id }}">{{ token.name|safe }}</a>{% endif %}
+</li>
+{%- endmacro %}
+{% block content %}
+{{ ui.page_header(document.title, crumbs=[("Documentation", "/docs/")]) }}
+<div class="mast-docs">
+    <nav class="mast-docs-toc" aria-label="Contents">
+        <input class="form-control form-control-sm mb-2" type="search" placeholder="Find a heading" aria-label="Find a heading" autocomplete="off" data-docs-find>
+        <ul data-docs-toc>{% for token in document.toc %}{{ item(token) }}{% endfor %}</ul>
+        <p class="small text-body-secondary" data-docs-none hidden>No heading has that text.</p>
+    </nav>
+    <article class="mast-docs-body">{{ body }}</article>
+</div>
+{% endblock %}

@@ -198,6 +198,12 @@ following options can be specified:"""
 failed = False
 
 
+def selftest_parser():
+    """The options of `mast selftest`."""
+    return Cli(main=main, description=main.__doc__,
+               prog="mast selftest").parser
+
+
 def program(argv):
     """`mast selftest`: run the suites that `argv` names."""
     cli = Cli(main=main, description=main.__doc__, prog="mast selftest")
