@@ -22,7 +22,7 @@ A root is one of two kinds:
 Nothing here is imported until it is used, so `mast --help` and the
 check of a plugin's name stay fast.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 __all__ = ["Root", "ROOTS", "RESERVED", "CORE", "load"]
 
@@ -33,17 +33,22 @@ CORE = "core"
 @dataclass(frozen=True)
 class Root(object):
     """
-    _class_: `mast.roots.Root(target, summary, program=False)`
+    _class_: `mast.roots.Root(target, summary, program=False, local={})`
 
     * `target`: `module:attribute`. For a `Cli` root, the attribute is
     the `mast.cli.Cli`. For a program, it is a function that takes the
     list of arguments after the root.
     * `summary`: One line for `mast --help`.
     * `program`: True for a program root.
+    * `local`: The commands of a `Cli` root that run with no MAST home
+    and no identity, as programs: `{"check": "module:function"}`. The
+    tools to write a plugin run in the CI of a plugin, which has no
+    home (`mast plugins check`).
     """
     target: str
     summary: str
     program: bool = False
+    local: dict = field(default_factory=dict)
 
 
 ROOTS = {
@@ -93,7 +98,8 @@ ROOTS = {
         program=True),
     "plugins": Root(
         "mast.plugins_cli:cli",
-        "The installed plugins."),
+        "The installed plugins; check one (needs no home).",
+        local={"check": "mast.plugin_dev:check_program"}),
     "setup": Root(
         "mast.setup.cli:main",
         "Make a MAST home, or bring one up to date (needs no home).",
