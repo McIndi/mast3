@@ -98,9 +98,12 @@ def logout(argv):
     with open(path, encoding="ascii") as fin:
         token = fin.read().strip()
     try:
-        tokens.revoke(int(token.split("_")[1]))
+        info = tokens.revoke(int(token.split("_")[1]))
     except (tokens.BadToken, IndexError, ValueError):
         pass
+    else:
+        from mast import audit
+        audit.record("core.logout", "user:" + info.user, principal=info.user)
     os.remove(path)
     identity.reset()
     print("Logged out.")

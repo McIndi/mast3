@@ -193,6 +193,9 @@ def _run(home_path, root, rest):
                 os.environ["MAST_HOME"] = os.path.abspath(home_path)
             elif root not in ("version", "setup"):
                 _enter(home_path)
+                program = roots.load(found.target)
+                with _cli_actor():
+                    return program(rest) or 0
             program = roots.load(found.target)
             return program(rest) or 0
         _enter(home_path)

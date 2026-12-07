@@ -32,6 +32,7 @@ from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 
+from mast import audit
 from mast.auth import passwords
 from mast.auth.models import ApiToken, User
 from mast.jobs import db
@@ -193,6 +194,9 @@ def add(name, password, groups=(), temporary=True):
             last_login_at=None)
         session.add(user)
         session.flush()
+        audit.record("core.user.add", "user:" + name, session=session,
+                     kind=PERSON, groups=list(groups),
+                     temporary=bool(temporary))
         found = UserInfo.model_validate(user)
     _join(name, groups)
     return found
@@ -224,6 +228,9 @@ def add_hashed(name, password_hash, groups=(), disabled=False,
             created_at=_now(), last_login_at=None)
         session.add(user)
         session.flush()
+        audit.record("core.user.add", "user:" + name, session=session,
+                     kind=PERSON, groups=list(groups), imported=True,
+                     disabled=bool(disabled))
         found = UserInfo.model_validate(user)
     _join(name, groups)
     return found
@@ -253,6 +260,8 @@ def add_service(name, groups=()):
             last_login_at=None)
         session.add(user)
         session.flush()
+        audit.record("core.user.add", "user:" + name, session=session,
+                     kind=SERVICE, groups=list(groups))
         found = UserInfo.model_validate(user)
     _join(name, groups)
     return found
@@ -275,10 +284,16 @@ def set_password(name, password, temporary=False):
     * `temporary`: If True, the user must choose a new password at
     the next login.
     """
+    return _set_password(name, password, temporary, "core.user.set-password")
+
+
+def _set_password(name, password, temporary, action):
     passwords.check_strength(password, normalize(name))
     hashed = passwords.hash_password(password)
     with db.session() as session:
         user = _require(session, name)
+        audit.record(action, "user:" + user.name, session=session,
+                     temporary=bool(temporary))
         user.password_hash = hashed
         user.must_change = bool(temporary)
         user.failed_logins = 0
@@ -309,8 +324,8 @@ def change_password(name, current, password):
         raise passwords.WeakPassword(
             "The new password must not be the same as the old one.")
     passwords.check_strength(password, normalize(name))
-    authenticate(name, current)
-    return set_password(name, password)
+    authenticate(name, current, _purpose="change-password")
+    return _set_password(name, password, False, "core.user.change-password")
 
 
 def disable(name):
@@ -322,6 +337,8 @@ def disable(name):
     """
     with db.session() as session:
         user = _require(session, name)
+        audit.record("core.user.disable", "user:" + user.name,
+                     session=session)
         user.disabled = True
         user.session_epoch += 1
         return UserInfo.model_validate(user)
@@ -335,6 +352,8 @@ def enable(name):
     """
     with db.session() as session:
         user = _require(session, name)
+        audit.record("core.user.enable", "user:" + user.name,
+                     session=session)
         user.disabled = False
         return UserInfo.model_validate(user)
 
@@ -351,6 +370,9 @@ def unlock(name):
     """
     with db.session() as session:
         user = _require(session, name)
+        audit.record("core.user.unlock", "user:" + user.name,
+                     session=session, was_locked=is_locked(
+                         UserInfo.model_validate(user)))
         user.failed_logins = 0
         user.locked_until = None
         return UserInfo.model_validate(user)
@@ -393,7 +415,10 @@ def delete(name):
     name of the user.
     """
     with db.session() as session:
-        session.delete(_require(session, name))
+        user = _require(session, name)
+        audit.record("core.user.delete", "user:" + user.name,
+                     session=session, kind=user.kind)
+        session.delete(user)
 
 
 def get(name):
@@ -441,6 +466,18 @@ def any_users():
 _dummy_hash = None
 
 
+def _login_event(session, name, reason, purpose):
+    """Record a login (`core.login`): ok, or failed with its reason. A
+    failure is not of the user that was named: anyone can type a name."""
+    detail = {"reason": reason} if reason else {}
+    if purpose:
+        detail["purpose"] = purpose
+    audit.record(
+        "core.login", "user:" + (name or "?"),
+        audit.FAILED if reason else audit.OK, session=session,
+        principal=name if not reason else "anonymous", **detail)
+
+
 def _dummy():
     # The hash that a login for an unknown user is checked against, so
     # that it takes as long as a login for a user who exists
@@ -450,7 +487,7 @@ def _dummy():
     return _dummy_hash
 
 
-def authenticate(name, password, now=None):
+def authenticate(name, password, now=None, _purpose=None):
     """
     _function_: `mast.auth.users.authenticate(name, password, now=None)`
 
@@ -477,39 +514,50 @@ def authenticate(name, password, now=None):
         name = normalize(name)
     except InvalidName:
         passwords.verify_password(password, _dummy())
+        # Not the name that was typed: it may be a password
+        _login_event(None, None, "unknown", _purpose)
         raise LoginFailed("unknown")
+    info = None
     with db.session() as session:
         user = session.scalars(select(User).where(User.name == name)).first()
         if user is None:
             passwords.verify_password(password, _dummy())
-            raise LoginFailed("unknown")
-        good = passwords.verify_password(password, user.password_hash)
-        if user.disabled:
-            raise LoginFailed("disabled")
-        if user.kind == SERVICE:
-            raise LoginFailed("service")
-        if user.locked_until is not None and user.locked_until > now:
-            raise LoginFailed("locked")
-        if not good:
-            if user.locked_until is not None:
-                # The lock is over: count again from the start
-                user.locked_until = None
-                user.failed_logins = 0
-            user.failed_logins += 1
-            if user.failed_logins >= MAX_FAILURES:
-                user.failed_logins = 0
-                user.locked_until = now + timedelta(minutes=LOCK_MINUTES)
-                failure = LoginFailed("locked-now")
-            else:
-                failure = LoginFailed("password")
+            failure = LoginFailed("unknown")
         else:
+            good = passwords.verify_password(password, user.password_hash)
             failure = None
-            user.failed_logins = 0
-            user.locked_until = None
-            user.last_login_at = now
-            if passwords.needs_rehash(user.password_hash):
-                user.password_hash = passwords.hash_password(password)
-            info = UserInfo.model_validate(user)
+            if user.disabled:
+                failure = LoginFailed("disabled")
+            elif user.kind == SERVICE:
+                failure = LoginFailed("service")
+            elif user.locked_until is not None and user.locked_until > now:
+                failure = LoginFailed("locked")
+            elif not good:
+                if user.locked_until is not None:
+                    # The lock is over: count again from the start
+                    user.locked_until = None
+                    user.failed_logins = 0
+                user.failed_logins += 1
+                if user.failed_logins >= MAX_FAILURES:
+                    user.failed_logins = 0
+                    user.locked_until = now + timedelta(minutes=LOCK_MINUTES)
+                    failure = LoginFailed("locked-now")
+                else:
+                    failure = LoginFailed("password")
+            else:
+                user.failed_logins = 0
+                user.locked_until = None
+                user.last_login_at = now
+                if passwords.needs_rehash(user.password_hash):
+                    user.password_hash = passwords.hash_password(password)
+                info = UserInfo.model_validate(user)
+        _login_event(session, name,
+                     failure.reason if failure is not None else None,
+                     _purpose)
+        if failure is not None and failure.reason == "locked-now":
+            audit.record("core.user.lock", "user:" + name, session=session,
+                         principal="mast", minutes=LOCK_MINUTES,
+                         failures=MAX_FAILURES)
     # The session commits the count of failures before the error
     if failure is not None:
         raise failure
