@@ -185,6 +185,11 @@ def _cli_actor():
 
 def _run(home_path, root, rest):
     found = roots.ROOTS.get(root)
+    if found is not None and rest and rest[0] in found.local:
+        # A command that needs no home and no identity (mast plugins
+        # check, in the CI of a plugin)
+        program = roots.load(found.local[rest[0]])
+        return program(rest[1:]) or 0
     if found is not None:
         if found.program:
             if root == "setup" and home_path:

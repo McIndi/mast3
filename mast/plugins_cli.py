@@ -17,7 +17,9 @@ from mast.roots import CORE
 
 __all__ = ["cli"]
 
-cli = Cli(description="The plugins of MAST.", provider=CORE,
+cli = Cli(description="The plugins of MAST. `mast plugins check "
+          "[PROVIDER]` checks a plugin as its CI would, and needs no "
+          "MAST home: see `mast plugins check --help`.", provider=CORE,
           prog="mast plugins", queued=False)
 
 

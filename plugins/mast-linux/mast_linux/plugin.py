@@ -25,8 +25,8 @@ CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
     SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
-    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor)
-from mast_linux.views import ACTIONS, VIEWS
+    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor, Action,
+    View)
 
 __all__ = ["manifest", "LINUX", "GROUPS", "MONITOR"]
 
@@ -180,6 +180,116 @@ MONITOR = Monitor(
                warn=15, critical=5, lower_is_worse=True),
     ),
     facts=("os", "kernel", "uptime_seconds", "cpus"))
+
+# The views of the plugin in the web UI: their functions are in
+# mast_linux.views, loaded only when a page shows one
+_HERE = "mast_linux.views:"
+_KINDS = ("linux",)
+
+VIEWS = (
+    View("summary", "Summary", _KINDS, _HERE + "summary",
+         "linux.check-index",
+         actions=(Action("linux.collect-index", "Collect the index again"),
+                  Action("linux.install-helper", "Install the helper")),
+         help="The newest index snapshot of each host in short. The index "
+              "is what MAST read of the host the last time it collected "
+              "it (linux.collect-index, by hand or on a schedule): the "
+              "other views and searches read it, not the host."),
+    View("findings", "Findings", _KINDS, _HERE + "findings",
+         "linux.check-index",
+         actions=(Action("linux.collect-index", "Collect the index again"),),
+         help="What the rules of the index find in the newest snapshot "
+              "of each host: users with uid 0, empty or expired "
+              "passwords, failed services, ports open to anyone."),
+    View("users", "Users", _KINDS, _HERE + "users", "linux.find-user",
+         actions=(
+             Action("linux.add-user", "Add a user"),
+             Action("linux.add-authorized-key", "Add a key",
+                    values={"user": "{user}"}, row=True),
+             Action("linux.lock-user", "Lock", values={"user": "{user}"},
+                    row=True, when={"password": ("set", "empty")}),
+             Action("linux.unlock-user", "Unlock",
+                    values={"user": "{user}"}, row=True,
+                    when={"password": ("locked",)}),
+             Action("linux.del-user", "Remove", values={"user": "{user}"},
+                    row=True)),
+         help="The users of each host, from its index: whether they can "
+              "become root, the state of the password (never the hash) "
+              "and how many SSH keys they have."),
+    View("groups", "Groups", _KINDS, _HERE + "groups", "linux.find-group",
+         actions=(
+             Action("linux.add-group", "Add a group"),
+             Action("linux.add-group-member", "Add a member",
+                    values={"group": "{group}"}, row=True),
+             Action("linux.del-group", "Remove",
+                    values={"group": "{group}"}, row=True)),
+         help="The groups of each host and their members, those whose "
+              "primary group it is too."),
+    View("packages", "Packages", _KINDS, _HERE + "packages",
+         "linux.find-package",
+         actions=(
+             Action("linux.install-package", "Install a package"),
+             Action("linux.apply-updates", "Apply the updates"),
+             Action("linux.update-package", "Update",
+                    values={"package": ["{package}"]}, row=True),
+             Action("linux.remove-package", "Remove",
+                    values={"package": ["{package}"]}, row=True)),
+         help="The packages of each host, from its index.",
+         search="Every package is listed. To narrow it, a name or glob, "
+                "with a version test if you like: openssl<3.0.13, lib*.",
+         complete="linux.package"),
+    View("services", "Services", _KINDS, _HERE + "services",
+         "linux.find-service",
+         actions=(
+             Action("linux.start-service", "Start",
+                    values={"service": "{service}"}, row=True,
+                    when={"state": ("stopped", "failed", "inactive")}),
+             Action("linux.stop-service", "Stop",
+                    values={"service": "{service}"}, row=True,
+                    when={"state": ("running", "active")}),
+             Action("linux.restart-service", "Restart",
+                    values={"service": "{service}"}, row=True),
+             Action("linux.enable-service", "At boot",
+                    values={"service": "{service}"}, row=True)),
+         help="The services of each host: whether each starts at boot, "
+              "and its state."),
+    View("ports", "Ports", _KINDS, _HERE + "ports", "linux.find-port",
+         actions=(
+             Action("linux.allow-port", "Allow a port"),
+             Action("linux.allow-port", "Allow",
+                    values={"port": "{port}", "protocol": "{protocol}"},
+                    row=True)),
+         help="Each port that a host listens on or that its firewall lets "
+              "in, and what the firewall does with it."),
+    View("firewall", "Firewall", _KINDS, _HERE + "firewall",
+         "linux.find-port",
+         actions=(
+             Action("linux.allow-port", "Allow a port"),
+             Action("linux.enable-firewall", "Turn it on"),
+             Action("linux.disable-firewall", "Turn it off"),
+             Action("linux.del-firewall-rule", "Remove",
+                    values={"port": "{port}", "protocol": "{proto}",
+                            "source": "{rule_source}", "zone": "{rule_zone}"},
+                    row=True)),
+         help="The firewall of each host (firewalld, ufw, nftables or "
+              "iptables) and its rules. With nftables MAST keeps its own "
+              "table, inet mast."),
+    View("changes", "Changes", _KINDS, _HERE + "changes",
+         "linux.index-changes",
+         help="What changed on each host between its two newest "
+              "snapshots: users, groups, packages, services and firewall "
+              "rules.",
+         search="Every change since the snapshot before the newest. To "
+                "go further back, a date: 2026-11-30."),
+)
+
+# Next to the network of core's pages (the status polls)
+ACTIONS = (
+    Action("linux.add-address", "Add an address", near="network.addresses"),
+    Action("linux.add-route", "Add a route", near="network.routes"),
+    Action("linux.allow-port", "Allow a port", near="network.listening"),
+)
+
 
 manifest = Manifest(
     provider="linux",
