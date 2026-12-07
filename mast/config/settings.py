@@ -435,6 +435,11 @@ def set_option(file, section, option, value, new=False, web=False):
         _write(path, lines)
     except OSError as exc:
         raise ConfigError("{} cannot be written: {}".format(path, exc))
+    _event("set", name, section, option,
+           value=mask(name, option, value),
+           before=None if current is None
+           or not current.source.startswith("local")
+           else mask(name, option, current.value), web=web)
     return entry(name, section, option)
 
 
@@ -473,7 +478,23 @@ def unset_option(file, section, option, web=False):
             os.unlink(path)
     except OSError as exc:
         raise ConfigError("{} cannot be written: {}".format(path, exc))
+    _event("unset", name, section, option, web=web)
     return entry(name, section, option)
+
+
+def _event(action, name, section, option, **detail):
+    """Record a change of a file (mast.audit), after it is written: the
+    file is not in the transaction of the database. If the event cannot
+    be written, the change stays and the log says so."""
+    from mast import audit
+    try:
+        audit.record("core.config." + action, "config:" + name,
+                     section=section, option=option, **detail)
+    except Exception:
+        from mast.logging import make_logger
+        make_logger("mast.audit").exception(
+            "The change of {} [{}] {} was not recorded in the audit "
+            "trail".format(name, section, option))
 
 
 # The database
