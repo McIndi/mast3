@@ -53,9 +53,7 @@ with no internet access. Its references are made from the MAST that runs.
 The CLI Reference now also has the programs (`mast remote`, `setup`,
 `login`, `worker` and others) and a table of the commands of each root.
 The HTTP API Reference is new. The Python API Reference has every public
-module. The Operator's Guide has a section on DataPower appliances, and
-says what the commands of `predeploy` and `postdeploy` mean for the
-security of the server.
+module. The Operator's Guide has a section on DataPower appliances.
 * **The public modules.** `mast plugins check --public` lists the
 modules of MAST that a plugin may import. The 4.x promise (Plugin API 1)
 covers them; any other may change in any release.
@@ -72,6 +70,14 @@ adds the ref of a job.
 and others) now keep them in `var/backups/jobs/JOB` when the web UI or
 the API runs them. Before, they were deleted with their job, after 90
 days. MAST never empties `var/backups`: watch its size.
+* **`mast datapower predeploy` and `postdeploy` no longer run a program
+on the MAST server.** `--predeploy-command`, `--postdeploy-command` and
+`--allow-shell` are removed. With them, every user who could run these
+commands, also from the web UI or the API, could run programs as the
+account of MAST, and so read its key files. A schedule that does not set
+them runs as before. One that sets them does not run any more: make it
+again without them, and run the program from your pipeline, before or
+after MAST (see "Pipelines and the API" in the Operator's Guide).
 * The retention of `audit_events_days` now removes only the oldest
 events, and records each prune (`core.audit.prune`).
 * A plugin that records a change outside a job calls
