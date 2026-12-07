@@ -8,6 +8,7 @@
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """The tests of the audit trail (`mast.audit`)."""
 import threading
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
@@ -47,6 +48,24 @@ class TestRecord(AuditCase):
              event.object, event.outcome, event.detail),
             ("alice", "web", "10.0.0.9", "core.user.add", "user:bob", "ok",
              {"groups": ["viewer"]}))
+
+    def test_secrets_by_their_name_and_too_deep(self):
+        deep = {"password": "hunter2"}
+        for _ in range(12):
+            deep = {"inner": deep}
+        audit.record("core.user.add", "user:bob",
+                     access_token="opaque-sensitive-value",
+                     refresh_token="another-opaque-value",
+                     authorization="Basic abc", session_id="s-123",
+                     token_id=7, deep=deep)
+        event, = events()
+        detail = event.detail
+        for key in ("access_token", "refresh_token", "authorization",
+                    "session_id"):
+            self.assertEqual(detail[key], "**REDACTED**", key)
+        self.assertEqual(detail["token_id"], 7)
+        self.assertNotIn("hunter2", json.dumps(detail))
+        self.assertIn("nested too deep", json.dumps(detail))
 
     def test_without_an_actor_it_is_mast_itself(self):
         audit.record("core.config.set", "config:jobs")
@@ -254,6 +273,20 @@ class TestPrune(AuditCase):
         # Again later: the prunes of before go too, and it still verifies
         self.assertEqual(audit.prune(self.now + timedelta(seconds=5)), 4)
         self.assertEqual([e.object for e in events()], ["audit:events"])
+        self.assertTrue(audit.verify().ok)
+
+    def test_the_last_event_one_at_a_time_ends(self):
+        later = self.now + timedelta(days=1)
+        with mock.patch.object(audit, "_now", return_value=later):
+            audit.prune(self.now + timedelta(seconds=5))
+        self.assertEqual(len(events()), 1)
+        # The table is empty after the delete: SQLite gives the prune the
+        # id 1 again, which the run must not remove in turn
+        with mock.patch.object(audit, "_now", return_value=(
+                later + timedelta(days=1))):
+            self.assertEqual(audit.prune(later + timedelta(seconds=5),
+                                         batch=1), 1)
+        self.assertEqual([e.action for e in events()], [audit.PRUNE])
         self.assertTrue(audit.verify().ok)
 
     def test_a_dry_run_counts(self):

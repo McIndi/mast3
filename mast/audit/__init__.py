@@ -62,8 +62,12 @@ _ACTION = re.compile(r"^[a-z][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$")
 # The names of values that are never recorded
 _SECRET_NAME = re.compile(
     r"(?i)(password|passwd|passphrase|secret|private[_-]?key|api[_-]?key"
-    r"|cookie|^token$)")
+    r"|cookie|token$|^authorization$|^auth$|^bearer$"
+    r"|^session[_-]?(id|key|token)$)")
 _REDACTED = "**REDACTED**"
+# What is nested deeper than this is not examined, and not recorded
+_DEPTH = 8
+_TOO_DEEP = "**REDACTED: nested too deep**"
 
 
 class InvalidEvent(ValueError):
@@ -166,14 +170,28 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+def _secret(key, item):
+    """Whether `item`, the value of `key`, is a secret: by its name, or
+    because the redactor finds a secret in `key=item` that it does not
+    find in `item` alone (access_token, a session, an authorization)."""
+    from mast.support import REDACTED, redact
+    if item in (None, "", False):
+        return False
+    if _SECRET_NAME.search(key):
+        return True
+    if isinstance(item, str):
+        return REDACTED in redact("{}={}".format(key, item)) \
+            and REDACTED not in redact(item)
+    return False
+
+
 def _clean(value, depth=0):
     """`value` as JSON, with what looks like a secret taken out."""
     from mast.support import redact
-    if depth > 8:
-        return str(value)
+    if depth > _DEPTH:
+        return _TOO_DEEP
     if isinstance(value, dict):
-        return {str(key): _REDACTED if _SECRET_NAME.search(str(key))
-                and item not in (None, "", False)
+        return {str(key): _REDACTED if _secret(str(key), item)
                 else _clean(item, depth + 1)
                 for key, item in value.items()}
     if isinstance(value, (list, tuple, set, frozenset)):
@@ -331,6 +349,12 @@ def verify(batch=1000):
     from mast.jobs import db
     checked, last_id, prev = 0, 0, None
     with db.session(write=False) as session:
+        # One snapshot for the events and the head: a writer or a prune
+        # that commits meanwhile is not seen. SQLite has one already: a
+        # read transaction of WAL keeps its snapshot
+        if session.get_bind().dialect.name == "postgresql":
+            session.connection(execution_options={
+                "isolation_level": "REPEATABLE READ"})
         anchors = {(detail or {}).get("last_hash") for detail in
                    session.scalars(select(AuditEvent.detail).where(
                        AuditEvent.action == PRUNE))}
@@ -385,21 +409,23 @@ def prune(cutoff, dry_run=False, batch=1000):
         if dry_run:
             return session.scalar(select(func.count(AuditEvent.id)).where(
                 AuditEvent.id <= last))
-    counted = 0
+    counted, mine = 0, set()
     while True:
         with db.session() as session:
+            # Never an event of this run: SQLite may give a new event
+            # the id of one that was removed, when the table was emptied
             rows = session.execute(
                 select(AuditEvent.id, AuditEvent.hash)
-                .where(AuditEvent.id <= last)
+                .where(AuditEvent.id <= last, AuditEvent.id.not_in(mine))
                 .order_by(AuditEvent.id).limit(batch)).all()
             if not rows:
                 break
             session.execute(delete(AuditEvent).where(
                 AuditEvent.id.in_([row.id for row in rows])))
-            record(PRUNE, "audit:events", session=session,
-                   principal="mast", removed=len(rows),
-                   last_id=rows[-1].id, last_hash=rows[-1].hash,
-                   before=cutoff.isoformat())
+            mine.add(record(PRUNE, "audit:events", session=session,
+                            principal="mast", removed=len(rows),
+                            last_id=rows[-1].id, last_hash=rows[-1].hash,
+                            before=cutoff.isoformat()))
             counted += len(rows)
         if len(rows) < batch:
             break
