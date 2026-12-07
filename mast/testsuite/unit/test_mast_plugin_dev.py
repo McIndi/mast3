@@ -271,20 +271,28 @@ class TestNew(unittest.TestCase):
         self.assertEqual(tests.returncode, 0, tests.stdout + tests.stderr)
         return checks, tests.stdout
 
+    def assert_passed(self, out, tests):
+        """Its TestPlugin passed `tests` tests, and its PostgreSQL copy
+        as many when MAST_TEST_JOBS_DB_URL is set (it skips them if
+        not)."""
+        if os.environ.get("MAST_TEST_JOBS_DB_URL"):
+            tests *= 2
+        self.assertIn("{} passed".format(tests), out)
+
     def test_a_new_plugin_passes_at_once(self):
         plugin, folder = self.make()
         self.assertFalse(os.path.exists(os.path.join(plugin, "mast_acmebox",
                                                      "migrations")))
         self.assertFalse(os.path.exists(os.path.join(plugin, "LICENSE")))
         checks, out = self.passes(plugin, folder)
-        self.assertIn("4 passed", out)
+        self.assert_passed(out, 4)
         self.assertIn("the plugin has no tables",
                       {c["name"]: c for c in checks}["migrations"]["detail"])
 
     def test_with_tables(self):
         plugin, folder = self.make("--tables")
         checks, out = self.passes(plugin, folder)
-        self.assertIn("5 passed", out)
+        self.assert_passed(out, 5)
         self.assertIn("acmebox_readings",
                       {c["name"]: c for c in checks}["migrations"]["detail"])
 
