@@ -24,7 +24,7 @@ jobs:
           if [ "$${{ matrix.mast }}" = "oldest" ]; then
             pip install "mcindi-mast==$mast_version"
           fi
-          pip install -e ".[test]"
+          pip install -e ".[dev]"
       - name: Check
         run: mast plugins check $provider
       - name: Test

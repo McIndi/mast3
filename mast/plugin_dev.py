@@ -37,7 +37,8 @@ import tempfile
 from dataclasses import asdict, dataclass
 
 __all__ = ["PUBLIC", "Check", "check_program", "run_checks", "imports_of",
-           "is_public", "new_program", "make_plugin"]
+           "is_public", "new_program", "make_plugin", "in_temporary_home",
+           "describe"]
 
 # The modules of MAST that a plugin may import. The list started with
 # what the DataPower and Linux plugins import (4.1), with mast.audit and
@@ -481,6 +482,77 @@ def _plugins_installed():
     return sorted(entry.name for entry in entry_points(group=_group()))
 
 
+def in_temporary_home(providers, describe=False):
+    """
+    _function_: `mast.plugin_dev.in_temporary_home(providers,
+    describe=False)`
+
+    Run the checks of `providers` in a MAST home made in a temporary
+    folder, in a new process, and remove the home. Return `{provider:
+    [check as dict]}`, or with `describe`, `{"checks": that, "describe":
+    {provider: what it gives}}` (see `describe`). Raises `RuntimeError`
+    if the checks could not run.
+    """
+    folder = tempfile.mkdtemp(prefix="mast-plugins-check-")
+    try:
+        home = os.path.join(folder, "mast_home")
+        from mast import setup
+        setup.install(home, record=False)
+        for name in ("etc/local", "tmp", "var/log"):
+            os.makedirs(os.path.join(home, *name.split("/")), exist_ok=True)
+        env = dict(os.environ, MAST_HOME=home)
+        env.pop("MAST_TOKEN", None)
+        env.pop("MAST_TOKEN_FILE", None)
+        done = subprocess.run(
+            [sys.executable, "-m", "mast.plugin_dev"]
+            + (["--describe"] if describe else []) + list(providers),
+            cwd=home, env=env, capture_output=True, text=True, timeout=900)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    if done.returncode:
+        raise RuntimeError("the checks could not run:\n" +
+                           done.stderr.strip()[-2000:])
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def describe(provider):
+    """
+    _function_: `mast.plugin_dev.describe(provider)`
+
+    What the loaded plugin `provider` gives an installation, for a
+    person who decides whether to install it: its kinds, its commands
+    (and whether each changes its targets), its groups and their rules,
+    and its tables. Call it in a MAST home.
+    """
+    from mast import plugins
+    from mast.jobs import registry
+    manifest = plugins.manifests()[provider]
+    try:
+        commands = registry.commands(provider)
+    except Exception:
+        commands = []
+    migrations = manifest.migrations
+    return {
+        "provider": provider,
+        "title": manifest.title,
+        "version": manifest.version,
+        "api": manifest.api,
+        "core": manifest.core,
+        "kinds": [{"name": kind.name, "title": kind.title,
+                   "extends": kind.extends} for kind in manifest.kinds],
+        "commands": [{"id": command.id, "path": command.path,
+                      "effect": command.effect,
+                      "targets": list(command.targets or ())}
+                     for command in commands],
+        "groups": [{"name": group.name, "description": group.description,
+                    "rules": [dict(rule) for rule in group.rules]}
+                   for group in manifest.groups],
+        "tables": list(migrations.tables) if migrations else [],
+        "migrations_head": migrations.head if migrations else None,
+        "pages": len(manifest.pages or ()),
+    }
+
+
 def check_program(argv):
     """
     _function_: `mast.plugin_dev.check_program(argv)`
@@ -524,26 +596,11 @@ def check_program(argv):
             print("mast plugins check: no plugin to check. Give its "
                   "provider, or install it first.", file=sys.stderr)
             return 1
-    folder = tempfile.mkdtemp(prefix="mast-plugins-check-")
     try:
-        home = os.path.join(folder, "mast_home")
-        from mast import setup
-        setup.install(home, record=False)
-        for name in ("etc/local", "tmp", "var/log"):
-            os.makedirs(os.path.join(home, *name.split("/")), exist_ok=True)
-        env = dict(os.environ, MAST_HOME=home)
-        env.pop("MAST_TOKEN", None)
-        env.pop("MAST_TOKEN_FILE", None)
-        done = subprocess.run(
-            [sys.executable, "-m", "mast.plugin_dev"] + providers,
-            cwd=home, env=env, capture_output=True, text=True, timeout=900)
-    finally:
-        shutil.rmtree(folder, ignore_errors=True)
-    if done.returncode:
-        print("mast plugins check: the checks could not run:\n" +
-              done.stderr.strip()[-2000:], file=sys.stderr)
+        results = in_temporary_home(providers)
+    except RuntimeError as exc:
+        print("mast plugins check: {}".format(exc), file=sys.stderr)
         return 1
-    results = json.loads(done.stdout.strip().splitlines()[-1])
     if args.json:
         print(json.dumps(results, indent=2))
     else:
@@ -568,6 +625,7 @@ def _files(package, provider, table, tables):
         ("README.md.tmpl", "README.md"),
         ("gitignore.tmpl", ".gitignore"),
         ("tests.yml.tmpl", ".github/workflows/tests.yml"),
+        ("release.yml.tmpl", ".github/workflows/release.yml"),
         ("conftest.py.tmpl", "conftest.py"),
         ("package_init.py.tmpl", package + "/__init__.py"),
         ("plugin.py.tmpl", package + "/plugin.py"),
@@ -642,6 +700,7 @@ def make_plugin(provider, folder, tables=False):
         "provider": provider,
         "package": package,
         "distribution": "mast-" + provider,
+        "distribution_file": "mast_" + provider,
         "title": provider.title(),
         "core": ">={},<{}".format(mast_version, parsed.major + 1),
         "mast_version": mast_version,
@@ -703,7 +762,7 @@ def new_program(argv):
         return 1
     print("Made {} ({} files). Next:\n\n"
           "    cd {}\n"
-          "    pip install -e \".[test]\"\n"
+          "    pip install -e \".[dev]\"\n"
           "    mast plugins check {}\n"
           "    python -m pytest\n\n"
           "Then see README.md, and \"Develop a plugin\" in the Plugin "
@@ -712,12 +771,21 @@ def new_program(argv):
     return 0
 
 
-def _main(providers):
-    """In the temporary home: the checks of each plugin, as JSON."""
+def _main(argv):
+    """In the temporary home: the checks of each plugin, as JSON, and
+    with --describe what each gives."""
     from mast import home
     home.enter(os.environ["MAST_HOME"])
-    print(json.dumps({provider: [asdict(c) for c in run_checks(provider)]
-                      for provider in providers}))
+    providers = [name for name in argv if name != "--describe"]
+    checks = {provider: [asdict(c) for c in run_checks(provider)]
+              for provider in providers}
+    if "--describe" in argv:
+        from mast import plugins
+        print(json.dumps({"checks": checks, "describe": {
+            provider: describe(provider) for provider in providers
+            if provider in plugins.manifests()}}))
+    else:
+        print(json.dumps(checks))
 
 
 if __name__ == "__main__":
