@@ -4,6 +4,39 @@
 
 [TOC]
 
+# MAST 4.1 (in development)
+
+MAST 4.1 is built on 4.0: see the plan in `docs/design/mast-4.1.md`.
+
+## New
+
+* **The audit trail.** MAST records who changed what, from where, and
+with which result: logins and failed logins, users, tokens, permissions,
+targets and fleets, credentials, schedules, the configuration, every job
+that changes or that a person submits, and every change that the
+permissions refused. Each event holds the hash of the event before it.
+`mast audit list`, `show`, `export` (JSON lines or CSV) and `verify`,
+`GET /api/v1/audit`, and Admin → Audit. See "The audit trail" in the
+Operator's Guide.
+* **Syslog and webhooks.** `etc/local/audit.conf` sends a copy of each
+event to syslog (RFC 5424 over UDP, TCP or TLS) and to webhooks (HTTPS,
+signed with HMAC-SHA256), in order, and tries again while a destination
+is down.
+* **The group `auditor`.** It reads, exports and verifies the audit
+trail and reads the rest of MAST, without being an admin.
+
+## Changes that need your attention
+
+* `mast jobs upgrade-db` brings the tables of core to revision `0012`.
+Revision `0010` gives the events of the credential store the prefix
+`core.` (`core.credential.create`) and chains them. Revision `0011`
+adds the group `auditor`, unless you have a set or a group of that
+name already. Revision `0012` adds the cursors of the destinations.
+* The retention of `audit_events_days` now removes only the oldest
+events, and records each prune (`core.audit.prune`).
+* A plugin that records a change outside a job calls
+`mast.audit.record()`, with an action that starts with its name.
+
 # MAST 4.0 (in development)
 
 MAST 4.0 is a breaking release: see the design in `docs/design/mast-4.0.md`.
