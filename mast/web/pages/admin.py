@@ -929,4 +929,9 @@ page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
             # their own tokens (My tokens); issue_token checks its command
             own_checks=("admin.list_plugins", "admin.my_tokens",
                         "admin.make_my_token", "admin.revoke_my_token",
-                        "admin.tokens_page", "admin.issue_token"))
+                        "admin.tokens_page", "admin.issue_token",
+                        # The audit trail checks its own permissions: a
+                        # set may grant it without the list of users
+                        "admin.audit_page", "admin.audit_events",
+                        "admin.audit_event", "admin.audit_export",
+                        "admin.audit_verify"))

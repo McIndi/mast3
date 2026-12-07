@@ -220,6 +220,25 @@ class TestTheWeb(WebCase):
         self.assertEqual((exported.principal, exported.source),
                          ("audrey", "api"))
 
+    def test_a_set_of_ones_own_that_only_reads_the_trail(self):
+        from mast import permissions
+        permissions.add_set("trail-only", [
+            {"path": "mast/core/" + name, "allow": ["r", "x"]}
+            for name in ("read-audit", "show-audit", "verify-audit",
+                         "export-audit")])
+        permissions.add_group("trail-only", sets=["trail-only"])
+        users.add("tess", PASSWORD, ["trail-only"])
+        users.set_password("tess", PASSWORD)
+        self.login("tess")
+        self.assertEqual(self.client.get("/admin/audit").status_code, 200)
+        found = self.client.get("/api/v1/audit?limit=1").get_json()
+        self.assertEqual(len(found["events"]), 1)
+        for path in ("/api/v1/audit/{}".format(found["events"][0]["id"]),
+                     "/api/v1/audit/export", "/api/v1/audit/verify"):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+        # The rest of Admin still needs its own permission
+        self.assertEqual(self.client.get("/admin/users").status_code, 403)
+
     def test_a_viewer_may_not(self):
         self.login("viewer")
         self.assertEqual(self.client.get("/admin/audit").status_code, 403)
