@@ -18,6 +18,10 @@ ends with `*` matches what starts with it (`-a 'core.user.*'`).
 * `export`: The events that match, the oldest first, as JSON lines or
 CSV, to a file. The export is recorded.
 * `verify`: Check the chain of the events.
+* `destinations`: How far each destination of `audit.conf` (syslog,
+webhooks) is, and its last error.
+* `webhooks`: The URL and the secret of each webhook, to set up its
+receiver. It needs the permission to change the configuration.
 
 Their permissions are `mast/core/read-audit` (list), `show-audit`,
 `verify-audit` and `export-audit`. The group `auditor` has them.
@@ -166,3 +170,48 @@ def verify(params: Params):
           "before it are whole.".format(
               " at the event {}".format(found.broken_at)
               if found.broken_at else "", found.reason, found.checked))
+
+
+@cli.command("destinations", effect="read", id="audit-destinations")
+def destinations(params: Params):
+    """Show how far each destination of the audit trail (audit.conf:
+    syslog, webhooks) is: the last event that it got, how many it has
+    still to get, and its last error."""
+    from mast.audit import sinks
+    found = sinks.status()
+    if not found:
+        return Text("No destination is turned on in audit.conf: the trail "
+                    "is only in the database.")
+    return Table(["destination", "where", "last event", "behind", "sent",
+                  "failures", "next try", "error"],
+                 [(s.name, s.where, s.last_id, s.behind, _when(s.sent_at),
+                   s.failures, _when(s.next_try_at), s.last_error or "")
+                  for s in found])
+
+
+@cli.command("webhooks", effect="read", id="audit-webhooks")
+def webhooks(params: Params):
+    """Show the URL and the secret of each webhook of audit.conf, to set
+    up its receiver: it checks X-MAST-Signature, the HMAC-SHA256 of the
+    body with the secret. A secret is made the first time that it is
+    needed. Needs the permission to change the configuration
+    (core.set-config)."""
+    from mast.audit import sinks
+    from mast.jobs.auth import Forbidden, authorize, cli_principal
+    try:
+        authorize(cli_principal(), "core.set-config")
+    except Forbidden as exc:
+        _fail(exc)
+    rows = []
+    for destination in sinks.destinations():
+        if destination.kind != "webhook":
+            continue
+        name = destination.options["webhook"]
+        try:
+            key = sinks.secret(name).decode("ascii")
+        except Exception as exc:
+            key = "(cannot be read: {})".format(exc)
+        rows.append((name, destination.where, key))
+    if not rows:
+        return Text("No webhook is turned on in audit.conf.")
+    return Table(["webhook", "url", "secret"], rows)

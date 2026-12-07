@@ -810,8 +810,15 @@ def audit_page():
     if args.get("verify") and jobs_auth.may(principal(),
                                             "core.verify-audit"):
         checked = audit.verify()
+    from mast.audit import sinks
+    try:
+        destinations = sinks.status()
+    except Exception as exc:
+        destinations, error = [], error or "The destinations of audit.conf " \
+            "cannot be read: {}".format(exc)
     return flask.render_template(
         "admin_audit.html", events=events, args=args, error=error,
+        destinations=destinations,
         older=older, query=urlencode(query), checked=checked,
         may_export=jobs_auth.may(principal(), "core.export-audit"),
         may_verify=jobs_auth.may(principal(), "core.verify-audit"),

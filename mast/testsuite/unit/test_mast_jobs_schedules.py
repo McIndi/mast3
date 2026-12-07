@@ -375,13 +375,20 @@ class TestWorkersRunIt(ScheduleCase):
             worker._start_scheduler()
         start.assert_called_once_with()
         scheduler = worker.scheduler
-        self.assertEqual([fn for _, fn in scheduler.maintenance], [retention.daily])
+        from mast.audit import sinks
+        # Each minute, the copy of the audit trail; each day, the retention
+        self.assertEqual([fn for _, fn in scheduler.maintenance],
+                         [sinks.deliver, retention.daily])
         self.assertTrue(cron.is_due(scheduler.maintenance[0][0],
+                                    datetime(2026, 1, 1, 11, 7, tzinfo=UTC)))
+        self.assertTrue(cron.is_due(scheduler.maintenance[1][0],
                                     datetime(2026, 1, 1, 3, 30, tzinfo=UTC)))
         with mock.patch.object(jobs.config, "retention_schedule", return_value=None), \
                 mock.patch.object(schedules.QueueScheduler, "start"):
             worker._start_scheduler()
-        self.assertEqual(worker.scheduler.maintenance, [])
+        # Without the retention, the audit trail is still sent
+        self.assertEqual([fn for _, fn in worker.scheduler.maintenance],
+                         [sinks.deliver])
 
     def test_a_worker_that_drains_or_is_told_not_to_does_not_run_it(self):
         self.schedule(cron_text="* * * * *")
