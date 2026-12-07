@@ -142,7 +142,7 @@ class TestReading(IdentityCase):
         self.assertFalse(may(OTTO, "read"))
 
     def test_read_all_jobs(self):
-        grant("rita", "auditor", [{"path": "mast/core/read-all-jobs",
+        grant("rita", "job-reader", [{"path": "mast/core/read-all-jobs",
                                    "allow": ["r"]}])
         self.assertEqual(queue.count_jobs(principal=self.rita), 3)
         self.assertEqual(jobs.get(self.on_both, self.rita).id, self.on_both)

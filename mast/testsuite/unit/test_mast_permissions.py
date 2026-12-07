@@ -146,7 +146,7 @@ class TestRules(PermissionsCase):
                   if provider != "conformance" for g in manifest.groups]
         self.assertEqual([g.name for g in permissions.list_groups()
                           if not g.name.startswith("test-")],
-                         sorted(["admin", "conformance-operator",
+                         sorted(["admin", "auditor", "conformance-operator",
                                  "conformance-reader", "operator", "viewer"]
                                 + others))
         self.assertEqual([g for g in permissions.groups_of("alice")
