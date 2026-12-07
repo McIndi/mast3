@@ -1973,6 +1973,204 @@ An external key store (Vault, the key service of a cloud, the key ring
 of the system) would close part of the first gap. MAST is ready for one
 (`[credentials] key_provider`), but only `file` exists so far.
 
+# The audit trail
+
+MAST records who changed what, from where, and with which result. The
+events are in the job database, in the table `audit_events`.
+
+## What is recorded
+
+| Area | Events |
+|---|---|
+| Logins | A login, a failed login (with the reason), a lock after too many failures, a logout of the web GUI and of `mast logout`, a password that was set or changed |
+| Users and tokens | A user added, deleted, disabled, enabled or unlocked; a token issued or revoked, and all the tokens of a user revoked |
+| Permissions | Permission sets, their rules, groups, grants, revokes and members, and the groups that a plugin brings |
+| Targets and fleets | A target added, changed, renamed or removed; extensions; trust, pin, unpin and review; a pin that did not match (once for each new identity); fleets and their members |
+| Credentials | Each change to the credential store, and each test of a credential |
+| Schedules and settings | A schedule added, changed, enabled, disabled, removed or run now; `mast config set` and `unset`; the polling of a fleet |
+| Jobs | A job submitted, cancelled and ended: every job that changes, and every job that a person or a token submits |
+| Other | A support bundle; an export of the audit trail; a prune of the audit trail |
+| Denials | A change that the permissions refused (`core.permission.deny`) |
+
+MAST does not record:
+
+* A read that the permissions refused, or what a page asks to show
+only the buttons that you may use.
+* A job of a schedule, or of MAST itself, that only reads, such as the
+status poll of a fleet each minute. The schedule is recorded.
+* A secret. A value whose name looks like a secret (`password`,
+`token`, `secret`, a private key) is replaced with `**REDACTED**`, and
+the text of an event goes through the same filter as the support
+bundle. A failed login keeps the name that was typed only if a user can
+have that name, because a password typed in the name field must not be
+kept.
+
+Each event has:
+
+* `at`: the time, in UTC.
+* `principal`: who. A user, `schedule:NAME` for a job of a schedule,
+`anonymous` for a failed login, or `mast` for MAST itself (the
+retention, a lock).
+* `source`: from where: `cli`, `web`, `api`, `worker`, `scheduler` or
+`system`. `address` is the address of the web client.
+* `action`: what. `core.AREA.VERB` for MAST (`core.user.add`), and
+`PROVIDER.AREA.VERB` for a plugin.
+* `object`: to what, as `KIND:NAME` (`user:bob`, `target:dp1`,
+`job:ID`).
+* `outcome`: `ok`, `denied` or `failed`.
+* `detail`: what else, as JSON. The event of a job has its id.
+
+An event is written in the same transaction as its change: if the
+change fails, there is no event. A change to a configuration file is
+recorded after the file is written.
+
+## Read and export
+
+On the command line:
+
+    :::text
+    mast audit list -s 7d -a 'core.user.*'
+    mast audit list -u alice -O denied
+    mast audit show -i 1234
+    mast audit export -f jsonl --out audit-2026-12.jsonl -s 2026-12-01 -U 2027-01-01
+    mast audit verify
+
+A filter that ends with `*` matches what starts with it. `-s` (since)
+and `-U` (until) take a date, a date and a time (UTC), or an age such as
+`7d` or `12h`. An export writes the events that match, the oldest first,
+as JSON lines or CSV, to a new file that only you can read. The export
+is recorded.
+
+The web GUI has the same on Admin → Audit: the filters, the detail and
+the hashes of each event, Export, Verify the chain, and the state of
+each destination. The API has `GET /api/v1/audit` (the same filters as
+query parameters, with `next` for the next page), `/api/v1/audit/ID`,
+`/api/v1/audit/export?format=jsonl|csv` and `/api/v1/audit/verify`.
+
+`mast credentials audit` still shows the events of the credential
+store only.
+
+## The chain
+
+Each event holds the hash of the event before it (`prev_hash`) and its
+own hash: `sha256(prev_hash + the event as canonical JSON)`. The first
+event follows 64 zeros. `mast audit verify` (or Verify the chain)
+calculates each hash again. It finds an event that was changed, and an
+event that was removed from the middle or from the end. It exits with 1
+if the chain is broken, and says at which event.
+
+The chain does not protect against everything. A user who can write to
+the database can change an event and calculate the whole chain again.
+A copy of the events outside MAST is the witness: send the events to
+syslog or to a webhook. Each copy has the hashes, so you can compare
+the copy with the chain at any time.
+
+To check an export, calculate the hash of each event again: its `hash`
+must be `sha256(prev_hash + canonical JSON)`, with its own `prev_hash`.
+`mast.audit.digest` does this calculation. This finds an event that was
+changed. An export without filters (or with only `-s` and `-U`) is one
+piece of the chain: there, each event must also follow the one before
+it (its `prev_hash` is the `hash` of the event before it), which finds
+an event that was removed. An export with other filters (a user, an
+action, an outcome) leaves out the events between, so its events do not
+follow each other. To check that nothing is missing from such an
+export, compare it with a full copy: a full export, or the copy at
+syslog or at a webhook.
+
+## Retention
+
+The daily retention of mastd removes the events older than
+`[retention] audit_events_days` of `jobs.conf` (400 days). It removes
+only the oldest events, so the rest stay one chain. Each prune records
+`core.audit.prune`, with the number of events that it removed and the
+hash of the last one (`last_hash`). `verify` starts from that hash.
+Send the events to a destination that keeps them for longer if you
+must keep them for longer.
+
+## Syslog and webhooks
+
+`etc/local/audit.conf` sends a copy of each event to syslog and to
+webhooks (`mast config set -f audit`, or Admin → Configuration).
+
+Syslog, as RFC 5424 with the event as JSON in the message:
+
+    :::ini
+    [syslog]
+    enabled = true
+    host = siem.example.com
+    port = 6514
+    # udp, tcp or tls
+    protocol = tls
+    ca_file = /etc/pki/siem-ca.pem
+
+TCP and TLS put the length before each message (RFC 6587). The
+severity is info for an event that is `ok`, and notice for `denied` and
+`failed`. The facility is 13 (log audit) unless you set `facility`.
+
+A webhook is a section of its own:
+
+    :::ini
+    [webhook.siem]
+    url = https://siem.example.com/mast
+
+MAST sends an HTTPS POST of `{"events": [...]}`, up to `[delivery]
+batch` events at a time. The header `X-MAST-Signature` is `sha256=` and
+the HMAC-SHA256 of the body, in hex. The receiver calculates the HMAC
+of the body with the secret again, and compares the two in constant
+time. The secret is the file `etc/local/audit-webhook-NAME.key`. MAST
+makes it, readable only by its owner, the first time that it sends. To
+choose the secret, put it in that file first. `mast audit webhooks`
+shows each URL and its secret; it needs the permission to change the
+configuration. The secret is never in a `.conf` file, so a support
+bundle does not have it. Back it up with the other key files.
+
+The scheduler of mastd sends the new events each minute, in their
+order. Each destination has a cursor: the last event that it got. If a
+destination does not answer, or answers with an error, MAST tries again
+after 30 seconds, then after twice as long each time, up to
+`[delivery] max_backoff_seconds` (one hour). No event is lost while a
+destination is down, unless the retention removes it first. A new
+destination gets every event that is kept, from the oldest.
+
+`mast audit destinations` and Admin → Audit show, for each destination,
+the last event that it got, how many events it must still get, and the
+last error. The Overview shows a notice when a destination failed.
+
+## For auditors
+
+An auditor does not need to be an admin. Put the user in the group
+`auditor`:
+
+    :::text
+    mast users add -u audrey -g auditor
+
+The group `auditor` has the permission sets `viewer` and `auditor`. An
+auditor can:
+
+* read, export and verify the audit trail (`mast/core/read-audit`,
+`show-audit`, `verify-audit`, `export-audit`);
+* read every job, its events and its result;
+* list the users, their tokens, the groups, the permission sets and the
+effective permissions of a user, the stored credentials (never their
+secrets), their uses, and the configuration;
+* read everything that a viewer reads.
+
+An auditor cannot change anything, and cannot see the secrets of the
+webhooks.
+
+A review of a period can start with these commands:
+
+    :::text
+    # Every change that was refused, and every failed login
+    mast audit list -s 30d -O denied
+    mast audit list -s 30d -a core.login -O failed
+    # Who changed the permissions
+    mast audit list -s 30d -a 'core.permission-set.*'
+    mast audit list -s 30d -a 'core.group.*'
+    # The chain, and an export for your records
+    mast audit verify
+    mast audit export -s 30d --out review.jsonl
+
 # Logs
 
 Each run of a MAST program writes its own log files, in the folder of
@@ -1993,8 +2191,9 @@ The web server also writes `var/log/flask.log`.
 
 Back up what is yours in the table of the MAST home:
 
-* `etc/local`, with `jobs.key` and `server.key`, and `credentials.key`
-(keep that copy apart from the copy of the database),
+* `etc/local`, with `jobs.key`, `server.key`, the secrets of the
+webhooks of the audit trail (`audit-webhook-NAME.key`), and
+`credentials.key` (keep that copy apart from the copy of the database),
 * `etc/crypto`,
 * `etc/crontab`, if you have one,
 * `var/jobs` (SQLite), or the PostgreSQL database with `jobs.key`,

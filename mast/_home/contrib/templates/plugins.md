@@ -265,6 +265,37 @@ says what it does:
   from the API and from a schedule. Its function is called by a worker,
   as the user that submitted it.
 
+# The audit trail
+
+The jobs of your commands are in the audit trail of MAST (`mast audit`)
+without a line of your own: a job that changes, and a job that a person
+submits, is recorded when it is submitted, cancelled and ended.
+
+A change that your plugin makes outside a job, on a page of its own or
+with an action, is yours to record, in the transaction of the change if
+it writes to the database:
+
+    :::python
+    from mast import audit
+    from mast.jobs import db
+
+    with db.session() as session:
+        widget.state = "reset"
+        audit.record("acme.widget.reset", "widget:" + name,
+                     session=session, reason=reason)
+
+* The action starts with the name of your plugin: `record()` refuses
+  one that does not start with `core.` or with the name of an installed
+  plugin. Use `PROVIDER.AREA.VERB`, in lower case.
+* The object is `KIND:NAME`. The outcome is `ok` (the default), `denied`
+  or `failed`.
+* Who and from where come from the context: the web request, the
+  command line or the job. Do not pass a principal unless you know
+  better.
+* The detail is JSON. A value whose name looks like a secret is
+  replaced, but do not give one: the trail is read by auditors and sent
+  to other systems.
+
 # Testing
 
 Put the tests in the package, in `tests/unit` (and `tests/integration`
