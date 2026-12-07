@@ -282,12 +282,19 @@ def _send_webhook(destination, events, timeout):
                         "this host): {!r}".format(url))
     key = secret(destination.options["webhook"])
     body = json.dumps({"events": events}, sort_keys=True).encode("utf-8")
+    # A redirect is a failure: requests would follow it as a GET,
+    # without the events, and past the check of the scheme
     response = requests.post(
-        url, data=body, timeout=timeout,
+        url, data=body, timeout=timeout, allow_redirects=False,
         verify=destination.options["ca_file"] or True,
         headers={"Content-Type": "application/json",
                  "X-MAST-Signature": sign(key, body),
                  "User-Agent": "MAST audit"})
+    if 300 <= response.status_code < 400:
+        raise SinkError("The webhook answered {} (a redirect to {}): give "
+                        "the final URL in audit.conf".format(
+                            response.status_code,
+                            response.headers.get("Location", "?")[:200]))
     if not 200 <= response.status_code < 300:
         raise SinkError("The webhook answered {} {}".format(
             response.status_code, (response.reason or "")[:100]))
@@ -333,6 +340,17 @@ def _release(name, **values):
                         .values(locked_until=None, **values))
 
 
+def _advance(name, **values):
+    """Store the progress of the destination `name`, and hold it for
+    longer."""
+    from sqlalchemy import update
+    from mast.audit.models import AuditSink
+    from mast.jobs import db
+    with db.session() as session:
+        session.execute(update(AuditSink).where(AuditSink.name == name)
+                        .values(locked_until=_now() + _HOLD, **values))
+
+
 def _events(after, batch):
     from sqlalchemy import select
     from mast import audit
@@ -360,11 +378,10 @@ def _send_to(destination, settings, now, budget):
                                        settings["timeout"])
             cursor = events[-1]["id"]
             sent += len(events)
-            _release(destination.name, last_id=cursor, sent_at=_now(),
+            # Move the cursor, and keep holding the destination: another
+            # worker must not send from an older cursor meanwhile
+            _advance(destination.name, last_id=cursor, sent_at=_now(),
                      failures=0, last_error=None, next_try_at=None)
-            # Hold it again for the next batch
-            if _claim(destination.name, _now()) is None:
-                return sent
             if len(events) < settings["batch"]:
                 break
     except Exception as exc:

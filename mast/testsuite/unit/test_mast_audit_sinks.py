@@ -42,6 +42,7 @@ class Webhook(object):
 
     def __init__(self, status=200):
         self.bodies, self.signatures, self.status = [], [], status
+        self.location, self.gets = None, 0
         receiver = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -50,6 +51,14 @@ class Webhook(object):
                 receiver.bodies.append(body)
                 receiver.signatures.append(self.headers["X-MAST-Signature"])
                 self.send_response(receiver.status)
+                if receiver.location:
+                    self.send_header("Location", receiver.location)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_GET(self):
+                receiver.gets += 1
+                self.send_response(200)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
 
@@ -208,6 +217,51 @@ class TestWebhook(SinkCase):
         self.assertEqual([e["object"] for e in self.hook.events()
                           if e["object"].startswith("user:")][-3:],
                          ["user:a", "user:b", "user:c"])
+
+    def test_a_redirect_is_a_failure(self):
+        self.hook.status, self.hook.location = 302, self.hook.url + "/moved"
+        self.assertEqual(sinks.deliver(), {"webhook.siem": 0})
+        state, = sinks.status()
+        self.assertEqual((state.failures, state.behind, state.last_id),
+                         (1, 3, 0))
+        self.assertIn("redirect", state.last_error)
+        self.assertEqual(self.hook.gets, 0)
+
+    def test_it_holds_the_destination_until_it_is_done(self):
+        # Another worker tries to take it each time this one stores its
+        # progress: it must not get it before the end, or it would send
+        # from an older cursor (a review found 1, 2, 3, 2, 3)
+        release, advance = sinks._release, getattr(sinks, "_advance", None)
+        taken = []
+
+        def other_worker():
+            taken.append(sinks._claim("webhook.siem",
+                                      datetime.now(timezone.utc)))
+            if taken[-1] is not None:
+                release("webhook.siem")
+
+        def releasing(name, **values):
+            release(name, **values)
+            other_worker()
+
+        def advancing(name, **values):
+            advance(name, **values)
+            other_worker()
+        patches = [mock.patch.object(sinks, "_release", releasing)]
+        if advance is not None:
+            patches.append(mock.patch.object(sinks, "_advance", advancing))
+        for patch in patches:
+            patch.start()
+        try:
+            self.assertEqual(sinks.deliver(), {"webhook.siem": 3})
+        finally:
+            for patch in patches:
+                patch.stop()
+        # Held after the first batch; free after the end
+        self.assertIsNone(taken[0])
+        self.assertIsNotNone(taken[-1])
+        self.assertEqual([e["id"] for e in self.hook.events()],
+                         sorted({e["id"] for e in self.hook.events()}))
 
     def test_plain_http_only_to_this_host(self):
         self.use("[webhook.far]\nurl = http://example.com/x\n")
