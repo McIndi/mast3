@@ -63,6 +63,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import delete, select
 
+from mast import audit
 from mast.jobs import db
 from mast.permissions.models import (
     GroupMember, GroupPermissionSet, PermissionSet, PluginGroup, UserGroup)
@@ -530,6 +531,9 @@ def add_set(name, rules=(), description="", principal="os:mast"):
                                updated_by=_who(principal), updated_at=_now())
         session.add(record)
         session.flush()
+        audit.record("core.permission-set.add", "permission-set:" + name,
+                     session=session, rules=_stored(checked),
+                     description=description or "")
         return _set_view(session, record)
 
 
@@ -544,10 +548,16 @@ def update_set(name, rules=None, description=None, principal="os:mast"):
     checked = None if rules is None else [check_rule(rule) for rule in rules]
     with db.session() as session:
         record = _set(session, name)
+        change = {}
         if checked is not None:
+            change.update(before=list(record.rules or ()),
+                          rules=_stored(checked))
             record.rules = _stored(checked)
         if description is not None:
+            change["description"] = description
             record.description = description
+        audit.record("core.permission-set.update", "permission-set:" + name,
+                     session=session, **change)
         record.updated_by = _who(principal)
         record.updated_at = _now()
         session.flush()
@@ -589,6 +599,8 @@ def remove_set(name):
     sync_plugin_groups()
     with db.session() as session:
         record = _set(session, name)
+        audit.record("core.permission-set.remove", "permission-set:" + name,
+                     session=session, rules=list(record.rules or ()))
         session.execute(delete(GroupPermissionSet).where(
             GroupPermissionSet.set_id == record.id))
         session.delete(record)
@@ -676,6 +688,8 @@ def add_group(name, description="", sets=()):
             session.add(GroupPermissionSet(
                 group_id=record.id, set_id=_set(session, set_name).id))
         session.flush()
+        audit.record("core.group.add", "group:" + name, session=session,
+                     sets=list(sets), description=description or "")
         return _group_view(session, record)
 
 
@@ -690,6 +704,8 @@ def update_group(name, description=None):
         record = _group(session, name)
         if description is not None:
             record.description = description
+        audit.record("core.group.update", "group:" + name, session=session,
+                     description=description)
         session.flush()
         return _group_view(session, record)
 
@@ -703,6 +719,7 @@ def remove_group(name):
     sync_plugin_groups()
     with db.session() as session:
         record = _group(session, name)
+        audit.record("core.group.remove", "group:" + name, session=session)
         for model in (GroupMember, GroupPermissionSet):
             session.execute(delete(model).where(
                 model.group_id == record.id))
@@ -745,6 +762,8 @@ def grant(group, set_name):
         if session.get(GroupPermissionSet, (record.id, found.id)) is None:
             session.add(GroupPermissionSet(group_id=record.id,
                                            set_id=found.id))
+            audit.record("core.group.grant", "group:" + group,
+                         session=session, set=set_name)
         session.flush()
         return _group_view(session, record)
 
@@ -759,9 +778,11 @@ def revoke(group, set_name):
     with db.session() as session:
         record = _group(session, group)
         found = _set(session, set_name)
-        session.execute(delete(GroupPermissionSet).where(
-            GroupPermissionSet.group_id == record.id,
-            GroupPermissionSet.set_id == found.id))
+        if session.execute(delete(GroupPermissionSet).where(
+                GroupPermissionSet.group_id == record.id,
+                GroupPermissionSet.set_id == found.id)).rowcount:
+            audit.record("core.group.revoke", "group:" + group,
+                         session=session, set=set_name)
         session.flush()
         return _group_view(session, record)
 
@@ -778,6 +799,8 @@ def add_member(group, user):
         user_id = _user_id(session, user)
         if session.get(GroupMember, (record.id, user_id)) is None:
             session.add(GroupMember(group_id=record.id, user_id=user_id))
+            audit.record("core.group.add-member", "group:" + group,
+                         session=session, user=user)
         session.flush()
         return _group_view(session, record)
 
@@ -792,9 +815,11 @@ def remove_member(group, user):
     with db.session() as session:
         record = _group(session, group)
         user_id = _user_id(session, user)
-        session.execute(delete(GroupMember).where(
-            GroupMember.group_id == record.id,
-            GroupMember.user_id == user_id))
+        if session.execute(delete(GroupMember).where(
+                GroupMember.group_id == record.id,
+                GroupMember.user_id == user_id)).rowcount:
+            audit.record("core.group.remove-member", "group:" + group,
+                         session=session, user=user)
         session.flush()
         return _group_view(session, record)
 
@@ -868,6 +893,10 @@ def sync_plugin_groups():
                     record.rules = _stored(rules)
                     record.description = group.description
                     record.updated_at = _now()
+                    audit.record("core.permission-set.update",
+                                 "permission-set:" + name, session=session,
+                                 principal="mast", plugin=provider,
+                                 rules=_stored(rules))
                 continue
             session.add(PluginGroup(name=name, provider=provider,
                                     made_at=_now()))
@@ -887,6 +916,9 @@ def sync_plugin_groups():
             session.flush()
             session.add(GroupPermissionSet(group_id=new.id,
                                            set_id=record.id))
+            audit.record("core.group.add", "group:" + name, session=session,
+                         principal="mast", plugin=provider, sets=[name],
+                         rules=_stored(rules))
             made.append(name)
     _synced[db.engine()] = key
     return made

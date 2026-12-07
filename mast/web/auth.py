@@ -34,6 +34,7 @@ from urllib.parse import quote, urlsplit
 
 import flask
 
+from mast import audit
 from mast.auth import passwords, users
 from mast.jobs.auth import Principal
 from mast.logging import make_logger
@@ -273,6 +274,7 @@ def logout():
     """
     user = flask.g.mast_user
     users.new_epoch(user.id)
+    audit.record("core.logout", "user:" + user.name, principal=user.name)
     flask.session.clear()
     _log().info("Logout of {} from {}".format(user.name, _client()))
     return flask.redirect(LOGIN_PATH)

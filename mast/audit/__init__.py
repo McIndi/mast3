@@ -107,6 +107,34 @@ class Actor(object):
 _actor = contextvars.ContextVar("mast_audit_actor", default=Actor())
 
 
+# Whether the principal of the actor is being found now (settle)
+_settling = contextvars.ContextVar("mast_audit_settling", default=False)
+
+
+def settle():
+    """
+    _function_: `mast.audit.settle()`
+
+    Find the principal of the actor of the context now, if it is found
+    only when needed, and keep it. `mast.jobs.db.session` calls it before
+    a transaction that writes: finding the user of the command line may
+    write (the last use of a token), and on SQLite it would wait for the
+    lock of the transaction that records the event. A failure is not
+    kept: a later event (after `mast login`) tries again.
+    """
+    current = _actor.get()
+    if current.principal or current.resolve is None or _settling.get():
+        return
+    token = _settling.set(True)
+    try:
+        name = _name(current.resolve())
+    except Exception:
+        return
+    finally:
+        _settling.reset(token)
+    _actor.set(replace(current, principal=name, resolve=None))
+
+
 def actor():
     """
     _function_: `mast.audit.actor()`
@@ -301,6 +329,7 @@ def record(action, object, outcome=OK, *, session=None, principal=None,
     """
     from mast.audit.models import AuditEvent
     _check(action, outcome)
+    settle()
     who = actor()
     clean = _clean(dict(detail))
     if who.job and "job" not in clean:
