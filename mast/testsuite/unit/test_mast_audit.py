@@ -411,7 +411,7 @@ class TestTheJobRunner(AuditCase):
         jobs.run_next("w1")
         self.assertEqual(jobs.get(job_id).status, jobs.SUCCEEDED,
                          jobs.get(job_id).error)
-        event, = events()
+        event, = [e for e in events() if e.action == "core.target.add"]
         self.assertEqual((event.principal, event.source, event.detail),
                          ("bob", "worker", {"job": job_id}))
 

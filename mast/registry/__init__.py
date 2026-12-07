@@ -45,7 +45,7 @@ from datetime import datetime, timezone
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import delete, func, select
 
-from mast import plugins
+from mast import audit, plugins
 from mast.jobs import db
 from mast.registry.models import (
     FleetMember, FleetRecord, TargetExtension, TargetRecord, TrustRecord)
@@ -227,6 +227,10 @@ class Fleet(BaseModel):
     description: str = ""
     production: bool = False
     members: list[str] = []
+
+
+def _event(session, action, object, **detail):
+    audit.record("core." + action, object, session=session, **detail)
 
 
 def _now():
@@ -529,6 +533,9 @@ def add(name, kind, address=None, attributes=None, notes="",
         session.flush()
         _add_trust(session, record, kind, "")
         session.flush()
+        _event(session, "target.add", "target:" + name, kind=kind,
+               address=address, attributes=values,
+               credential_types=credential_types)
         return _view(session, record)
 
 
@@ -581,6 +588,11 @@ def update(name, address=None, attributes=None, notes=None,
                 changed_config = True
         if notes is not None:
             record.notes = notes
+        _event(session, "target.update", "target:" + record.name,
+               address=address, attributes=attributes,
+               notes_changed=notes is not None,
+               credential_types=None if credential_types is _ALL
+               else credential_types)
         if changed_config:
             _touch(record)
         else:
@@ -602,6 +614,7 @@ def rename(name, new_name):
         if new_name != name and (_target(session, new_name)
                                  or _fleet(session, new_name)):
             raise NameTaken("The name {} is taken.".format(new_name))
+        _event(session, "target.rename", "target:" + new_name, before=name)
         record.name = new_name
         _touch(record)
         session.flush()
@@ -651,6 +664,8 @@ def extend(name, kind, entry="", attributes=None):
         session.flush()
         scope = kind if not entry else "{}:{}".format(kind, entry)
         _add_trust(session, record, kind, scope)
+        _event(session, "target.extend", "target:" + name, kind=kind,
+               entry=entry, attributes=values)
         _touch(record)
         session.flush()
         return _view(session, record)
@@ -686,6 +701,8 @@ def update_extension(name, kind, entry="", attributes=None):
             _ask_review(session, record, scope, changed, "the port changed")
         row.attributes = after
         row.schema_version = plugins.schema_version(kind)
+        _event(session, "target.update-extension", "target:" + name,
+               kind=kind, entry=entry, attributes=attributes)
         _touch(record)
         session.flush()
         return _view(session, record)
@@ -705,6 +722,8 @@ def unextend(name, kind, entry=""):
         session.execute(delete(TrustRecord).where(
             TrustRecord.target_id == record.id, TrustRecord.scope == scope))
         session.delete(row)
+        _event(session, "target.unextend", "target:" + name, kind=kind,
+               entry=entry)
         session.flush()
         target = _view(session, record)
         for fleet in session.scalars(
@@ -751,6 +770,9 @@ def set_trust(name, endpoint, mode=None, ca_bundle=None, scope=""):
             if ca_bundle:
                 _check_ca_bundle(ca_bundle)
             row.ca_bundle = ca_bundle or None
+        _event(session, "target.trust", "target:" + name, endpoint=endpoint,
+               scope=scope, mode=mode, ca_bundle=None if ca_bundle is None
+               else ("set" if ca_bundle else "system"))
         _touch(record)
         session.flush()
         return _view(session, record)
@@ -783,6 +805,8 @@ def pin(name, endpoint, value, principal, scope=""):
         row.pinned_at = _now()
         row.pinned_by = principal
         row.mismatch = row.mismatch_at = row.review = None
+        _event(session, "target.pin", "target:" + name, endpoint=endpoint,
+               scope=scope, pin=row.pin[:100])
         _touch(record)
         session.flush()
         return _view(session, record)
@@ -801,6 +825,8 @@ def unpin(name, endpoint, scope=""):
         row.pin = row.pinned_at = row.pinned_by = None
         row.mismatch = row.mismatch_at = row.review = None
         row.mode = "ca" if found.protocol == "tls" else "none"
+        _event(session, "target.unpin", "target:" + name, endpoint=endpoint,
+               scope=scope)
         _touch(record)
         session.flush()
         return _view(session, record)
@@ -823,6 +849,8 @@ def review(name, endpoint, principal, scope=""):
         row.review = None
         row.pinned_at = _now()
         row.pinned_by = principal
+        _event(session, "target.review", "target:" + name, endpoint=endpoint,
+               scope=scope)
         _touch(record)
         session.flush()
         return _view(session, record)
@@ -846,6 +874,11 @@ def flag_mismatch(name, endpoint, got, scope=""):
             TrustRecord.endpoint == endpoint)).first()
         if row is None:
             return
+        if row.mismatch != str(got)[:100]:
+            # Once for each new identity, not at each connection
+            audit.record("core.target.trust-mismatch", "target:" + name,
+                         audit.FAILED, session=session, principal="mast",
+                         endpoint=endpoint, scope=scope, got=str(got)[:100])
         row.mismatch = str(got)[:100]
         row.mismatch_at = _now()
 
@@ -859,6 +892,8 @@ def remove(name):
     """
     with db.session() as session:
         record = _require(session, name)
+        _event(session, "target.remove", "target:" + name, kind=record.kind,
+               address=record.address)
         for model in (FleetMember, TrustRecord, TargetExtension):
             session.execute(delete(model).where(
                 model.target_id == record.id))
@@ -1065,6 +1100,8 @@ def fleet_add(name, kind, description="", production=False, members=()):
         session.flush()
         _set_members(session, record, members)
         session.flush()
+        _event(session, "fleet.add", "fleet:" + name, kind=kind,
+               production=bool(production), members=list(members))
         return _fleet_view(session, record)
 
 
@@ -1082,6 +1119,8 @@ def fleet_update(name, description=None, production=None):
             record.description = description
         if production is not None:
             record.production = bool(production)
+        _event(session, "fleet.update", "fleet:" + name,
+               description=description, production=production)
         session.flush()
         return _fleet_view(session, record)
 
@@ -1095,8 +1134,11 @@ def fleet_set_members(name, members):
     """
     with db.session() as session:
         record = _require_fleet(session, name)
+        before = _fleet_view(session, record).members
         _set_members(session, record, members)
         session.flush()
+        _event(session, "fleet.set-members", "fleet:" + name,
+               before=list(before), members=list(members))
         return _fleet_view(session, record)
 
 
@@ -1108,6 +1150,7 @@ def fleet_remove(name):
     """
     with db.session() as session:
         record = _require_fleet(session, name)
+        _event(session, "fleet.remove", "fleet:" + name, kind=record.kind)
         session.execute(delete(FleetMember).where(
             FleetMember.fleet_id == record.id))
         session.delete(record)

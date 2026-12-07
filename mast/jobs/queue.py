@@ -53,11 +53,13 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import and_, delete, false, func, or_, select, true, update
 from sqlalchemy.orm import aliased
 
+from mast import audit
 from mast.jobs import config, db, registry, secrets
 from mast.jobs.auth import (
     SYSTEM, Denied, authorize, command_path, job_principal, job_reader)
 from mast.jobs.models import (
-    CANCELLED, FINISHED, LOST, QUEUED, RUNNING, SCHEDULED, Job, JobEvent,
+    CANCELLED, FINISHED, LOST, QUEUED, RUNNING, SCHEDULED, SUCCEEDED, Job,
+    JobEvent,
     JobResult, JobTarget, Worker)
 
 __all__ = [
@@ -465,6 +467,13 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
                 target_id=None if target is None else target.id,
                 revision=None if target is None else target.revision))
         _event(session, job_id, "state", QUEUED, now)
+        job = session.get(Job, job_id)
+        if _audited(job.effect, job.submitted_by, principal.system):
+            _job_event(session, job, "submit",
+                       principal=None if principal == SYSTEM else principal,
+                       targets=[name for name, _ in locked],
+                       params=secrets.scrub(job.params), effect=job.effect,
+                       run_as=job.run_as)
     return job_id
 
 
@@ -759,6 +768,32 @@ def result(job_id, principal=SYSTEM):
         return None if row is None else ResultInfo.model_validate(row)
 
 
+def _audited(effect, submitted_by, system):
+    """Whether the audit trail records a job (A3 of
+    docs/design/mast-4.1.md): every job that changes, and every job that
+    a person or a token submits. A job of a schedule or of MAST that
+    only reads (a poll of the status) is not."""
+    return effect == "change" or not (
+        system or submitted_by == SYSTEM.name
+        or submitted_by.startswith("schedule:"))
+
+
+def _job_event(session, job, action, outcome=audit.OK, **detail):
+    source = "scheduler" if job.schedule_id is not None or \
+        job.submitted_by.startswith("schedule:") else None
+    with audit.acting(source=source) if source else _nothing():
+        audit.record("core.job." + action, "job:" + job.id, outcome,
+                     session=session, command=job.command, **detail)
+
+
+class _nothing(object):
+    def __enter__(self):
+        return None
+
+    def __exit__(self, *exc):
+        return False
+
+
 def cancel(job_id, principal=SYSTEM):
     """
     _function_: `mast.jobs.queue.cancel(job_id, principal=SYSTEM)`
@@ -782,6 +817,7 @@ def cancel(job_id, principal=SYSTEM):
             .where(Job.id == job_id, Job.status == QUEUED)
             .values(status=CANCELLED, finished_at=now, cancel_requested=True,
                     params=secrets.scrub(job.params))).rowcount
+        requested = 0
         if cancelled:
             _event(session, job_id, "state", CANCELLED, now)
         else:
@@ -793,6 +829,11 @@ def cancel(job_id, principal=SYSTEM):
                 .values(cancel_requested=True)).rowcount
             if requested:
                 _event(session, job_id, "state", "cancel requested", now)
+        if (cancelled or requested) and _audited(
+                job.effect, job.submitted_by, False):
+            _job_event(session, job, "cancel",
+                       principal=None if principal == SYSTEM else principal,
+                       running=bool(requested))
     return get(job_id)
 
 
@@ -814,6 +855,11 @@ def _reap(session, now):
                           "before the job started.")).rowcount
         if done:
             _event(session, job.id, "state", CANCELLED, now)
+            if _audited(job.effect, job.submitted_by, False):
+                _job_event(session, job, "end", audit.FAILED,
+                           principal=job.submitted_by, status=CANCELLED,
+                           error="The program that submitted the job "
+                                 "stopped before the job started.")
     expired = session.scalars(
         select(Job).where(
             Job.status == RUNNING, Job.lease_expires_at < now)).all()
@@ -830,6 +876,11 @@ def _reap(session, now):
                           "of it was done.".format(job.worker_id))).rowcount
         if done:
             _event(session, job.id, "state", LOST, now)
+            if _audited(job.effect, job.submitted_by, False):
+                _job_event(session, job, "end", audit.FAILED,
+                           principal=job.submitted_by, status=LOST,
+                           error="The worker {} stopped responding.".format(
+                               job.worker_id))
             lost.append(job.id)
     return lost
 
@@ -1149,6 +1200,11 @@ def finish(job_id, worker_id, status, text="", html="", history="",
             job_id=job_id, text=text, html=html, history=history,
             data=data))
         _event(session, job_id, "state", status, now)
+        if _audited(job.effect, job.submitted_by, False):
+            _job_event(session, job, "end",
+                       audit.OK if status == SUCCEEDED else audit.FAILED,
+                       principal=job.submitted_by, status=status,
+                       error=error)
     return True
 
 
@@ -1171,6 +1227,10 @@ def abandon(job_id, worker_id, reason):
                     error=reason, params=secrets.scrub(job.params))).rowcount
         if abandoned:
             _event(session, job_id, "state", LOST, now)
+            if _audited(job.effect, job.submitted_by, False):
+                _job_event(session, job, "end", audit.FAILED,
+                           principal=job.submitted_by, status=LOST,
+                           error=reason)
         return bool(abandoned)
 
 

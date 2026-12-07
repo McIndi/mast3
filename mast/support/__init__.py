@@ -483,7 +483,23 @@ def build(target, days=DAYS, logs=True, by=None):
         }
         archive.writestr("manifest.json", json.dumps(
             manifest, indent=2, sort_keys=True, default=str) + "\n")
+    _record(by, days, logs, manifest)
     return manifest
+
+
+def _record(by, days, logs, manifest):
+    """Record the bundle in the audit trail. A bundle is made also when
+    the database cannot be used: then the log says so."""
+    try:
+        from mast import audit
+        audit.record("core.support.export", "support:bundle",
+                     principal=by or None, days=days, logs=bool(logs),
+                     parts=len(manifest["contents"]),
+                     problems=len(manifest["problems"]))
+    except Exception:
+        from mast.logging import make_logger
+        make_logger("mast.audit").warning(
+            "The support bundle was not recorded in the audit trail")
 
 
 def write(path=None, days=DAYS, logs=True, by=None):
