@@ -101,12 +101,9 @@ class Actor(object):
     def name(self):
         if self.principal:
             return self.principal
-        if self.resolve is not None:
-            try:
-                return _name(self.resolve())
-            except Exception:
-                return "unknown"
-        return "mast"
+        # `settle` finds it, never this: the caller may hold the lock of
+        # a transaction
+        return "mast" if self.resolve is None else "unknown"
 
 
 _actor = contextvars.ContextVar("mast_audit_actor", default=Actor())
@@ -337,7 +334,11 @@ def record(action, object, outcome=OK, *, session=None, principal=None,
     """
     from mast.audit.models import AuditEvent
     _check(action, outcome)
-    settle()
+    if session is None:
+        settle()
+    # With a session, mast.jobs.db.session tried before its transaction.
+    # To try again here (a saved token that this home does not know)
+    # would wait for the lock of that same transaction, for each event
     who = actor()
     clean = _clean(dict(detail))
     if who.job and "job" not in clean:

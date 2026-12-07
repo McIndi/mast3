@@ -118,6 +118,24 @@ class TestRecord(AuditCase):
         self.assertEqual([e.principal for e in events()], ["carol", "carol"])
         self.assertEqual(asked, [1])
 
+    def test_a_user_that_is_not_found_does_not_wait_for_the_lock(self):
+        # A saved token of a home that was made again: to look it up
+        # writes, and fails. mast users add-first-admin waited 30 seconds
+        # for each of its events
+        from sqlalchemy import text
+
+        def resolve():
+            with db.session() as session:
+                session.execute(text("SELECT 1"))
+                raise RuntimeError("The token is not known.")
+        started = time.monotonic()
+        with audit.acting(source="cli", resolve=resolve):
+            with db.session() as session:
+                session.execute(text("SELECT 1"))
+                audit.record("core.user.add", "user:x", session=session)
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(events()[0].principal, "unknown")
+
     def test_a_failure_to_find_the_user_is_not_kept(self):
         answers = [RuntimeError("no token"), Principal("dora")]
 
