@@ -571,6 +571,19 @@ class TestRetention(RetentionCase):
             self.prune()
         self.assertFalse(os.path.exists(directory))
 
+    def test_the_backups_of_a_job_stay(self):
+        from mast.web.catalog import backup_dir
+        full, empty = (os.path.join(self.home, backup_dir(self.job(100)))
+                       for _ in range(2))
+        with mock.patch.object(retention, "MAST_HOME", self.home):
+            for directory in (full, empty):
+                os.makedirs(directory)
+            open(os.path.join(full, "dp1.zip"), "w").close()
+            self.prune()
+        self.assertEqual(self.ids(), set())
+        self.assertEqual(os.listdir(full), ["dp1.zip"])
+        self.assertFalse(os.path.exists(empty))
+
     def test_uses_and_audit_events(self):
         old = self.now - timedelta(days=401)
         store._open("ro", "dp1", "job1", "olga")

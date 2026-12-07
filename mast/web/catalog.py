@@ -40,6 +40,10 @@ OUT_FILE = "out_file"
 # Where the files that a job of the web UI writes are kept, relative
 # to MAST_HOME
 JOBS_DIR = os.path.join("tmp", "web", "jobs")
+# Where the commands put their backups by default, which MAST never
+# empties, and the folder in it for those of the jobs of the web UI
+BACKUPS_DIR = os.path.join("var", "backups")
+JOB_BACKUPS_DIR = os.path.join(BACKUPS_DIR, "jobs")
 
 
 class CommandNotFound(LookupError):
@@ -165,19 +169,40 @@ def job_dir(job_id):
     return os.path.join(JOBS_DIR, job_id)
 
 
+def backup_dir(job_id):
+    """
+    _function_: `mast.web.catalog.backup_dir(job_id)`
+
+    Return the directory (relative to MAST_HOME) for the backups that a
+    job of the web UI takes. It stays when the job is deleted.
+    """
+    return os.path.join(JOB_BACKUPS_DIR, job_id)
+
+
+def _takes_backups(spec):
+    """True if the default of an `out_dir` option is `var/backups`, or a
+    folder in it: the command writes what somebody may have to put
+    back."""
+    path = os.path.normpath(str(spec.default or ""))
+    return path == BACKUPS_DIR or path.startswith(BACKUPS_DIR + os.sep)
+
+
 def out_paths(command, job_id):
     """
     _function_: `mast.web.catalog.out_paths(command, job_id)`
 
     Return `{name: path}` for the `out_dir` and `out_file` options of
-    `command`: a directory or a file under `job_dir(job_id)`. The web
-    UI chooses these paths, never the browser, so that a job writes
+    `command`: a directory or a file under `job_dir(job_id)`, which goes
+    when the job does, or `backup_dir(job_id)`, which stays, for a
+    command whose `out_dir` is in `var/backups` by default. The web UI
+    chooses these paths, never the browser, so that a job writes
     only there and the download offers only that.
     """
     paths = {}
     for spec in cli_params.options(command.model):
         if spec.widget == OUT_DIR:
-            paths[spec.name] = os.path.join(job_dir(job_id), "out")
+            paths[spec.name] = backup_dir(job_id) if _takes_backups(spec) \
+                else os.path.join(job_dir(job_id), "out")
         elif spec.widget == OUT_FILE:
             extension = os.path.splitext(str(spec.default or ""))[1]
             paths[spec.name] = os.path.join(

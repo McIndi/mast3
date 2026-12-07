@@ -961,14 +961,15 @@ def _within(path, directory):
 
 def _files(info):
     """The downloads of a finished job: `out.zip` for its `out_dir`,
-    and its `out_file`, if they are there. Only paths in the directory
-    of the job are offered."""
+    and its `out_file`, if they are there. Only paths in the directories
+    of the job (`catalog.job_dir`, `catalog.backup_dir`) are offered."""
     if not info.finished:
         return []
-    directory = catalog.job_dir(info.id)
+    directories = (catalog.job_dir(info.id), catalog.backup_dir(info.id))
     found = []
     for name, value in info.params.items():
-        if not isinstance(value, str) or not _within(value, directory):
+        if not isinstance(value, str) or not any(
+                _within(value, directory) for directory in directories):
             continue
         if os.path.isdir(value) and any(
                 files for _, _, files in os.walk(value)):
