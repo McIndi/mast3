@@ -8,6 +8,7 @@
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
 """The tests of the audit trail (`mast.audit`)."""
 import threading
+import time
 import json
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -91,6 +92,44 @@ class TestRecord(AuditCase):
             audit.record("core.user.add", "user:x")
         self.assertEqual(asked, [1])
         self.assertEqual(events()[0].principal, "carol")
+
+    def test_finding_the_user_writes_before_the_lock(self):
+        # The command line finds its user with its token, which writes
+        # (its last use). Inside the transaction of an event, on SQLite,
+        # that waited for the lock of the transaction itself (mast logout
+        # took 30 seconds and recorded "unknown")
+        from sqlalchemy import text
+        asked = []
+
+        def resolve():
+            asked.append(1)
+            with db.session() as session:
+                session.execute(text("SELECT 1"))
+            return Principal("carol")
+        started = time.monotonic()
+        with audit.acting(source="cli", resolve=resolve):
+            for name in ("x", "y"):
+                with db.session() as session:
+                    # The change, then its event
+                    session.execute(text("SELECT 1"))
+                    audit.record("core.user.add", "user:" + name,
+                                 session=session)
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual([e.principal for e in events()], ["carol", "carol"])
+        self.assertEqual(asked, [1])
+
+    def test_a_failure_to_find_the_user_is_not_kept(self):
+        answers = [RuntimeError("no token"), Principal("dora")]
+
+        def resolve():
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        with audit.acting(source="cli", resolve=resolve):
+            audit.settle()
+            audit.record("core.user.add", "user:x")
+        self.assertEqual(events()[0].principal, "dora")
 
     def test_a_principal_that_cannot_be_found_is_unknown(self):
         def resolve():
