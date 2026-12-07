@@ -48,7 +48,8 @@ open MAST to plugins written by others.
     offers only what you may run.
     * Commands whose result is a download report a failure in their exit
     status.
-2. **An audit trail of the service** (needs step 1)
+2. **An audit trail of the service, and tools to write a plugin**
+(4.1; needs step 1)
     * MAST records logins, failed logins, locks and unlocks, API
     tokens, and the changes to users, groups and permissions, next to
     the jobs and the uses of stored credentials that it records today.
@@ -57,6 +58,13 @@ open MAST to plugins written by others.
     * The events as they happen, to syslog (RFC 5424, over UDP, TCP or
     TLS) and to webhooks (HTTPS, signed, retried when the receiver
     cannot be reached).
+    * A group `auditor` that reads, exports and checks the audit trail
+    without being an admin.
+    * Tools to write a plugin: `mast plugins new` makes one that passes
+    its tests at once, `mast plugins check` checks one as its CI would,
+    `mast.testing` is a test harness, and a list of the modules of core
+    that a plugin may use. Plugin API 1 stays for all of 4.x: a plugin
+    made for 4.0 loads on every 4.x release.
 3. **Single sign-on with OpenID Connect** (needs step 2)
     * Log in to the web GUI with your identity provider (for example
     Microsoft Entra ID, Okta or Keycloak). The groups of the provider
@@ -77,10 +85,6 @@ open MAST to plugins written by others.
     * The keys of the credential store in HashiCorp Vault (a `vault`
     key provider), then appliance credentials kept in Vault and read
     just before a command runs.
-    * Tools to write a plugin (`mast plugins new`, a test harness, and
-    the list of the core modules that a plugin may use), as a public
-    preview. Plugin API 1 stays for all of 4.x: a plugin made for 4.0
-    loads on every 4.x release.
     * Sharing a fleet or a target with a group in one step: to view it,
     to operate it, or to manage it.
     * Single sign-on with SAML 2.0, for identity providers that speak
