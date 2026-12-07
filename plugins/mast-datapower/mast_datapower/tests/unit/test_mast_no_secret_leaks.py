@@ -391,12 +391,16 @@ class TestNoSecretLeaks(WebCase):
 
     def _values(self, rule, job_ids):
         """The values to try for each argument of a GET route."""
+        from mast import audit
         values = {
             "job_id": job_ids,
             # The Terminal page: the session is closed by now, and its
             # answers while it was open are in self.answers
             "session_id": [getattr(self, "terminal_id", "none")],
             "number": [1, 3],
+            # Each event of the audit trail: none may hold the password
+            "event_id": [event.id for event in audit.find(limit=10000)]
+            or [1],
             "command_id": ["datapower.list-domains", "credtest.look"],
             "filename": None,  # static files: not searched
             # Autocomplete: every source, each about the leaky targets
@@ -410,6 +414,9 @@ class TestNoSecretLeaks(WebCase):
             return values
         if rule.startswith("/api/v1/credentials/"):
             values["name"] = ["leaky"]
+        elif rule.startswith("/docs/"):
+            from mast import docs
+            values["name"] = list(docs.DOCUMENTS)
         elif rule.startswith("/api/v1/permission-sets/"):
             values["name"] = ["admin", "viewer"]
         elif rule.startswith("/api/v1/groups/"):

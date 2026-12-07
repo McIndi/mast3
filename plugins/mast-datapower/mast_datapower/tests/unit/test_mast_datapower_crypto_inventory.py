@@ -31,7 +31,7 @@ from mast.crypto.models import (
 from mast.jobs import db
 from mast_datapower.tests.integration.crypto_lab import (
     ALIAS_PASSWORD, PLAINTEXT_PASSWORD)
-from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
+from mast.testing import PluginCase, PostgresMixin
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "crypto"
 DOMAIN = "cryptolab"
@@ -110,7 +110,7 @@ class FakeAppliance(object):
         return Response(data("filestore-{}.xml".format(location.rstrip(":"))))
 
 
-class TestParsing(SqliteCase):
+class TestParsing(PluginCase):
 
     def test_objects_without_secrets(self):
         found = inventory.objects_of(data("config-running.xml"))
@@ -286,7 +286,7 @@ class TestParsing(SqliteCase):
                          ("etc/v7000-xi52.xml", EXPORT))
 
 
-class InventoryCase(SqliteCase):
+class InventoryCase(PluginCase):
 
     def setUp(self):
         super().setUp()

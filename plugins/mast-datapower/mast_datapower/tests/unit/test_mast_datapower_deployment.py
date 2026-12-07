@@ -16,12 +16,12 @@ import os
 import tempfile
 import unittest
 
-from mast.testsuite.unit.registry_helpers import register
 from xml.etree import ElementTree as etree
 
 from unittest import mock
 
 import mast_datapower.deployment as deployment
+from mast.testing import PluginCase
 from mast.cli import Text, captured
 from mast_datapower.deployment.deployment import cli
 from mast_datapower.plugin_utils.results import Report, SeeDownload
@@ -85,9 +85,10 @@ class FakeEnvironment(object):
     perform_async_action = perform_action
 
 
-class TestDeploymentCommands(unittest.TestCase):
+class TestDeploymentCommands(PluginCase):
 
     def setUp(self):
+        super().setUp()
         patch = mock.patch(
             "mast_datapower.plugin_utils.params.Environment", FakeEnvironment)
         patch.start()
@@ -138,15 +139,11 @@ class TestDeploymentCommands(unittest.TestCase):
                 return_value=results["normal"]) as normal, \
              mock.patch(
                 "mast_datapower.backups.set_checkpoint",
-                return_value=results["checkpoint"]) as checkpoint, \
-             mock.patch(
-                "mast_datapower.deployment.deployment.system_call",
-                return_value=(b"out", None)) as system_call:
+                return_value=results["checkpoint"]) as checkpoint:
             result, messages = self.call(
                 deployment.predeploy, credentials=["user:pass"], Domain="d",
                 comment="c", do_secure_backup=True, CryptoCertificate="cert",
-                backup_all=False, predeploy_command="git pull",
-                out_dir=self.out_dir)
+                backup_all=False, out_dir=self.out_dir)
 
         self.assertEqual("cert", secure.call_args[1]["CryptoCertificate"])
         self.assertTrue(secure.call_args[1]["remove"])
@@ -155,13 +152,10 @@ class TestDeploymentCommands(unittest.TestCase):
         self.assertEqual("c", checkpoint.call_args[1]["comment"])
         for call in (secure, normal, checkpoint):
             self.assertNotIn("web", call.call_args[1])
-        system_call.assert_called_once_with(command="git pull", shell=False)
 
         self.assertEqual(
-            ["secure text", "normal text", "checkpoint text"], messages[:3])
-        self.assertIn("Finished running pre-deploy command", messages[3])
+            ["secure text", "normal text", "checkpoint text"], messages)
         self.assertIn("<pre>normal text</pre>", result.html())
-        self.assertIn("predeploy command", result.html())
         self.assertEqual(
             "secure history;normal history;checkpoint history;",
             result.history)
@@ -176,7 +170,8 @@ class TestDeploymentCommands(unittest.TestCase):
         self.assertIn("CryptoCertificate must be specified", err.getvalue())
 
     def test_command_line(self):
-        register("dp1", "dp2")
+        self.register_target("dp1", "datapower")
+        self.register_target("dp2", "datapower")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cli.run(["get-file", "-a", "dp1", "-c", "user:pass", "-n",
@@ -275,30 +270,36 @@ class TestDeploymentCommands(unittest.TestCase):
         calls = self.patch_steps(
             self.SYSTEM + "unquiesce_appliance",
             self.SYSTEM + "unquiesce_domain", self.SYSTEM + "save_config")
-        with mock.patch(
-                "mast_datapower.deployment.deployment.system_call",
-                return_value=(b"done", None)) as system_call:
-            result, messages = self.call(
-                deployment.postdeploy, Domain="app",
-                unquiesce_appliance=True, postdeploy_command="git push")
+        result, messages = self.call(
+            deployment.postdeploy, Domain="app", unquiesce_appliance=True)
         one = dict(self.ONE, timeout=120)
         self.assertEqual(
             [("unquiesce_appliance", one),
              ("unquiesce_domain", dict(one, Domain="app")),
              ("save_config", dict(one, Domain="app"))], calls)
-        system_call.assert_called_once_with(command="git push")
         html = result.html()
         self.assertIn("did save_config", html)
-        self.assertIn("git push", html)
         self.assertIn("Finished saving the configuration", messages)
 
         del calls[:]
-        with mock.patch(
-                "mast_datapower.deployment.deployment.system_call") as system_call:
-            self.call(deployment.postdeploy, Domain="app",
-                      unquiesce_domain=False, save_config=False)
+        self.call(deployment.postdeploy, Domain="app",
+                  unquiesce_domain=False, save_config=False)
         self.assertEqual([], calls)
-        system_call.assert_not_called()
+
+    def test_no_command_runs_a_program_on_the_server(self):
+        # A schedule stored before 4.1 has the removed options. Unused,
+        # they are ignored; set, they are refused
+        for name, option in (("predeploy", "predeploy_command"),
+                             ("postdeploy", "postdeploy_command")):
+            model = cli.commands[name].model
+            given = {"appliances": ["dp1"], "Domain": "app"}
+            for unused in (None, ""):
+                found = model(**given, **{option: unused}, allow_shell=False)
+                self.assertNotIn(option, found.model_dump())
+            for field, value in ((option, "id"), ("allow_shell", True)):
+                with self.subTest(command=name, field=field), \
+                        self.assertRaisesRegex(ValueError, field):
+                    model(**given, **{field: value})
 
     def test_no_command_takes_a_web_parameter(self):
         self.assertEqual(5, len(cli.commands))

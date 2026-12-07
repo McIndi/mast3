@@ -28,8 +28,8 @@ CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
     SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
-    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor)
-from mast_datapower.views import ACTIONS, VIEWS
+    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor, Action,
+    View)
 
 __all__ = ["manifest", "DATAPOWER", "GROUPS", "MONITOR", "READ_COMMANDS"]
 
@@ -123,6 +123,166 @@ MONITOR = Monitor(
            "appliance_time"),
     # The domains and the objects down: its views (mast_datapower.views)
     )
+
+# The views of the plugin in the web UI: their functions are in
+# mast_datapower.views, loaded only when a page shows one
+_HERE = "mast_datapower.views:"
+_KINDS = ("datapower",)
+_STATUS = "r:mast/core/read-status"
+_CRYPTO = "r:mast/core/crypto-inventory"
+_COLLECT = Action("datapower.collect-index", "Collect the index")
+_DOMAIN = {"Domain": "{domain}"}
+
+VIEWS = (
+    View("summary", "Summary", _KINDS, _HERE + "summary", _STATUS,
+         # The common tasks of an appliance
+         actions=(Action("datapower.save", "Save the configuration"),
+                  Action("datapower.normal-backup", "Back up"),
+                  Action("datapower.set-checkpoint", "Set a checkpoint"),
+                  Action("datapower.list-checkpoints", "Checkpoints"),
+                  Action("datapower.get-status", "Read a status provider"),
+                  Action("datapower.list-objects", "List objects"),
+                  Action("datapower.object-audit", "Audit the objects"),
+                  Action("datapower.cert-audit", "Audit the certificates"),
+                  Action("datapower.fetch-logs", "Fetch the logs"),
+                  Action("datapower.generate-error-report",
+                         "Generate an error report"),
+                  Action("datapower.quiesce-appliance", "Quiesce"),
+                  Action("datapower.unquiesce-appliance", "Unquiesce"),
+                  Action("datapower.reboot-appliance", "Reboot"),
+                  Action("datapower.enable-statistics", "Enable statistics",
+                         values={"save_config": True}, row=True,
+                         when={"statistics": ("disabled",)}),
+                  Action("datapower.disable-statistics",
+                         "Disable statistics", row=True,
+                         when={"statistics": ("enabled",)})),
+         help="The last status poll of each appliance in short: its "
+              "health, firmware, domains and the objects that are down. "
+              "With Statistics disabled, an appliance does not measure its "
+              "CPU, so its CPU chart stays empty: Enable statistics turns "
+              "it on and saves the configuration."),
+    View("domains", "Domains", _KINDS, _HERE + "domains", _STATUS,
+         actions=(
+             Action("datapower.add-domain", "Add a domain"),
+             Action("datapower.save", "Save", values=_DOMAIN, row=True),
+             Action("datapower.restart-domain", "Restart", values=_DOMAIN,
+                    row=True),
+             Action("datapower.quiesce-domain", "Quiesce", values=_DOMAIN,
+                    row=True, when={"op_state": ("up",)}),
+             Action("datapower.unquiesce-domain", "Unquiesce",
+                    values=_DOMAIN, row=True),
+             Action("datapower.disable-domain", "Disable", values=_DOMAIN,
+                    row=True, when={"admin_state": ("enabled",)}),
+             Action("datapower.enable-domain", "Enable", values=_DOMAIN,
+                    row=True, when={"admin_state": ("disabled",)}),
+             Action("datapower.normal-backup", "Back up", values=_DOMAIN,
+                    row=True),
+             Action("datapower.set-checkpoint", "Set a checkpoint",
+                    values=_DOMAIN, row=True),
+             Action("datapower.list-checkpoints", "Checkpoints",
+                    values=_DOMAIN, row=True)),
+         help="The application domains of each appliance, from its last "
+              "status poll: whether each is up and enabled, and how many "
+              "of its objects are down."),
+    View("services", "Services", _KINDS, _HERE + "services", _STATUS,
+         actions=(
+             Action("datapower.quiesce-service", "Quiesce",
+                    values={"Domain": "{domain}", "type": "{class}",
+                            "name": "{service}"}, row=True,
+                    when={"state": ("up",)}),
+             Action("datapower.unquiesce-service", "Unquiesce",
+                    values={"Domain": "{domain}", "type": "{class}",
+                            "name": "{service}"}, row=True),
+             Action("datapower.export", "Export",
+                    values={"Domain": "{domain}", "object_class": "{class}",
+                            "object_name": "{service}"}, row=True),
+             Action("datapower.flush-document-cache",
+                    "Flush the document cache",
+                    values={"Domain": "{domain}"}, row=True)),
+         help="The services of each domain (ServicesStatusPlus), from the "
+              "status polls: each domain is read every 15 minutes."),
+    View("findings", "Findings", _KINDS, _HERE + "findings",
+         "datapower.collect-index",
+         actions=(_COLLECT,
+                  Action("datapower.enable-statistics", "Enable statistics",
+                         values={"save_config": True}, row=True,
+                         when={"rule": ("datapower.statistics-off",)}),
+                  Action("datapower.set-checkpoint", "Set a checkpoint",
+                         values={"Domain": "{object}"}, row=True,
+                         when={"rule": ("datapower.no-checkpoint",)})),
+         help="What the appliance index and the last status poll say "
+              "could be better: a privileged user other than admin, a "
+              "group that allows everything, an application domain "
+              "without a checkpoint, Statistics disabled."),
+    View("users", "Users", _KINDS, _HERE + "users",
+         "datapower.list-users",
+         actions=(_COLLECT,
+                  Action("datapower.add-user", "Add a user"),
+                  Action("datapower.change-password", "Change the password",
+                         values={"User": "{user}"}, row=True),
+                  Action("datapower.force-change-password",
+                         "Force a new password", values={"User": "{user}"},
+                         row=True),
+                  Action("datapower.del-user", "Remove",
+                         values={"User": "{user}"}, row=True)),
+         help="The users of each appliance, from its last index: their "
+              "access level, group and state. Collect the index to read "
+              "them again."),
+    View("groups", "Groups", _KINDS, _HERE + "groups",
+         "datapower.list-groups",
+         actions=(_COLLECT,
+                  Action("datapower.add-group", "Add a group"),
+                  Action("datapower.del-group", "Remove",
+                         values={"UserGroup": "{group}"}, row=True)),
+         help="The user groups of each appliance, from its last index, "
+              "with their access policies (domain/resource?Access=...)."),
+    View("checkpoints", "Checkpoints", _KINDS, _HERE + "checkpoints",
+         "datapower.list-checkpoints",
+         actions=(_COLLECT,
+                  Action("datapower.set-checkpoint", "Set a checkpoint"),
+                  Action("datapower.rollback-checkpoint", "Roll back",
+                         values={"Domain": "{domain}",
+                                 "checkpoint_name": "{checkpoint}"},
+                         row=True),
+                  Action("datapower.remove-checkpoint", "Remove",
+                         values={"Domain": "{domain}",
+                                 "checkpoint_name": "{checkpoint}"},
+                         row=True)),
+         help="The checkpoints of each domain, from the last index: what a "
+              "domain can be rolled back to."),
+    View("changes", "Changes", _KINDS, _HERE + "changes",
+         "datapower.collect-index",
+         actions=(_COLLECT,),
+         help="What changed between the two newest indexes of each "
+              "appliance: users, groups, domains and checkpoints that were "
+              "added, removed or changed."),
+    View("crypto-profiles", "Crypto profiles", _KINDS,
+         _HERE + "crypto_profiles", _CRYPTO,
+         actions=(Action("core.crypto-inventory", "Run the crypto inventory"),),
+         help="The TLS profiles of each appliance (SSL server and client "
+              "profiles, crypto profiles), from its newest crypto "
+              "inventory: their protocols, how many ciphers, and their "
+              "key-exchange groups. The Crypto page has their findings."),
+    View("objects", "Objects down", _KINDS, _HERE + "objects", _STATUS,
+         actions=(Action("datapower.list-objects", "List the objects",
+                         values={"Domain": "{domain}",
+                                 "ObjectClass": "{class}"}, row=True),
+                  Action("datapower.restart-domain", "Restart the domain",
+                         values=_DOMAIN, row=True)),
+         help="The objects that were down at the last status poll of each "
+              "appliance, with their domain, class and event code."),
+)
+
+# Next to the network of core's pages (the status polls)
+ACTIONS = (
+    Action("datapower.add-secondary-address", "Add an address",
+           near="network.addresses"),
+    Action("datapower.add-static-route", "Add a route",
+           near="network.routes"),
+    Action("datapower.add-host-alias", "Add a host alias",
+           near="network.addresses"),
+)
+
 
 manifest = Manifest(
     provider="datapower",

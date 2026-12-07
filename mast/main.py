@@ -172,21 +172,45 @@ def main(argv=None):
         raise
 
 
+def _cli_actor():
+    """The events that the command line records are of its user, which
+    is found only when an event needs it (mast.audit)."""
+    from mast import audit
+
+    def resolve():
+        from mast.jobs.auth import cli_principal
+        return cli_principal()
+    return audit.acting(source="cli", resolve=resolve)
+
+
 def _run(home_path, root, rest):
     found = roots.ROOTS.get(root)
+    if found is not None and rest and rest[0] in found.local:
+        # A command that needs no home and no identity (mast plugins
+        # check, in the CI of a plugin)
+        program = roots.load(found.local[rest[0]])
+        return program(rest[1:]) or 0
     if found is not None:
         if found.program:
             if root == "setup" and home_path:
                 # mast --home PATH setup upgrade: the home to upgrade,
                 # which setup reads from MAST_HOME (find_home)
                 os.environ["MAST_HOME"] = os.path.abspath(home_path)
-            elif root not in ("version", "setup"):
+            elif root == "remote" and _as is not None:
+                # Its token is in this home, not for another server
+                return _fail("--as is for this home. Give the token for "
+                             "the server of mast remote in MAST_TOKEN.")
+            elif root not in ("version", "setup", "remote"):
                 _enter(home_path)
+                program = roots.load(found.target)
+                with _cli_actor():
+                    return program(rest) or 0
             program = roots.load(found.target)
             return program(rest) or 0
         _enter(home_path)
         cli = roots.load(found.target)
-        return cli.run(rest) or 0
+        with _cli_actor():
+            return cli.run(rest) or 0
 
     if root in plugins.manifests():
         _enter(home_path)
@@ -199,7 +223,8 @@ def _run(home_path, root, rest):
         except registry.UnknownCommand as exc:
             return _fail(exc)
         if plugins.failure(root) is None:
-            return cli.run(rest) or 0
+            with _cli_actor():
+                return cli.run(rest) or 0
 
     failed = plugins.failure(root)
     if failed is not None:

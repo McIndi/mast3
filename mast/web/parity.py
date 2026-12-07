@@ -37,7 +37,15 @@ _GROUPS = "/admin/permissions#groups"
 _SETS = "/admin/permissions#sets"
 _CHECK = "/admin/permissions#check"
 
+_AUDIT = "/admin/audit"
+
 PAGES = {
+    # mast audit
+    "core.read-audit": _AUDIT,
+    "core.show-audit": _AUDIT,
+    "core.export-audit": _AUDIT,
+    "core.verify-audit": _AUDIT,
+    "core.audit-destinations": _AUDIT,
     # mast monitoring
     "core.set-monitoring": _MONITORING,
     "core.list-monitoring": _MONITORING,
@@ -140,6 +148,9 @@ PAGES = {
 }
 
 CLI_ONLY = {
+    "core.audit-webhooks":
+        "It shows the secret of each webhook of the audit trail, which the "
+        "web UI never handles: only the owner of the MAST home reads it.",
     "core.add-first-admin":
         "It makes the first admin of a new home, before anyone can log "
         "in to the web UI.",

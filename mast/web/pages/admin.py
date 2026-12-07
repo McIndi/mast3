@@ -122,6 +122,8 @@ def list_users():
     """
     _function_: `mast.web.pages.admin.list_users()`
 
+    The users, never a password or a hash.
+
     Exposed at: `/api/v1/users` via GET
     """
     _authorize("list-users")
@@ -133,6 +135,9 @@ def list_users():
 def add_user():
     """
     _function_: `mast.web.pages.admin.add_user()`
+
+    Add a user: `{name, groups, password}`. The password is temporary:
+    the user chooses a new one at the first login.
 
     Exposed at: `/api/v1/users` via POST
     """
@@ -159,6 +164,9 @@ def add_user():
 def change_user(name):
     """
     _function_: `mast.web.pages.admin.change_user(name)`
+
+    Change a user: `{groups}` (every group of the user), `{disabled}`
+    or `{password}` (a new temporary password).
 
     Exposed at: `/api/v1/users/<name>` via PATCH
     """
@@ -223,6 +231,8 @@ def change_user(name):
 def delete_user(name):
     """
     _function_: `mast.web.pages.admin.delete_user(name)`
+
+    Delete a user.
 
     Exposed at: `/api/v1/users/<name>` via DELETE
     """
@@ -738,6 +748,189 @@ def support_bundle():
                            as_attachment=True, download_name=name)
 
 
+# Audit
+
+_AUDIT_FILTERS = ("principal", "action", "object", "outcome", "source")
+
+
+def _audit_filters(args):
+    """The filters of the audit trail from the query of a request:
+    since and until (ISO dates or times, UTC unless they say), and the
+    others as `mast.audit.find` takes them."""
+    from datetime import datetime, timezone
+    found = {}
+    for name in ("since", "until"):
+        text = (args.get(name) or "").strip()
+        if not text:
+            continue
+        try:
+            when = datetime.fromisoformat(text)
+        except ValueError:
+            raise ValueError("{} is a date or a date and a time, such as "
+                             "2026-12-01 or 2026-12-01T08:00.".format(name))
+        found[name] = when if when.tzinfo else when.replace(
+            tzinfo=timezone.utc)
+    for name in _AUDIT_FILTERS:
+        value = (args.get(name) or "").strip()
+        if value:
+            found[name] = value[:255]
+    return found
+
+
+def _int_arg(args, name, default=None):
+    value = args.get(name)
+    if value in (None, ""):
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        raise ValueError("{} is a whole number.".format(name))
+
+
+@blueprint.get("/admin/audit")
+def audit_page():
+    """
+    _function_: `mast.web.pages.admin.audit_page()`
+
+    Admin → Audit: the events of the audit trail, the newest first, with
+    the filters of `mast audit list`, the detail of each event, an
+    export and a check of the chain. Needs `core.read-audit`.
+
+    Exposed at: `/admin/audit` via GET
+    """
+    from urllib.parse import urlencode
+    from mast import audit
+    from mast.web.auth import principal
+    _authorize("read-audit")
+    args = flask.request.args
+    error = None
+    try:
+        filters = _audit_filters(args)
+        before = _int_arg(args, "before")
+    except ValueError as exc:
+        filters, before, error = {}, None, str(exc)
+    limit = 100
+    events = audit.find(limit=limit, before=before, **filters)
+    query = {key: args.get(key) for key in ("since", "until") +
+             _AUDIT_FILTERS if args.get(key)}
+    older = None
+    if len(events) == limit:
+        older = "?" + urlencode(dict(query, before=events[-1].id))
+    checked = None
+    if args.get("verify") and jobs_auth.may(principal(),
+                                            "core.verify-audit"):
+        checked = audit.verify()
+    from mast.audit import sinks
+    try:
+        destinations = sinks.status()
+    except Exception as exc:
+        destinations, error = [], error or "The destinations of audit.conf " \
+            "cannot be read: {}".format(exc)
+    return flask.render_template(
+        "admin_audit.html", events=events, args=args, error=error,
+        destinations=destinations,
+        older=older, query=urlencode(query), checked=checked,
+        may_export=jobs_auth.may(principal(), "core.export-audit"),
+        may_verify=jobs_auth.may(principal(), "core.verify-audit"),
+        outcomes=audit.OUTCOMES, sources=audit.SOURCES)
+
+
+@blueprint.get("/api/v1/audit")
+def audit_events():
+    """
+    _function_: `mast.web.pages.admin.audit_events()`
+
+    The events of the audit trail, the newest first: `since`, `until`,
+    `principal`, `action`, `object`, `outcome`, `source` (a value that
+    ends with `*` matches what starts with it), `limit` (at most 1000)
+    and `before` (an id: the next page). Needs `core.read-audit`.
+
+    Exposed at: `/api/v1/audit` via GET
+    """
+    from mast import audit
+    _authorize("read-audit")
+    args = flask.request.args
+    try:
+        filters = _audit_filters(args)
+        limit = min(max(_int_arg(args, "limit", 200), 1), 1000)
+        before = _int_arg(args, "before")
+    except ValueError as exc:
+        return _error(422, str(exc))
+    events = audit.find(limit=limit, before=before, **filters)
+    return flask.jsonify({"events": [event.json() for event in events],
+                          "next": events[-1].id if len(events) == limit
+                          else None})
+
+
+@blueprint.get("/api/v1/audit/<int:event_id>")
+def audit_event(event_id):
+    """
+    _function_: `mast.web.pages.admin.audit_event(event_id)`
+
+    One event of the audit trail. Needs `core.show-audit`.
+
+    Exposed at: `/api/v1/audit/<event_id>` via GET
+    """
+    from mast import audit
+    _authorize("show-audit")
+    try:
+        return flask.jsonify(audit.get(event_id).json())
+    except audit.UnknownEvent as exc:
+        return _error(404, str(exc))
+
+
+@blueprint.get("/api/v1/audit/export")
+def audit_export():
+    """
+    _function_: `mast.web.pages.admin.audit_export()`
+
+    The events that match the filters of `/api/v1/audit`, the oldest
+    first, with their hashes, as a download: `format` jsonl (the
+    default) or csv. The export is recorded. Needs
+    `core.export-audit`.
+
+    Exposed at: `/api/v1/audit/export` via GET
+    """
+    import io
+    from datetime import datetime, timezone
+    from mast import audit
+    _authorize("export-audit")
+    args = flask.request.args
+    form = args.get("format", "jsonl")
+    try:
+        filters = _audit_filters(args)
+        if form not in audit.FORMATS:
+            raise ValueError("format is jsonl or csv.")
+    except ValueError as exc:
+        return _error(422, str(exc))
+    out = io.StringIO()
+    count = audit.export(out, format=form, **filters)
+    _log("Exported {} events of the audit trail".format(count))
+    name = "mast-audit-{}.{}".format(
+        datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S"), form)
+    return flask.Response(
+        out.getvalue(), mimetype="text/csv" if form == "csv"
+        else "application/x-ndjson",
+        headers={"Content-Disposition":
+                 'attachment; filename="{}"'.format(name)})
+
+
+@blueprint.get("/api/v1/audit/verify")
+def audit_verify():
+    """
+    _function_: `mast.web.pages.admin.audit_verify()`
+
+    Check the chain of the audit trail: `{ok, checked, broken_at,
+    reason}`. Needs `core.verify-audit`.
+
+    Exposed at: `/api/v1/audit/verify` via GET
+    """
+    from dataclasses import asdict
+    from mast import audit
+    _authorize("verify-audit")
+    return flask.jsonify(asdict(audit.verify()))
+
+
 page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
             blueprint=blueprint, nav=(("Users", "/admin/users"),
                                       ("Targets", "/admin/targets"),
@@ -746,10 +939,16 @@ page = Page(name="admin", title="Admin", order=90, requires="core.list-users",
                                       ("Schedules", "/admin/schedules"),
                                       ("Monitoring", "/admin/monitoring"),
                                       ("Configuration", "/admin/config"),
+                                      ("Audit", "/admin/audit"),
                                       ("Support", "/admin/support"),
                                       ("Plugins", "/admin/plugins")),
             # A viewer may list the plugins, also on the API; any user has
             # their own tokens (My tokens); issue_token checks its command
             own_checks=("admin.list_plugins", "admin.my_tokens",
                         "admin.make_my_token", "admin.revoke_my_token",
-                        "admin.tokens_page", "admin.issue_token"))
+                        "admin.tokens_page", "admin.issue_token",
+                        # The audit trail checks its own permissions: a
+                        # set may grant it without the list of users
+                        "admin.audit_page", "admin.audit_events",
+                        "admin.audit_event", "admin.audit_export",
+                        "admin.audit_verify"))

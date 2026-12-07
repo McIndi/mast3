@@ -235,6 +235,10 @@ def session(write=True):
     bind = engine()
     if not write:
         bind = bind.execution_options(mast_read_only=True)
+    else:
+        # Who acts, before the lock: finding them may write too
+        from mast import audit
+        audit.settle()
     with Session(bind, expire_on_commit=False) as _session:
         with _session.begin():
             yield _session

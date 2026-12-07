@@ -50,6 +50,10 @@ class Files(Params):
     out_dir: str = Option("tmp", widget="out_dir")
 
 
+class BackUp(Params):
+    out_dir: str = Option("var/backups", widget="out_dir")
+
+
 def make_cli():
     cli = Cli(provider="webtest")
 
@@ -66,6 +70,14 @@ def make_cli():
             fout.write(data)
         return Table(("File", "Data"), [("in", data)])
 
+    @cli.command("back-up", effect="change")
+    def back_up(params: BackUp):
+        """Write a backup to out_dir."""
+        os.makedirs(params.out_dir, exist_ok=True)
+        with open(os.path.join(params.out_dir, "dp1.txt"), "w") as fout:
+            fout.write("the backup")
+        return Text("done")
+
     return cli
 
 
@@ -78,10 +90,11 @@ def core_pages(me):
     return [p["name"] for p in me["pages"] if p["name"] in CORE_PAGES]
 
 
-def start_in_queue(command, params, principal, job_id):
+def start_in_queue(command, params, principal, job_id, ref=None):
     """Stands in for jobs.client.start: queue the job, and do not run
     it in a thread."""
-    return queue.submit(command, params, principal=principal, job_id=job_id)
+    return queue.submit(command, params, principal=principal, job_id=job_id,
+                        ref=ref)
 
 
 class ApiCase(WebCase):
@@ -802,6 +815,23 @@ class TestUploadsAndFiles(ApiCase):
             self.assertNotIn("link.txt", opened.namelist())
         self.assertEqual(self.get("/jobs/{}/files/passwd".format(job_id))
                          .status_code, 404)
+
+    def test_backups_go_to_var_backups_and_are_downloaded(self):
+        self.login("operator")
+        answer = self.api_post("/jobs", {"command": "webtest.back-up",
+                                         "params": {"out_dir": "/tmp"}})
+        job_id = answer.get_json()["job_id"]
+        directory = os.path.join("var", "backups", "jobs", job_id)
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        self.assertEqual(jobs.get(job_id).params["out_dir"], directory)
+        jobs.run_next("w1")
+        self.assertTrue(os.path.isfile(os.path.join(directory, "dp1.txt")))
+        files = self.get("/jobs/" + job_id).get_json()["files"]
+        self.assertEqual([f["name"] for f in files], ["out.zip"])
+        archive = self.get("/jobs/{}/files/out.zip".format(job_id))
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(archive.get_data())) as opened:
+            self.assertEqual(opened.read("dp1.txt"), b"the backup")
 
     def test_files_outside_the_job_are_not_offered(self):
         # A job that the command line queued, with its own out_file

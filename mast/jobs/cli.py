@@ -129,6 +129,8 @@ def show(params: Show):
         "Worker:     {}".format(info.worker_id or ""),
         "Appliances: {}".format(" ".join(info.targets)),
     ]
+    if info.ref:
+        lines.append("Ref:        {}".format(info.ref))
     if info.error:
         lines.append("Error:      {}".format(info.error))
     lines += ["", "Parameters:"]

@@ -146,8 +146,11 @@ class Worker(object):
     def _start_scheduler(self):
         # Imported here: a worker that does not run it does not need it
         try:
+            from mast.audit import sinks
             from mast.jobs import retention, schedules
-            maintenance = []
+            # Each minute: the copy of the audit trail at syslog and the
+            # webhooks of audit.conf
+            maintenance = [("* * * * *", sinks.deliver)]
             if config.retention_schedule():
                 maintenance.append(
                     (config.retention_schedule(), retention.daily))
@@ -428,6 +431,11 @@ def main(params: Main):
         raise SystemExit(1)
     if worker.aborted:
         raise SystemExit(1)
+
+
+def worker_parser():
+    """The options of `mast worker`."""
+    return Cli(main=main, prog="mast worker").parser
 
 
 def program(argv):

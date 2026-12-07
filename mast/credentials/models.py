@@ -17,8 +17,8 @@ encrypted.
 * `CredentialBinding`: A target or a fleet that a credential may be
 used for. Exactly one of the two is set.
 * `CredentialUse`: One use of a credential by a job, on one appliance.
-* `AuditEvent`: One change that an admin made. It never has a secret
-in it.
+* `AuditEvent`: Moved to `mast.audit.models`, and imported here for
+the code that imports it from here.
 
 A change to these tables needs a migration in
 `mast/jobs/migrations/versions`.
@@ -28,6 +28,7 @@ from datetime import datetime
 from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from mast.audit.models import AuditEvent
 from mast.jobs.models import Base, UTCDateTime
 
 __all__ = ["CredentialRecord", "CredentialBinding", "CredentialUse",
@@ -88,15 +89,3 @@ class CredentialUse(Base):
     purpose: Mapped[str] = mapped_column(String(8))
     used_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
-
-class AuditEvent(Base):
-    __tablename__ = "audit_events"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
-    principal: Mapped[str] = mapped_column(String(200))
-    # For example "credential.create"
-    action: Mapped[str] = mapped_column(String(64))
-    # What was changed, for example "credential:dp-collect"
-    object: Mapped[str] = mapped_column(String(255))
-    detail: Mapped[dict] = mapped_column(JSON)

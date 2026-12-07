@@ -36,8 +36,8 @@ def _hours():
         return 12.0
 
 
-def login(argv):
-    """`mast login`: see the module."""
+def login_parser():
+    """The options of `mast login`."""
     parser = argparse.ArgumentParser(
         prog="mast login",
         description="Log in on the command line: ask for the password of a "
@@ -47,7 +47,12 @@ def login(argv):
     parser.add_argument("--password-stdin", action="store_true",
                         help="Read the password from the first line of "
                              "standard input, for scripts.")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def login(argv):
+    """`mast login`: see the module."""
+    args = login_parser().parse_args(argv)
     from mast.auth import identity, tokens, users
     if args.password_stdin:
         password = sys.stdin.readline().rstrip("\r\n")
@@ -84,12 +89,16 @@ def login(argv):
     return 0
 
 
+def logout_parser():
+    """The options of `mast logout`."""
+    return argparse.ArgumentParser(
+        prog="mast logout",
+        description="Revoke the token of mast login, and remove it.")
+
+
 def logout(argv):
     """`mast logout`: see the module."""
-    argparse.ArgumentParser(
-        prog="mast logout",
-        description="Revoke the token of mast login, and remove it.").parse_args(
-            argv)
+    logout_parser().parse_args(argv)
     from mast.auth import identity, tokens
     path = identity.login_file()
     if not os.path.exists(path):
@@ -98,21 +107,29 @@ def logout(argv):
     with open(path, encoding="ascii") as fin:
         token = fin.read().strip()
     try:
-        tokens.revoke(int(token.split("_")[1]))
+        info = tokens.revoke(int(token.split("_")[1]))
     except (tokens.BadToken, IndexError, ValueError):
         pass
+    else:
+        from mast import audit
+        audit.record("core.logout", "user:" + info.user, principal=info.user)
     os.remove(path)
     identity.reset()
     print("Logged out.")
     return 0
 
 
-def whoami(argv):
-    """`mast whoami`: see the module."""
-    argparse.ArgumentParser(
+def whoami_parser():
+    """The options of `mast whoami`."""
+    return argparse.ArgumentParser(
         prog="mast whoami",
         description="Show who the command line acts for, and where its "
-                    "token comes from.").parse_args(argv)
+                    "token comes from.")
+
+
+def whoami(argv):
+    """`mast whoami`: see the module."""
+    whoami_parser().parse_args(argv)
     from mast import permissions
     from mast.auth import identity
     token, source = identity.current_token()

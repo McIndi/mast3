@@ -101,6 +101,16 @@ class ScheduleInfo(BaseModel):
     last_skip_reason: str | None
 
 
+def _event(session, action, name, principal, **detail):
+    # SYSTEM is the default of the callers (and monitoring calls with
+    # it): the actor of the context knows better
+    from mast import audit
+    audit.record("core.schedule." + action, "schedule:" + name,
+                 session=session,
+                 principal=None if principal == SYSTEM else principal,
+                 **detail)
+
+
 def _now():
     return datetime.now(timezone.utc)
 
@@ -316,6 +326,9 @@ def add(name, command, params, cron_text, principal=SYSTEM, description="",
             run_as=run_as, created_at=now, updated_at=now)
         session.add(row)
         session.flush()
+        _event(session, "add", name, principal, command=command,
+               params=values, cron=row.cron, enabled=bool(enabled),
+               run_as=run_as)
         info = _info(row)
     _logger().info("{} added the schedule {}: {} at '{}', as {}".format(
         principal.name, name, command, info.cron, run_as))
@@ -370,6 +383,19 @@ def update(name, principal=SYSTEM, cron_text=None, params=None,
         row = _require(session, name)
         for key, value in changes.items():
             setattr(row, key, value)
+        # What was asked, not what it implies (enabling checks the
+        # parameters again)
+        asked = {key for key, value in (
+            ("cron", cron_text), ("params", params),
+            ("description", description), ("enabled", enabled),
+            ("run_as", run_as)) if value is not None}
+        if asked:
+            action = "update"
+            if asked == {"enabled"}:
+                action = "enable" if enabled else "disable"
+            _event(session, action, name, principal, **{
+                key: value for key, value in changes.items()
+                if key != "last_skip_reason"})
         row.updated_at = _now()
         row.updated_by = principal.name
         session.flush()
@@ -387,7 +413,9 @@ def remove(name, principal=SYSTEM):
     """
     authorize(principal, "core.remove-schedule")
     with db.session() as session:
-        session.delete(_require(session, name))
+        row = _require(session, name)
+        _event(session, "remove", name, principal, command=row.command)
+        session.delete(row)
     _logger().info("{} removed the schedule {}".format(principal.name, name))
 
 
@@ -525,6 +553,8 @@ def run_now(name, principal=SYSTEM):
     _delegate(principal, identity)
     info = _claim(schedule_id, _now(), force=True)
     job_id, reason = _fire(info, force=True)
+    _event(None, "run-now", name, principal,
+           outcome_job=job_id, reason=reason)
     if job_id is None:
         raise ScheduleError(reason)
     return job_id

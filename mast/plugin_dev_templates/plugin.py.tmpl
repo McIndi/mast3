@@ -1,0 +1,56 @@
+"""
+The manifest of $title: what the plugin gives MAST.
+
+MAST reads every manifest when it starts. This module imports nothing
+else of the plugin: it names the commands (and the rest) as
+`module:attribute` strings, which MAST imports only when it needs them.
+"""
+from importlib.metadata import PackageNotFoundError, version
+
+from mast.plugins import SEE_ALL, Attribute, Group, Kind, Manifest$tables_import
+
+try:
+    __version__ = version("$distribution")
+except PackageNotFoundError:
+    __version__ = "0.0.0"
+
+# The releases of MAST that it works with: the same range as the
+# dependency on mcindi-mast in pyproject.toml
+CORE = "$core"
+
+# The kind of target of the plugin. Its attributes are the settings of
+# each target (mast targets add ... -k $provider)
+KIND = Kind(
+    "$provider", "$title device",
+    attributes=(
+        Attribute("api_port", "port", default=443,
+                  help="The port of the API of the device."),
+    ))
+
+# The commands that only read: the reader runs them. Add a command here
+# when it only reads
+READ_COMMANDS = ("list-targets",)
+
+GROUPS = (
+    Group("$provider-reader",
+          "Run the $title commands that only read, on every target.",
+          tuple({"path": "mast/$provider/" + name, "allow": ["r", "x"],
+                 "scope": {"all": True}} for name in READ_COMMANDS)
+          + SEE_ALL),
+    Group("$provider-operator",
+          "Run every $title command, on every target.",
+          ({"path": "mast/$provider/*", "allow": ["r", "w", "x"],
+            "scope": {"all": True}},) + SEE_ALL),
+)
+
+manifest = Manifest(
+    provider="$provider",
+    title="$title",
+    version=__version__,
+    api=1,
+    core=CORE,
+    commands="$package.commands:cli",
+    kinds=(KIND,),
+    groups=GROUPS,$tables_manifest
+    tests="$package.tests",
+)

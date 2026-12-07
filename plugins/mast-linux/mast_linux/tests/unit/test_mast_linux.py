@@ -28,8 +28,7 @@ from mast.jobs import db
 from mast.jobs.auth import Principal
 from mast.jobs.models import Job, JobEvent, JobResult
 from mast_linux import commands, host as hosts, status
-from mast.testsuite.unit.test_mast_credentials import (
-    ADMIN, CredentialsCase, ssh_key)
+from mast.testing import PluginCase, ssh_key
 
 OS_RELEASE = """# A comment
 NAME="Fedora Linux"
@@ -303,10 +302,15 @@ class TestStatus(unittest.TestCase):
         self.assertEqual(set(hosts.OPERATIONS.values()), set(OUTPUTS))
 
 
-class LinuxCase(CredentialsCase):
+ADMIN = Principal("alice")
+
+
+class LinuxCase(PluginCase):
 
     def setUp(self):
         super().setUp()
+        self.as_user(ADMIN.name, ["admin"])
+        self.as_user("olga", ["viewer", "operator"])
         self.key = ssh_key()
         self.server = SSHServer(authorized=public_base64(self.key))
         self.addCleanup(self.server.stop)

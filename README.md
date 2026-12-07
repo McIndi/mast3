@@ -4,8 +4,6 @@ McIndi's Automated Solutions Tool (MAST) manages fleets of IBM DataPower applian
 
 MAST has run in large financial services and healthcare DataPower estates for over a decade, including a commercial license held by a Big Four firm from 2015 to 2026. From 4.0.0 it is source-available under the Business Source License 1.1: evaluation, personal use, and production use by an organization whose total finances (revenue plus capital raised, or the budget of a public body or non-profit, with its affiliates) were less than US$10 million in its last fiscal year are free; larger organizations need a commercial license from [McIndi Solutions](https://www.mcindi.com/software/mast/), which also sells support. No one, whatever their size, may host MAST for others as a managed service or resell access to it. Each version becomes GPL-3.0-only four years after its release. MAST 3.x stays under the GPLv3.
 
-> **Coming next: crypto inventory.** A `mast crypto inventory` command that maps the cryptography across your DataPower domains, not only the certificates. It lists every certificate and key (expiry, issuer, key type, key size), the identification and validation credentials that group them, and the TLS profiles that use them, with their protocol versions and cipher suites. Legacy crypto profiles and unreferenced files are flagged. The result shows what expires, where it is used and what each endpoint negotiates, ready for public TLS certificates dropping to 100 days on March 15, 2027 and for post-quantum readiness work. Follow this repo for the release.
-
 ## What MAST does
 
 **Operations**
@@ -21,11 +19,18 @@ MAST has run in large financial services and healthcare DataPower estates for ov
 
 **Security**
 - Certificate audits across domains and appliances
+- A crypto inventory: certificates, keys and TLS profiles, where they are used, what expires, and the readiness for post-quantum cryptography
+- An audit trail of who changed what, with an export, syslog and webhooks
 
 **Tooling**
 - A multi-appliance SSH client (`mast datapower ssh`)
 - Automated PMR (IBM support case) information gathering
-- A web UI
+- A web UI, with the documentation at `/docs/`
+- Status monitoring with history, for DataPower appliances and Linux hosts
+- `mast remote run`, to run a command on a MAST server from a pipeline
+
+**Linux hosts**
+- With the Linux plugin: files, packages, services, users, the network and deployments
 
 ## Supported DataPower versions
 

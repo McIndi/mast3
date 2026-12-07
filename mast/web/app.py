@@ -22,6 +22,7 @@ is `mast.web.api`, under `/api/v1`.
 import flask
 from werkzeug.routing import IntegerConverter
 
+from mast import audit
 from mast.auth import users
 from mast.jobs import auth as jobs_auth
 from mast.config import get_configs_dict
@@ -129,10 +130,31 @@ def create_app(server_conf=None, pages=None):
     app.url_map.converters["int"] = _RowId
     app.register_blueprint(auth.blueprint)
     app.register_blueprint(api.blueprint)
+    from mast.web import docs
+    app.register_blueprint(docs.blueprint)
     pages = load_pages() if pages is None else list(pages)
     for page in pages:
         app.register_blueprint(page.blueprint)
     app.config["MAST_PAGES"] = pages
+
+    @app.before_request
+    def audit_actor():
+        # The events of this request are of its user, from its address
+        # (mast.audit). The user is known only after require_login
+        flask.g.mast_audit = audit.begin(
+            source="api" if _is_api() else "web",
+            address=flask.request.remote_addr,
+            resolve=lambda: flask.g.get("mast_principal") or "anonymous")
+
+    @app.teardown_request
+    def audit_actor_end(exc=None):
+        token = flask.g.pop("mast_audit", None)
+        if token is not None:
+            try:
+                audit.end(token)
+            except ValueError:
+                # Set in another context: nothing to undo here
+                pass
 
     @app.before_request
     def log_access():

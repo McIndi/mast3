@@ -390,9 +390,11 @@ class TestStore(CredentialsCase):
         store.delete_credential("ro", principal=ADMIN)
         events = store.audit_events()
         self.assertEqual([e.action for e in reversed(events)], [
-            "credential.create", "credential.replace", "credential.update",
-            "credential.rebind", "credential.test", "credential.rotate-key",
-            "credential.delete"])
+            "core.credential.create", "core.credential.replace",
+            "core.credential.update",
+            "core.credential.rebind", "core.credential.test",
+            "core.credential.rotate-key",
+            "core.credential.delete"])
         self.assertEqual({e.principal for e in events}, {"alice"})
         self.assertEqual(events[-1].detail["bindings"], ["fleet:lab"])
         text = json.dumps([e.model_dump(mode="json") for e in events])
@@ -923,15 +925,8 @@ class TestCredentialsApi(CredentialsApiCase):
         self.assertNotIn("pass-two", "\n".join(logs.output))
 
 
-def ssh_key(passphrase=None):
-    """A new Ed25519 private key, as the text of an OpenSSH key file."""
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric import ed25519
-    encryption = serialization.BestAvailableEncryption(
-        passphrase.encode()) if passphrase else serialization.NoEncryption()
-    return ed25519.Ed25519PrivateKey.generate().private_bytes(
-        serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH,
-        encryption).decode()
+# A new SSH key: the harness of the plugins has it (mast.testing)
+from mast.testing import ssh_key  # noqa: E402,F401
 
 
 class TestCredentialTypes(CredentialsCase):

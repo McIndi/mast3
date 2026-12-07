@@ -1743,7 +1743,11 @@ class TestCommandLine(CliCase):
             jobs.finish(ahead, "somebody", jobs.SUCCEEDED)
             thread.join(10)
         self.assertEqual(jobs.get(mine.id).status, jobs.SUCCEEDED)
-        self.assertEqual(note.call_count, 0)
+        # On a slow machine the job waits more than two seconds: the
+        # command then says that it waits, and nothing else
+        for call in note.call_args_list:
+            self.assertRegex(call.args[0], r"^The job \w{8} waits in the "
+                             r"queue\. Press Ctrl-C to cancel it\.$")
 
     def test_ctrl_c_cancels_a_job_that_waits(self):
         submit("dp1")

@@ -1,0 +1,57 @@
+# A release of $title when a tag vVERSION is pushed: mast plugins
+# package (the checks, the wheel, the source distribution, the SBOM,
+# .plugin.json and SHA256SUMS), an attestation of where they were built
+# and of the SBOM, and a release of the repository with every file.
+# Check a file with: gh attestation verify FILE -R OWNER/REPOSITORY
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: The tag is the version
+        run: |
+          version=$$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [ "v$$version" != "$$GITHUB_REF_NAME" ]; then
+            echo "The tag $$GITHUB_REF_NAME is not v$$version of pyproject.toml"
+            exit 1
+          fi
+      - name: Package
+        # The time of the last commit makes each build of it the same
+        run: mast plugins package
+      - name: Attest where they were built
+        uses: actions/attest@v4
+        with:
+          subject-path: "dist/*.whl, dist/*.tar.gz"
+      - name: Attest the SBOM
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/*.whl
+          sbom-path: dist/${distribution_file}-*.cdx.json
+      - name: Publish a release
+        env:
+          GH_TOKEN: $${{ github.token }}
+        run: gh release create "$$GITHUB_REF_NAME" dist/* --generate-notes
+      # To publish on PyPI too, set up a trusted publisher for this
+      # workflow on pypi.org, and uncomment:
+      # - uses: pypa/gh-action-pypi-publish@release/v1
+      #   with:
+      #     packages-dir: dist
+      #     skip-existing: true

@@ -449,6 +449,18 @@ def _stored_credential(name):
         yield
 
 
+def _audit_actor(job_id):
+    """The events that the command of a job records are of the principal
+    that submitted it (mast.audit), from the worker or, for a job of a
+    schedule, from the scheduler."""
+    from mast import audit
+    info = queue.get(job_id)
+    source = "scheduler" if info.schedule_id is not None or \
+        info.submitted_by.startswith("schedule:") else "worker"
+    return audit.acting(principal=info.submitted_by, source=source,
+                        job=job_id)
+
+
 def _call(job_id, worker_id, store, guard, redact, lease=None):
     """Call the command and give each line of its progress to `store`.
     `guard` is called before each request to an appliance.
@@ -485,7 +497,8 @@ def _call(job_id, worker_id, store, guard, redact, lease=None):
         try:
             # A job keeps no escape codes of a terminal: the Jobs page
             # would show them as text
-            with listening(lambda message: store(strip_ansi(message))), \
+            with _audit_actor(job_id), \
+                    listening(lambda message: store(strip_ansi(message))), \
                     guarded(guard), \
                     _stored_credential(name if found else None), \
                     stored_identity(identity), \

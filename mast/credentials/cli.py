@@ -162,8 +162,8 @@ class Add(NameParams):
     purpose: Purpose = Option(
         short="p",
         help="collect: only for commands that only read (the status "
-             "collector, reports). change: for any command; only admins "
-             "may use it.")
+             "collector, reports). change: for any command. Whoever "
+             "has x on the credential may use it.")
     bind: list[str] = Option(
         default_factory=list, short="b",
         help="A target or a fleet that the credential may be used for "

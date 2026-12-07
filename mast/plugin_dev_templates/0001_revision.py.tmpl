@@ -1,0 +1,29 @@
+"""The first tables of $title: its readings."""
+import sqlalchemy as sa
+from alembic import op
+
+revision = "0001"
+down_revision = None
+branch_labels = None
+depends_on = None
+
+
+def upgrade():
+    op.create_table(
+        "$table",
+        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("target_id", sa.Integer(), nullable=False),
+        sa.Column("read_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("name", sa.String(length=200), nullable=False),
+        sa.Column("value", sa.String(length=2000), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["target_id"], ["targets.id"],
+            name=op.f("fk_${table}_target_id_targets"), ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_$table")))
+    op.create_index(op.f("ix_${table}_target_id"), "$table",
+                    ["target_id"], unique=False)
+
+
+def downgrade():
+    op.drop_index(op.f("ix_${table}_target_id"), table_name="$table")
+    op.drop_table("$table")

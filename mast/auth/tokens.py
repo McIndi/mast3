@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
+from mast import audit
 from mast.auth.models import ApiToken, User
 from mast.auth.users import UserNotFound, normalize
 from mast.jobs import db
@@ -131,6 +132,10 @@ def issue(user, name, hours=None, principal="mast"):
                 hours=hours))
         session.add(record)
         session.flush()
+        audit.record("core.token.issue", "user:" + found.name,
+                     session=session, principal=None if principal == "mast"
+                     else _who(principal), token_id=record.id, name=record.name,
+                     expires_at=record.expires_at)
         return _info(record, found.name), "mast_{}_{}".format(record.id,
                                                                secret)
 
@@ -181,6 +186,9 @@ def revoke(token_id, user=None):
             raise BadToken("There is no token {}.".format(token_id))
         if record.revoked_at is None:
             record.revoked_at = _now()
+            audit.record("core.token.revoke", "user:" + owner.name,
+                         session=session, token_id=record.id,
+                         name=record.name)
         return _info(record, owner.name)
 
 
@@ -202,6 +210,8 @@ def revoke_all(user):
                 ApiToken.revoked_at.is_(None))):
             record.revoked_at = now
             count += 1
+        audit.record("core.token.revoke-all", "user:" + found.name,
+                     session=session, count=count)
         return count
 
 

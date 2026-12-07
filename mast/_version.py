@@ -17,18 +17,22 @@ from mast import __version__
 __all__ = ["program"]
 
 
+def version_parser():
+    """The options of `mast version`."""
+    import argparse
+    return argparse.ArgumentParser(
+        prog="mast version",
+        description="Show the version of MAST and of each plugin.")
+
+
 def program(argv):
     """
     _function_: `mast._version.program(argv)`
 
     Print the version of core and of each plugin. Return 0.
     """
-    import argparse
     from mast import plugins
-    argparse.ArgumentParser(
-        prog="mast version",
-        description="Show the version of MAST and of each plugin.").parse_args(
-            argv)
+    version_parser().parse_args(argv)
     print("McIndi's Automated Solutions Tool")
     print("Version {}".format(__version__))
     for name, manifest in sorted(plugins.manifests().items()):

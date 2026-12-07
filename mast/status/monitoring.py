@@ -284,6 +284,11 @@ def set_polling(fleet, principal, every=None, credential=None,
         row.owner = owner
         row.updated_by = principal.name
         row.updated_at = _now()
+        from mast import audit
+        audit.record("core.monitoring.set", "fleet:" + found.name,
+                     session=session, principal=principal, every=every,
+                     credential=credential, enabled=enabled,
+                     thresholds=limits, owner=owner)
     from mast.logging import make_logger
     make_logger("mast.status").info(
         "{} set the polling of the fleet {}: every {} minutes with {}, {}"
@@ -316,6 +321,9 @@ def remove(fleet, principal):
     with db.session() as session:
         row = session.get(MonitorSetting, found.id)
         if row is not None:
+            from mast import audit
+            audit.record("core.monitoring.remove", "fleet:" + found.name,
+                         session=session, principal=principal)
             session.delete(row)
 
 

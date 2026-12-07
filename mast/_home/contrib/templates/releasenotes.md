@@ -4,6 +4,90 @@
 
 [TOC]
 
+# MAST 4.1 (in development)
+
+MAST 4.1 is built on 4.0: see the plan in `docs/design/mast-4.1.md`.
+
+## New
+
+* **The audit trail.** MAST records who changed what, from where, and
+with which result: logins and failed logins, users, tokens, permissions,
+targets and fleets, credentials, schedules, the configuration, every job
+that changes or that a person submits, and every change that the
+permissions refused. Each event holds the hash of the event before it.
+`mast audit list`, `show`, `export` (JSON lines or CSV) and `verify`,
+`GET /api/v1/audit`, and Admin → Audit. See "The audit trail" in the
+Operator's Guide.
+* **Syslog and webhooks.** `etc/local/audit.conf` sends a copy of each
+event to syslog (RFC 5424 over UDP, TCP or TLS) and to webhooks (HTTPS,
+signed with HMAC-SHA256), in order, and tries again while a destination
+is down.
+* **The group `auditor`.** It reads, exports and verifies the audit
+trail and reads the rest of MAST, without being an admin.
+* **Tools to write a plugin.** `mast plugins new PROVIDER [--tables]`
+makes a plugin that passes its own tests and the check at once, with a
+CI workflow. `mast plugins check` checks a plugin as its CI would: it
+loads, its manifest imports nothing else of it, `core` is its
+requirement of `mcindi-mast`, its migrations, its fixtures, and the
+modules of MAST that it imports. `mast.testing` is the test harness of
+a plugin. Both commands need no MAST home. See "Develop a plugin" in
+the Plugin Author's Guide.
+* **`mast plugins package`** makes a release of a plugin: the checks,
+the wheel and the source distribution, a check that the wheel has every
+file of the package, an SBOM (CycloneDX 1.6), `NAME-VERSION.plugin.json`
+(what the plugin gives an installation, for the admins who decide
+whether to install it) and `SHA256SUMS`. Two builds of one commit give
+the same bytes. A new plugin has a release workflow that runs it on a
+tag, attests the files and their SBOM, and publishes them; its `test`
+extra is now `dev`, with `build`.
+* **`mast remote run`** runs a command on a MAST server from a pipeline:
+it sends the files, shows the progress and the result, saves the files
+that the job wrote (`--download`), and exits with the status of the job.
+It needs a URL and a token, and no MAST home or plugin. `--ref` records
+what the job is for, such as the commit, on the job and in the audit
+trail (`ref` of `POST /api/v1/jobs`). See "Pipelines and the API" in the
+Operator's Guide.
+* **The documentation is in the web UI.** `mast web` and `mastd` serve it
+at `/docs/` (**Docs** in the top bar), for every user who is logged in,
+with no internet access. Its references are made from the MAST that runs.
+The CLI Reference now also has the programs (`mast remote`, `setup`,
+`login`, `worker` and others) and a table of the commands of each root.
+The HTTP API Reference is new. The Python API Reference has every public
+module. The Operator's Guide has a section on DataPower appliances.
+* **The public modules.** `mast plugins check --public` lists the
+modules of MAST that a plugin may import. The 4.x promise (Plugin API 1)
+covers them; any other may change in any release.
+
+## Changes that need your attention
+
+* `mast jobs upgrade-db` brings the tables of core to revision `0013`.
+Revision `0010` gives the events of the credential store the prefix
+`core.` (`core.credential.create`) and chains them. Revision `0011`
+adds the group `auditor`, unless you have a set or a group of that
+name already. Revision `0012` adds the cursors of the destinations. Revision `0013`
+adds the ref of a job.
+* The commands that take backups (`predeploy`, `deploy`, `normal-backup`
+and others) now keep them in `var/backups/jobs/JOB` when the web UI or
+the API runs them. Before, they were deleted with their job, after 90
+days. MAST never empties `var/backups`: watch its size.
+* **`mast datapower predeploy` and `postdeploy` no longer run a program
+on the MAST server.** `--predeploy-command`, `--postdeploy-command` and
+`--allow-shell` are removed. With them, every user who could run these
+commands, also from the web UI or the API, could run programs as the
+account of MAST, and so read its key files. A schedule that does not set
+them runs as before. One that sets them does not run any more: make it
+again without them, and run the program from your pipeline, before or
+after MAST (see "Pipelines and the API" in the Operator's Guide).
+* The retention of `audit_events_days` now removes only the oldest
+events, and records each prune (`core.audit.prune`).
+* A plugin that records a change outside a job calls
+`mast.audit.record()`, with an action that starts with its name.
+* The DataPower and Linux manifests declare their views themselves:
+`mast_datapower.views.VIEWS` and `mast_linux.views.VIEWS` still work.
+* The tests of the DataPower and Linux plugins use `mast.testing`, and
+the real groups (`operator`, `datapower-operator`) where they used the
+groups of the tests of core.
+
 # MAST 4.0 (in development)
 
 MAST 4.0 is a breaking release: see the design in `docs/design/mast-4.0.md`.

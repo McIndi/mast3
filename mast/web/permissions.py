@@ -75,6 +75,8 @@ def list_sets():
     """
     _function_: `mast.web.permissions.list_sets()`
 
+    The permission sets.
+
     Exposed at: `/api/v1/permission-sets` via GET
     """
     _admin("list-permission-sets")
@@ -86,6 +88,8 @@ def list_sets():
 def add_set():
     """
     _function_: `mast.web.permissions.add_set()`
+
+    Add a permission set: `{name, description, rules}`.
 
     Exposed at: `/api/v1/permission-sets` via POST
     """
@@ -109,6 +113,8 @@ def get_set(name):
     """
     _function_: `mast.web.permissions.get_set(name)`
 
+    One permission set, with its rules.
+
     Exposed at: `/api/v1/permission-sets/<name>` via GET
     """
     _admin("show-permission-set")
@@ -122,6 +128,9 @@ def get_set(name):
 def change_set(name):
     """
     _function_: `mast.web.permissions.change_set(name)`
+
+    Change `description` or `rules` of a permission set. The rules
+    replace those that it has.
 
     Exposed at: `/api/v1/permission-sets/<name>` via PATCH
     """
@@ -144,6 +153,8 @@ def remove_set(name):
     """
     _function_: `mast.web.permissions.remove_set(name)`
 
+    Remove a permission set.
+
     Exposed at: `/api/v1/permission-sets/<name>` via DELETE
     """
     _admin("remove-permission-set")
@@ -160,6 +171,8 @@ def list_groups():
     """
     _function_: `mast.web.permissions.list_groups()`
 
+    The groups of users.
+
     Exposed at: `/api/v1/groups` via GET
     """
     _admin("list-groups")
@@ -171,6 +184,9 @@ def list_groups():
 def add_group():
     """
     _function_: `mast.web.permissions.add_group()`
+
+    Add a group: `{name, description, sets, members}`. Members also
+    need `core.update-group`.
 
     Exposed at: `/api/v1/groups` via POST
     """
@@ -209,6 +225,8 @@ def _known_users(names):
 def get_group(name):
     """
     _function_: `mast.web.permissions.get_group(name)`
+
+    One group, with its permission sets and its members.
 
     Exposed at: `/api/v1/groups/<name>` via GET
     """
@@ -257,6 +275,8 @@ def change_group(name):
 def remove_group(name):
     """
     _function_: `mast.web.permissions.remove_group(name)`
+
+    Remove a group.
 
     Exposed at: `/api/v1/groups/<name>` via DELETE
     """

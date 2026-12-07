@@ -89,6 +89,8 @@ def list_schedules():
     """
     _function_: `mast.web.schedules.list_schedules()`
 
+    Every schedule that the user may see, with its next run (UTC).
+
     Exposed at: `/api/v1/schedules` via GET
     """
     return flask.jsonify({"schedules": [
@@ -118,6 +120,10 @@ def add_schedule():
     """
     _function_: `mast.web.schedules.add_schedule()`
 
+    Add a schedule: `{name, command, cron, params, description, enabled}`.
+    `cron` is in UTC. A schedule holds no secret: its command uses a
+    stored credential.
+
     Exposed at: `/api/v1/schedules` via POST
     """
     from mast.jobs import auth as jobs_auth
@@ -144,6 +150,8 @@ def add_schedule():
 def change_schedule(name):
     """
     _function_: `mast.web.schedules.change_schedule(name)`
+
+    Change `cron`, `params`, `description` or `enabled` of a schedule.
 
     Exposed at: `/api/v1/schedules/<name>` via PATCH
     """
@@ -175,6 +183,8 @@ def remove_schedule(name):
     """
     _function_: `mast.web.schedules.remove_schedule(name)`
 
+    Remove a schedule. Its jobs stay.
+
     Exposed at: `/api/v1/schedules/<name>` via DELETE
     """
     try:
@@ -189,6 +199,8 @@ def remove_schedule(name):
 def run_schedule(name):
     """
     _function_: `mast.web.schedules.run_schedule(name)`
+
+    Queue the job of a schedule now.
 
     Exposed at: `/api/v1/schedules/<name>/run` via POST
     """

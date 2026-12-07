@@ -61,11 +61,11 @@ def write(path, data, mode=0o644):
     os.chmod(path, mode)
 
 
-def shell(missing=()):
+def shell(folder, missing=()):
     """What the SSH server runs: the command in a shell, as a host does.
     A command of `missing` is not installed (a stub that exits 127 comes
-    first in PATH)."""
-    stubs = tempfile.mkdtemp()
+    first in PATH, from a new folder in `folder`)."""
+    stubs = tempfile.mkdtemp(dir=folder)
     for tool in missing:
         stub = os.path.join(stubs, tool)
         with open(stub, "w") as handle:
@@ -99,7 +99,7 @@ class CollectCase(LinuxCase):
             self.skipTest("not installed here: " + ", ".join(absent))
         super().setUp()
         self.server.stop()
-        self.server = SSHServer(run=shell(self.missing))
+        self.server = SSHServer(run=shell(self.tmp, self.missing))
         self.addCleanup(self.server.stop)
         self.root = tempfile.mkdtemp(dir=self.tmp)
         certs = os.path.join(self.root, "certs")

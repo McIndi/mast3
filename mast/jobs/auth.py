@@ -55,6 +55,7 @@ Jobs that MAST 3.x queued have the principal `local` or `os:<account>`:
 nobody acts for them any more, so they do not run again; an admin can
 still cancel them.
 """
+import contextvars
 from dataclasses import dataclass
 
 __all__ = ["Principal", "SYSTEM", "Forbidden", "Denied", "authorize", "may",
@@ -175,7 +176,40 @@ def _check_command(principal, command, targets):
     decisions = permissions.check_command(principal.acts_for, command,
                                           list(targets or ()))
     if not all(d.allowed for d in decisions):
-        _fail(principal, "run {}".format(command), decisions)
+        try:
+            _fail(principal, "run {}".format(command), decisions)
+        except Denied as exc:
+            _record_denial(principal, command, targets, decisions, exc)
+            raise
+
+
+# True while may() asks: a page that asks what a user may do is not a
+# refusal
+_asking = contextvars.ContextVar("mast_auth_asking", default=False)
+
+
+def _record_denial(principal, command, targets, decisions, exc):
+    """Record a refused change (mast.audit): a refused read is not
+    recorded (A3 of docs/design/mast-4.1.md)."""
+    if _asking.get():
+        return
+    from mast import audit
+    if not any(getattr(d, "capability", None) == "w" for d in decisions):
+        # Only a command whose effect is change needs w
+        from mast.jobs import registry
+        try:
+            if registry.resolve(command).effect != "change":
+                return
+        except Exception:
+            return
+    try:
+        audit.record("core.permission.deny", "command:" + command,
+                     audit.DENIED, principal=principal.name,
+                     targets=sorted(str(t) for t in targets or ()),
+                     reason=str(exc))
+    except Exception:
+        # The refusal stands without its event
+        pass
 
 
 def authorize(principal, action, command=None, targets=(), owner=None,
@@ -269,10 +303,13 @@ def may(principal, action, **kwargs):
     Return True if `authorize` lets `principal` perform `action`: for
     what a page shows.
     """
+    token = _asking.set(True)
     try:
         authorize(principal, action, **kwargs)
     except Forbidden:
         return False
+    finally:
+        _asking.reset(token)
     return True
 
 

@@ -31,7 +31,7 @@ needs is in it, and everything MAST writes goes into it.
 | `var/www/uploads` | Files uploaded in the web UI, for a day. | MAST's |
 | `tmp` | The reports, exports and downloads that commands write. Files older than 30 days are deleted (`tmp_days`). | MAST's |
 | `contrib` | Scripts that come with MAST, and the sources of this guide. | MAST's |
-| `doc` | This documentation. | MAST's |
+| `doc` | Where `contrib/gendocs.py` writes this documentation, if you run it. The web UI serves it at `/docs/` without that. | MAST's |
 
 The launchers set `MAST_HOME`, change to it and start the Python of
 MAST, so a launcher works from any directory. MAST runs with its home
@@ -92,6 +92,20 @@ or `core.unset-config`; the admin set has them.
 | `logging.conf` | The level and the size of the logs. |
 | `ssh.conf` | `mast datapower ssh` and the Terminal page: the timeouts, whether host keys that are not pinned are accepted, and how long a session of the Terminal page lasts. |
 | `xor.conf` | The key of `mast datapower xor`. |
+| `audit.conf` | Where the audit trail is sent: syslog and webhooks (see "Syslog and webhooks"). |
+
+The largest file that the web UI and the API take is
+`max_file_upload_size` of `[server]` in `server.conf`, in bytes (512 MB by
+default).
+
+These environment variables change what MAST does:
+
+| Variable | What it does |
+|---|---|
+| `MAST_HOME` | The home, if `--home` is not given. |
+| `MAST_TOKEN`, `MAST_TOKEN_FILE` | The token of the command line, or the file that holds it (see "Who the command line acts for"). |
+| `MAST_JOBS_DB_URL` | The URL of the database, in place of `url` in `jobs.conf`. The containers use it. |
+| `MAST_URL`, `MAST_CA_FILE` | The server of `mast remote`, and its certificate authority (see "Pipelines and the API"). |
 
 # Running MAST as a service
 
@@ -388,7 +402,11 @@ Backups are not in this table: the commands that take them, or that
 keep a copy of what they delete or change (`normal-backup`,
 `secure-backup`, `developer export`, `del-file -b`, `clean-up`,
 `predeploy`, `deploy`, `firmware-upgrade`), write to `var/backups` by
-default, which MAST never empties. Give `-o` a folder outside `tmp` for
+default, which MAST never empties. From the web UI, the API and `mast
+remote`, they write to `var/backups/jobs/JOB`, where `JOB` is the id of
+the job. Those backups stay when the job is deleted, but then only the
+MAST server has them: the download was on the page of the job. Watch the
+size of `var/backups`, and delete what you no longer need. Give `-o` a folder outside `tmp` for
 anything else that you want to keep.
 
 A child job goes with its parent, and a parent stays while one of its
@@ -1025,6 +1043,56 @@ into the registry once, as targets and fleets of the kind `datapower`;
 `mast targets export` writes them back for a return to an older MAST.
 Back up the database (see "Backups") to keep the registry.
 
+## DataPower appliances
+
+A DataPower appliance is a target of the kind `datapower`. MAST uses its
+XML management interface (SOMA, port 5550), and SSH for `mast datapower
+ssh` and the Terminal page. The [Getting Started
+Guide](./getting-started.html) adds appliances, users and domains step by
+step. The [CLI Reference](./CLIReference.html#mast-datapower) lists every
+command with its group. These are the groups:
+
+| Group | For example |
+|---|---|
+| Backups and checkpoints | `normal-backup`, `secure-backup`, `restore-normal-backup`, `set-checkpoint`, `rollback-checkpoint` |
+| Deployment | `predeploy`, `deploy`, `postdeploy`, `add-password-map-alias` |
+| Services and objects | `import`, `export`, `list-probes`, `list-objects`, `get-config`, `object-audit` |
+| Domains | `list-domains`, `add-domain`, `quiesce-domain`, `restart-domain` |
+| The appliance | `save`, `quiesce-appliance`, `reload-appliance`, `reboot-appliance`, `firmware-upgrade` |
+| Files | `get-file`, `set-file`, `copy-file`, `copy-directory`, `get-filestore`, `clean-up` |
+| Users and groups | `list-users`, `add-user`, `change-password`, `list-groups`, `add-rbm-fallback` |
+| Network | `get-network`, `tcp-connection-test`, `add-static-route`, `add-host-alias`, `add-secondary-address` |
+| Caches | `flush-dns-cache`, `flush-document-cache`, `flush-stylesheet-cache` |
+| Logs and support | `get-status`, `fetch-logs`, `generate-error-report`, `get-pmr-info` |
+
+### Deploy a configuration
+
+A deployment has three steps. Try the import first with `--dry-run`, and
+with `--no-quiesce-domain`: without it, also a dry run quiesces the
+domain, which stops its traffic for a time:
+
+    :::bash
+    ./mast datapower deploy -a qa --credential dp-deploy -D shop \
+        -f shop.zip --dry-run --no-quiesce-domain
+    ./mast datapower predeploy -a qa --credential dp-deploy -D shop \
+        -C "shop 1.4"
+    ./mast datapower deploy -a qa --credential dp-deploy -D shop -f shop.zip
+    ./mast datapower postdeploy -a qa --credential dp-deploy -D shop
+
+1. `predeploy` takes normal backups and sets a checkpoint in the domain
+and in `default`. With `-d` it also takes a secure backup.
+2. `deploy` takes one appliance at a time. It quiesces the domain,
+imports the file (with a deployment policy, if you give `-d`), unquiesces
+the domain, and compares the running configuration with the saved one. It
+does not save.
+3. `postdeploy` saves the configuration. If you leave it out, a reload of
+the appliance goes back to the configuration before the deployment.
+
+To go back, use `rollback-checkpoint`, or `restore-normal-backup` with a
+backup of `predeploy`. Backups use temporary space of the appliance: look
+at it first (`get-temporary-filesystem`), because an appliance that runs
+out of space can reload.
+
 ## Linux hosts
 
 A Linux host is a target of the kind `linux`. MAST logs in over SSH,
@@ -1323,7 +1391,9 @@ and `--help` say that it only reads). Some of these read secrets:
 `get-file` can download the files in `cert:`, and `normal-backup` and
 `export` the configuration. Bind a `collect` credential only to the
 appliances whose files and configuration its users may read. The
-purpose `change` is for any command, and only admins may use it.
+purpose `change` is for any command. Both need `x` on the credential
+(`mast/credentials/NAME`), so give that only to those who may change the
+targets with it.
 * A stored credential is sent only to a target whose certificate is
 checked (`ca` or `pin`, see "Checking who the target is"): not with
 `--no-check-hostname`, not to an endpoint with the trust `none` or a pin
@@ -1415,18 +1485,18 @@ group that does; the
 classic GUI of earlier releases is gone; see the release notes for what
 replaced each of its tabs):
 
-* **Appliances** (viewer), the first page after the login: one row for
-each appliance, the ones with a problem first. It shows whether the
-appliance answered and when, its firmware, its CPU, memory and
-temporary space, its domains and the objects that are down, and
-warnings: a certificate or a host key that changed, a credential of the
-poll that could change the appliance, a status that is old. A row opens
-to show the domains, the objects that are down, the charts of the last
-24 hours, and links to its jobs and to run a command on it. The page
-refreshes every 30 seconds. With no schedule that polls, it says how to
-start one (see "The status of the appliances"). Its last two columns,
-the certificate that expires first and the posture score, come from the
-crypto inventory and link to the Crypto page.
+* **Overview**, the first page after the login: what needs a look. The
+health of the targets, those that need attention, the jobs that run or
+failed, and the certificates that expire within 30 days. Each part is
+there only if you may see what it is made of.
+* **Targets** (viewer): each target that you may see, with its health and
+why, its values and the last hour, its crypto posture, its fleets and its
+last collection. Each target has a page with its facts, its charts (from
+an hour to 400 days) and what its plugin adds. See "Monitoring".
+* **Fleets** (viewer): one fleet as a whole. The health of its members,
+each metric over them, their network, and their crypto posture.
+* **Linux hosts**, if the Linux plugin is installed: the indexed facts
+of the hosts, to search. The DataPower plugin has such pages too.
 * **Crypto** (viewer): the crypto inventory and its posture (see "The
 posture rules"), in four views. **Overview**: the score and the
 findings of each appliance, the certificate that expires first, the
@@ -1469,7 +1539,7 @@ page and is sent only when you run a command. Running a command starts
 its job, and the dialog links to it. **Test** checks the login to each
 target (see "Testing the login to the appliances"). The links of the
 Commands page of rc2 (`/commands?appliance=...`) open the dialog.
-* **Fleets** (on the Targets page): select targets to add them to a
+* **Change the fleets** (on the Targets page): select targets to add them to a
 fleet or take them out, or make a new fleet with them; the Fleets
 drawer adds, changes and removes fleets.
 * **Terminal** (operator): an SSH shell on the targets of the target
@@ -1498,9 +1568,26 @@ pins them.
 their uses and the audit of their changes. No page shows a password.
 * **Admin → Schedules** (admin): the schedules, with the form of their
 command, the next runs and **Run now** (see "Scheduled jobs").
+* **Admin → Permissions** (admin): the groups and the permission sets,
+and why a user may or may not do something (see "Permission sets and
+groups").
+* **Admin → Monitoring** (admin): how each fleet is polled (see
+"Monitoring").
+* **Admin → Configuration** (admin): the settings, and where each value
+comes from (see "Configuration").
+* **Admin → Audit** (auditor): the audit trail (see "The audit trail").
+* **Admin → Support** (admin): a support bundle (see "Support bundle").
+* **Admin → Plugins** (admin): the installed plugins, and those that were
+left out, with what to do.
+* **My tokens** (the menu of the user): your own API tokens.
+* **Docs** (the top bar, for every user): this documentation, at `/docs/`.
+It is made from the MAST that runs, so its references have exactly the
+commands, the plugins and the API requests of this server. It needs no
+internet access. `./mast-python contrib/gendocs.py -o FOLDER` writes the
+same documents to files.
 
-The web UI has a JSON API under `/api/v1` that its pages use. It needs
-the same login and the CSRF token, so it is not yet meant for scripts.
+The web UI has a JSON API under `/api/v1` that its pages use. Scripts
+and pipelines use it too, with a token (see "Pipelines and the API").
 
 ## A short tour
 
@@ -1545,8 +1632,8 @@ pane has **Download transcript** and, when it lost its connection,
 the shell of the kind: `datapower.terminal` for appliances (the group
 `datapower-operator`), `linux.terminal` for Linux hosts (the group
 `linux-operator`); the page is for the users who may run one of them.
-A user types a user name and a password in the target bar. An admin
-may also choose a stored credential of purpose `change` (a password,
+A user types a user name and a password in the target bar, or chooses a
+stored credential that they may use, of purpose `change` (a password,
 or an SSH key for a Linux host), bound to every target and only on
 targets whose SSH host key is pinned (Admin → Targets).
 * **Each session is a job** (`datapower.terminal`, `linux.terminal`)
@@ -1676,6 +1763,9 @@ another site.
     ./mast users tokens                     # never the secrets; -a for old ones
     ./mast users revoke-token -i 12
 
+A pipeline does not need its own requests to the API: `mast remote run`
+makes them (see "Pipelines and the API").
+
 A person (not a service account) can have API tokens of their own, for
 a script or an MCP client that acts as them, with their permissions:
 **My tokens** in the user menu of the web UI makes one (what it is for,
@@ -1702,6 +1792,117 @@ The jobs of MAST 3.x are recorded as `local` or `os:<account>`: nobody
 acts for them any more, so a queued one does not run; an admin can
 cancel it. A schedule of MAST 3.x made on the command line pauses for
 the same reason: add it again as a user.
+
+## Pipelines and the API
+
+A pipeline (GitHub Actions, GitLab CI, Jenkins) deploys with the MAST
+server that you already run. The server keeps the targets, the stored
+credentials, the permissions, the jobs and the audit trail. The pipeline
+has only the address of the server and a token. It does not install or
+configure a MAST of its own.
+
+On the server, make a service account that may do only what the
+pipeline does. A command that changes its targets needs `w` and `x`, and
+`r` lets the pipeline read its own job. With `cancel-own-job`, Ctrl-C
+(SIGINT) in the client cancels the job. If the client is killed in
+another way, the job goes on:
+
+    :::bash
+    ./mast permissions add -n web-deploy
+    ./mast permissions add-rule -n web-deploy -p mast/linux/deploy \
+        --allow rwx --fleet web
+    ./mast permissions add-rule -n web-deploy -p mast/credentials/web-ops \
+        --allow x --fleet web
+    ./mast permissions add-rule -n web-deploy -p mast/core/cancel-own-job \
+        --allow x --all-targets
+    ./mast groups add -n web-deploy -s web-deploy
+    ./mast users add-service -u ci-shop -g web-deploy --print-token
+
+Keep the token as a secret of the pipeline. Then the pipeline runs `mast
+remote run`, with the same command and options as on the server:
+
+    :::bash
+    export MAST_URL=https://mast.example.com MAST_TOKEN=...
+    mast remote run --ref "$GITHUB_SHA" --download backups \
+        linux deploy -a web --credential web-ops -f bundle.tgz --all
+
+`mast remote` needs no MAST home and no plugin: it asks the server which
+options the command has (`mast remote run linux deploy --help`). It
+sends the files, shows the progress and the result, and its exit status
+fails the step of the pipeline:
+
+| Exit status | Meaning |
+|---|---|
+| 0 | The job succeeded. |
+| 1 | The job did not succeed, also if it failed on only some of its targets; or the server did not say how it ended. |
+| 2 | No job was queued: an option is wrong, or the server refused it. |
+| 130 | The job was cancelled, or the client stopped waiting for it (Ctrl-C twice). |
+
+| Option | What it does |
+|---|---|
+| `--url` | The server. The default is `MAST_URL`. It must be HTTPS. |
+| `--ca-file` | The certificate authority of the server, or its self-signed certificate, as a PEM file. The default is `MAST_CA_FILE`. |
+| `--ref` | What the job is for, such as the commit: one line of at most 200 characters. `mast jobs show`, the page of the job and the audit trail show it. MAST does not check it. |
+| `--download` | Saves the files that the job wrote in this folder. |
+| `--detach` | Prints the id of the job and does not wait. |
+
+The token is in `MAST_TOKEN`, or in the file that `MAST_TOKEN_FILE`
+names. There is no option for it, because other users of a host can read
+the options of a process.
+
+The server chooses where a job of the API writes its files, so options
+such as `--out-dir` are not there. The backups that a deployment makes,
+which `restore` needs to undo it, stay on the server in
+`var/backups/jobs/JOB`. Any other file goes with its job, after 90 days
+by default (`jobs_days`, see "Old jobs"). `--download` also saves the
+files on the runner. Many runners empty their workspace, and backups
+hold the files of your hosts, with any secret in them: if you copy them
+from the runner, choose storage that only the right people can read.
+
+If the connection is lost while a job runs, the client asks again for
+two minutes. It never sends a job twice. If the answer to that one
+request is lost, it exits with 1 and says that the job may be queued.
+
+A workflow of GitHub Actions, with the image of MAST. The runner must
+reach the server:
+
+    :::yaml
+    on:
+      push:
+        tags: ["v*"]
+    jobs:
+      deploy:
+        runs-on: self-hosted
+        environment: production
+        steps:
+          - uses: actions/checkout@v4
+          - run: cd deploy && tar czf ../bundle.tgz *
+          - name: Deploy with MAST
+            env:
+              MAST_URL: https://mast.example.com
+              MAST_TOKEN: ${{ secrets.MAST_TOKEN }}
+            run: >
+              docker run --rm --user "$(id -u):$(id -g)"
+              -e MAST_URL -e MAST_TOKEN -v "$PWD:/work" -w /work
+              ghcr.io/mcindi/mast:VERSION-core
+              remote run --ref "$GITHUB_SHA" --download backups
+              linux deploy -a web --credential web-ops -f bundle.tgz --all
+
+Any other client can use the API itself. Send the token in
+`Authorization: Bearer TOKEN`:
+
+| Request | What it does |
+|---|---|
+| `GET /api/v1/commands/linux.deploy` | The options of a command. |
+| `POST /api/v1/uploads` | Sends a file, as the form field `file`. The answer has its `token`, which is the value of the option. |
+| `POST /api/v1/jobs` | `{"command": "linux.deploy", "params": {...}, "ref": "..."}`. The answer has the `job_id`. |
+| `GET /api/v1/jobs/ID` | The job: its `status`, `finished` and `files`. |
+| `GET /api/v1/jobs/ID/events?after=N` | Its progress after the event `N`. |
+| `GET /api/v1/jobs/ID/result` | Its result: `text`, `html` and `data`. |
+| `GET /api/v1/jobs/ID/files/NAME` | A file that it wrote. |
+| `POST /api/v1/jobs/ID/cancel` | Cancels it. |
+
+The [HTTP API Reference](./HTTPAPI.html) has every request.
 
 ## Permission sets and groups
 
@@ -1949,9 +2150,10 @@ MAST protects against:
 * A copy of the database, or of a backup of it, without the key file:
 it does not give the stored passwords.
 * A user of the web UI who is not an admin and wants a password of an
-appliance: no page and no answer of the API shows one, and an operator
-can use a stored credential only for commands that only read, on the
-appliances that it is bound to.
+appliance: no page and no answer of the API shows one. A user can use a
+stored credential only with a rule that allows it, on the targets that it
+is bound to, and one of purpose `collect` only for commands that only
+read.
 * A user who points a stored credential at a host of their own: it is
 sent only to the registered appliances that it is bound to.
 * Someone in between MAST and an appliance: a stored credential is
@@ -1973,6 +2175,204 @@ An external key store (Vault, the key service of a cloud, the key ring
 of the system) would close part of the first gap. MAST is ready for one
 (`[credentials] key_provider`), but only `file` exists so far.
 
+# The audit trail
+
+MAST records who changed what, from where, and with which result. The
+events are in the job database, in the table `audit_events`.
+
+## What is recorded
+
+| Area | Events |
+|---|---|
+| Logins | A login, a failed login (with the reason), a lock after too many failures, a logout of the web GUI and of `mast logout`, a password that was set or changed |
+| Users and tokens | A user added, deleted, disabled, enabled or unlocked; a token issued or revoked, and all the tokens of a user revoked |
+| Permissions | Permission sets, their rules, groups, grants, revokes and members, and the groups that a plugin brings |
+| Targets and fleets | A target added, changed, renamed or removed; extensions; trust, pin, unpin and review; a pin that did not match (once for each new identity); fleets and their members |
+| Credentials | Each change to the credential store, and each test of a credential |
+| Schedules and settings | A schedule added, changed, enabled, disabled, removed or run now; `mast config set` and `unset`; the polling of a fleet |
+| Jobs | A job submitted, cancelled and ended: every job that changes, and every job that a person or a token submits |
+| Other | A support bundle; an export of the audit trail; a prune of the audit trail |
+| Denials | A change that the permissions refused (`core.permission.deny`) |
+
+MAST does not record:
+
+* A read that the permissions refused, or what a page asks to show
+only the buttons that you may use.
+* A job of a schedule, or of MAST itself, that only reads, such as the
+status poll of a fleet each minute. The schedule is recorded.
+* A secret. A value whose name looks like a secret (`password`,
+`token`, `secret`, a private key) is replaced with `**REDACTED**`, and
+the text of an event goes through the same filter as the support
+bundle. A failed login keeps the name that was typed only if a user can
+have that name, because a password typed in the name field must not be
+kept.
+
+Each event has:
+
+* `at`: the time, in UTC.
+* `principal`: who. A user, `schedule:NAME` for a job of a schedule,
+`anonymous` for a failed login, or `mast` for MAST itself (the
+retention, a lock).
+* `source`: from where: `cli`, `web`, `api`, `worker`, `scheduler` or
+`system`. `address` is the address of the web client.
+* `action`: what. `core.AREA.VERB` for MAST (`core.user.add`), and
+`PROVIDER.AREA.VERB` for a plugin.
+* `object`: to what, as `KIND:NAME` (`user:bob`, `target:dp1`,
+`job:ID`).
+* `outcome`: `ok`, `denied` or `failed`.
+* `detail`: what else, as JSON. The event of a job has its id.
+
+An event is written in the same transaction as its change: if the
+change fails, there is no event. A change to a configuration file is
+recorded after the file is written.
+
+## Read and export
+
+On the command line:
+
+    :::text
+    mast audit list -s 7d -a 'core.user.*'
+    mast audit list -u alice -O denied
+    mast audit show -i 1234
+    mast audit export -f jsonl --out audit-2026-12.jsonl -s 2026-12-01 -U 2027-01-01
+    mast audit verify
+
+A filter that ends with `*` matches what starts with it. `-s` (since)
+and `-U` (until) take a date, a date and a time (UTC), or an age such as
+`7d` or `12h`. An export writes the events that match, the oldest first,
+as JSON lines or CSV, to a new file that only you can read. The export
+is recorded.
+
+The web GUI has the same on Admin → Audit: the filters, the detail and
+the hashes of each event, Export, Verify the chain, and the state of
+each destination. The API has `GET /api/v1/audit` (the same filters as
+query parameters, with `next` for the next page), `/api/v1/audit/ID`,
+`/api/v1/audit/export?format=jsonl|csv` and `/api/v1/audit/verify`.
+
+`mast credentials audit` still shows the events of the credential
+store only.
+
+## The chain
+
+Each event holds the hash of the event before it (`prev_hash`) and its
+own hash: `sha256(prev_hash + the event as canonical JSON)`. The first
+event follows 64 zeros. `mast audit verify` (or Verify the chain)
+calculates each hash again. It finds an event that was changed, and an
+event that was removed from the middle or from the end. It exits with 1
+if the chain is broken, and says at which event.
+
+The chain does not protect against everything. A user who can write to
+the database can change an event and calculate the whole chain again.
+A copy of the events outside MAST is the witness: send the events to
+syslog or to a webhook. Each copy has the hashes, so you can compare
+the copy with the chain at any time.
+
+To check an export, calculate the hash of each event again: its `hash`
+must be `sha256(prev_hash + canonical JSON)`, with its own `prev_hash`.
+`mast.audit.digest` does this calculation. This finds an event that was
+changed. An export without filters (or with only `-s` and `-U`) is one
+piece of the chain: there, each event must also follow the one before
+it (its `prev_hash` is the `hash` of the event before it), which finds
+an event that was removed. An export with other filters (a user, an
+action, an outcome) leaves out the events between, so its events do not
+follow each other. To check that nothing is missing from such an
+export, compare it with a full copy: a full export, or the copy at
+syslog or at a webhook.
+
+## Retention
+
+The daily retention of mastd removes the events older than
+`[retention] audit_events_days` of `jobs.conf` (400 days). It removes
+only the oldest events, so the rest stay one chain. Each prune records
+`core.audit.prune`, with the number of events that it removed and the
+hash of the last one (`last_hash`). `verify` starts from that hash.
+Send the events to a destination that keeps them for longer if you
+must keep them for longer.
+
+## Syslog and webhooks
+
+`etc/local/audit.conf` sends a copy of each event to syslog and to
+webhooks (`mast config set -f audit`, or Admin → Configuration).
+
+Syslog, as RFC 5424 with the event as JSON in the message:
+
+    :::ini
+    [syslog]
+    enabled = true
+    host = siem.example.com
+    port = 6514
+    # udp, tcp or tls
+    protocol = tls
+    ca_file = /etc/pki/siem-ca.pem
+
+TCP and TLS put the length before each message (RFC 6587). The
+severity is info for an event that is `ok`, and notice for `denied` and
+`failed`. The facility is 13 (log audit) unless you set `facility`.
+
+A webhook is a section of its own:
+
+    :::ini
+    [webhook.siem]
+    url = https://siem.example.com/mast
+
+MAST sends an HTTPS POST of `{"events": [...]}`, up to `[delivery]
+batch` events at a time. The header `X-MAST-Signature` is `sha256=` and
+the HMAC-SHA256 of the body, in hex. The receiver calculates the HMAC
+of the body with the secret again, and compares the two in constant
+time. The secret is the file `etc/local/audit-webhook-NAME.key`. MAST
+makes it, readable only by its owner, the first time that it sends. To
+choose the secret, put it in that file first. `mast audit webhooks`
+shows each URL and its secret; it needs the permission to change the
+configuration. The secret is never in a `.conf` file, so a support
+bundle does not have it. Back it up with the other key files.
+
+The scheduler of mastd sends the new events each minute, in their
+order. Each destination has a cursor: the last event that it got. If a
+destination does not answer, or answers with an error, MAST tries again
+after 30 seconds, then after twice as long each time, up to
+`[delivery] max_backoff_seconds` (one hour). No event is lost while a
+destination is down, unless the retention removes it first. A new
+destination gets every event that is kept, from the oldest.
+
+`mast audit destinations` and Admin → Audit show, for each destination,
+the last event that it got, how many events it must still get, and the
+last error. The Overview shows a notice when a destination failed.
+
+## For auditors
+
+An auditor does not need to be an admin. Put the user in the group
+`auditor`:
+
+    :::text
+    mast users add -u audrey -g auditor
+
+The group `auditor` has the permission sets `viewer` and `auditor`. An
+auditor can:
+
+* read, export and verify the audit trail (`mast/core/read-audit`,
+`show-audit`, `verify-audit`, `export-audit`);
+* read every job, its events and its result;
+* list the users, their tokens, the groups, the permission sets and the
+effective permissions of a user, the stored credentials (never their
+secrets), their uses, and the configuration;
+* read everything that a viewer reads.
+
+An auditor cannot change anything, and cannot see the secrets of the
+webhooks.
+
+A review of a period can start with these commands:
+
+    :::text
+    # Every change that was refused, and every failed login
+    mast audit list -s 30d -O denied
+    mast audit list -s 30d -a core.login -O failed
+    # Who changed the permissions
+    mast audit list -s 30d -a 'core.permission-set.*'
+    mast audit list -s 30d -a 'core.group.*'
+    # The chain, and an export for your records
+    mast audit verify
+    mast audit export -s 30d --out review.jsonl
+
 # Logs
 
 Each run of a MAST program writes its own log files, in the folder of
@@ -1993,8 +2393,9 @@ The web server also writes `var/log/flask.log`.
 
 Back up what is yours in the table of the MAST home:
 
-* `etc/local`, with `jobs.key` and `server.key`, and `credentials.key`
-(keep that copy apart from the copy of the database),
+* `etc/local`, with `jobs.key`, `server.key`, the secrets of the
+webhooks of the audit trail (`audit-webhook-NAME.key`), and
+`credentials.key` (keep that copy apart from the copy of the database),
 * `etc/crypto`,
 * `etc/crontab`, if you have one,
 * `var/jobs` (SQLite), or the PostgreSQL database with `jobs.key`,

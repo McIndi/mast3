@@ -12,7 +12,6 @@ A set of utilities which can simplify, automate and audit
 your DataPower service deployments and migrations.
 """
 import os
-import subprocess
 from time import sleep
 from typing import Literal
 from pydantic import model_validator
@@ -26,29 +25,6 @@ from mast.logging import make_logger, logged
 from mast_datapower.provider import cli as _provider  # noqa: E402
 
 cli = _provider.section("deployment")
-
-
-def system_call(
-        command,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        shell=False):
-    """
-    # system_call
-
-    helper function to shell out commands. This should be platform
-    agnostic.
-    """
-    stderr = subprocess.STDOUT
-    pipe = subprocess.Popen(
-        command,
-        stdin=stdin,
-        stdout=stdout,
-        stderr=stderr,
-        shell=shell)
-    stdout, stderr = pipe.communicate()
-    return stdout, stderr
 
 
 @logged('mast_datapower.deployment')
@@ -112,6 +88,20 @@ def _clean_error_reports(appliance, domain, backup, timestamp, out_dir):
         appliance.DeleteFile(domain=domain, File=filename)
 
 
+# Until 4.1, predeploy and postdeploy could run a program on the MAST server
+_REMOVED = ("predeploy_command", "postdeploy_command", "allow_shell")
+
+
+def _without_removed(values):
+    """`values` without the removed options that are not set: a schedule
+    or a job that was stored before has each option, also the unused
+    ones. One that is set stays, and is refused as unknown."""
+    if not isinstance(values, dict):
+        return values
+    return {name: value for name, value in values.items()
+            if value or name not in _REMOVED}
+
+
 class Predeploy(ApplianceParams):
     out_dir: str = Option(
         BACKUPS_DIR, short="o", widget=OUT_DIR,
@@ -125,12 +115,6 @@ class Predeploy(ApplianceParams):
         "", short="C",
         help="This is shared among other actions. The comment is used "
              "to build the name of the checkpoint.")
-    predeploy_command: str | None = Option(
-        None, short="p",
-        help='This command will be "shelled out" to the machine '
-             "running MAST after performing the backups and "
-             "checkpoints. Use this parameter to pull from version "
-             "control or similar operations.")
     CryptoCertificate: str = Option(
         "", widget=configured("CryptoCertificate"),
         help="The CryptoCertificate with which to encrypt the secure "
@@ -171,10 +155,11 @@ class Predeploy(ApplianceParams):
         help="If specified, the oldest checkpoint will not be removed "
              "from the domain when the maximum number of checkpoints "
              "has been reached.")
-    allow_shell: bool = Option(
-        False, short="A",
-        help="Whether to allocate a shell for the execution of the "
-             "predeploy-command")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_removed(cls, values):
+        return _without_removed(values)
 
     @model_validator(mode="after")
     def _secure_backup_needs_a_certificate(self):
@@ -297,25 +282,6 @@ Here is what is possible (will be done in this order):
             logger.info(
                 "Pre-Deployment checkpoints finished at {}".format(
                     str(Timestamp())))
-
-    if params.predeploy_command:
-        logger.info(
-            "Pre-Deployment command '{}' found. Executing at {}".format(
-                params.predeploy_command, str(Timestamp())))
-
-        out, err = system_call(
-            command=params.predeploy_command, shell=params.allow_shell)
-        out = str(out)
-        err = str(err)
-
-        logger.info(
-            "finished executing Pre-Deployment command '{}' at {}., output: {}".format(
-                params.predeploy_command, str(Timestamp()), ";".join([out, err])))
-        say("Finished running pre-deploy command. output: {}".format(
-            ";".join([out, err])))
-        report.add(StatusResults({
-            "predeploy command": "{}\n\nout: {}\n\nerr: {}".format(
-                params.predeploy_command, out, err)}), show=False)
 
     return report
 
@@ -500,17 +466,15 @@ class Postdeploy(ApplianceParams):
         False, short="u",
         help="If specified, this script will attempt to unquiesce the "
              "appliance")
-    postdeploy_command: str | None = Option(
-        None, short="p",
-        help='This command will be "shelled out" to the machine '
-             "running MAST after unquiescing and saving the "
-             "configuration, use this parameter to clean up VCS "
-             "artifacts and/or perform check-outs of your deployed "
-             "services or similar operations")
     save_config: bool = Option(
         True,
         help="If specified, the configuration will not be saved in the "
              "application domain")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_removed(cls, values):
+        return _without_removed(values)
 
 
 @logged('mast_datapower.deployment')
@@ -518,13 +482,7 @@ class Postdeploy(ApplianceParams):
 def postdeploy(params: Postdeploy):
     """This is a simple script which will allow you to unquiesce
 your domain or appliances after you quiesce them for a deployment.
-Also this will allow you to save the config.
-
-__WARNING__: `--postdeploy-command` is "shelled out" to your operating
-system. For this reason PLEASE be sure to run this script (and the
-MAST Web GUI server) as a user with appropriate permissions.
-
-DO NOT RUN AS ROOT!!!"""
+Also this will allow you to save the config."""
     import mast_datapower.system as system
     logger = make_logger('mast_datapower.deployment')
     env = params.environment()
@@ -558,24 +516,6 @@ DO NOT RUN AS ROOT!!!"""
                 "Finished saving configuration after deployment")
             say("Finished saving the configuration")
 
-    if params.postdeploy_command:
-        logger.info(
-            "Post-Deployment command '{}' found. Executing at {}".format(
-                params.postdeploy_command, str(Timestamp())))
-
-        out, err = system_call(command=params.postdeploy_command)
-        out = str(out)
-        err = str(err)
-
-        logger.info(
-            "finished executing Post-Deployment command '{}' at {}., output: {}".format(
-                params.postdeploy_command, str(Timestamp()),
-                ";".join([out, err])))
-        say("Finished running post-deploy command. output: {}".format(
-            ";".join([out, err])))
-        report.add(StatusResults({
-            "postdeploy command": "{}\n\nout: {}\n\nerr: {}".format(
-                params.postdeploy_command, out, err)}), show=False)
     return report
 
 

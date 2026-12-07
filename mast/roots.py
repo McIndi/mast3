@@ -22,7 +22,7 @@ A root is one of two kinds:
 Nothing here is imported until it is used, so `mast --help` and the
 check of a plugin's name stay fast.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 __all__ = ["Root", "ROOTS", "RESERVED", "CORE", "load"]
 
@@ -33,17 +33,22 @@ CORE = "core"
 @dataclass(frozen=True)
 class Root(object):
     """
-    _class_: `mast.roots.Root(target, summary, program=False)`
+    _class_: `mast.roots.Root(target, summary, program=False, local={})`
 
     * `target`: `module:attribute`. For a `Cli` root, the attribute is
     the `mast.cli.Cli`. For a program, it is a function that takes the
     list of arguments after the root.
     * `summary`: One line for `mast --help`.
     * `program`: True for a program root.
+    * `local`: The commands of a `Cli` root that run with no MAST home
+    and no identity, as programs: `{"check": "module:function"}`. The
+    tools to write a plugin run in the CI of a plugin, which has no
+    home (`mast plugins check`).
     """
     target: str
     summary: str
     program: bool = False
+    local: dict = field(default_factory=dict)
 
 
 ROOTS = {
@@ -80,16 +85,27 @@ ROOTS = {
     "groups": Root(
         "mast.permissions.cli:groups_cli",
         "Groups of users, and their permission sets."),
+    "audit": Root(
+        "mast.audit.cli:cli",
+        "The audit trail: who changed what, from where. Read, export, "
+        "verify."),
     "config": Root(
         "mast.config.cli:cli",
         "The configuration: etc/default, etc/local and the database."),
+    "remote": Root(
+        "mast.remote:program",
+        "Run a command on a MAST server, from a pipeline (needs no home).",
+        program=True),
     "support": Root(
         "mast.support.cli:program",
         "Make a support bundle: versions, configuration, health and logs.",
         program=True),
     "plugins": Root(
         "mast.plugins_cli:cli",
-        "The installed plugins."),
+        "The installed plugins; make, check and package one (no home).",
+        local={"new": "mast.plugin_dev:new_program",
+               "check": "mast.plugin_dev:check_program",
+               "package": "mast.plugin_package:package_program"}),
     "setup": Root(
         "mast.setup.cli:main",
         "Make a MAST home, or bring one up to date (needs no home).",

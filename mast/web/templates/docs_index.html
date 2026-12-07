@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "_components.html" as ui %}
+{% block title %}Documentation · MAST{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="{{ url_for('static', filename='css/docs.css') }}">{% endblock %}
+{% block content %}
+{{ ui.page_header("Documentation") }}
+<p class="text-body-secondary">MAST {{ version }}, with the commands and the plugins of this server.</p>
+{% for group, entries in groups %}
+<section class="mast-docs-group">
+    <h2>{{ group }}</h2>
+    <dl>
+        {% for name, entry in entries %}
+        <dt><a href="./{{ name }}.html">{{ entry.title }}</a></dt>
+        <dd>{{ entry.about }}</dd>
+        {% endfor %}
+    </dl>
+</section>
+{% endfor %}
+<div class="mast-docs-body">{{ body }}</div>
+{% endblock %}

@@ -1,0 +1,57 @@
+# $title
+
+A plugin of [MAST](https://pypi.org/project/mcindi-mast/), made by
+`mast plugins new $provider` with MAST $mast_version. It gives the kind
+of target `$provider`, the groups `$provider-reader` and
+`$provider-operator`, and the command `mast $provider list-targets`.
+
+## Develop it
+
+    python -m venv .venv
+    . .venv/bin/activate
+    pip install -e ".[dev]"
+    mast plugins check $provider
+    python -m pytest
+
+`mast plugins check` and the tests need no MAST home: each makes a
+temporary one. `conftest.py` imports `mast.testing` first for that.
+
+## Release it
+
+Raise the version in `pyproject.toml`, then:
+
+    mast plugins package
+
+It runs the checks, builds the wheel and the source distribution in
+`dist`, checks that the wheel has every file of the package, and writes
+the SBOM (`.cdx.json`), what the plugin gives an installation
+(`.plugin.json`, for the admins who decide whether to install it) and
+`SHA256SUMS`. Two builds of one commit give the same files.
+
+`.github/workflows/release.yml` does the same when you push a tag
+`vVERSION`. It then attests where the files were built and their SBOM,
+and publishes them as a release of the repository. Anyone can check a
+file with `gh attestation verify FILE -R OWNER/REPOSITORY`.
+
+## Try it in a MAST home
+
+To try it in a MAST home, install it in the Python of that home
+(`pip install -e PATH`) and restart mastd.
+
+## What next
+
+* "Develop a plugin" in the Plugin Author's Guide of MAST explains the
+  manifest, commands, tests, status monitoring, terminals, the crypto
+  inventory and pages.
+* Import only the modules that `mast plugins check --public` lists: the
+  others may change in any release of MAST, and `mast plugins check`
+  warns about them.
+* `CORE` in the manifest and the dependency on `mcindi-mast` say which
+  releases of MAST the plugin works with. The CI
+  (`.github/workflows/tests.yml`) tests the oldest and the newest of
+  that range.
+
+## License
+
+This folder has no license file. Choose the license of your plugin and
+add it: a plugin of MAST may have any license.

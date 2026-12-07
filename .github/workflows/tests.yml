@@ -80,6 +80,35 @@ jobs:
       - name: Crawl the web UI
         run: uv run --locked --with playwright==1.65.3 pytest mast/testsuite/integration/test_web_pages.py -v
 
+  # A new plugin (B3 of docs/design/mast-4.1.md): mast plugins new makes
+  # one, with and without --tables, which installs, passes mast plugins
+  # check and runs its own tests at once, with no MAST home
+  plugin-new:
+    name: plugin-new (${{ matrix.tables || 'no tables' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tables: ["", "--tables"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Install MAST and its dependencies from uv.lock
+        run: uv sync --locked
+      - name: Make the plugin acme
+        run: uv run --locked mast plugins new acme ${{ matrix.tables }} --directory "$RUNNER_TEMP"
+      - name: Install it
+        run: uv pip install --python .venv/bin/python -e "$RUNNER_TEMP/mast-acme"
+      - name: Check it
+        run: .venv/bin/mast plugins check acme
+      - name: Run its tests
+        working-directory: ${{ runner.temp }}/mast-acme
+        run: "$GITHUB_WORKSPACE/.venv/bin/python -m pytest -v"
+      - name: Package it
+        run: |
+          .venv/bin/mast plugins package "$RUNNER_TEMP/mast-acme"
+          cd "$RUNNER_TEMP/mast-acme/dist" && sha256sum -c SHA256SUMS
+
   # The oldest and the newest versions of the dependencies that MAST
   # supports (step 14 of docs/design/mast-4.0.md): the lower bounds of
   # the pyproject.toml files on the oldest Python, and the newest
@@ -257,6 +286,9 @@ jobs:
           docker logs web
           test "$code" = "503"
           docker exec web id -u | grep -qx 10001
+      - name: Use the image as the client of a pipeline, with no home
+        run: |
+          docker run --rm --read-only --user 12345:12345 mast remote run --help
 
   # Each bundle of the installer (step 14 of docs/design/mast-4.0.md),
   # tested as it is installed: the packages of the plugins that are not

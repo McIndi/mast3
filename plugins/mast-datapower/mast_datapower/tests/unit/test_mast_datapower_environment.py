@@ -12,10 +12,10 @@ import unittest
 
 from mast import registry
 from mast_datapower.datapower import DataPower, Environment, environment
-from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase
+from mast.testing import PluginCase, PostgresMixin
 
 
-class RegistryCase(SqliteCase):
+class RegistryCase(PluginCase):
     """The environments lab (dp1, dp2) and prod (dp2, dp3) in the
     appliance registry."""
 

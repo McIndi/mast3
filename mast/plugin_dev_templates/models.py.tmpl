@@ -1,0 +1,29 @@
+"""
+The tables of $title. They are made by the migrations in
+`$package/migrations` (`mast jobs upgrade-db`), never by
+`create_all`. After a change here, add a migration: see `migrations/env.py`.
+"""
+from datetime import datetime
+
+from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from mast.jobs.models import Base, UTCDateTime
+
+__all__ = ["Reading", "TABLES"]
+
+# Every table of the plugin: Migrations.tables in the manifest
+TABLES = ("$table",)
+
+
+class Reading(Base):
+    """A value that a command read from a target."""
+    __tablename__ = "$table"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # The target of MAST that it was read from: removed with it
+    target_id: Mapped[int] = mapped_column(
+        ForeignKey("targets.id", ondelete="CASCADE"), index=True)
+    read_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    name: Mapped[str] = mapped_column(String(200))
+    value: Mapped[str | None] = mapped_column(String(2000), nullable=True)

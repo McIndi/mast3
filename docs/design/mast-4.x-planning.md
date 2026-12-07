@@ -32,10 +32,10 @@ as long as monitoring works for Linux.
 | 4.0.0-rc5 | The Linux plugin at the level of DataPower, part 1: the root helper, the host index, files, accounts, and services with power (LX1 to LX5 of `mast-4.x-linux.md`) | 1 |
 | 4.0.0-rc6 | Part 2: packages and updates, backups and deployment, addresses and routes, the firewall, then logs with diagnostics (LX6 to LX12) | 1 |
 | 4.0.0 | rc6, with the fixes that the demo needs, and no new features | 1 |
-| 4.1 | The audit trail, its export, syslog and webhooks | 2 |
+| 4.1 | The audit trail, its export, syslog and webhooks; then the tools to write a plugin and the list of the public surface (D27). See `docs/design/mast-4.1.md` | 2 |
 | 4.2 | Single sign-on with OpenID Connect | 3 |
 | 4.2 or 4.3 | Alerts on the health of targets | 4 |
-| Later | Vault, the tools to write a plugin and the list of the public surface (D27), presets to share a fleet, SAML, the MCP server | 5 |
+| Later | Vault, presets to share a fleet, SAML, the MCP server | 5 |
 | 5.0 | A new plugin framework, designed with comments from the community | "MAST 5.0" section |
 
 The versions after 4.0.0 are targets, not promises.
@@ -120,7 +120,8 @@ come after it.
 * **OpenID Connect first.** It covers Entra ID, Okta and Keycloak. SAML
 follows when a deployment that uses only SAML needs it; we want a real
 one to test against.
-* **Vault, the tools to write a plugin and the MCP server wait.** Plugin
+* **The tools to write a plugin come in 4.1, after the audit trail**
+(`docs/design/mast-4.1.md`). **Vault and the MCP server wait.** Plugin
 API 1 does not change: a plugin made for 4.0 loads on every 4.x release.
 
 ### 5.0
@@ -184,10 +185,10 @@ lists of targets and fleets with single sign-on (D28).
 
 ## Open items
 
-* **Can the audit trail be changed?** An auditor asks whether an event
-can be changed or removed. Chaining each event to the one before it (a
-hash of it) shows a change. If we want it, it must be in the first
-release of the audit trail, or the events from before have no chain.
+The question "Can the audit trail be changed?" was decided on
+2026-12-06: the events are chained (A2 of `docs/design/mast-4.1.md`).
+
+
 * **Where comments on 5.0 go.** The road map points at the issue
 tracker. GitHub Discussions, or one pinned issue for the plugin
 framework, would keep the conversation in one place. When one exists,

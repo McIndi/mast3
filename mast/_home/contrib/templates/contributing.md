@@ -75,6 +75,9 @@ checkout, so a change to the code is live:
 | The registry | `mast/registry` | The targets (a base kind, attributes, extensions, a revision) and the fleets (of one kind), and the trust of each endpoint, in the job database. `resolve` turns the names that users type into registered targets; `accepts` says whether a command takes a target. `files` imports and exports the configuration files of MAST 3.15.2. `mast targets` and `mast fleets` are `mast/registry/cli.py`. |
 | Permissions | `mast/permissions` | Permission sets (rules of a path, `r`/`w`/`x` allowed or denied, and a scope of targets or fleets, kept by id) and groups of users; `decide` and `check_command` say whether a user may do something and which rules decide. `mast permissions` and `mast groups` are `cli.py`; the API is `mast/web/permissions.py`. |
 | Stored credentials | `mast/credentials` | The credential store (`store`: encrypted with `MultiFernet`, bound to appliances and environments, with the uses and the audit trail), its keys (`keys`, a `KeyProvider`), and the test of a credential (`testing`). `mast.jobs.queue.submit` checks a job with a stored credential; `mast.jobs.runner` opens it just before the command runs, the only caller of `store._open`. `mast credentials` is `mast/credentials/cli.py`. |
+| The audit trail | `mast/audit` | `record()` writes an event of the actor of the context (`acting`: set by `mast.main`, the web request in `mast.web.app` and the job runner) in the transaction of its change, chained by hash under the lock of `audit_head`; `verify`, `prune` (the retention), `find`, `get` and `export`. `models` has the tables, `cli` is `mast audit`, and `sinks` sends the events to syslog and webhooks (`deliver`, each minute from the scheduler of a worker). A function that changes something calls `record()` with its session: it gets no principal of its own. |
+| The client for pipelines | `mast/remote.py`, `mast/_options.py` | `mast remote run`: a client of `/api/v1` that has no MAST home, so it imports nothing that reads the configuration. It makes its options from what the server says of a command, with the code that `mast.cli.params` uses. It never sends a job twice. |
+| The tools to write a plugin | `mast/plugin_dev.py`, `mast/plugin_package.py`, `mast/plugin_dev_templates`, `mast/testing` | `mast plugins new` (templates of `string.Template`, no network), `mast plugins check` (it runs in a temporary home, in a new process) and `mast plugins package` (the checks, then the build, the check of the wheel, the SBOM, `.plugin.json` and `SHA256SUMS`; the sdist is written again so that one commit gives the same bytes); all three are `Root.local` commands, which `mast.main` runs with no home and no identity. `PUBLIC` is the public surface: a test fails if the code of our plugins imports another module of core. `mast.testing` is the harness of the plugins' tests (`PluginCase`, `run_command`, `assert_audited`); our plugins use it. |
 | Users and identities | `mast/auth` | The local users and service accounts (`users`, in the job database), their password hashes (`passwords`, scrypt), their tokens (`tokens`), and who the command line acts for (`identity`, `session`: `mast login`, `mast --as`). There are no roles: `mast.jobs.auth.authorize` asks the permission sets (`mast/permissions`) for every action, and `mast.jobs.auth.SYSTEM` is MAST itself. `mast users` is `mast/auth/cli.py`. |
 | `mastd` | `mast/_daemon`, `mast/cron` | Hosts the web UI, a worker and the scheduler of `etc/crontab` (the cron plugin). Each worker, in `mastd` or in `mast worker`, runs `mast.jobs.schedules.QueueScheduler` for the schedules of the job queue and the daily retention. |
 | Schedules and retention | `mast/jobs/schedules.py`, `mast/jobs/retention.py` | Scheduled jobs of the queue (coalescing, pausing, one firing per due minute across processes), and the daily deletion of old jobs, uses, uploads and logs. `mast schedules ...` and `mast jobs prune`; the routes are `mast/web/schedules.py`. Passive jobs (`submit(..., passive=True)`) are in `mast/jobs/queue.py`. |
@@ -446,17 +449,25 @@ tests with `mast selftest --unit`.
 * **The README** is the front page of the repository: what MAST does,
 the quick start, the job queue, development and tests.
 * **This documentation** is made from the files in
-`mast/_home/contrib/templates`. `contrib/gendocs.py` turns them
-into HTML, and adds the CLI Reference and the API Reference from the
-code:
+`mast/_home/contrib/templates`. `mast.docs` turns them into HTML, and
+makes the CLI, HTTP API and Python API References from the code. The web
+UI serves it at `/docs/`; restart `mast web` to see a change. To write it
+to files:
 
         :::bash
         .dev/mast_home/mast-python contrib/gendocs.py -o /tmp/mast-doc
 
+    A new guide needs an entry in `DOCUMENTS` of `mast/docs.py`, and a
+    new program of `mast` one in `PARSERS`. The docstring of a route of
+    the API is its text in the HTTP API Reference. The tests
+    (`test_mast_docs.py`) fail if one of these is missing, if a link or
+    the name of a section leads nowhere, or if the options of a `mast`
+    command in an example do not exist.
+
     The version replaces each zero in braces in a template, and nothing
     else does: other braces (JSON, Python) are written as they are.
-* **The release notes** (`releasenotes.md`) get an entry under "Next
-Release" for every change that users notice. Changes that can break a
+* **The release notes** (`releasenotes.md`) get an entry in the newest
+section for every change that users notice. Changes that can break a
 script go under "Changes that need your attention".
 * **The road map** (`roadmap.md`) lists the next steps and the known
 issues. Remove an item when it is done, and add a known issue when you
@@ -480,9 +491,9 @@ then the installers for Windows, Linux and macOS, each one tested,
 then a GitHub release with the installers, the audit report and a
 software bill of materials.
 
-To release, a maintainer sets `version` in `pyproject.toml` (the
-version of MAST follows the Python that the installer bundles, set in
-`[tool.mast-setup]`, with a fourth number for a later release with the
-same Python, such as 3.15.2.1), moves "Next Release" in the release notes to the
-new version, merges that, and pushes the tag `v<version>` on `main`.
-The release workflow refuses a tag that does not match the version.
+To release, a maintainer sets `version` in `pyproject.toml`, gives the
+newest section of the release notes that version, merges that, and
+pushes the tag `v<version>` on `main` (`v<version>-rc1` for a release
+candidate). The release workflow refuses a tag that does not match the
+version. (The versions of MAST 3.x, on the branch `version_3`, follow the
+Python of the installer, such as 3.15.2.1.)

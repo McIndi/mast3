@@ -93,8 +93,17 @@ def overview_page():
                 status=["failed", "partial", "lost"], limit=LIMIT,
                 principal=who, scheduled=False)],
         }
+    audit_behind = []
+    if _may(who, "core.read-audit"):
+        from mast.audit import sinks
+        try:
+            # A destination that failed: its copy of the trail is behind
+            audit_behind = [d for d in sinks.status() if d.failures]
+        except Exception:
+            audit_behind = []
     return flask.render_template(
         "overview.html", sees_targets=sees_targets, total=len(rows),
+        audit_behind=audit_behind,
         counts=counts, healths=targets.HEALTH_ORDER,
         has_status=any(row["health"] for row in rows),
         attention=attention[:LIMIT], more_attention=len(attention) > LIMIT,
