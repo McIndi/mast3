@@ -93,7 +93,8 @@ def _problem(line):
     if words[:2] == ["remote", "run"]:
         # The options of the command are those of the server
         start = next((i for i, word in enumerate(words)
-                      if word in registry.providers()), None)
+                      if word in registry.providers() or word in PLUGINS),
+                     None)
         if start is not None:
             problem = _problem(shlex.join(words[start:]))
             if problem:
