@@ -78,9 +78,10 @@ class TestImport(FilesCase):
     def test_import(self):
         lines = self.import_()
         found = {a.name: a for a in registry.list_targets()}
-        # Every alias, every name of an environment, every section
+        # Every alias (as it is written), every name of an environment,
+        # every section
         self.assertEqual(sorted(found), [
-            "10.0.0.4", "dp-upper", "dp1", "dp2", "dp3.example.com",
+            "10.0.0.4", "DP-Upper", "dp1", "dp2", "dp3.example.com",
             "lonely.example.com"])
         self.assertEqual({a.kind for a in found.values()}, {"datapower"})
         self.assertEqual(found["dp1"].address, "10.0.0.1")

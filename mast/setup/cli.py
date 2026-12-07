@@ -60,9 +60,10 @@ def _parser():
         description="Show what the import of the 3.x installation at "
                     "SOURCE would bring into this new 4.0 home, and with "
                     "--apply import it: users, targets, fleets, stored "
-                    "credentials and, as disabled drafts, schedules. The "
-                    "source is only read. Its database must be at the 3.x "
-                    "revision 0011.")
+                    "credentials and, as disabled drafts, schedules. A "
+                    "released 3.x (3.15.2.1 and older) has only appliances "
+                    "and environments, in its files. The source is only "
+                    "read.")
     found.add_argument("source", help="The home of the 3.x installation.")
     found.add_argument("--apply", action="store_true",
                        help="Import, into a home with no targets, users, "
@@ -164,9 +165,10 @@ def _import(args):
     except import_v3.ImportRefused as exc:
         print("mast setup: {}".format(exc), file=sys.stderr)
         return 1
-    print("{} the MAST 3.x installation {} (revision {}):".format(
+    print("{} the MAST 3.x installation {} ({}):".format(
         "Imported" if args.apply else "The import would bring in",
-        found.source, found.revision))
+        found.source, "revision {}".format(found.revision)
+        if found.revision else "no database"))
     for title, items in (("Users", found.users), ("Targets", found.targets),
                          ("Fleets", found.fleets),
                          ("Stored credentials", found.credentials),
@@ -177,8 +179,13 @@ def _import(args):
         for name, what in items:
             print("  {}: {}".format(name, what))
     if args.apply:
-        print("\nThe schedules are disabled: review each one and enable it "
-              "(mast schedules enable -n NAME).")
+        if found.schedules:
+            print("\nThe schedules are disabled: review each one and enable "
+                  "it (mast schedules enable -n NAME).")
+        if not found.users:
+            print("\nThis 3.x had no users and no stored credentials. Next: "
+                  "mast users add-first-admin -u NAME (if there is no admin "
+                  "yet), then mast credentials add.")
     else:
         print("\nNothing was changed. Run again with --apply to import.")
     return 0
