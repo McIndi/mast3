@@ -855,6 +855,11 @@ def _reap(session, now):
                           "before the job started.")).rowcount
         if done:
             _event(session, job.id, "state", CANCELLED, now)
+            if _audited(job.effect, job.submitted_by, False):
+                _job_event(session, job, "end", audit.FAILED,
+                           principal=job.submitted_by, status=CANCELLED,
+                           error="The program that submitted the job "
+                                 "stopped before the job started.")
     expired = session.scalars(
         select(Job).where(
             Job.status == RUNNING, Job.lease_expires_at < now)).all()
@@ -871,6 +876,11 @@ def _reap(session, now):
                           "of it was done.".format(job.worker_id))).rowcount
         if done:
             _event(session, job.id, "state", LOST, now)
+            if _audited(job.effect, job.submitted_by, False):
+                _job_event(session, job, "end", audit.FAILED,
+                           principal=job.submitted_by, status=LOST,
+                           error="The worker {} stopped responding.".format(
+                               job.worker_id))
             lost.append(job.id)
     return lost
 

@@ -92,17 +92,22 @@ class TestSchedules(Case):
             schedules.add("s", "auditing.change", {}, "0 2 * * *",
                           principal=SYSTEM)
             schedules.update("s", principal=SYSTEM, enabled=False)
+            # Enabling checks the parameters again: it is still enable
+            schedules.update("s", principal=SYSTEM, enabled=True)
             schedules.update("s", principal=SYSTEM, cron_text="0 3 * * *")
+            # Nothing asked: nothing recorded
+            schedules.update("s", principal=SYSTEM)
             schedules.remove("s", principal=SYSTEM)
         found = trail("core.schedule.")
         self.assertEqual([e[:2] for e in found], [
             ("core.schedule.add", "schedule:s"),
             ("core.schedule.disable", "schedule:s"),
+            ("core.schedule.enable", "schedule:s"),
             ("core.schedule.update", "schedule:s"),
             ("core.schedule.remove", "schedule:s")])
         # SYSTEM is the default: the actor is who asked
         self.assertEqual({e[3] for e in found}, {"alice"})
-        self.assertEqual(found[2][4], {"cron": "0 3 * * *"})
+        self.assertEqual(found[3][4], {"cron": "0 3 * * *"})
 
 
 class TestJobs(Case):
@@ -132,6 +137,19 @@ class TestJobs(Case):
                       [e[:3] for e in found])
         self.assertIn(("core.job.cancel", "job:" + waiting, "ok"),
                       [e[:3] for e in found])
+
+    def test_a_job_that_the_reaper_ends(self):
+        clock = self.use_clock()
+        lost = jobs.submit("test.work", {"appliances": ["dp1"]})
+        jobs.claim("w1", lease_seconds=60)
+        deserted = jobs.submit("test.work", {"appliances": ["dp1"]},
+                               attached=True)
+        clock.advance(3600)
+        self.assertEqual(jobs.reap(), [lost])
+        ends = {e[1]: e for e in trail("core.job.end")}
+        self.assertEqual(ends["job:" + lost][2], "failed")
+        self.assertEqual(ends["job:" + lost][4]["status"], "lost")
+        self.assertEqual(ends["job:" + deserted][4]["status"], "cancelled")
 
     def test_a_job_of_a_schedule_that_reads_is_not_recorded(self):
         self.assertFalse(jobs.queue._audited("read", "schedule:poll", False))

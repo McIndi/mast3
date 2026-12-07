@@ -383,12 +383,19 @@ def update(name, principal=SYSTEM, cron_text=None, params=None,
         row = _require(session, name)
         for key, value in changes.items():
             setattr(row, key, value)
-        action = "update"
-        if set(changes) <= {"enabled", "last_skip_reason"}:
-            action = "enable" if enabled else "disable"
-        _event(session, action, name, principal, **{
-            key: value for key, value in changes.items()
-            if key != "last_skip_reason"})
+        # What was asked, not what it implies (enabling checks the
+        # parameters again)
+        asked = {key for key, value in (
+            ("cron", cron_text), ("params", params),
+            ("description", description), ("enabled", enabled),
+            ("run_as", run_as)) if value is not None}
+        if asked:
+            action = "update"
+            if asked == {"enabled"}:
+                action = "enable" if enabled else "disable"
+            _event(session, action, name, principal, **{
+                key: value for key, value in changes.items()
+                if key != "last_skip_reason"})
         row.updated_at = _now()
         row.updated_by = principal.name
         session.flush()
