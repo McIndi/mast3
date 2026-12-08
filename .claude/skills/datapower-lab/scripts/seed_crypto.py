@@ -311,6 +311,16 @@ def _send(dp, body):
         raise RuntimeError("{}: {}".format(body[:60], str(text)[:600]))
 
 
+def save_datapower(dp):
+    """Save the domain, and then the default domain: its configuration
+    has the list of domains, and without it a restart of the appliance
+    loses the domain."""
+    for domain in (DOMAIN, "default"):
+        dp.domain = domain
+        if not dp.SaveConfig(domain=domain):
+            raise RuntimeError("could not save the domain " + domain)
+
+
 def seed_datapower(name, port, generated):
     from mast_datapower.datapower import DataPower
     dp = DataPower("127.0.0.1", DP_CREDENTIALS, port=port,
@@ -325,8 +335,7 @@ def seed_datapower(name, port, generated):
                      "cert:///" + target, DOMAIN)
     for body in objects:
         _send(dp, body)
-    dp.domain = DOMAIN
-    dp.SaveConfig(domain=DOMAIN)
+    save_datapower(dp)
     print("{}: domain {}, {} files, {} objects".format(
         name, DOMAIN, len(files), len(objects)))
 
