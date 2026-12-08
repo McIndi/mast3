@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposed |
+| Status | Built. In the release candidates of 4.0.0 |
 | Date | 2026-11-26 |
 | Target release | 4.0.0 |
 | Branch | `main` (4.x). The 3.x releases continue on `version_3`. |

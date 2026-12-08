@@ -25,8 +25,7 @@ from the first line of standard input with `--password-stdin`. It is
 never an option, so that it is not in the history of the shell or in
 the list of processes.
 
-Whoever can run `mast credentials` on the MAST host can read the
-database and the key file, so it needs no login; it is an admin.
+It needs a login, as every command does: the permission sets decide.
 """
 import getpass
 import sys

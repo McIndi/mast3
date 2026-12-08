@@ -8,12 +8,12 @@
 
 * McIndi's Automated Solutions Tool (MAST) for IBM DataPower is a comprehensive
 Dev/Ops solution (administration, management, operations, monitoring,
-automation and deployment) designed specifically for the IBM DataPower
-product line.
+automation and deployment) designed for the IBM DataPower product line. It
+manages Linux hosts too.
 * MAST provides highly modular, stable, reliable platform with the flexibility
 for on-going integration and enhancement, while adhering to IBM best practices.
-* MAST is compatible with all currently supported IBM firmware and will remain
-so with future releases.
+* MAST is tested with DataPower 10.5, 10.6 and 11.0 (see [DataPower
+appliances](./operations.html#datapower-appliances)).
 * The tool is a central location for supporting best practices, including
 separation of concerns, while simplifying and automating tasks such as firmware
 upgrades, checkpoints/exports/backups, service and domain troubleshooting,
@@ -25,9 +25,9 @@ and operate the environment.
 * The tool has a Web Based Interface, Python API and a Command Line Interface that are all
 completely configurable, allowing for scheduled tasks and customization in
 situations where your organization has special needs.
-* As an open source product with an API, MAST, provides for both in-house
-customization and input from the community, which can be submitted for future
-version inclusion.
+* MAST is source-available, with an API and plugins, so you can customize it
+in-house and propose changes for future versions. Many organizations use it
+for free: see [Licensing](./licensing.html).
 * MAST was developed in-house by a team employing lessons learned from real
 world experience, with extensive IBM DataPower development, administration,
 support and security knowledge.
@@ -47,9 +47,12 @@ support and security knowledge.
     * Configuration
     * Certificates and keys
 * Examine any of the DataPower Status Providers ad-hoc (e.g. during maintenance and/or troubleshooting) or on a scheduled basis.
-* View or manage a single appliance or a user defined environment (a set of appliances in a single configuration file) that can be referred to by name anywhere MAST asks for a hostname/IP.
+* View or manage a single appliance or a fleet (a named set of targets) that can be given by name wherever a command takes a target.
 * Results can be viewed in the terminal or the web GUI, saved to files, or processed further with the Python API.
-* Every command is recorded as a job, with who ran it, its progress, its result and its status, so you have an audit trail of what was done to which appliance and how it went. Jobs for one appliance run one at a time, in order.
+* Every command is recorded as a job, with who ran it, its progress, its result and its status, so you know what was done to which appliance and how it went. Jobs for one appliance run one at a time, in order.
+* An audit trail records who changed what in MAST, with an export, syslog and webhooks.
+* Single sign-on, and permissions for each team, fleet and command. Stored credentials let people work without knowing the passwords of the appliances.
+* A crypto inventory finds the certificates that expire, weak keys and old protocols, and the readiness for post-quantum cryptography.
 * Cross platform compatibility (Windows, Linux and macOS, each with a self-contained installer that brings its own Python) allows for staffing flexibility, uniform presentations and command commonality.
 * To protect the company's infrastructure investments and for maximum flexibility, MAST can run in a dedicated workstation(s)/server(s), virtualized workstation(s)/server(s) or container(s) and is supported for both on-premises and in private / external clouds.
 * MAST performance is maximized through lazy loading, reducing resource usage by only loading elements as needed, and a small foot print for the MAST installation itself.
@@ -70,7 +73,7 @@ support and security knowledge.
 ### Support
 
 * Development
-    * The MAST development team is continually seeking improved speed, functionality, feature extensions, and welcomes input and requests from clients and the open-source community.
+    * The MAST development team is continually seeking improved speed, functionality, feature extensions, and welcomes input and requests from clients and the community.
     * Fixes are available from the [GitHub repository](https://github.com/McIndi/mast3) as soon as they are merged, and each release has installers on its [GitHub release page](https://github.com/McIndi/mast3/releases).
 * The web GUI serves the documentation of the installed version, with no internet access, and `mast-python contrib/gendocs.py` writes it to files.
 * Contract Services

@@ -127,6 +127,15 @@ def _problem(line):
         for command in (action.choices or {}).values() if isinstance(
                 action, argparse._SubParsersAction) else ():
             known.update(command._option_string_actions)
+    if root == "schedules" and "-c" in words:
+        scheduled = words[words.index("-c") + 1]
+        provider = scheduled.split(".")[0]
+        # A bundle without that plugin does not know its commands
+        if provider in registry.providers() or provider not in PLUGINS:
+            try:
+                registry.resolve(scheduled)
+            except registry.UnknownCommand as error:
+                return str(error)
     for word in words:
         if re.match(r"-{1,2}[A-Za-z]", word) \
                 and word.split("=")[0] not in known:
@@ -211,6 +220,26 @@ class TestDocuments(unittest.TestCase):
                     self.assertIsNone(problem)
                     checked += 1
         self.assertGreater(checked, 100)
+
+    def test_the_release_notes_start_with_this_version(self):
+        sections = re.findall(r"(?m)^# (.+)$", self.sources["releasenotes"])
+        self.assertEqual(sections[0], "MAST " + re.match(
+            r"\d+\.\d+\.\d+", __version__)[0])
+        for section in sections:
+            self.assertNotRegex(section, "(?i)in development|next release")
+
+    def test_no_markup_is_left_in_the_text(self):
+        # A list or a table without an empty line before it is shown as
+        # text, with its asterisks and bars
+        for name, entry in docs.DOCUMENTS.items():
+            if entry.make is not None:
+                continue
+            html = re.sub(r"(?s)<pre>.*?</pre>", "",
+                          self.documents[name].html)
+            with self.subTest(guide=name):
+                self.assertEqual(
+                    re.findall(r"(?m)^\s*(?:\* |\||#+ |:::|```).{0,60}", html),
+                    [])
 
     def test_no_inline_style(self):
         # The Content Security Policy of the web UI refuses it

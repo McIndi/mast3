@@ -53,8 +53,27 @@ checkout, so a change to the code is live:
     ./mast-setup --development-mode
     .dev/mast_home/mast datapower list-domains -a <appliance> -c <credentials> -n
 
-`./mast-setup` with no options builds the installer in `dist`. The
-"Development" section of the README explains both environments.
+* MAST is installed editable, so a change to the code is live.
+* The files of a home that git tracks (`mast/_home`, and the `_home` of each plugin) (`etc/default`, the SOMA specs, the web templates and static files) are links to the checkout, so a change to them is live too.
+* What MAST writes (`etc/local`, `var/log`, `tmp` and so on) stays in `.dev/mast_home` and never shows in `git status`. Put your local configuration in `.dev/mast_home/etc/local`, and your appliances in the registry with `.dev/mast_home/mast targets`.
+* Run the command again after you pull: it links new files, removes stale links, and updates the libraries when `uv.lock` changed. `--recreate` starts from an empty home.
+* On Windows, links need developer mode. Without it the files are copied, and you run the command again after you change them.
+
+From a checkout, run MAST through `.dev/mast_home` made by `./mast-setup --development-mode`. Do not make another MAST_HOME by hand, except in tests (`conftest.py` does that).
+
+**MAST runs with its home as the current directory.** The launchers set `MAST_HOME` and change to that folder before they start Python, and some paths in the configuration (`soma_spec_file`, `out_dir`, the web folders) are relative to it. Without `MAST_HOME`, MAST looks for its home in the current directory and its parents, and then in the folders that contain its Python interpreter (`mast/home.py`). The interpreter of an installer or of a development home is in `MAST_HOME/python`, so its console scripts work from any directory.
+
+## Build the installer
+
+The build machine needs Python 3.11 or newer and uv:
+
+    :::bash
+    ./mast-setup                    # Linux and macOS
+    python mast-setup               # Windows
+
+The installer is written to `dist/`. To review its contents, look in `build/assemble`. `./mast-setup --help` lists the options.
+
+The dependencies come from `uv.lock`, and the Python runtime is the python-build-standalone release in `[tool.mast-setup]` of `pyproject.toml`, so two builds of the same commit ship the same files. Downloads are kept in `build-cache/`. The Linux installer runs on glibc 2.28 and newer (RHEL 8, Debian 10, Ubuntu 20.04).
 
 # How MAST is put together
 
@@ -67,18 +86,18 @@ checkout, so a change to the code is live:
 | The job queue | `mast/jobs` | Every invocation of a DataPower command is a job. `queue` stores the jobs (SQLite or PostgreSQL; `schemas` runs the Alembic migrations of core and of each plugin), `runner` runs one, `worker` is `mast worker`, `client` submits a job and follows it, `secrets` encrypts the credentials of a waiting job. |
 | DataPower | `plugins/mast-datapower/mast_datapower/datapower` | `DataPower` talks to one appliance through its XML management interface (SOMA and AMP) and SSH. `Environment` is a group of appliances. The SOMA spec files are in `plugins/mast-datapower/mast_datapower/_home/etc`. |
 | Who the target is | `mast/trust.py` | Every connection that can carry a password checks the identity of the endpoint first: its TLS certificate (by a certificate authority or a pin) or its SSH host key (a pin), as the trust of the endpoint in the registry says, and refuses an endpoint whose pin must be reviewed. `preview` reads a certificate or host key for `mast targets pin`. |
-| The DataPower plugin | `plugins/mast-datapower` (the distribution `mcindi-mast-datapower`, the package `mast_datapower`) | Its manifest (`plugin.py`), its one `Cli` (`provider.py`) and the list of its modules (`commands.py`). Each module registers its commands in a category of that `Cli`: `accounts`, `backups`, `crypto`, `deployment`, `developer`, `network`, `status`, `system`, `terminal`. `crypto`, `ssh` and `status` also have a page of the web UI. |
-| The Linux plugin | `plugins/mast-linux` (the distribution `mcindi-mast-linux`, the package `mast_linux`) | Its manifest (`plugin.py`, the kind `linux` and the group `linux-reader`), its commands (`commands.py`: `get-status`, `check-credentials`), the SSH connection and its fixed operations (`host.py`: nothing else runs on a host) and their parsing (`status.py`). A stored SSH key reaches a command only in memory (`mast.cli.results.current_identity`). |
+| The DataPower plugin | `plugins/mast-datapower` (the distribution `mcindi-mast-datapower`, the package `mast_datapower`) | Its manifest (`plugin.py`), its one `Cli` (`provider.py`) and the list of its modules (`commands.py`). Each module registers its commands in a category of that `Cli`: `accounts`, `backups`, `crypto`, `deployment`, `developer`, `network`, `status`, `system`, `terminal`. Its views of the web UI are in `views.py`. |
+| The Linux plugin | `plugins/mast-linux` (the distribution `mcindi-mast-linux`, the package `mast_linux`) | Its manifest (`plugin.py`: the kind `linux` and its groups), its commands (`commands.py` lists their modules), the SSH connection and its fixed operations (`host.py`), and the root helper (`helper/mast-helper`, called by `privileged.py`): nothing else runs on a host. The host index is `index.py`. A stored SSH key reaches a command only in memory (`mast.cli.results.current_identity`). |
 | The crypto inventory | `mast/crypto`, `plugins/mast-datapower/mast_datapower/crypto`, `plugins/mast-linux/mast_linux/crypto.py` | Core has the framework (`mast crypto ...`, the records, the writer, the rules, the posture, the probe, the export and the Crypto page); each plugin has its collector, its rule pack and its native rules. |
 | Shared pieces of commands | `plugins/mast-datapower/mast_datapower/plugin_utils` | `params` (the appliance options and the widgets of the web form), `results` (the results that DataPower commands return), `steps` (perform an action on each appliance), `choices` (the choice lists of the web forms). |
 | The web UI | `mast/web` | The Flask application (`create_app`), served by CherryPy (`server`). The login and the check of the session (`auth`), the CSRF token, the session key and the security headers (`security`), the JSON API (`api`, `catalog`, `uploads`), the pages (`page`, `pages`) and their templates and scripts. |
 | The registry | `mast/registry` | The targets (a base kind, attributes, extensions, a revision) and the fleets (of one kind), and the trust of each endpoint, in the job database. `resolve` turns the names that users type into registered targets; `accepts` says whether a command takes a target. `files` imports and exports the configuration files of MAST 3.15.2. `mast targets` and `mast fleets` are `mast/registry/cli.py`. |
 | Permissions | `mast/permissions` | Permission sets (rules of a path, `r`/`w`/`x` allowed or denied, and a scope of targets or fleets, kept by id) and groups of users; `decide` and `check_command` say whether a user may do something and which rules decide. `mast permissions` and `mast groups` are `cli.py`; the API is `mast/web/permissions.py`. |
-| Stored credentials | `mast/credentials` | The credential store (`store`: encrypted with `MultiFernet`, bound to appliances and environments, with the uses and the audit trail), its keys (`keys`, a `KeyProvider`), and the test of a credential (`testing`). `mast.jobs.queue.submit` checks a job with a stored credential; `mast.jobs.runner` opens it just before the command runs, the only caller of `store._open`. `mast credentials` is `mast/credentials/cli.py`. |
+| Stored credentials | `mast/credentials` | The credential store (`store`: encrypted with `MultiFernet`, bound to targets and fleets, with the uses and the audit trail), its keys (`keys`, a `KeyProvider`), and the test of a credential (`testing`). `mast.jobs.queue.submit` checks a job with a stored credential; `mast.jobs.runner` opens it just before the command runs, the only caller of `store._open`. `mast credentials` is `mast/credentials/cli.py`. |
 | The audit trail | `mast/audit` | `record()` writes an event of the actor of the context (`acting`: set by `mast.main`, the web request in `mast.web.app` and the job runner) in the transaction of its change, chained by hash under the lock of `audit_head`; `verify`, `prune` (the retention), `find`, `get` and `export`. `models` has the tables, `cli` is `mast audit`, and `sinks` sends the events to syslog and webhooks (`deliver`, each minute from the scheduler of a worker). A function that changes something calls `record()` with its session: it gets no principal of its own. |
 | The client for pipelines | `mast/remote.py`, `mast/_options.py` | `mast remote run`: a client of `/api/v1` that has no MAST home, so it imports nothing that reads the configuration. It makes its options from what the server says of a command, with the code that `mast.cli.params` uses. It never sends a job twice. |
 | The tools to write a plugin | `mast/plugin_dev.py`, `mast/plugin_package.py`, `mast/plugin_dev_templates`, `mast/testing` | `mast plugins new` (templates of `string.Template`, no network), `mast plugins check` (it runs in a temporary home, in a new process) and `mast plugins package` (the checks, then the build, the check of the wheel, the SBOM, `.plugin.json` and `SHA256SUMS`; the sdist is written again so that one commit gives the same bytes); all three are `Root.local` commands, which `mast.main` runs with no home and no identity. `PUBLIC` is the public surface: a test fails if the code of our plugins imports another module of core. `mast.testing` is the harness of the plugins' tests (`PluginCase`, `run_command`, `assert_audited`); our plugins use it. |
-| Users and identities | `mast/auth` | The local users and service accounts (`users`, in the job database), their password hashes (`passwords`, scrypt), their tokens (`tokens`), and who the command line acts for (`identity`, `session`: `mast login`, `mast --as`). There are no roles: `mast.jobs.auth.authorize` asks the permission sets (`mast/permissions`) for every action, and `mast.jobs.auth.SYSTEM` is MAST itself. `mast users` is `mast/auth/cli.py`. |
+| Users and identities | `mast/auth` | The local users and service accounts (`users`, in the job database), their password hashes (`passwords`, scrypt), their tokens (`tokens`), and who the command line acts for (`identity`, `session`: `mast login`, `mast --as`). Single sign-on is `oidc` (the protocol), `sso` (the settings, the mapping and the accounts) and `sso_cli` (`mast sso`). There are no roles: `mast.jobs.auth.authorize` asks the permission sets (`mast/permissions`) for every action, and `mast.jobs.auth.SYSTEM` is MAST itself. `mast users` is `mast/auth/cli.py`. |
 | `mastd` | `mast/_daemon`, `mast/cron` | Hosts the web UI, a worker and the scheduler of `etc/crontab` (the cron plugin). Each worker, in `mastd` or in `mast worker`, runs `mast.jobs.schedules.QueueScheduler` for the schedules of the job queue and the daily retention. |
 | Schedules and retention | `mast/jobs/schedules.py`, `mast/jobs/retention.py` | Scheduled jobs of the queue (coalescing, pausing, one firing per due minute across processes), and the daily deletion of old jobs, uses, uploads and logs. `mast schedules ...` and `mast jobs prune`; the routes are `mast/web/schedules.py`. Passive jobs (`submit(..., passive=True)`) are in `mast/jobs/queue.py`. |
 | The installer | `mast/setup/build` (`mast setup build` and `develop`, and `./mast-setup`, the bootstrap of a checkout), `files/invocation_scripts` | `./mast-setup`: builds the installer and the development home from `uv.lock`, with Python from python-build-standalone. The launchers of each platform. |
@@ -261,8 +280,8 @@ help and the web UI.
 if it changes a target or MAST in any way, also for a moment: writing
 a temporary file on the appliance (`export-certs`) or making an error
 report (`get-pmr-info`) is a change. A command that reads secrets, such
-as `get-file`, only reads. A permission to change will be needed to run
-a command that changes, and a stored credential for collecting can be
+as `get-file`, only reads. A user needs `w` to run a command that
+changes, and a stored credential for collecting can be
 used only by a command that reads. `--help` and the web UI show it.
 * `targets` are the kinds of target that the command accepts, with
 every kind that extends them. The default is that of the `Cli`
@@ -306,8 +325,8 @@ done, which one failed and which were not attempted, and is `partial`
 if some were done. A command of another plugin does the same with
 `mast.cli.results.each_target`.
 
-The new command is on the command line, in both web GUIs and in the
-CLI Reference at once: the command dialog of the web UI makes its form
+The new command is on the command line, in the web UI and in the CLI
+Reference at once: the command dialog of the web UI makes its form
 from the model. Add a test for it (see "Tests" below), and, if
 it changes an appliance, an integration test that checks the change on
 the DataPower container.
@@ -379,7 +398,7 @@ the same map is in `mast/web/widgets.py`:
 | `appliances`, `credentials` | The target bar of the page |
 | `upload` | A file input; the file is uploaded first, and the job gets the path on the server |
 | `out_dir`, `out_file` | Hidden; the server chooses the path, and the job page offers the download |
-| `status_provider`, `object_class`, `configured:<Class>` | A select, filled from `POST /api/v1/choices/<widget>`. For `configured:<Class>` the appliances are asked: with the typed credentials of the target bar, or, with a stored credential, by a passive job of `system.list-objects` |
+| `status_provider`, `object_class`, `configured:<Class>` | A select, filled from `POST /api/v1/choices/<widget>`. For `configured:<Class>` the appliances are asked: with the typed credentials of the target bar, or, with a stored credential, by a passive job of `datapower.list-objects` |
 
 Without a widget, the type decides: a checkbox for a `bool`, a select
 for choices, a text area for a `list`, a password input for a secret,
@@ -437,17 +456,70 @@ catches `ImportError` (a test checks this).
 
 The tests make their own MAST home (`conftest.py`), so they do not
 change your development home. The job queue tests also run against
-PostgreSQL when `MAST_TEST_JOBS_DB_URL` names an empty database. The
-README lists every variable.
+PostgreSQL when `MAST_TEST_JOBS_DB_URL` names an empty database.
 
 A test of a bug fails without the fix. Before you push, make sure that
 the new test fails on the old code. An installed MAST runs its own unit
 tests with `mast selftest --unit`.
 
+`docs/manual-tests.md` in the repository is a list of checks by hand, with two
+DataPower appliances.
+
+MAST supports Python 3.13 and newer. CI runs the unit tests on 3.13, 3.14 and 3.15, and the other tests on 3.15, the Python of the installer. To test on another version, give it to uv, for example `uv run --python 3.13 pytest mast/testsuite/unit`.
+
+The job queue tests run against SQLite. To run them against PostgreSQL too, set `MAST_TEST_JOBS_DB_URL` to an empty database that the tests may erase, for example `postgresql+psycopg://mast:mast@localhost/mast_test`. CI does this.
+
+## Integration tests
+
+The integration tests start a real IBM DataPower Gateway in a container, with podman or docker, and run MAST against it. IBM publishes "limited" images for non-production use. The image does not start until you accept the IBM license, so you must set a variable to run these tests:
+
+    :::bash
+    export MAST_TEST_DATAPOWER_ACCEPT_LICENSE=true
+    uv run pytest plugins/mast-datapower/mast_datapower/tests/integration plugins/mast-linux/mast_linux/tests/integration
+
+
+Without that variable, or without a container runtime, the integration tests are skipped.
+
+The integration tests of the Linux plugin (`test_linux_container.py`) start a Linux host of their own: an Alpine container with OpenSSH and NGINX, all open source, which they build from `plugins/mast-linux/mast_linux/tests/integration/linux` the first time (this needs the network). They need only a container runtime, and are skipped without one.
+
+| Variable | Effect |
+|---|---|
+| `MAST_TEST_DATAPOWER_ACCEPT_LICENSE` | Must be `true` for the tests to run. |
+| `MAST_TEST_DATAPOWER_IMAGE` | The image to test against. The default is `icr.io/cpopen/datapower/datapower-limited:11.0.0.3`. |
+| `MAST_TEST_DATAPOWER_KEEP` | Set to `true` to keep the container (`mast-test-keep`) and use it again in the next run. |
+| `MAST_TEST_DATAPOWER_TIMEOUT` | Seconds to wait for the gateway to start. The default is 300. |
+| `MAST_TEST_CONTAINER_RUNTIME` | `podman` or `docker`. The default is the first one found. |
+| `MAST_TEST_HOME` | A MAST home: a development home (`.dev/mast_home`, made by `./mast-setup --development-mode`) or an unzipped installer. The command line tests then run the launchers of a copy of that home (`mast datapower` and so on), as users do. Without it they run `python -m` with the interpreter of the tests, and the tests of the installed product are skipped. |
+
+## Tests of the installed product
+
+`mast/testsuite/integration/test_installed.py` runs a MAST home as users do: through its launchers, from another directory, in a folder whose name has a space. It checks the launchers, the exit statuses, cancelled jobs (Ctrl-C, `mast jobs cancel`, a job that waits) and workers that stop (SIGTERM once and twice, `--drain`), and that the web GUI answers. It needs no DataPower: the appliances are local servers that answer like SOMA after a delay. It runs on Linux and macOS, and only when `MAST_TEST_HOME` is set:
+
+    :::bash
+    ./mast-setup
+    mkdir /tmp/mast && unzip -q dist/*.zip -d /tmp/mast
+    MAST_TEST_HOME=/tmp/mast uv run pytest mast/testsuite/integration/test_installed.py
+
+
+CI runs these tests against the installer on each pull request, and on Linux and macOS for each release. Use `MAST_TEST_HOME=.dev/mast_home` to test the code of the checkout.
+
+A container cannot test static hosts, secondary addresses, static routes or firmware upgrades, because DataPower locks that configuration when it runs in a container.
+
 # Documentation
 
-* **The README** is the front page of the repository: what MAST does,
-the quick start, the job queue, development and tests.
+Each subject has one place, and the others link to it:
+
+* **These guides** have everything that a user, an operator, a plugin
+author or a contributor needs.
+* **The README** is the front page of the repository and of PyPI: what
+MAST does, a quick start, and links to the guides. Do not explain
+anything only there: an installed MAST does not have it.
+* **`docs/design`** has the plans and decisions of MAST, with their
+reasons, for the people who change it. It is a record: the guides say how
+MAST works now.
+
+How the guides are made:
+
 * **This documentation** is made from the files in
 `mast/_home/contrib/templates`. `mast.docs` turns them into HTML, and
 makes the CLI, HTTP API and Python API References from the code. The web
@@ -466,8 +538,12 @@ to files:
 
     The version replaces each zero in braces in a template, and nothing
     else does: other braces (JSON, Python) are written as they are.
+
 * **The release notes** (`releasenotes.md`) get an entry in the newest
-section for every change that users notice. Changes that can break a
+section for every change that users notice. They compare with the last
+release, so a change to something that no release had needs no entry of
+its own. What matters only to the users of a release candidate goes under
+"If you used a release candidate". Changes that can break a
 script go under "Changes that need your attention".
 * **The road map** (`roadmap.md`) lists the next steps and the known
 issues. Remove an item when it is done, and add a known issue when you
@@ -491,8 +567,9 @@ then the installers for Windows, Linux and macOS, each one tested,
 then a GitHub release with the installers, the audit report and a
 software bill of materials.
 
-To release, a maintainer sets `version` in `pyproject.toml`, gives the
-newest section of the release notes that version, merges that, and
+To release, a maintainer sets `version` in `pyproject.toml`, checks that
+the newest section of the release notes has that version (a test does
+too), merges that, and
 pushes the tag `v<version>` on `main` (`v<version>-rc1` for a release
 candidate). The release workflow refuses a tag that does not match the
 version. (The versions of MAST 3.x, on the branch `version_3`, follow the

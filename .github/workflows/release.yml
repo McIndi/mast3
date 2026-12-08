@@ -127,7 +127,7 @@ jobs:
           "$RUNNER_TEMP"/mast/python/*/bin/pip3 --version
 
       # The launchers, exit statuses, cancelled jobs and workers that
-      # stop. The Windows launchers are batch files, see manual-tests.md.
+      # stop. The Windows launchers are batch files, see docs/manual-tests.md.
       - name: Test the installed product (Linux and macOS)
         if: runner.os != 'Windows'
         env:

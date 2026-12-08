@@ -36,6 +36,8 @@ from the MAST server.
 
 # Installing MAST
 
+Download the installer for your platform from the
+[releases](https://github.com/McIndi/mast3/releases).
 The easiest way to install MAST for IBM DataPower is to place the installation zip file
 in the directory you want your MAST installation and extract it. That directory is
 `$MAST_HOME`. Put your own configuration in `$MAST_HOME/etc/local`: a file there
@@ -123,10 +125,34 @@ default), and run its `init` role before its `web` and `worker` roles:
     podman run -d -v mast-home:/mast/home -p 5000:5000 mast web
     podman run -d -v mast-home:/mast/home mast worker
 
-`files/container/compose.yaml` runs them with PostgreSQL, and
-`files/container/README.md` says what each role does and where the keys
-are. The image runs as a user with no privilege and works with
-`--read-only --tmpfs /tmp`.
+The image holds no secret, runs as a user with no privilege (uid 10001),
+and works with `--read-only --tmpfs /tmp`: everything that MAST writes is
+in its home, the volume `/mast/home`, and in `/tmp`. It has these roles:
+
+| Role | What it runs |
+|---|---|
+| `init` | Makes the home, or brings it up to date. Gives the web UI a self-signed certificate, if it has none. Upgrades the database. Run it before the services, and again after each new image. |
+| `web` | The web UI and its API, on port 5000 (HTTPS). |
+| `worker` | A worker of the job queue. Every worker also queues the jobs of the schedules: there is no other scheduler. |
+| any other | That command of `mast`, for example `users add-first-admin -u NAME`. |
+
+`remote` needs no home, no `init` and no volume: see [Pipelines and the
+API](./operations.html#pipelines-and-the-api). The image `VERSION-core` is
+enough for it, with every plugin.
+
+To run several containers with PostgreSQL, set `POSTGRES_PASSWORD` and use
+the compose file of the repository. `web` and the workers start after
+`init` ends, and find the database through `MAST_JOBS_DB_URL`:
+
+    :::bash
+    podman compose -f files/container/compose.yaml up -d
+    podman compose -f files/container/compose.yaml run --rm init users add-first-admin -u NAME
+
+`etc/local` of the home holds the keys of the installation (see "Backups"
+in the Operator's Guide). Every container that uses the home shares them
+through the volume: back it up, and protect it as you protect the keys.
+Replace the self-signed certificate (`etc/crypto/cert/mast.crt` and
+`etc/crypto/private/mast.key`) with one that your browsers trust.
 
 # Upgrading from MAST 3.x
 
@@ -181,7 +207,7 @@ what you changed in 4.0 is not copied back.
 
 # The job queue
 
-Each command of the DataPower plugins, and each form of the web GUI, is a job in the
+Each command of a plugin, and each form of the web GUI, is a job in the
 job queue. You do not have to set anything up: by default the queue is a SQLite
 database in `$MAST_HOME/var/jobs`, and a command with no worker to run it does its own
 job.
@@ -251,13 +277,12 @@ for the password:
         :::bash
         ./mast users add -u breakglass -g viewer -g operator -g admin
 
-3. Add the appliances (targets of the kind `datapower`) and the fleets, or import
-them from MAST 3.15.2 or older:
+3. Add the appliances (targets of the kind `datapower`) and the fleets. If you come
+from MAST 3.x, import them instead (see "Upgrading from MAST 3.x"):
 
         :::bash
         ./mast targets add -n prod-dp1 -k datapower -A 10.0.0.1
         ./mast fleets add -n prod -k datapower -p -m prod-dp1
-        ./mast targets import --dry-run      # from etc/local/hosts.conf ...
 
 4. Pin each appliance whose certificate is self-signed. MAST shows the certificate
 and the SSH host key; compare them with the appliance before you confirm:
@@ -287,28 +312,26 @@ operating system. Please follow the instructions for your particular platform.
 
 ## Windows
 
-As part of a mast installation, a script is provided "mastd.bat". You can use this
-script to install, control and remove the mastd service. You can install the mastd
-service with the following command:
+`mast.bat daemon` installs, controls and removes the mastd service. Install and
+start it with these commands:
 
     :::batch
-    mast daemon install
-    mast daemon start
+    mast.bat daemon install
+    mast.bat daemon start
 
 This will install mastd as a Windows service and it can be controlled and configured
 as a standard Windows service. You can also provide certain parameters to control
 how the service will run (ie which user to run as, or whether to start on boot),
-please provide a "/?" option to mast daemon install to see all the available options.
+please provide a "/?" option to `mast.bat daemon install` to see all the available options.
 
 ## Linux
 
 Because distributions vary greatly in how services are started (this is usually
 called an init system and includes software such as SysVinit or systemd), we have
-provided as much as we can to still be completely cross-platform. In the mast
-installation directory, there is a script called mastd, which will start a
-daemon. mastd accepts the sub-commands start, stop, restart and status. When
-started it will create a "pid" file: "./var/run/mastd.pid" this will contain the
-process id of the daemon. `mast daemon stop` waits until the running jobs and
+provided as much as we can to still be completely cross-platform. `mast daemon
+start` starts mastd in the background, and `mast daemon` also takes stop, restart
+and status. When started it will create a "pid" file: "./var/run/mastd.pid" this
+will contain the process id of the daemon. `mast daemon stop` waits until the running jobs and
 scheduled tasks of `mastd` have ended.
 
 The [Operator's Guide](./operations.html) has systemd units for `mastd` and for

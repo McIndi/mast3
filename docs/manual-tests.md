@@ -1,3 +1,5 @@
+# Tests by hand
+
 These tests assume that you have two DataPowers, one at 192.168.0.10
 and one at 192.168.0.20. 
 
@@ -113,7 +115,7 @@ mast datapower import -n -a lab -c %MAST_CREDS% -D new_domain -f ~/Downloads/exp
 mast datapower save -n -a lab -c %MAST_CREDS% -D new_domain
 
 # Schedules (a worker running: mast worker, or the one in mastd)
-mast schedules add -n lab-domains -c system.list-domains -t "*/2 * * * *" -s 'appliances=["lab"]' -s credential=lab-read
+mast schedules add -n lab-domains -c datapower.list-domains -t "*/2 * * * *" -s 'appliances=["lab"]' -s credential=lab-read
 mast schedules list                       # next run in two minutes
 # Wait: a job by schedule:lab-domains every two minutes (mast jobs list)
 mast schedules run -n lab-domains         # now; again at once: skipped
@@ -130,13 +132,14 @@ enough), the web UI in a browser. On Windows, use the `.bat` launchers.
     # 1. A fresh home: unzip, make the certificate, add the admin (asks
     #    for a password), start the web UI and a worker
     ./mast-python contrib/gen-cert.py
-    ./mast users add -u alice -r admin
+    ./mast users add-first-admin -u alice
+    ./mast login -u alice
     ./mast web          # and, in a second terminal: ./mast worker
-    # Open https://127.0.0.1:5000/: log in as alice, choose a new password.
-    # /classic/ is 404, and no page links to it.
+    # Open https://127.0.0.1:5000/: log in as alice. /classic/ is 404, and
+    # no page links to it.
 
-    # 2. The appliances: Admin -> Appliances, add dp1 (or
-    #    ./mast targets import from the files of MAST 3.15.2), then Pin.
+    # 2. The appliances: Targets -> Add a target, add dp1, then Admin ->
+    #    Targets -> Trust.
     #    The dialog shows the certificate and the SSH host key: compare the
     #    SHA-256 with what the appliance itself shows, and pin.
     ./mast targets list                       # TLS pin, SSH key pinned
@@ -146,10 +149,11 @@ enough), the web UI in a browser. On Windows, use the `.bat` launchers.
     #    Admin -> Credentials: add "collector", purpose collect, bound to
     #    dp1, and Test: works yes, can change no.
 
-    # 4. Admin -> Users: add olga as an operator. In another browser (or a
-    #    private window) log in as olga. Commands -> system.get-status:
-    #    dp1 and the credential collector in the target bar, a provider,
-    #    Run. The Jobs page shows the job live, then its result.
+    # 4. Admin -> Users: add olga in viewer, operator and
+    #    datapower-operator, and give a group of theirs x on the credential
+    #    collector. In another browser (or a private window) log in as
+    #    olga. Targets -> dp1 -> Run a command -> get-status: the credential
+    #    collector in the target bar, a provider, Run. The Jobs page shows the job live, then its result.
 
     # 5. The use is recorded, without the password:
     ./mast credentials uses -n collector          # the job, olga, collect
@@ -159,7 +163,7 @@ enough), the web UI in a browser. On Windows, use the `.bat` launchers.
     ./mast credentials rotate-key -y
     # As olga, run get-status again: it works.
 
-    # 7. As olga, Commands -> accounts.add-group with the credential
+    # 7. As olga, Run a command -> add-group with the credential
     #    collector: refused ("for collecting ... can change the
     #    appliances"), and no job runs. The same with -c and the password
     #    of the read-only user: DataPower answers "Authorization failure".
@@ -168,17 +172,16 @@ enough), the web UI in a browser. On Windows, use the `.bat` launchers.
 
     # /classic/, /classic/plugins.js and /test/connectivity/dp1: 404.
     # The menu has no "Classic GUI".
-    # Commands and Terminal: the target bar has Test. With a stored
+    # Run a command and Terminal: the target bar has Test. With a stored
     # credential, and with a typed user name and password: each appliance
     # shows SOMA ok/failed and SSH ok/failed; hover for the reason. A
     # wrong password: SOMA failed and SSH failed, with the reason. An
     # unpinned SSH host key with a stored credential: SSH failed, "not
-    # pinned". The link opens the job system.test-connectivity.
+    # pinned". The link opens the job datapower.test-connectivity.
     # Change the password or the credential: the results go.
-    # One command of each plugin from Run a command (Targets), on the container:
-    # accounts.list-users, backups.list-checkpoints, crypto.cert-file-audit,
-    # deployment.get-file, developer.list-probes, network.list-host-aliases,
-    # system.get-status; status: the Appliances page; ssh: the Terminal page.
+    # One command of each category from Run a command (Targets), on the container:
+    # list-users, list-checkpoints, cert-file-audit, get-file, list-probes,
+    # list-host-aliases, get-status.
 
 # Phase D: the Terminal page
 
@@ -250,8 +253,7 @@ The posture rules and the Crypto page (C-2), on the lab domain:
     # Findings: the exception shows on lab-unused.crt (tick "Show the
     # accepted ones"); Add exception on another finding, then Remove it.
     # History: compare the two newest snapshots of the appliance.
-    # The Appliances page: the "Nearest expiry" and "Crypto posture"
-    # columns link to the Crypto page.
+    # The Targets page: the crypto posture links to the Crypto page.
     # Firefox and Chromium, light and dark theme, a phone width.
 
 PQC rules and the TLS probe (C-3). On a 10.6.4 to 11.0.0.1 test
@@ -283,37 +285,35 @@ goes down), and another to `classical` with TLS 1.3 only:
 The home of the Phase A test, with the credential collector and a
 worker running.
 
-    # 1. Collect status for dp1 (Admin -> Appliances: Collect status, or)
-    ./mast targets update -n dp1 -s poll=yes
-    ./mast datapower collect-status --credential collector  # a table: dp1 reachable
+    # 1. Put dp1 in the fleet lab, and poll the fleet (or Admin ->
+    #    Monitoring)
+    ./mast monitoring set -f lab --every 1 --credential collector
+    ./mast status collect -a dp1 --credential collector   # a table: dp1 read
 
-    # 2. Log in: the first page is Appliances. dp1 shows firmware, CPU,
-    #    memory, temporary space, domains and objects down. As an admin,
-    #    with no schedule yet, the page offers "Start polling": choose
-    #    collector and every minute. A minute later "Seen just now".
-    ./mast schedules list                     # status-poll, */1
+    # 2. The Targets page: dp1 has its health and why, its values and the
+    #    last hour. The Overview counts it.
+    ./mast schedules list                     # monitor-lab, */1
 
-    # 3. Open the row of dp1: the domains, the objects that are down
-    #    (enabled but not up), three charts, "Jobs for this appliance"
-    #    (the Jobs page filtered) and "Run a command" (dp1 in the bar).
+    # 3. The page of dp1: its charts, its network, the IBM DataPower view
+    #    with its domains and the objects that are down (enabled but not
+    #    up), its jobs, and "Run a command" (dp1 in the bar).
 
     # 4. A long job does not stop the polls: start a backup, and see a
-    #    status.collect job start and end while it runs (its worker ends
+    #    core.collect-status job start and end while it runs (its worker ends
     #    in /p1, the passive slot).
     ./mast datapower normal-backup -a dp1 --credential admin-cred -D all-domains --detach
     ./mast jobs list -n 5
 
     # 5. Stop the appliance (or point dp1 at a wrong address): the row
-    #    goes first, red, "Not reachable, last seen ..." with the reason
-    #    on hover, and the job of the poll is partial. Pin a wrong
+    #    goes first, unreachable, with the reason, and the last values
+    #    stay. Pin a wrong
     #    fingerprint: "Certificate or host key changed".
 
-    # 6. As a viewer: the same page, without the name of the credential
-    #    and without "Start polling" or "Run a command".
+    # 6. As a viewer: the same page, without "Run a command".
 
-    # 7. With Statistics disabled in default, the CPU is empty and the
-    #    row says "Statistics off: no CPU"; enable it, and the next poll
-    #    has the CPU.
+    # 7. With Statistics disabled in default, the CPU chart says "not
+    #    measured: Statistics is disabled". Enable statistics in the IBM
+    #    DataPower view, and the next poll has the CPU.
 
     # 8. Dark theme and phone width: the bars and charts are readable.
 
@@ -321,7 +321,7 @@ worker running.
 
 # The job queue
 
-These use the `lab` environment and `%MAST_CREDS%` from above. Run them
+These use the `lab` fleet and `%MAST_CREDS%` from above. Run them
 once with the default SQLite database, and once with PostgreSQL: put
 `[database]` and `url = postgresql+psycopg://user:password@host/database`
 in `etc\local\jobs.conf`.
@@ -335,7 +335,7 @@ in `etc\local\jobs.conf`.
 
     # Exit status 1 when an appliance cannot be reached: add an
     # unreachable appliance (mast targets add -n dp3 -k datapower -A 192.0.2.1) to
-    # the lab environment (env-set-members -n lab -m dp1 -m dp2 -m dp3).
+    # the lab fleet (mast fleets set-members -n lab -m dp1 -m dp2 -m dp3).
     # The command stops with the error.
     mast datapower save -n -a lab -c %MAST_CREDS% -t 5
     echo %ERRORLEVEL%                            # 1
@@ -396,11 +396,14 @@ configuration is the one the integration tests use.
 DataPower takes a few minutes to start. Inside the client container:
 
     # The network must really be offline. This must fail:
-    /opt/mast/mast -c "import urllib.request; urllib.request.urlopen('https://pypi.org', timeout=10)"
+    /opt/mast/mast-python -c "import urllib.request; urllib.request.urlopen('https://pypi.org', timeout=10)"
 
     # Use the address that podman inspect printed
+    /opt/mast/mast users add-first-admin -u alice
+    /opt/mast/mast login -u alice
+    /opt/mast/mast groups add-member -n datapower-operator -u alice
     /opt/mast/mast targets add -n dp1 -k datapower -A <address>
-    /opt/mast/mast fleets add -n lab -m dp1
+    /opt/mast/mast fleets add -n lab -k datapower -m dp1
     MAST_CREDS=admin:admin
 
     /opt/mast/mast version

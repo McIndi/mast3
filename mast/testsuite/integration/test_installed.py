@@ -25,7 +25,7 @@ for a cancel every second. A cancelled job must stop before it asks the
 second appliance, so it cannot wait for a heartbeat.
 
 POSIX only: the Windows launchers are batch files, and Windows has no
-SIGINT or SIGTERM to send to one process. See manual-tests.md.
+SIGINT or SIGTERM to send to one process. See docs/manual-tests.md.
 """
 import os
 import re

@@ -24,18 +24,17 @@ as long as monitoring works for Linux.
 
 ## Releases
 
+Changed on 2026-12-07: 4.0.0 has what was planned for 4.1, and single
+sign-on. The sections below keep the reasons of the first plan.
+
 | Release | Has | Road map step |
 |---|---|---|
 | 4.0.0-rc2 | The fixes of the review of rc1 (F-01 to F-24) and of the audit (#107 to #137) | 1 |
 | 4.0.0-rc3 | Status monitoring in core, Linux first, then DataPower with its history (step 15, 15a to 15f) | 1 |
-| 4.0.0-rc4 | Who sees what (D28, moved back into 4.0.0), which permission to grant (the Permissions view of a target, `mast targets permissions`), Run a command offering only what one may run, and a round of fixes of the web UI (step 16) | 1 |
-| 4.0.0-rc5 | The Linux plugin at the level of DataPower, part 1: the root helper, the host index, files, accounts, and services with power (LX1 to LX5 of `mast-4.x-linux.md`) | 1 |
-| 4.0.0-rc6 | Part 2: packages and updates, backups and deployment, addresses and routes, the firewall, then logs with diagnostics (LX6 to LX12) | 1 |
-| 4.0.0 | rc6, with the fixes that the demo needs, and no new features | 1 |
-| 4.1 | The audit trail, its export, syslog and webhooks; then the tools to write a plugin and the list of the public surface (D27). See `docs/design/mast-4.1.md` | 2 |
-| 4.0.0-rc4 (moved up on 2026-12-07) | Single sign-on with OpenID Connect. See `docs/design/mast-sso.md` | 3 |
-| 4.2 or 4.3 | Alerts on the health of targets | 4 |
-| Later | Vault, presets to share a fleet, SAML, the MCP server | 5 |
+| 4.0.0-rc4 | Everything on `main` on 2026-12-08: who sees what and which permission to grant (step 16), the Linux plugin at the level of DataPower (`mast-4.x-linux.md`), the audit trail and the tools to write a plugin (`mast-4.1.md`), `mast remote run`, the import of released 3.x versions, and single sign-on (`mast-sso.md`) | 1 |
+| 4.0.0 | rc4 with fixes, and no new features | 1 |
+| 4.1 | Alerts on the health of targets | 2 |
+| Later | Vault, presets to share a fleet, SAML, the MCP server | 3 |
 | 5.0 | A new plugin framework, designed with comments from the community | "MAST 5.0" section |
 
 The versions after 4.0.0 are targets, not promises.
@@ -198,13 +197,7 @@ notes of 4.0.0 and its GitHub release, not only the road map.
 
 ## Next actions
 
-1. Merge the road map, the design (step 15, D23 to D28) and this
-document into `main`.
-2. Build step 15 in this order, one pull request each: 15a (the
-framework of core, health and the read paths), 15b (Linux), 15c (the
-settings of each fleet), 15d (the Status page), 15e (DataPower and its
-history), 15f (the documentation).
-3. Tag 4.0.0-rc3.
-4. The gate of 4.0.0: the 3.x migration rehearsal, the rc1 upgrade, and
-the exit status of the download commands. Then tag 4.0.0.
-5. Write the design of 4.1: the audit trail and its export.
+1. Tag 4.0.0-rc4. From then on, only fixes.
+2. The gate of 4.0.0: the 3.x migration rehearsal on a copy of a real
+home, an upgrade of an rc1 database, and the exit status of the download
+commands. Then tag 4.0.0.

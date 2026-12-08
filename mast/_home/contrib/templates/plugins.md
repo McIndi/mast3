@@ -217,7 +217,7 @@ none of its commands or pages can be used, and the rest of MAST works.
 Core polls the status of the targets of the fleets that an admin chooses
 (see "Monitoring" in the Operator's Guide), keeps their history, works
 out their health and shows it on the command line, the API and the
-Status page. A plugin only says how to read one target and what its
+Targets page. A plugin only says how to read one target and what its
 metrics are, with a `Monitor` in its manifest:
 
     :::python
@@ -261,7 +261,7 @@ metrics are, with a `Monitor` in its manifest:
 * `detail`: anything JSON that the plugin keeps for its panel and its
   next poll. It is kept for the last poll only.
 * `panel`: `module:function`, called as `panel(target, detail)` for the
-  page of the target on the Status page. Return `markupsafe.Markup`;
+  page of the target. Return `markupsafe.Markup`;
   escape every value that comes from the target. A panel that fails is
   left out and logged.
 

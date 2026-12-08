@@ -97,23 +97,9 @@ in the web UI, under Admin → Targets.
 Commands run only on registered targets: add an appliance before you
 give its name to a command.
 
-## Coming from MAST 3.15.2 or older
-
-Older versions of MAST kept the aliases in `etc/local/hosts.conf`, the
-environments in `etc/local/environments.conf`, and the settings of
-single appliances in sections of `etc/local/appliances.conf`. MAST no
-longer reads the first two, and warns while they are there. Import them
-once:
-
-    :::bash
-    ./mast targets import --dry-run     # what would be done
-    ./mast targets import
-
-Every alias, every name in an environment, and every section of
-`appliances.conf` for one appliance becomes an appliance. The files are
-renamed to `*.imported`; `appliances.conf` keeps its `[global]`
-section. To go back to an older MAST, `./mast targets export` writes
-the three files again.
+If you come from MAST 3.x, import your appliances and environments
+instead of adding them: see [Upgrading from MAST
+3.x](./installation.html#upgrading-from-mast-3x).
 
 # Configuring the Server
 
@@ -132,7 +118,7 @@ see the documentation in logging.conf on what the various options mean.
 
 # Basic Usage
 
-NOTE: We will be using the appliances and environments we defined above
+NOTE: We will be using the appliances and fleets we defined above
 in order to make the examples more concise.
 
 NOTE: Although we will not include it in the commands, if you have not
@@ -303,9 +289,9 @@ import a configuration ZIP file into our new domain.
 
 ## Importing Configuration
 
-So, we have our new developer and we created a new application domain for her
-new project. Now our new developer is so eager to begin that she has already
-created her first new service in preparation of her new application. It is our
+So, we have our new developer and we created a new application domain for their
+new project. Now our new developer is so eager to begin that they have already
+created their first new service in preparation of the new application. It is our
 task to import the configuration into our dev environment. We can do that with
 this command:
 

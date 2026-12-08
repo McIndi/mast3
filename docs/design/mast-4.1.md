@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-06 |
-| Status | Decided (A1 to A6). Not started |
+| Status | Built (#185 to #196). It ships in 4.0.0, not in a 4.1 |
 | Related | `docs/design/mast-4.x-planning.md` (D27, "Can the audit trail be changed?"), `mast/_home/contrib/templates/plugins.md`, `mast/_home/contrib/templates/roadmap.md` |
 
 MAST 4.1 has two parts, in this order:
