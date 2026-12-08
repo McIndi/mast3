@@ -29,7 +29,7 @@
 # Exit status: 0 done, 2 a bad argument, 3 denied, 4 not supported on
 # this host, 5 the command failed, 6 not found, 7 nothing to confirm.
 
-VERSION=1
+VERSION=2
 
 set -u
 set -f
@@ -720,7 +720,9 @@ op_services() {
 }
 
 is_ssh_service() {
-    case ${1%.service} in
+    # Ubuntu starts ssh from ssh.socket
+    _unit=${1%.service}
+    case ${_unit%.socket} in
         ssh|sshd|openssh|openssh-server|dropbear) return 0 ;;
     esac
     return 1
@@ -755,6 +757,21 @@ op_service() {
     esac
 }
 
+# Run the command line $2 after $1 seconds, when this has ended. systemd
+# runs it as a unit of its own: logind can end what a session leaves
+# behind (KillUserProcesses)
+later() {
+    if systemd_runs && have systemd-run &&
+        systemd-run --quiet --collect sh -c "sleep $1; $2" >/dev/null 2>&1 </dev/null; then
+        return 0
+    fi
+    if have setsid; then
+        setsid sh -c "sleep $1; $2" >/dev/null 2>&1 </dev/null &
+    else
+        nohup sh -c "sleep $1; $2" >/dev/null 2>&1 </dev/null &
+    fi
+}
+
 # Reboot or power off in a few seconds, so that this answers first
 op_power() {
     need $# 1
@@ -764,11 +781,7 @@ op_power() {
     esac
     _cmd=$1
     if systemd_runs; then _cmd="systemctl $1"; fi
-    if have setsid; then
-        setsid sh -c "sleep 3; $_cmd" >/dev/null 2>&1 </dev/null &
-    else
-        nohup sh -c "sleep 3; $_cmd" >/dev/null 2>&1 </dev/null &
-    fi
+    later 3 "$_cmd"
     echo "$1 in 3 seconds"
 }
 
@@ -1161,6 +1174,56 @@ net_nm() {
         printf 'nmcli did not keep %s\n' "$4" >&2
 }
 
+# Write the configuration of the network and the firewall, and the state
+# of the helper, to the disk. firewalld does not: a power cut soon after a
+# change would leave an empty zone file. Only these files, as a sync of
+# everything can take longer than the wait for the confirmation.
+on_disk() {
+    for _p in "$STATE" /etc/firewalld /etc/ufw /etc/default/ufw /etc/netplan \
+        /etc/nftables.d /etc/nftables.conf /etc/NetworkManager/system-connections \
+        /etc/sysconfig/network-scripts /etc/systemd/network /etc/systemd/system \
+        /etc/network /etc/local.d; do
+        [ -e "$_p" ] || continue
+        find "$_p" \( -type f -o -type d \) -exec sync {} + 2>/dev/null || { sync; return 0; }
+    done
+}
+
+boot_id() {
+    cat /proc/sys/kernel/random/boot_id 2>/dev/null
+}
+
+# A reboot ends the wait of `pending`, and the change is already in the
+# configuration of the host: undo it at the next boot
+undo_at_boot() {
+    if systemd_runs; then
+        _unit=/etc/systemd/system/mast-helper-undo.service
+        [ -f "$_unit" ] && systemctl -q is-enabled mast-helper-undo.service 2>/dev/null && return 0
+        cat >"$_unit" <<EOF
+# Written by mast-helper: undoes the changes of the network and the
+# firewall that MAST had not confirmed when the host went down.
+[Unit]
+Description=Undo the network changes that MAST did not confirm
+After=network.target NetworkManager.service systemd-networkd.service firewalld.service ufw.service nftables.service
+ConditionPathExists=$SELF
+
+[Service]
+Type=oneshot
+ExecStart=$SELF undo-at-boot
+
+[Install]
+WantedBy=multi-user.target
+EOF
+        systemctl daemon-reload && systemctl -q enable mast-helper-undo.service ||
+            die 5 "systemctl enable mast-helper-undo.service"
+    elif have rc-update && [ -d /etc/local.d ]; then
+        _unit=/etc/local.d/mast-helper-undo.start
+        [ -f "$_unit" ] && return 0
+        printf '#!/bin/sh\n# Written by mast-helper: undoes the changes that MAST had not confirmed\n[ ! -x %s ] || %s undo-at-boot\n' "$SELF" "$SELF" >"$_unit"
+        chmod 755 "$_unit"
+        rc-update add local default >/dev/null 2>&1 || true
+    fi
+}
+
 # Confirm or revert (L4): run the change, write how to undo it, and
 # undo it after SECONDS unless `confirm TOKEN` comes first
 CONFIRM_SECONDS=60
@@ -1184,12 +1247,11 @@ pending() {
         printf '%s\n' "$1"
         printf 'cp "$D/network" %s\n%s net-persist >/dev/null 2>&1\n' "$NET_STATE" "$SELF"
     } >"$_dir/revert"
-    _run="sleep $CONFIRM_SECONDS; $SELF expire $_token"
-    if have setsid; then
-        setsid sh -c "$_run" >/dev/null 2>&1 </dev/null &
-    else
-        nohup sh -c "$_run" >/dev/null 2>&1 </dev/null &
-    fi
+    boot_id >"$_dir/boot"
+    undo_at_boot
+    # On the disk before the change is: the host may lose its power
+    on_disk
+    later "$CONFIRM_SECONDS" "$SELF expire $_token"
     echo "token $_token $CONFIRM_SECONDS"
 }
 
@@ -1209,9 +1271,41 @@ op_expire() {
         [ "$_s" -ge "$_from" ] && printf '%s %s\n' "$_s" "${_d%/}"
     done | sort -rn | while read -r _s _d; do
         sh "$_d/revert" >"$_d.log" 2>&1
+        on_disk
         rm -rf "$_d"
     done
     set -f
+}
+
+# Wait (a minute at most) until the network stack has set up the
+# interfaces: it would add again what is removed before that
+network_started() {
+    case $(network_stack) in
+        networkmanager) nm-online -s -q -t 60 ;;
+        netplan|networkd)
+            for _w in /usr/lib/systemd /lib/systemd; do
+                [ -x "$_w/systemd-networkd-wait-online" ] || continue
+                "$_w/systemd-networkd-wait-online" --timeout=60
+                break
+            done
+            ;;
+    esac >/dev/null 2>&1
+    return 0
+}
+
+# Undo what was not confirmed before this boot, from the oldest change on
+op_undo_at_boot() {
+    need $# 0
+    _now=$(boot_id)
+    set +f
+    _oldest=$(for _d in "$STATE"/pending/*/; do
+        [ -f "$_d/seq" ] && [ "$(cat "$_d/boot" 2>/dev/null)" != "$_now" ] || continue
+        printf '%s %s\n' "$(cat "$_d/seq")" "$(basename "$_d")"
+    done | sort -n | head -n 1)
+    set -f
+    [ -n "$_oldest" ] || return 0
+    network_started
+    op_expire "${_oldest#* }"
 }
 
 op_confirm() {
@@ -1221,6 +1315,8 @@ op_confirm() {
     esac
     if [ -d "$STATE/pending/$1" ]; then
         rm -rf "$STATE/pending/$1"
+        # Or a power cut brings it back, and the next boot undoes it
+        on_disk
         echo confirmed
     elif [ -f "$STATE/pending/$1.log" ]; then
         die 7 "too late: the change was reverted"
@@ -1293,12 +1389,11 @@ op_addr_del() {
     ip addr del "$2" dev "$1" || die 5 "ip addr del"
     net_state_del "addr $1 $2"
     [ "$_stack" = networkmanager ] && net_nm - addresses "$1" "$2"
-    if [ "$_stack" != networkmanager ] && ! grep -rqs -- "${2%/*}" /etc/netplan /etc/network/interfaces /etc/network/interfaces.d /etc/systemd/network 2>/dev/null; then
-        :
-    elif [ "$_stack" != networkmanager ]; then
+    net_persist
+    # After net_persist, which takes it out of the files of MAST
+    if [ "$_stack" != networkmanager ] && grep -rqsFw -- "${2%/*}" /etc/netplan /etc/network/interfaces /etc/network/interfaces.d /etc/systemd/network 2>/dev/null; then
         echo "kept elsewhere: the configuration of the host still has ${2%/*}: it comes back at the next reboot"
     fi
-    net_persist
 }
 
 route_args() {
@@ -1626,6 +1721,12 @@ fw_revert_script() {
     esac
 }
 
+ufw_has() {
+    # protocol, source, port: is there such a rule? (ufw says so only of a
+    # rule that it would add)
+    ufw --dry-run allow proto "$1" from "$2" to any port "$3" 2>&1 | grep -q '^Skipping adding existing rule'
+}
+
 op_fw_rule() {
     # add or del, protocol, port, source ("-" any), zone ("-" default),
     # seconds to confirm
@@ -1657,8 +1758,15 @@ op_fw_rule() {
                 _rule="--add-rich-rule=$_rich"
                 _undo="--remove-rich-rule=$_rich"
             fi
+            # A rule that is there already (or not there, to remove) stays
+            # as it is when this is undone
+            _there=no
+            firewall-cmd --permanent $_zone "--query-${_rule#--add-}" >/dev/null 2>&1 && _there=yes
             if [ "$1" = del ]; then _t=$_rule; _rule=$_undo; _undo=$_t; fi
-            pending "$(fw_revert_script firewalld "firewall-cmd --permanent $_zone '$_undo' && firewall-cmd --reload")"
+            case $1$_there in
+                addyes|delno) pending ":" ;;
+                *) pending "$(fw_revert_script firewalld "firewall-cmd --permanent $_zone '$_undo' && firewall-cmd --reload")" ;;
+            esac
             firewall-cmd --permanent $_zone "$_rule" >/dev/null || die 5 "firewall-cmd $_rule"
             firewall-cmd --reload >/dev/null || die 5 "firewall-cmd --reload"
             ;;
@@ -1666,10 +1774,18 @@ op_fw_rule() {
             _from=any
             [ "$4" != - ] && _from=$4
             if [ "$1" = add ]; then
-                pending "$(fw_revert_script ufw "ufw delete allow proto $2 from $_from to any port $_range")"
+                if ufw_has "$2" "$_from" "$_range"; then
+                    pending ":"
+                else
+                    pending "$(fw_revert_script ufw "ufw delete allow proto $2 from $_from to any port $_range")"
+                fi
                 ufw allow proto "$2" from "$_from" to any port "$_range" || die 5 "ufw allow"
             else
-                pending "$(fw_revert_script ufw "ufw allow proto $2 from $_from to any port $_range")"
+                if ufw_has "$2" "$_from" "$_range"; then
+                    pending "$(fw_revert_script ufw "ufw allow proto $2 from $_from to any port $_range")"
+                else
+                    pending ":"
+                fi
                 ufw delete allow proto "$2" from "$_from" to any port "$_range" || die 5 "ufw delete"
             fi
             ;;
@@ -1694,6 +1810,26 @@ op_fw_rule() {
     esac
 }
 
+ufw_active() {
+    ufw status 2>/dev/null | grep -q '^Status: active'
+}
+
+# How to bring back the unit of firewalld: whether it starts at boot, and
+# whether it runs
+firewalld_unit_undo() {
+    _enabled=disable
+    systemctl -q is-enabled firewalld 2>/dev/null && _enabled=enable
+    echo "systemctl $_enabled firewalld"
+    if firewall-cmd --state >/dev/null 2>&1; then
+        echo "systemctl start firewalld"
+    elif [ "$_enabled" = enable ]; then
+        # After a reboot it runs, as it would have without the change
+        echo '[ "$(cat "$D/boot")" != "$(cat /proc/sys/kernel/random/boot_id)" ] || systemctl stop firewalld'
+    else
+        echo "systemctl stop firewalld"
+    fi
+}
+
 op_fw_enable() {
     # seconds to confirm
     need $# 1
@@ -1703,11 +1839,7 @@ op_fw_enable() {
     _b=$(firewall_backend)
     case $_b in
         firewalld)
-            if firewall-cmd --state >/dev/null 2>&1; then
-                pending ":"
-            else
-                pending "systemctl disable --now firewalld"
-            fi
+            pending "$(firewalld_unit_undo)"
             if systemd_runs; then
                 systemctl enable --now firewalld || die 5 "systemctl enable firewalld"
             fi
@@ -1717,7 +1849,7 @@ op_fw_enable() {
             firewall-cmd --reload >/dev/null || die 5 "firewall-cmd --reload"
             ;;
         ufw)
-            pending "ufw --force disable"
+            if ufw_active; then pending ":"; else pending "ufw --force disable"; fi
             ufw allow proto tcp from "$MAST_CLIENT" to any port "$MAST_PORT" >/dev/null || die 5 "ufw allow"
             ufw --force enable || die 5 "ufw enable"
             ;;
@@ -1739,11 +1871,11 @@ op_fw_disable() {
     _b=$(firewall_backend)
     case $_b in
         firewalld)
-            pending "systemctl enable --now firewalld"
+            pending "$(firewalld_unit_undo)"
             systemctl disable --now firewalld || die 5 "systemctl disable firewalld"
             ;;
         ufw)
-            pending "ufw --force enable"
+            if ufw_active; then pending "ufw --force enable"; else pending ":"; fi
             ufw disable || die 5 "ufw disable"
             ;;
         nftables)
@@ -1867,20 +1999,21 @@ case $OP in
     restore) op_restore "$@" ;;
     confirm) op_confirm "$@" ;;
     expire) op_expire "$@" ;;
+    undo-at-boot) op_undo_at_boot "$@" ;;
     net-persist) op_net_persist "$@" ;;
     nm-undo) op_nm_undo "$@" ;;
-    addr-add) op_addr_add "$@" ;;
-    addr-del) op_addr_del "$@" ;;
-    route-add) op_route_add "$@" ;;
-    route-del) op_route_del "$@" ;;
+    addr-add) op_addr_add "$@" && on_disk ;;
+    addr-del) op_addr_del "$@" && on_disk ;;
+    route-add) op_route_add "$@" && on_disk ;;
+    route-del) op_route_del "$@" && on_disk ;;
     hosts) op_hosts "$@" ;;
     hosts-add) op_hosts_add "$@" ;;
     hosts-del) op_hosts_del "$@" ;;
     flush-dns) op_flush_dns "$@" ;;
     firewall) op_firewall "$@" ;;
-    fw-rule) op_fw_rule "$@" ;;
-    fw-enable) op_fw_enable "$@" ;;
-    fw-disable) op_fw_disable "$@" ;;
+    fw-rule) op_fw_rule "$@" && on_disk ;;
+    fw-enable) op_fw_enable "$@" && on_disk ;;
+    fw-disable) op_fw_disable "$@" && on_disk ;;
     logs) op_logs "$@" ;;
     diag) op_diag "$@" ;;
     *) die 2 "no operation $OP" ;;

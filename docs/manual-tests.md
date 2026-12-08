@@ -319,6 +319,29 @@ worker running.
 
     ./mast jobs prune --dry-run                   # status samples, hourly, daily
 
+# The undo of the Linux network changes
+
+Use virtual machines, not containers (they have no systemd), one with
+netplan and ufw (Ubuntu) and one with NetworkManager and firewalld (RHEL or
+a rebuild). Give each two interfaces, and keep its console open: these
+steps cut MAST off. MAST must not run on the host that it changes, as
+traffic from a host to itself never uses the network.
+
+    # MASTIP is the address that MAST comes from, eth1 the interface that
+    # MAST does not use, and 10.0.2.99 an address there that nobody has
+
+    # 1. MAST loses the host, and the command fails. After confirm_seconds
+    # the host answers again, and `ip route` and `ip addr` are as before.
+    ./mast linux add-route -a vm1 --credential vm -D MASTIP/32 -G 10.0.2.99 -i eth1
+    ./mast linux add-address -a vm1 --credential vm -i eth1 -A MASTIP/32
+
+    # 2. The same, but restart the host from its console within the
+    # confirm_seconds, and once cut its power: it answers after the boot.
+
+    # 3. A change that is confirmed stays after confirm_seconds and a reboot
+    ./mast linux enable-firewall -a vm1 --credential vm
+    ./mast linux allow-port -a vm1 --credential vm -P 8080
+
 # The job queue
 
 These use the `lab` fleet and `%MAST_CREDS%` from above. Run them

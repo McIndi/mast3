@@ -21,6 +21,7 @@ init, so services are not tested here.
 import os
 import shutil
 import tempfile
+import time
 import unittest
 
 from mast.testsuite.integration.runtime import ContainerUnavailable
@@ -160,6 +161,48 @@ class TestHelper(HelperCase):
                                       interface="lo",
                                       address="10.99.0.5/32"))
         self.assertNotIn("10.99.0.5", self.host.root("ip addr show dev lo"))
+
+    def unconfirmed(self, *args):
+        """Make a change with the helper and do not confirm it: its
+        token."""
+        from mast_linux import privileged
+        status, out, err = self.helper(*args)
+        self.assertEqual(status, 0, err)
+        return privileged.token_of(out.decode())[0]
+
+    def test_a_change_that_is_not_confirmed_is_undone(self):
+        before = self.host.root("ip -o addr show dev lo")
+        token = self.unconfirmed("addr-add", "lo", "10.99.0.6/32", "3")
+        self.assertIn("10.99.0.6", self.host.root("ip addr show dev lo"))
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and \
+                self.host.root("ip -o addr show dev lo") != before:
+            time.sleep(0.5)
+        self.assertEqual(self.host.root("ip -o addr show dev lo"), before)
+        self.assertNotIn("10.99.0.6",
+                         self.host.root("cat /var/lib/mast-helper/network"))
+        status, _, err = self.helper("confirm", token)
+        self.assertEqual(status, 7)
+        self.assertIn(b"too late", err)
+
+    def test_a_change_that_is_not_confirmed_is_undone_at_boot(self):
+        token = self.unconfirmed("addr-add", "lo", "10.99.0.7/32", "600")
+        pending = "/var/lib/mast-helper/pending/" + token
+        # A change of this boot still waits
+        self.assertEqual(self.helper("undo-at-boot")[0], 0)
+        self.assertIn("10.99.0.7", self.host.root("ip addr show dev lo"))
+        self.host.root("echo another-boot >{}/boot".format(pending))
+        self.assertEqual(self.helper("undo-at-boot")[0], 0)
+        self.assertNotIn("10.99.0.7", self.host.root("ip addr show dev lo"))
+        self.assertNotIn("10.99.0.7",
+                         self.host.root("cat /var/lib/mast-helper/network"))
+
+    def test_the_ssh_service_cannot_be_stopped(self):
+        for name in ("sshd", "ssh.service", "ssh.socket", "sshd.socket"):
+            for action in ("stop", "disable"):
+                with self.subTest(service=name, action=action):
+                    self.assertEqual(
+                        self.helper("service", name, action)[0], 3)
 
     def test_a_backup_and_its_restore(self):
         from mast_linux import backups

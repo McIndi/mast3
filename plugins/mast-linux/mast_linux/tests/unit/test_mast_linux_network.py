@@ -14,8 +14,8 @@ iproute2, on a big-endian machine and on a host without `ip`.
 import unittest
 from datetime import datetime, timezone
 
-from mast_linux import network
-from mast_linux.host import OPERATIONS
+from mast_linux import netconf, network, privileged
+from mast_linux.host import OPERATIONS, HostError
 
 T0 = datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc)
 
@@ -151,6 +151,56 @@ class Parse(unittest.TestCase):
             ">/dev/null 2>&1", "")
         for word in ("sudo", " add ", " del ", "flush", ">"):
             self.assertNotIn(word, quiet)
+
+
+class _Target:
+    name = "web1"
+
+    def attr(self, name, default=None):
+        return {"confirm_seconds": 20}.get(name, default)
+
+
+class _Host:
+    """A host whose helper answers `answer`, or raises it."""
+
+    name = "web1"
+    username = "mast"
+
+    def __init__(self, answer):
+        self.answer = answer
+        self.timeout = None
+        self.helper_state = {"version": 2, "users": ["mast"]}
+
+    def exchange(self, command, data=None, timeout=None):
+        self.timeout = timeout
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+class TestAChangeThatCutsTheConnection(unittest.TestCase):
+
+    def change(self, answer):
+        host = _Host(answer)
+        with self.assertRaises(privileged.HelperError) as caught:
+            netconf._confirmed(host, _Target(), ("mast", "x", None),
+                               "addr-add", "eth0", "10.0.0.5/24")
+        return host, str(caught.exception)
+
+    def test_it_says_that_the_helper_undoes_it(self):
+        for answer in (HostError("web1: did not end: timed out"),
+                       (-1, b"", b"")):
+            with self.subTest(answer=answer):
+                host, message = self.change(answer)
+                self.assertIn("undoes it 20 seconds after", message)
+                # Not long after the helper has undone it
+                self.assertEqual(host.timeout, 35)
+
+    def test_what_the_helper_refuses_is_said_as_it_is(self):
+        _, message = self.change(
+            (3, b"", b"mast-helper: refused: MAST reaches the host\n"))
+        self.assertIn("refused: MAST reaches the host", message)
+        self.assertNotIn("undoes", message)
 
 
 if __name__ == "__main__":

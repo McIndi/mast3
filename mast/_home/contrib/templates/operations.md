@@ -1377,7 +1377,10 @@ netplan, systemd-networkd or ifupdown), so the change survives a boot.
 A change that could cut MAST off waits to be confirmed: the helper
 undoes it after `confirm_seconds` (60 by default) unless MAST logs in
 again over a new connection and confirms it. When the new connection
-fails, the host goes back to what it was, and the command fails:
+fails, the host goes back to what it was, and the command fails. If the
+host restarts or loses its power during the wait, the change is undone
+when it has started again (`mast-helper-undo.service`, or
+`/etc/local.d/mast-helper-undo.start` with OpenRC):
 
     :::bash
     ./mast linux add-address -a web1 --credential web-key -i eth1 \
@@ -1385,7 +1388,7 @@ fails, the host goes back to what it was, and the command fails:
     ./mast linux allow-port -a web --credential web-key -P 443
 
 The helper refuses to remove the route or the address that MAST came
-in by. `list-hosts-entries`, `add-hosts-entry` and `del-hosts-entry`
+in by, and to stop the SSH service. `list-hosts-entries`, `add-hosts-entry` and `del-hosts-entry`
 edit `/etc/hosts`; `flush-dns-cache` empties the cache of
 systemd-resolved or nscd where there is one.
 `tcp-connection-test` and `check-connectivity` test from the host.

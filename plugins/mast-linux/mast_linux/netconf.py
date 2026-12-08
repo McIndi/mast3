@@ -31,6 +31,7 @@ from mast.cli import Option, say
 from mast_linux import inventory, privileged
 from mast_linux.actions import OUT_DIR, for_each_host
 from mast_linux.commands import LinuxParams, cli
+from mast_linux.host import HostError
 
 __all__ = ["add_address", "del_address", "add_route", "del_route",
            "get_interfaces", "list_hosts_entries", "add_hosts_entry",
@@ -54,8 +55,21 @@ def _seconds(target):
 def _confirmed(host, target, login, operation, *args):
     """Run a change that waits to be confirmed, and confirm it over a new
     connection. Returns the lines of the helper, and "confirmed"."""
-    out = privileged.call(host, target, operation, *args,
-                          _seconds(target), timeout=300)
+    seconds = _seconds(target)
+    privileged.state(host)
+    try:
+        # No longer than the helper waits: a change that cuts this
+        # connection may never answer
+        out = privileged.call(host, target, operation, *args, seconds,
+                              timeout=seconds + 15)
+    except HostError as exc:
+        # -1: the connection closed before the helper ended
+        if getattr(exc, "status", -1) != -1:
+            raise
+        raise privileged.HelperError(
+            "{}: the connection was lost during the change: the helper "
+            "undoes it {} seconds after it was made".format(
+                target.name, seconds)) from None
     username, password, identity = login
     result = privileged.confirm(target, username, password, identity, out,
                                 warn=say)
