@@ -1,6 +1,6 @@
 # MAST 4.0 step 8: the crypto framework in core
 
-Status: **design agreed, not built**. It turns step 8 of `mast-4.0.md`
+Status: **built**. "Where it is now" describes the code before it. It turns step 8 of `mast-4.0.md`
 into a data model, interfaces and a migration path. The answers to the
 questions of the review are under [Decisions](#decisions) and are
 written into the sections above them.

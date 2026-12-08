@@ -8,7 +8,8 @@
 #
 # It holds no secret and runs as a user with no privilege; its root file
 # system can be read-only. Everything MAST writes is in its home, a
-# volume at /mast/home. See files/container/README.md.
+# volume at /mast/home. See "Installing in
+# containers" in the Installation Guide.
 
 FROM docker.io/library/python:3.15-slim AS build
 ARG PLUGINS=all

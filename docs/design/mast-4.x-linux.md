@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-05 |
-| Status | Decided (L1 to L7). Being built on the branch `linux-parity` |
+| Status | Built (#171). It ships in 4.0.0-rc4: there are no rc5 and rc6 for it |
 | Related | `docs/design/mast-4.0.md` (step 8, step 10, step 14, D16, D18, D22, D23), `docs/design/mast-4.x-planning.md`, `plugins/mast-linux` |
 
 The Linux plugin only reads (status, the network, the credential test,

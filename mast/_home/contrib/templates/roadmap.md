@@ -20,68 +20,28 @@ systems at once, with an audit trail of who did what and how it went.
 IBM DataPower is the first kind of system that MAST manages, and it
 will stay the one that we know best.
 
-MAST 4.0 is a core and plugins, installable with `pip` or with the
-self-contained installers, and a shared service for a team: users,
-permissions, and appliance credentials that MAST stores. The next steps
-fit MAST into the systems that an organization already has: its
-identity provider, its secrets store and its audit tools. They also
-open MAST to plugins written by others.
+MAST 4.0 is a core and plugins, and a shared service for a team: users and
+permissions, single sign-on, stored credentials, monitoring and an audit
+trail. The [Release Notes](./releasenotes.html) list what it has. The next
+steps tell you when a target needs you, and fit MAST into more of the
+systems that an organization already has. They also open MAST to plugins
+written by others.
 
 # Next Steps
 
 1. **MAST 4.0.0**
-    * A second release candidate (4.0.0-rc2) with the fixes from the
-    review of the first.
-    * A third (4.0.0-rc3) with status monitoring.
-    * Status monitoring for every kind of target, in core: Linux hosts
-    and DataPower appliances, and the kinds of other plugins. Each
-    fleet is polled as often as you set in the web GUI (every minute in
-    production and every 5 in development, or the other way around),
-    with thresholds of its own. The history is kept and charted for up
-    to 400 days, and the history that DataPower kept before comes with
-    it.
-    * A fourth (4.0.0-rc4): you see only the targets and fleets that
-    you are allowed to see, and their status, on the web GUI, the
-    command line and the API, which are documented. The page of each
-    target and fleet says which permission gives each thing that one
-    can do with it, and which groups grant it today; Run a command
-    offers only what you may run.
+    * Release candidate 4 has every feature of 4.0.0. After it, we only
+    fix what we and you find.
     * Commands whose result is a download report a failure in their exit
     status.
-2. **An audit trail of the service, and tools to write a plugin**
-(4.1; needs step 1)
-    * MAST records logins, failed logins, locks and unlocks, API
-    tokens, and the changes to users, groups and permissions, next to
-    the jobs and the uses of stored credentials that it records today.
-    * One export of all of these events, from the command line and the
-    API, as JSON Lines or CSV, for your audit and SIEM tools.
-    * The events as they happen, to syslog (RFC 5424, over UDP, TCP or
-    TLS) and to webhooks (HTTPS, signed, retried when the receiver
-    cannot be reached).
-    * A group `auditor` that reads, exports and checks the audit trail
-    without being an admin.
-    * Tools to write a plugin: `mast plugins new` makes one that passes
-    its tests at once, `mast plugins check` checks one as its CI would,
-    `mast.testing` is a test harness, and a list of the modules of core
-    that a plugin may use. Plugin API 1 stays for all of 4.x: a plugin
-    made for 4.0 loads on every 4.x release.
-3. **Single sign-on with OpenID Connect** (needs step 2)
-    * Log in to the web GUI with your identity provider (for example
-    Microsoft Entra ID, Okta or Keycloak). The groups of the provider
-    map to the groups of MAST, and so to their permissions.
-    * A local admin can still log in when the provider cannot be
-    reached.
-    * Each login through the provider is in the audit trail.
-    * You see only the targets and fleets that you are allowed to see,
-    in every list, and the targets that you may work on are always
-    among them.
-4. **Alerts on the health of your targets** (needs step 2)
+    * A test of the import with a copy of a real 3.x installation.
+2. **Alerts on the health of your targets**
     * When a target turns to warning, critical or unreachable, or
     back, MAST sends an alert through the syslog and the webhooks of the
     audit trail, with what changed and its value.
     * Each fleet says which changes send an alert, and how long a
     change must last first, so that one slow poll does not alert.
-5. **Later**, in an order that we decide from what you ask for:
+3. **Later**, in an order that we decide from what you ask for:
     * The keys of the credential store in HashiCorp Vault (a `vault`
     key provider), then appliance credentials kept in Vault and read
     just before a command runs.
@@ -96,12 +56,12 @@ open MAST to plugins written by others.
 # MAST 5.0: A New Plugin Framework
 
 MAST 5.0 will have a new plugin framework, designed from what we learn
-with Plugin API 1 in 4.x: from the plugins of MAST, from the preview of
-the tools to write a plugin, and from you.
+with Plugin API 1 in 4.x: from the plugins of MAST, from the tools to
+write a plugin, and from you.
 
 We want to hear how you would like it designed before we write it:
 
-* What do you want to manage with MAST, besides IBM DataPower?
+* What do you want to manage with MAST, besides IBM DataPower and Linux?
 * What was hard when you wrote or changed a plugin, and what was
 missing?
 * How should a plugin declare its commands, its kinds of target, its
@@ -115,7 +75,7 @@ until then, so you will have notice and time to move your plugins.
 
 # Under Consideration
 
-* Plugins for systems other than IBM DataPower.
+* Plugins for systems other than IBM DataPower and Linux.
 * Reading the keys on a Linux host (only their public part leaves the
 host), which needs `sudo`.
 
@@ -168,14 +128,11 @@ only the people who use it can reach it.
     vulnerabilities, and a software bill of materials with each release.
     * Tests of the installed product, and an Operator's Guide.
 * Version 4.0 - Release candidate
-    * A core (`mcindi-mast`) and plugins for DataPower and Linux, on
-    PyPI and in the installers and images, with Plugin API 1.
-    * One command, `mast`, and targets and fleets of any kind.
-    * Users, permission sets and groups, and appliance credentials
-    stored by MAST.
-    * A crypto inventory and probe of any kind of target that has a
-    collector.
-    * `mast setup import-v3` brings a 3.x installation into 4.0.
+    * A core and plugins for DataPower and Linux, with Plugin API 1, one
+    command (`mast`) and a new web UI.
+    * Users, permissions, single sign-on, stored credentials and an audit
+    trail.
+    * Status monitoring and a crypto inventory of every kind of target.
     * The Business Source License 1.1.
 
 # Conclusion

@@ -29,8 +29,7 @@ the groups that grant it and whether a user may
 `mast fleets`: `add`, `update`, `set-members`, `remove`, `list`,
 `permissions`.
 
-Whoever can run these on the MAST host can read the database, so they
-need no login; they are an admin.
+They need a login, as every command does: the permission sets decide.
 """
 import sys
 from typing import Literal

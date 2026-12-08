@@ -21,13 +21,14 @@ needs is in it, and everything MAST writes goes into it.
 | `mast`, `mast-python`, `set-env` (`.bat` on Windows) | The launchers: the `mast` command, and the Python of MAST for the scripts in `contrib`. | MAST's |
 | `python/<version>` | The Python of MAST, with every library. | MAST's |
 | `etc/default` | The default configuration. Do not change it. An upgrade replaces it. | MAST's |
-| `etc/local` | Your configuration, the keys that MAST makes (`jobs.key`, `server.key`), and the token files of the service accounts (`tokens/NAME.token`). | Yours |
+| `etc/local` | Your configuration, the keys that MAST makes (`jobs.key`, `credentials.key`, `server.key`), and the token files of the service accounts (`tokens/NAME.token`). | Yours |
 | `etc/crypto` | The certificate and private key of the web GUI. | Yours |
 | `etc/crontab` | The scheduled tasks of `mastd`, if you made the file. | Yours |
 | `var/jobs` | The job queue, when it is the default SQLite database. | Yours |
 | `var/log` | The logs. | Yours |
 | `var/run` | The process id of `mastd`. | MAST's |
 | `var/backups` | The backups that commands take, and the copies that they keep of what they delete or change. MAST never empties it. | Yours |
+| `var/support` | The support bundles of `mast support export`. MAST never empties it. | Yours |
 | `var/www/uploads` | Files uploaded in the web UI, for a day. | MAST's |
 | `tmp` | The reports, exports and downloads that commands write. Files older than 30 days are deleted (`tmp_days`). | MAST's |
 | `contrib` | Scripts that come with MAST, and the sources of this guide. | MAST's |
@@ -86,7 +87,7 @@ or `core.unset-config`; the admin set has them.
 
 | File | What it configures |
 |---|---|
-| `appliances.conf` | The defaults for every appliance (`[global]`): ports, the SOMA spec file and so on. The appliances themselves, their own settings and the environments are in the database (`mast targets`). |
+| `appliances.conf` | The defaults for every appliance (`[global]`): ports, the SOMA spec file and so on. The appliances themselves, their own settings and the fleets are in the database (`mast targets`, `mast fleets`). |
 | `jobs.conf` | The job queue: its database, the workers, the lease, how often a running job looks for a cancel. |
 | `crypto.conf` | The posture rules of the crypto inventory: their thresholds, the weights of the score, how long an exception may last, the rules and packs turned off, and the dates of the PQC and CNSA 2.0 rules. |
 | `server.conf` | The web GUI: host, port, TLS, the secret key, HSTS, sessions (`[auth]`). |
@@ -235,8 +236,21 @@ Jobs page.
 
 # The job queue
 
-Each command of the DataPower plugins, and each form of the web GUI, is
-a job. `mast jobs` shows them:
+Each command of a plugin, and each form of the web GUI, is a job, with
+its progress, its result and its status. You do not have to set anything
+up: if no worker runs, a command does its own job. `mast datapower ssh`
+without a stored credential, `mast datapower xor` and the scripts in
+`contrib` are not jobs.
+
+Jobs for one target run one at a time, in the order in which they were
+submitted. Commands that only read can run at the same time as each
+other.
+
+With a worker running, a command waits for the worker and shows the
+progress. `--local` makes the command do its own job all the same.
+`--detach` prints the id of the job and returns at once.
+
+`mast jobs` shows the jobs:
 
 | Command | What it shows or does |
 |---|---|
@@ -249,6 +263,24 @@ a job. `mast jobs` shows them:
 | `mast jobs prune` | Delete old jobs and files now (see "Old jobs"). |
 
 The first characters of an id are enough, as long as they are unique.
+
+## The status of a job
+
+Most commands do not stop when one target refuses an action: they go on
+with the others and show what happened on each. The status of the job
+says how that went, and so does the exit status of the command:
+
+| Status | Meaning | Exit status |
+|---|---|---|
+| `succeeded` | Every action worked. | 0 |
+| `partial` | Some actions failed and some worked, for example on one of three appliances. | 1 |
+| `failed` | Every action failed, or the command stopped with an error. | 1 |
+| `cancelled` | Somebody cancelled the job. | 130 if you pressed Ctrl-C, otherwise 1 |
+| `lost` | The worker stopped or lost contact with the database while the job ran. | 1 |
+
+A wrong option exits with 2, and no job is made. Commands whose result is
+a download or a table of their own (`fetch-logs`, `check-connectivity` and
+others) do not report a failure in their exit status yet.
 
 ## SQLite or PostgreSQL
 
@@ -340,16 +372,16 @@ A schedule puts a command in the job queue when its cron expression is
 due. Every worker (`mast worker`, and the one that `mastd` hosts)
 checks the schedules at the start of every minute, unless
 `schedules = false` is in the `[worker]` section of `jobs.conf`. So the
-schedules run whenever a worker runs. Manage them with `mast jobs` on
-the MAST server, or as an admin in the web UI under Admin → Schedules,
+schedules run whenever a worker runs. Manage them with `mast schedules`
+on the MAST server, or as an admin in the web UI under Admin → Schedules,
 which has the form of each command and shows the next five runs:
 
     :::bash
-    ./mast schedules add -n nightly-domains -c system.list-domains \
+    ./mast schedules add -n nightly-domains -c datapower.list-domains \
         -t "0 2 * * *" -s 'appliances=["prod"]' -s credential=collector
     ./mast schedules list
     ./mast schedules run -n nightly-domains     # now, once
-    ./mast schedules disable -n nightly-domains # and -enable
+    ./mast schedules disable -n nightly-domains # and enable
     ./mast schedules update -n nightly-domains -t "30 1 * * *"
     ./mast schedules remove -n nightly-domains
 
@@ -373,7 +405,7 @@ execution identity. The Jobs page shows by default only the jobs that people
 submitted; its "Submitted by" list shows the jobs of every schedule, or
 of one.
 * If the job of the last run still waits or runs when the schedule is
-due again, that run is skipped, and `schedule-list` says why.
+due again, that run is skipped, and `mast schedules list` says why.
 * If the user that it runs as is removed, disabled or may no longer
 run it, the schedule is paused, with the reason. Enable it again once
 that is fixed, or make it run as another user (`mast schedules update
@@ -393,7 +425,7 @@ first one deletes and the others find little left. `mast jobs prune` does it now
 | Finished jobs that people submitted, with their progress, results and files | 90 | `jobs_days` |
 | Finished jobs of schedules that succeeded | 7 | `scheduled_jobs_days` |
 | Finished jobs of schedules that did not succeed | 30 | `scheduled_failed_days` |
-| The uses of stored credentials, and the audit events of the credentials | 400 | `credential_uses_days`, `audit_events_days` |
+| The uses of stored credentials, and the events of the audit trail | 400 | `credential_uses_days`, `audit_events_days` |
 | Files uploaded in the web UI | 1 | `uploads_days` |
 | Log files in `var/log` (by the time they were last written), and the folders that they leave empty | 30 | `logs_days` |
 | Files in `tmp` (reports, exports and downloads), and the folders that they leave empty; not `tmp/web/jobs`, whose files go with their jobs | 30 | `tmp_days` |
@@ -402,7 +434,7 @@ first one deletes and the others find little left. `mast jobs prune` does it now
 
 Backups are not in this table: the commands that take them, or that
 keep a copy of what they delete or change (`normal-backup`,
-`secure-backup`, `developer export`, `del-file -b`, `clean-up`,
+`secure-backup`, `export`, `del-file -b`, `clean-up`,
 `predeploy`, `deploy`, `firmware-upgrade`), write to `var/backups` by
 default, which MAST never empties. From the web UI, the API and `mast
 remote`, they write to `var/backups/jobs/JOB`, where `JOB` is the id of
@@ -599,11 +631,12 @@ address opens a view.
 | Plugin | Views | Next to them |
 |---|---|---|
 | Linux | Summary, Findings, Users, Groups, Packages, Services, Ports, Firewall, Changes | add a user or group, install, update or remove a package, start, stop or restart a service, allow a port, and more |
-| DataPower | Summary, Domains, Services, Objects down | save, back up, checkpoints, quiesce, restart, enable or disable a domain; quiesce, unquiesce or export a service; list the objects of a class that is down; read a status provider, audit, fetch the logs, an error report, reboot |
+| DataPower | Summary, Domains, Services, Objects down, and from the appliance index Users, Groups, Checkpoints, Changes, Findings and Crypto profiles | save, back up, checkpoints, quiesce, restart, enable or disable a domain; quiesce, unquiesce or export a service; list the objects of a class that is down; read a status provider, audit, fetch the logs, an error report, reboot |
 
-The DataPower views read the last status poll and nothing logs in to an
-appliance, so they need what the status needs (`r` on
-`mast/core/read-status`). The Linux views read the host index and need
+No view logs in to a target. The first four DataPower views read the last
+status poll, so they need what the status needs (`r` on
+`mast/core/read-status`). The others read the appliance index (see
+"DataPower" below). The Linux views read the host index and need
 the search of the index that shows them (`linux.find-user` for the
 users).
 
@@ -654,11 +687,12 @@ and keeps a snapshot of each. Schedule it every day with a read-only
 credential:
 
         :::bash
-        ./mast datapower collect-index -a datapower-polled --credential dp-read
+        ./mast datapower collect-index -a prod --credential dp-read
 
     The **IBM DataPower** view (on the page of an appliance, of a fleet
     and on the DataPower appliances page) then has these tabs. None of
     them logs in to an appliance:
+
     * **Users**: each user, its access level, group and state. It has
     Add a user, Change the password, Force a new password and Remove.
     * **Groups**: each user group and its access policies.
@@ -685,12 +719,6 @@ credential:
     `datapower.collect-index`. The set `datapower-reader` has them; a
     viewer of core, who may only read the status, does not see these
     tabs.
-* **From 4.0.0-rc2:** the upgrade (`mast jobs upgrade-db`) moves the
-status history of the appliances into the tables of core. The
-appliances whose attribute `poll` was on go into the fleet
-`datapower-polled`, and the schedule `status-poll` becomes the polling
-of that fleet, with the same interval and credential. The attribute
-`poll` and the Appliances page are gone: use the Status page.
 
 ## The crypto inventory
 
@@ -712,7 +740,7 @@ is and the numbers of its assets and findings.
     :::bash
     ./mast crypto inventory --credential collector
     ./mast crypto inventory -a prod -d app1 -d app2 --credential collector
-    ./mast schedules add -n crypto-inventory -c crypto.inventory \
+    ./mast schedules add -n crypto-inventory -c core.crypto-inventory \
         -t "0 2 * * *" -s credential=collector
 
 * Each target is a child job of the inventory, run by the collector of
@@ -799,7 +827,7 @@ posture rules at once, and their findings are kept with it. The
 | `core.tls13-off` | low | A TLS profile with TLS 1.3 off, on a firmware that has it. |
 | `core.weak-rsa-key` | high | A certificate with an RSA key under 2048 bits. |
 | `core.weak-signature` | high | A certificate signed with SHA-1 or MD5 (not a self-signed one: nobody checks the signature of a trust anchor). |
-| `core.self-signed-production` | medium | A self-signed certificate that an identification credential presents, on an appliance of an environment marked production. |
+| `core.self-signed-production` | medium | A self-signed certificate that an identification credential presents, on a target of a fleet marked production. |
 | `datapower.plaintext-password` | high | A key or certificate whose password is in its configuration as plain text. |
 | `datapower.plaintext-password-unused` | medium | A key or certificate that uses a password alias but still has a plaintext password in its configuration: DataPower ignores it, but keeps it and get-config returns it. |
 | `datapower.unused-file` | low | A file of `cert:` or `sharedcert:` that no object of the running configuration names. |
@@ -817,12 +845,11 @@ so they apply to DataPower appliances and Linux hosts alike; a fact that
 is not known is never taken as bad. The rules of a plugin
 (`datapower.`) read what only its product has, and apply to its targets
 only; a plugin can also make a core rule's remediation speak of its
-product (the `Protocols` and `KEMAlgs` of DataPower). The ids of
-earlier development builds (`cert-expired`) are still accepted, in
-`crypto.conf` and by `mast crypto exception-add`, and the findings and
-exceptions that had them were renamed. `tls-old-protocol` in
-`crypto.conf` turns off both `core.tls-old-protocol` and
-`datapower.tls-old-protocol` (the crypto profiles).
+product (the `Protocols` and `KEMAlgs` of DataPower). An id without its
+provider works too, in `crypto.conf` and with `mast crypto
+exception-add`: `tls-old-protocol` in `crypto.conf` turns off both
+`core.tls-old-protocol` and `datapower.tls-old-protocol` (the crypto
+profiles).
 
 The rules that start with `core.mast-` check how MAST is set up, not a
 snapshot, so they are checked each time the page asks. The thresholds
@@ -843,8 +870,9 @@ certificate that expires first.
 An **exception** accepts the findings of one rule on some objects until
 a date, for a reason. Its findings stay on the Crypto page, marked with
 the exception, and no longer lower the score. When it expires, they
-count again. Only an admin can add or remove one (the action
-`manage-exception`), on the Crypto page or with:
+count again. Only an admin can add or remove one
+(`mast/core/crypto-exception-add` and `crypto-exception-remove`), on the
+Crypto page or with:
 
     :::bash
     ./mast crypto exception-add -r datapower.unused-file -p 'cert:///old-*' \
@@ -944,10 +972,10 @@ peers get it?).
 
 The targets (the appliances, hosts and ports that MAST works with) and
 the fleets (named groups of targets) are in the job database, the
-*registry*. Manage them with `mast targets` and `mast fleets` on the
-MAST server (it needs no login), or as an admin in the web UI under
-Admin → Targets. Everybody who can log in can see them; the target bar
-of the command dialog suggests their names.
+*registry*. An admin manages them with `mast targets` and `mast fleets`
+on the MAST server, or in the web UI (the Targets and Fleets pages, and
+Admin → Targets). Who sees which of them is in "Permission sets and
+groups".
 
 A target has a **kind**, which a plugin gives (`mast plugins kinds`):
 a DataPower appliance is a `datapower`. The kind says which settings
@@ -1046,6 +1074,21 @@ into the registry once, as targets and fleets of the kind `datapower`;
 Back up the database (see "Backups") to keep the registry.
 
 ## DataPower appliances
+
+MAST has a SOMA spec file for each of these DataPower versions. We tested
+each one with a running DataPower (list users, read the file store, make a
+normal backup):
+
+| Version | Release type | Spec file |
+|---|---|---|
+| 10.5.0.23 | LTS | `etc/v10.5.0.23-C.xml` |
+| 10.6.0.11 | LTS | `etc/v10.6.0.11-C.xml` |
+| 10.6.6.0 | CD | `etc/v10.6.6.0-C.xml` |
+| 11.0.0.3 | LTS | `etc/v11.0.0.3-C.xml` |
+
+The default, `etc/v11.0.0.3-C.xml`, worked with all four. To use another
+file for one appliance, set its attribute: `mast targets update -n NAME -s
+soma_spec_file=etc/v10.6.0.11-C.xml`.
 
 A DataPower appliance is a target of the kind `datapower`. MAST uses its
 XML management interface (SOMA, port 5550), and SSH for `mast datapower
@@ -1360,8 +1403,8 @@ host is read only.
 An admin can store a user name with a password, or with an SSH private
 key, once, and operators then run jobs with it by name: they never see
 the secret.
-Manage them with `mast credentials` on the MAST server (it needs no
-login), or as an admin in the web UI under Admin → Credentials.
+Manage them with `mast credentials` on the MAST server, or in the web UI
+under Admin → Credentials. Both need an admin.
 
     :::bash
     ./mast credentials add -n collector -u mastread -p collect -b prod
@@ -1483,9 +1526,7 @@ address that other hosts can reach, and say why.
 
 The web UI is at `/`. It has these pages, each for the users whose
 permission sets allow what it needs (in parentheses, the first seeded
-group that does; the
-classic GUI of earlier releases is gone; see the release notes for what
-replaced each of its tabs):
+group that does):
 
 * **Overview**, the first page after the login: what needs a look. The
 health of the targets, those that need attention, the jobs that run or
@@ -1497,8 +1538,9 @@ last collection. Each target has a page with its facts, its charts (from
 an hour to 400 days) and what its plugin adds. See "Monitoring".
 * **Fleets** (viewer): one fleet as a whole. The health of its members,
 each metric over them, their network, and their crypto posture.
-* **Linux hosts**, if the Linux plugin is installed: the indexed facts
-of the hosts, to search. The DataPower plugin has such pages too.
+* **Linux hosts** and **DataPower appliances**, if their plugin is
+installed: the views of the plugin for every target (see "The views of the
+plugins").
 * **Crypto** (viewer): the crypto inventory and its posture (see "The
 posture rules"), in four views. **Overview**: the score and the
 findings of each appliance, the certificate that expires first, the
@@ -1539,8 +1581,7 @@ Jobs page shows like any other. The browser keeps only the names of
 the targets (in the tab, until it is closed); a password stays in the
 page and is sent only when you run a command. Running a command starts
 its job, and the dialog links to it. **Test** checks the login to each
-target (see "Testing the login to the appliances"). The links of the
-Commands page of rc2 (`/commands?appliance=...`) open the dialog.
+target (see "Testing the login to the appliances").
 * **Change the fleets** (on the Targets page): select targets to add them to a
 fleet or take them out, or make a new fleet with them; the Fleets
 drawer adds, changes and removes fleets.
@@ -1561,7 +1602,8 @@ it in a set of one of the user's groups.
 their groups, change their groups, disable, enable, set a new
 temporary password, and delete. An admin cannot change their own
 groups, disable or delete themselves there; `mast users` and `mast
-groups` can.
+groups` can. **Single sign-on** there maps the groups of your identity
+provider (see "Single sign-on").
 * **Admin → Targets** (admin): the targets and the fleets (see
 "Targets and fleets"), and the **Trust** button, which
 shows the certificate and the SSH host key of an appliance before it
@@ -1644,7 +1686,7 @@ the whole transcript when the session ends. **Cancel** there closes the
 session. The jobs are passive: a terminal does not hold up a
 deployment on the same target, and what is typed in it runs
 alongside the jobs.
-* **Passwords:** the password of the login, and a line typed while an
+* **Passwords:** the password of the login, and a line typed while a
 target asks for a password (the input becomes a password field),
 are `********` in the job, the transcripts and the logs.
 * **Linux:** the shell is the login shell of the user, without colours
@@ -2390,7 +2432,7 @@ syslog or at a webhook.
 
 ## Retention
 
-The daily retention of mastd removes the events older than
+The daily retention (see "Old jobs") removes the events older than
 `[retention] audit_events_days` of `jobs.conf` (400 days). It removes
 only the oldest events, so the rest stay one chain. Each prune records
 `core.audit.prune`, with the number of events that it removed and the
@@ -2435,8 +2477,8 @@ shows each URL and its secret; it needs the permission to change the
 configuration. The secret is never in a `.conf` file, so a support
 bundle does not have it. Back it up with the other key files.
 
-The scheduler of mastd sends the new events each minute, in their
-order. Each destination has a cursor: the last event that it got. If a
+A worker (`mast worker`, or the one in `mastd`) sends the new events each
+minute, in their order. Each destination has a cursor: the last event that it got. If a
 destination does not answer, or answers with an error, MAST tries again
 after 30 seconds, then after twice as long each time, up to
 `[delivery] max_backoff_seconds` (one hour). No event is lost while a
@@ -2492,7 +2534,7 @@ the day that it started:
 
 The level and the size of the logs are in `etc/local/logging.conf`
 (`level`, `max_bytes`, `backup_count`). A log file is rolled over when
-it reaches `max_bytes`. The daily retention of mastd deletes the log
+it reaches `max_bytes`. The daily retention deletes the log
 files after `[retention] logs_days` of `jobs.conf` (30 days), and the
 folders that they leave empty.
 
@@ -2600,8 +2642,8 @@ for its own admin accounts: keep **two admins**.
 * One **break-glass** admin, used only to recover the other. Give it a
 long password, keep that password sealed (in a password vault or a
 safe, with the procedure to use it), and never use it for anything
-else. Each login to the web GUI, and each failed one, is in the log
-`mast.web.auth.log`, with the address of the client: look there for
+else. Each login, and each failed one, is in the audit trail, with the
+address of the client: `mast audit list -a core.login -o user:NAME` shows
 any use of it.
 
 To recover: log in as the break-glass admin, give the daily admin a new
@@ -2721,8 +2763,8 @@ for longer than the lease. Look at the appliances, then run the command
 again. `mast jobs show -j <id> -H` shows how far it got.
 
 **The exit status of a command**: 0 if it succeeded, 1 if it failed on
-some or all appliances, 2 for a bad option, 130 after Ctrl-C. See the
-README for every status.
+some or all appliances, 2 for a bad option, 130 after Ctrl-C. See "The
+status of a job".
 
 **More detail**: set `level = 10` in the `[logging]` section of
 `etc/local/logging.conf`, run the command again, and look at its log

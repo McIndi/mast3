@@ -8,7 +8,7 @@
 """
 Integration tests for the MAST command line programs.
 
-These tests run the same commands as `manual-tests.md`, each one in a
+These tests run the same commands as `docs/manual-tests.md`, each one in a
 new Python process, against the shared DataPower container. Each test
 then asks the gateway whether the command did what it reported.
 
