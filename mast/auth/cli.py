@@ -83,7 +83,7 @@ def _do(change, *args):
     except users.UserNotFound as exc:
         _fail("There is no user {}.".format(exc))
     except (users.UserExists, users.InvalidName, permissions.UnknownName,
-            passwords.WeakPassword) as exc:
+            passwords.WeakPassword, users.SsoUser) as exc:
         if isinstance(exc, users.UserExists):
             _fail("There is already a user {}.".format(exc))
         _fail(exc)
@@ -133,7 +133,9 @@ class FirstAdmin(UserParams):
 
 def _somebody_manages_users():
     for user in users.list_users():
-        if not user.disabled and permissions.decide(
+        # A user of single sign-on cannot log in while the identity
+        # provider is down: that must not close this way back in
+        if not user.disabled and not user.sso and permissions.decide(
                 user.name, "x", "mast/core/add-user").allowed:
             return user.name
     return None
@@ -143,8 +145,8 @@ def _somebody_manages_users():
 def add_first_admin(params: FirstAdmin):
     """Make the first admin of this home: a user in the groups viewer,
     operator and admin. It needs no login, and works only while no
-    enabled user may add users, so it is also how to get back in when
-    every admin is gone. mast users asks for the password, which the
+    enabled local user may add users, so it is also how to get back in when
+    every admin is gone, or uses single sign-on and cannot log in. mast users asks for the password, which the
     admin chose: they need not change it. Then log in with mast login.
 
     With --service, it makes a service account with a token file
@@ -190,7 +192,8 @@ def set_password(params: SetPassword):
     """Give a user a new password, and log out every session of the
     user. This also ends a lock after failed logins."""
     name = _do(users.normalize, params.user)
-    _do(users.get, name)
+    if _do(users.get, name).sso:
+        _fail(users.SsoUser(name))
     password = _ask_password(name)
     _do(users.set_password, name, password, params.temporary)
     return Text("Set a new {}password for {}.".format(
@@ -238,8 +241,9 @@ def list_users(params: Params):
                     "mast users add-first-admin -u NAME")
     return Table(
         ("User", "Kind", "Groups", "State", "Created", "Last login"),
-        [(user.name, user.kind, ", ".join(permissions.groups_of(user.name)),
+        [(user.name, "sso" if user.sso else user.kind, ", ".join(permissions.groups_of(user.name)),
           "disabled" if user.disabled
+          else "must log in again" if users.lapsed(user)
           else "locked (mast users unlock)" if users.is_locked(user)
           else "must change password" if user.must_change else "",
           _when(user.created_at), _when(user.last_login_at))

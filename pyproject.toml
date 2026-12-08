@@ -52,7 +52,10 @@ dependencies = [
     # The job queue. psycopg is the PostgreSQL driver.
     "sqlalchemy>=2.0.31", "alembic>=1.9.0", "cryptography>=50.0.2",
     "psycopg[binary]>=3.2.2",
-    # Only for the scripts in contrib.
+    # Single sign-on: the signature of an ID token (mast.auth.oidc).
+    "pyjwt>=2.10.1",
+    # The webhooks of the audit trail and single sign-on (requests), and
+    # the scripts in contrib.
     "requests>=2.25.0", "dulwich>=0.21.0",
     # The Windows service of mastd.
     "pywin32; sys_platform == 'win32'",

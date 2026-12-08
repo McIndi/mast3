@@ -79,6 +79,9 @@ ROOTS = {
     "users": Root(
         "mast.auth.cli:cli",
         "The users of MAST."),
+    "sso": Root(
+        "mast.auth.sso_cli:cli",
+        "Single sign-on: log in to the web UI with an identity provider."),
     "permissions": Root(
         "mast.permissions.cli:permissions_cli",
         "Permission sets: rules over the paths of commands and resources."),

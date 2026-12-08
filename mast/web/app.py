@@ -124,6 +124,7 @@ def create_app(server_conf=None, pages=None):
     values = settings(server_conf)
     app = flask.Flask(__name__)
     configure_session(app, values)
+    app.config["MAST_SSO"] = auth.sso_settings()
     app.config["MAST_SECURE"] = values["secure"]
     app.config["MAST_HSTS_MAX_AGE"] = values["hsts_max_age"]
     # Before the blueprints, whose routes use it
@@ -164,7 +165,8 @@ def create_app(server_conf=None, pages=None):
                 request.method, request.path, request.remote_addr))
 
     app.before_request(auth.require_login(
-        exempt=("auth.login", "auth.login_post")))
+        exempt=("auth.login", "auth.login_post", "auth.sso_start",
+                "auth.sso_callback")))
 
     @app.before_request
     def check_csrf_token():

@@ -68,6 +68,8 @@ def _user_json(info):
     return {
         "name": info.name,
         "kind": info.kind,
+        "sso": info.sso,
+        "lapsed": users.lapsed(info) is not None,
         "groups": permissions.groups_of(info.name),
         "disabled": info.disabled,
         "must_change": info.must_change,
@@ -193,12 +195,16 @@ def change_user(name):
         if "groups" in body:
             for group in _groups(body):
                 permissions.get_group(group)
+            if set(_groups(body)) != set(permissions.groups_of(target.name)):
+                permissions.check_members([target.name])
         if "password" in body:
+            if target.sso:
+                raise users.SsoUser(target.name)
             passwords.check_strength(str(body["password"] or ""),
                                      target.name)
-    except permissions.UnknownName as exc:
+    except permissions.PermissionError as exc:
         return _error(422, str(exc), {"groups": str(exc)})
-    except passwords.WeakPassword as exc:
+    except (passwords.WeakPassword, users.SsoUser) as exc:
         return _error(422, str(exc), {"password": str(exc)})
     info = target
     try:
@@ -245,6 +251,92 @@ def delete_user(name):
         return _error(400, "You cannot delete yourself.")
     users.delete(target.name)
     _log("Deleted the user {}".format(target.name))
+    return "", 204
+
+
+@blueprint.get("/api/v1/sso")
+def show_sso():
+    """
+    _function_: `mast.web.pages.admin.show_sso()`
+
+    Single sign-on: whether it is on, its issuer, client id and redirect
+    URI, or the `problem` of its settings, and which group of the
+    identity provider gives which group of MAST. Never the secret.
+
+    Exposed at: `/api/v1/sso` via GET
+    """
+    from mast.auth import sso
+    _authorize("show-sso")
+    found = {"enabled": sso.enabled(), "problem": None,
+             "login_days": users.login_days(),
+             "mappings": [m.json() for m in sso.mappings()]}
+    try:
+        conf = sso.settings()
+    except sso.SsoError as exc:
+        found["problem"] = str(exc)
+    else:
+        found.update(issuer=conf.issuer, client_id=conf.client_id,
+                     redirect_uri=conf.redirect_uri)
+    return flask.jsonify(found)
+
+
+@blueprint.post("/api/v1/sso/check")
+def check_sso():
+    """
+    _function_: `mast.web.pages.admin.check_sso()`
+
+    Try the settings, the identity provider and the client secret, as
+    `mast sso check` does.
+
+    Exposed at: `/api/v1/sso/check` via POST
+    """
+    from mast.auth import sso
+    _authorize("check-sso")
+    return flask.jsonify({"checks": [
+        {"what": what, "ok": good, "detail": detail}
+        for what, good, detail in sso.check()]})
+
+
+@blueprint.post("/api/v1/sso/groups")
+def map_sso_group():
+    """
+    _function_: `mast.web.pages.admin.map_sso_group()`
+
+    Give the people of a group of the identity provider a group of MAST:
+    `{provider_group, group}`.
+
+    Exposed at: `/api/v1/sso/groups` via POST
+    """
+    from mast.auth import sso
+    _authorize("map-sso-group")
+    body = json_object()
+    try:
+        found = sso.add_mapping(str(body.get("provider_group") or ""),
+                                str(body.get("group") or ""))
+    except permissions.PermissionError as exc:
+        return _error(422, str(exc))
+    _log("{} at the identity provider gives the group {}".format(
+        found.provider_group, found.group))
+    return flask.jsonify(found.json()), 201
+
+
+@blueprint.delete("/api/v1/sso/groups/<int:mapping_id>")
+def unmap_sso_group(mapping_id):
+    """
+    _function_: `mast.web.pages.admin.unmap_sso_group(mapping_id)`
+
+    Remove a mapping. Who had the group of MAST only by it loses it now.
+
+    Exposed at: `/api/v1/sso/groups/<id>` via DELETE
+    """
+    from mast.auth import sso
+    _authorize("unmap-sso-group")
+    try:
+        found = sso.remove_mapping(mapping_id)
+    except permissions.UnknownName as exc:
+        return _error(404, str(exc))
+    _log("{} at the identity provider no longer gives the group {}".format(
+        found.provider_group, found.group))
     return "", 204
 
 

@@ -14,22 +14,27 @@ The table of the local users, in the job database.
 * `User`: One person who can log in, or a service account (`kind`
 `service`) that uses only tokens.
 * `ApiToken`: A token of a user for the command line or the API.
+* `SsoGroupMap`: Which group of the identity provider gives which group of
+MAST (`mast.auth.sso`).
 
 A change to this table needs a migration in
 `mast/jobs/migrations/versions`, as for the tables of the job queue.
 """
 from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String
+from sqlalchemy import (
+    JSON, Boolean, ForeignKey, Index, Integer, String, UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from mast.jobs.models import Base, UTCDateTime
 
-__all__ = ["User", "ApiToken"]
+__all__ = ["User", "ApiToken", "SsoGroupMap"]
 
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (Index("ix_users_sso", "sso_issuer", "sso_subject",
+                            unique=True),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     # Always lower case
@@ -49,6 +54,11 @@ class User(Base):
     locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime)
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Who a user of single sign-on is at the identity provider, and the
+    # groups that it sent at their last login; None for a local user
+    sso_issuer: Mapped[str | None] = mapped_column(String(255))
+    sso_subject: Mapped[str | None] = mapped_column(String(255))
+    sso_groups: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
 
 
 class ApiToken(Base):
@@ -67,3 +77,15 @@ class ApiToken(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class SsoGroupMap(Base):
+    __tablename__ = "sso_group_maps"
+    __table_args__ = (UniqueConstraint("provider_group", "group_id",
+                                       name="uq_sso_group_maps"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # As the provider sends it: a name, a path or an id
+    provider_group: Mapped[str] = mapped_column(String(255))
+    group_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("user_groups.id", ondelete="CASCADE"), index=True)

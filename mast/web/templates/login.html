@@ -4,18 +4,22 @@
 {% block content %}
 {% call ui.narrow_card("Log in") %}
         {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+        {% if sso_url %}
+        <a class="btn btn-primary w-100" href="{{ sso_url }}">Log in with {{ sso_name }}</a>
+        <p class="small text-body-secondary mt-4 mb-2">Or with a local user of MAST:</p>
+        {% endif %}
         <form method="post" action="/login">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="next" value="{{ next }}">
             <div class="mb-3">
                 <label class="form-label" for="username">User name</label>
-                <input class="form-control" id="username" name="username" autocomplete="username" required autofocus value="{{ username or '' }}">
+                <input class="form-control" id="username" name="username" autocomplete="username" required{% if not sso_url %} autofocus{% endif %} value="{{ username or '' }}">
             </div>
             <div class="mb-3">
                 <label class="form-label" for="password">Password</label>
                 <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
             </div>
-            <button class="btn btn-primary" type="submit">Log in</button>
+            <button class="btn {{ 'btn-outline-secondary' if sso_url else 'btn-primary' }}" type="submit">Log in</button>
         </form>
 {% endcall %}
 {% endblock %}

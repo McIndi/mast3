@@ -66,6 +66,13 @@ class InvalidName(ValueError):
     """The name cannot be the name of a user."""
 
 
+class SsoUser(ValueError):
+    """A user of single sign-on has no password in MAST."""
+
+    def __init__(self, name):
+        super().__init__(
+            "{} logs in with single sign-on and has no password in MAST: "
+            "change it at the identity provider.".format(name))
 
 
 class LoginFailed(Exception):
@@ -76,7 +83,8 @@ class LoginFailed(Exception):
     it does not tell whether the user exists. `reason` says why, for
     the log only: `"unknown"`, `"password"`, `"disabled"`, `"locked"`
     or `"locked-now"` (this failure locked the user), or `"service"`
-    (a service account, which has no password).
+    (a service account, which has no password) or `"sso"` (a user of
+    single sign-on, who has none either).
     """
     MESSAGE = "The user name or the password is not correct."
 
@@ -103,6 +111,12 @@ class UserInfo(BaseModel):
     locked_until: datetime | None
     created_at: datetime
     last_login_at: datetime | None
+    sso_issuer: str | None = None
+
+    @property
+    def sso(self):
+        """Whether the user logs in with single sign-on (`mast.auth.sso`)."""
+        return self.sso_issuer is not None
 
 
 # The kinds of user
@@ -267,6 +281,65 @@ def add_service(name, groups=()):
     return found
 
 
+def new_sso(session, name, issuer, subject, groups):
+    """The new `User` of single sign-on, in the transaction `session`,
+    for `mast.auth.sso`: the name is checked there."""
+    import secrets as _secrets
+    user = User(
+        name=name, kind=PERSON,
+        # Of a password that nobody knows: no password works
+        password_hash=passwords.hash_password(_secrets.token_urlsafe(48)),
+        disabled=False, must_change=False, session_epoch=1, failed_logins=0,
+        locked_until=None, created_at=_now(), last_login_at=None,
+        sso_issuer=issuer, sso_subject=subject, sso_groups=list(groups))
+    session.add(user)
+    session.flush()
+    audit.record("core.user.add", "user:" + name, session=session,
+                 principal="mast", kind=PERSON, via="sso", issuer=issuer)
+    return user
+
+
+# [sso] login_days of sso.conf
+LOGIN_DAYS = 7
+
+
+def login_days():
+    """
+    _function_: `mast.auth.users.login_days()`
+
+    The days after the last login of a user of single sign-on at which
+    their tokens and schedules stop (`login_days` in `sso.conf`).
+    """
+    from mast.config import get_config
+    try:
+        found = int(get_config("sso.conf").get("sso", "login_days"))
+    except Exception:
+        return LOGIN_DAYS
+    return min(max(found, 1), 365)
+
+
+def lapsed(info, now=None):
+    """
+    _function_: `mast.auth.users.lapsed(info, now=None)`
+
+    Why nobody may act for the user of `info` (a `UserInfo`) until they
+    log in again, or None: a user of single sign-on who did not log in
+    for `login_days`. The identity provider does not tell MAST when
+    somebody leaves; they can then no longer log in.
+    """
+    if not info.sso:
+        return None
+    age = (now or _now()) - (info.last_login_at or info.created_at)
+    # A day is the least: most often, no file is read
+    if age <= timedelta(days=1):
+        return None
+    days = login_days()
+    if age <= timedelta(days=days):
+        return None
+    return "{} did not log in with single sign-on for {} days".format(
+        info.name, days)
+
+
 def set_password(name, password, temporary=False):
     """
     _function_: `mast.auth.users.set_password(name, password,
@@ -292,6 +365,8 @@ def _set_password(name, password, temporary, action):
     hashed = passwords.hash_password(password)
     with db.session() as session:
         user = _require(session, name)
+        if user.sso_issuer is not None:
+            raise SsoUser(user.name)
         audit.record(action, "user:" + user.name, session=session,
                      temporary=bool(temporary))
         user.password_hash = hashed
@@ -530,6 +605,8 @@ def authenticate(name, password, now=None, _purpose=None):
                 failure = LoginFailed("disabled")
             elif user.kind == SERVICE:
                 failure = LoginFailed("service")
+            elif user.sso_issuer is not None:
+                failure = LoginFailed("sso")
             elif user.locked_until is not None and user.locked_until > now:
                 failure = LoginFailed("locked")
             elif not good:

@@ -67,11 +67,13 @@ PROTECTED = {
     ("jobs.conf", "secrets", None),
     ("jobs.conf", "credentials", None),
     ("server.conf", "server", None),
+    # Who may log in: not with a stolen session of the web UI
+    ("sso.conf", None, None),
     ("xor.conf", None, None),
 }
 _WHY_PROTECTED = ("Change it on the command line (mast config set): a wrong "
-                  "value stops MAST or its web UI, and the web UI could then "
-                  "not undo it.")
+                  "value stops MAST or its web UI, which could then not undo "
+                  "it, or lets others in.")
 
 _FILE = re.compile(r"^[A-Za-z0-9_-]{1,64}\.conf$")
 _NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")

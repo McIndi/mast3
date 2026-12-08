@@ -70,8 +70,9 @@ number, or true or false), and an option that the default file does not
 have needs `--new`. The values of secret options (a password, a token,
 the password of a database URL) are never shown. The web GUI cannot
 change `[database]`, `[secrets]` and `[credentials]` of `jobs.conf`,
-`[server]` of `server.conf` and `xor.conf`: a wrong value there would
-stop MAST or the web GUI, which could then not undo it. Use `mast config
+`[server]` of `server.conf`, `sso.conf` and `xor.conf`: a wrong value
+there would stop MAST or the web GUI, which could then not undo it, or
+let others in. Use `mast config
 set` for them.
 
 The database has the settings that all the hosts of MAST share: how
@@ -92,6 +93,7 @@ or `core.unset-config`; the admin set has them.
 | `logging.conf` | The level and the size of the logs. |
 | `ssh.conf` | `mast datapower ssh` and the Terminal page: the timeouts, whether host keys that are not pinned are accepted, and how long a session of the Terminal page lasts. |
 | `xor.conf` | The key of `mast datapower xor`. |
+| `sso.conf` | Single sign-on with an identity provider (see "Single sign-on"). |
 | `audit.conf` | Where the audit trail is sent: syslog and webhooks (see "Syslog and webhooks"). |
 
 The largest file that the web UI and the API take is
@@ -1685,12 +1687,13 @@ stored credential, SSH needs a pinned host key. On the command line:
 ## Users
 
 Every page needs a login, and so does the command line. The users are
-local to MAST, and are kept in the job database. There is no sign-up
-page: an admin adds the users with `mast users`. A new home has no
+kept in the job database. There is no sign-up page: an admin adds the
+local users with `mast users`, and people can also log in with your
+identity provider (see "Single sign-on"). A new home has no
 user: make its first admin on the MAST server, where only its owner
 can run MAST. It needs no login, and it works only while no enabled
-user may add users, so it is also how to get back in when every admin
-is gone:
+local user may add users, so it is also how to get back in when every
+admin is gone:
 
     :::bash
     ./mast users add-first-admin -u alice
@@ -1716,6 +1719,97 @@ when you add them, or later with `mast groups`:
 
 A group change applies at the next request: the web UI and the command
 line ask the permission sets each time.
+
+## Single sign-on
+
+People can log in to the web GUI with your identity provider, over
+OpenID Connect: Keycloak, Microsoft Entra ID, Okta and others. We test
+MAST with Keycloak. The login page then has a button for the provider,
+above the login of the local users.
+
+* **Who gets in:** someone who is in a group of the provider that you
+map to a group of MAST. MAST makes their account at their first login.
+* **What they may do:** their groups in MAST are the ones that the
+mapping gives, from the groups that the provider sent at their last
+login. Nobody can change these by hand.
+* **When they leave:** the provider does not tell MAST. They can no
+longer log in, and their tokens and schedules stop 7 days after their
+last login (`login_days`). To stop them at once, disable the user. For
+work that must go on without a person, use a service account: it is not
+affected.
+
+Keep at least one local admin, who can log in when the provider cannot
+be reached.
+
+### Set it up
+
+1. At the provider, register MAST as a confidential web client with the
+   authorization code flow. The redirect URI is the URL at which people
+   open MAST, with `/login/sso/callback` at its end.
+2. Have the provider send the groups of the user in the claim `groups` of
+   the ID token:
+    * Keycloak: add a mapper of the type Group Membership to the client.
+      With "Full group path", a group is sent as `/ops/night`.
+    * Entra ID: add the groups claim, and choose the groups that are
+      assigned to the application. Entra ID sends the id of a group, not
+      its name: map the id.
+    * Okta: add a groups claim to the ID token, with a filter.
+3. On the MAST server, write the settings and the client secret, and map
+   the groups:
+
+        :::bash
+        ./mast config set -f sso -s sso -o issuer -v https://sso.example.com/realms/example
+        ./mast config set -f sso -s sso -o client_id -v mast
+        ./mast config set -f sso -s sso -o url -v https://mast.example.com:5000
+        ./mast config set -f sso -s sso -o name -v "Example SSO"
+        ./mast sso set-secret
+        ./mast sso map -p /mast-admins -g admin
+        ./mast sso map -p /ops/night -g operator
+        ./mast config set -f sso -s sso -o enabled -v true
+        ./mast sso check
+
+4. Restart `mastd`, and log in.
+
+`mast sso check` tries the settings, the provider, its keys, and the
+client id with its secret. Only a login tries the redirect URI and the
+groups. `mast sso show` prints the redirect URI and the mappings. Admin →
+Users → Single sign-on shows the same, checks the connection and maps
+groups. The settings can be changed only on the MAST server.
+
+A change to a mapping applies at once, also to the people who are logged
+in. If the certificate of the provider is of your own certificate
+authority, set `ca_file`. `etc/default/sso.conf` explains every setting.
+
+### The accounts
+
+MAST knows a person by the id that the provider gives them, not by their
+name. Their name in MAST is the one of their first login (the claim
+`preferred_username`), and it stays if they get another one at the
+provider.
+
+A login never takes an account that exists. If a local user or a service
+account already has the name, the login is refused. To move a local user
+to single sign-on, delete the local user, and let them log in with the
+provider. Their tokens are deleted with the user, so they make new ones.
+Their schedules stay under their name, but one that was due in between
+is paused: enable it again.
+
+To keep someone out, **disable** the user. A user that you delete gets a
+new account at the next login, while a group of theirs is mapped.
+
+A user of single sign-on has no password in MAST, so `mast login` does
+not work for them. They make a token in **My tokens** and give it to the
+command line in `MAST_TOKEN`.
+
+A logout ends the session in MAST, not the one at the provider: the next
+click on the button can log the same person in without a password.
+
+### If a login is refused
+
+The login page says what the person can do. `var/log/mast.web.auth.log`
+has the technical reason. The audit trail has the groups that the
+provider sent, in the event `core.login` (`provider_groups`). Map a group
+exactly as it is there, with the same upper and lower case.
 
 ## Who the command line acts for
 
@@ -2186,6 +2280,7 @@ events are in the job database, in the table `audit_events`.
 |---|---|
 | Logins | A login, a failed login (with the reason), a lock after too many failures, a logout of the web GUI and of `mast logout`, a password that was set or changed |
 | Users and tokens | A user added, deleted, disabled, enabled or unlocked; a token issued or revoked, and all the tokens of a user revoked |
+| Single sign-on | A login and a refused login (`core.login` with `method` `sso`), a group mapped or unmapped, a new client secret |
 | Permissions | Permission sets, their rules, groups, grants, revokes and members, and the groups that a plugin brings |
 | Targets and fleets | A target added, changed, renamed or removed; extensions; trust, pin, unpin and review; a pin that did not match (once for each new identity); fleets and their members |
 | Credentials | Each change to the credential store, and each test of a credential |
@@ -2394,7 +2489,8 @@ The web server also writes `var/log/flask.log`.
 Back up what is yours in the table of the MAST home:
 
 * `etc/local`, with `jobs.key`, `server.key`, the secrets of the
-webhooks of the audit trail (`audit-webhook-NAME.key`), and
+webhooks of the audit trail (`audit-webhook-NAME.key`), the client
+secret of single sign-on (`sso-client.secret`), and
 `credentials.key` (keep that copy apart from the copy of the database),
 * `etc/crypto`,
 * `etc/crontab`, if you have one,

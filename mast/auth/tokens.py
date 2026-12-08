@@ -33,7 +33,7 @@ from sqlalchemy import select
 
 from mast import audit
 from mast.auth.models import ApiToken, User
-from mast.auth.users import UserNotFound, normalize
+from mast.auth.users import UserNotFound, lapsed, normalize
 from mast.jobs import db
 
 __all__ = ["TokenInfo", "BadToken", "issue", "authenticate", "revoke",
@@ -167,8 +167,13 @@ def authenticate(token):
         user = session.get(User, record.user_id)
         if user is None or user.disabled:
             raise BadToken("The user of the token is disabled or gone.")
+        found = UserInfo.model_validate(user)
+        reason = lapsed(found, now)
+        if reason:
+            raise BadToken("{}. The token works again after they log in to "
+                           "the web UI.".format(reason))
         record.last_used_at = now
-        return UserInfo.model_validate(user)
+        return found
 
 
 def revoke(token_id, user=None):

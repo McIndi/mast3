@@ -33,7 +33,7 @@ as long as monitoring works for Linux.
 | 4.0.0-rc6 | Part 2: packages and updates, backups and deployment, addresses and routes, the firewall, then logs with diagnostics (LX6 to LX12) | 1 |
 | 4.0.0 | rc6, with the fixes that the demo needs, and no new features | 1 |
 | 4.1 | The audit trail, its export, syslog and webhooks; then the tools to write a plugin and the list of the public surface (D27). See `docs/design/mast-4.1.md` | 2 |
-| 4.2 | Single sign-on with OpenID Connect | 3 |
+| 4.0.0-rc4 (moved up on 2026-12-07) | Single sign-on with OpenID Connect. See `docs/design/mast-sso.md` | 3 |
 | 4.2 or 4.3 | Alerts on the health of targets | 4 |
 | Later | Vault, presets to share a fleet, SAML, the MCP server | 5 |
 | 5.0 | A new plugin framework, designed with comments from the community | "MAST 5.0" section |

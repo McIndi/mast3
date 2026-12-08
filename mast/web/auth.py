@@ -22,6 +22,9 @@ session was last used. A session ends `idle_minutes` after it was last
 used, and `max_hours` after the login (`[auth]` in `server.conf`).
 * `csrf`: The CSRF token, see `mast.web.security`.
 
+* `sso`: While a login with single sign-on is open (`mast.auth.sso`),
+what its end is checked with.
+
 Each request loads the user again, so a change to the user takes
 effect at once.
 
@@ -29,19 +32,21 @@ Every login, failed login, lockout and logout is logged to
 `mast.web.auth.log`, with the user name and the address of the
 client. A password is never logged.
 """
+import hmac
+import secrets
 import time
 from urllib.parse import quote, urlsplit
 
 import flask
 
 from mast import audit
-from mast.auth import passwords, users
+from mast.auth import oidc, passwords, sso, users
 from mast.jobs.auth import Principal
 from mast.logging import make_logger
 from mast.web import security
 
 __all__ = [
-    "blueprint", "session_user", "require_login", "principal",
+    "blueprint", "sso_settings", "session_user", "require_login", "principal",
     "IDLE_SECONDS", "MAX_SECONDS",
 ]
 
@@ -49,7 +54,11 @@ __all__ = [
 IDLE_SECONDS = 30 * 60
 MAX_SECONDS = 12 * 60 * 60
 
+# How long a login with single sign-on may take at the provider
+SSO_SECONDS = 10 * 60
+
 LOGIN_PATH = "/login"
+SSO_PATH = "/login/sso"
 API_PREFIX = "/api/"
 PASSWORD_PATH = "/account/password"
 
@@ -90,6 +99,7 @@ def session_user():
     valid = (
         user is not None
         and not user.disabled
+        and not users.lapsed(user)
         and session.get("epoch") == user.session_epoch
         and now - float(session.get("seen_at") or 0) <= idle
         and now - float(session.get("login_at") or 0) <= longest)
@@ -213,9 +223,36 @@ def login():
     """
     if not users.any_users():
         return _no_users()
+    return _login_page(_safe_next(flask.request.args.get("next")))
+
+
+def sso_settings():
+    """
+    _function_: `mast.web.auth.sso_settings()`
+
+    The `mast.auth.sso.Settings`, or None if single sign-on is off, or not
+    set up correctly: then the log says why, and the local users can
+    still log in.
+    """
+    if not sso.enabled():
+        return None
+    try:
+        return sso.settings()
+    except sso.SsoError as exc:
+        _log().error("Single sign-on is off: {}".format(exc))
+        return None
+
+
+def _login_page(target, error=None, status=200, username=None):
     security.csrf_token()
+    conf = flask.current_app.config.get("MAST_SSO")
     return flask.render_template(
-        "login.html", next=_safe_next(flask.request.args.get("next")))
+        "login.html", next=target, error=error, username=username,
+        sso_name=conf.name if conf else None,
+        # At the URL that the provider sends the browser back to: the
+        # cookie of the login is only for that host
+        sso_url=conf.url + SSO_PATH + "?next=" + quote(target, safe="/")
+        if conf else None), status
 
 
 @blueprint.route(LOGIN_PATH, methods=["POST"])
@@ -245,9 +282,15 @@ def login_post():
                                _client()))
         _log().warning("Failed login for {!r} from {} ({})".format(
             name, _client(), exc.reason))
-        return flask.render_template(
-            "login.html", next=target, error=str(exc),
-            username=name), 401
+        return _login_page(target, str(exc), 401, name)
+    _start_session(user)
+    _log().info("Login of {} from {}".format(user.name, _client()))
+    if user.must_change:
+        return flask.redirect(PASSWORD_PATH)
+    return flask.redirect(target)
+
+
+def _start_session(user):
     session = flask.session
     session.clear()
     now = time.time()
@@ -256,9 +299,98 @@ def login_post():
     session["login_at"] = now
     session["seen_at"] = now
     security.csrf_token(new=True)
-    _log().info("Login of {} from {}".format(user.name, _client()))
-    if user.must_change:
-        return flask.redirect(PASSWORD_PATH)
+
+
+@blueprint.route(SSO_PATH, methods=["GET"])
+def sso_start():
+    """
+    _function_: `mast.web.auth.sso_start()`
+
+    Send the browser to the identity provider to log in. It comes back to
+    `sso_callback`, and then goes to the page in `next`.
+
+    Exposed at: `/login/sso` via GET
+    """
+    conf = flask.current_app.config.get("MAST_SSO")
+    if conf is None:
+        flask.abort(404)
+    if not users.any_users():
+        return _no_users()
+    target = _safe_next(flask.request.args.get("next"))
+    state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
+    try:
+        url = oidc.authorization_url(conf, state, nonce, verifier)
+    except oidc.OidcError as exc:
+        return _sso_failed(exc, target)
+    flask.session["sso"] = {"state": state, "nonce": nonce,
+                            "verifier": verifier, "next": target,
+                            "at": time.time()}
+    return flask.redirect(url)
+
+
+def _sso_failed(exc, target):
+    """The login page with what went wrong: in full only in the log."""
+    _log().error("Failed login with single sign-on from {}: {}".format(
+        _client(), exc))
+    if isinstance(exc, oidc.Unreachable):
+        return _login_page(target, "The identity provider cannot be "
+                           "reached. Try again later, or log in with a "
+                           "local user.", 503)
+    return _login_page(target, "The login with single sign-on failed. Try "
+                       "again. If it fails again, ask an admin of MAST: the "
+                       "log mast.web.auth.log says why.", 502)
+
+
+@blueprint.route(sso.CALLBACK, methods=["GET"])
+def sso_callback():
+    """
+    _function_: `mast.web.auth.sso_callback()`
+
+    The end of a login with single sign-on: the identity provider sent
+    the browser back with a code. It must be the login that this browser
+    started (`state`), not long ago. On success, start a new session, as
+    `login_post` does.
+
+    Exposed at: `/login/sso/callback` via GET
+    """
+    conf = flask.current_app.config.get("MAST_SSO")
+    if conf is None:
+        flask.abort(404)
+    args = flask.request.args
+    # Once: a second request with the same code finds nothing
+    started = flask.session.pop("sso", None)
+    if not isinstance(started, dict) or not hmac.compare_digest(
+            started["state"].encode("utf-8"),
+            args.get("state", "").encode("utf-8")) \
+            or time.time() - started["at"] > SSO_SECONDS:
+        _log().warning("Refused the end of a login with single sign-on from "
+                       "{}: this browser did not start it, or too long "
+                       "ago".format(_client()))
+        return _login_page("/", "This login took too long, or another one "
+                           "was started after it. Log in again.", 400)
+    target = _safe_next(started["next"])
+    if args.get("iss", conf.issuer) != conf.issuer:
+        return _sso_failed("the answer is of another issuer", target)
+    if args.get("error") or not args.get("code"):
+        if args.get("error") == "access_denied":
+            _log().warning("The identity provider refused a login from "
+                           "{}".format(_client()))
+            return _login_page(target, "The identity provider did not let "
+                               "you in, or you cancelled the login.", 403)
+        return _sso_failed("the provider answered the error {!r}".format(
+            args.get("error", "")[:64]), target)
+    try:
+        user = sso.finish(conf, args["code"], started["verifier"],
+                          started["nonce"])
+    except sso.Refused as exc:
+        _log().warning("Refused login with single sign-on from {} ({})"
+                       .format(_client(), exc.reason))
+        return _login_page(target, str(exc), 403)
+    except (oidc.OidcError, sso.SsoError) as exc:
+        return _sso_failed(exc, target)
+    _start_session(user)
+    _log().info("Login of {} with single sign-on from {}".format(
+        user.name, _client()))
     return flask.redirect(target)
 
 
@@ -289,6 +421,8 @@ def password():
 
     Exposed at: `/account/password` via GET
     """
+    if flask.g.mast_user.sso:
+        flask.abort(404)
     return flask.render_template(
         "password.html", user=flask.g.mast_user,
         min_length=passwords.MIN_LENGTH)
@@ -306,6 +440,8 @@ def password_post():
     Exposed at: `/account/password` via POST
     """
     user = flask.g.mast_user
+    if user.sso:
+        flask.abort(404)
     form = flask.request.form
     new = form.get("new") or ""
     error = None

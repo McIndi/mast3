@@ -77,7 +77,7 @@ __all__ = [
     "remove_group", "get_group", "list_groups", "grant", "revoke",
     "add_member", "remove_member", "groups_of", "rules_of", "decide",
     "check_command", "decide_at", "ROLE_GROUPS", "sync_plugin_groups", "may_run_any",
-    "set_groups", "LIST_TARGETS", "LIST_FLEETS", "visible_targets",
+    "set_groups", "check_members", "LIST_TARGETS", "LIST_FLEETS", "visible_targets",
     "visible_fleets", "visible_target_ids", "visible_fleet_ids",
     "unscoped_listing", "command_groups", "allowed_targets",
     "allowed_target_ids",
@@ -720,7 +720,8 @@ def remove_group(name):
     with db.session() as session:
         record = _group(session, name)
         audit.record("core.group.remove", "group:" + name, session=session)
-        for model in (GroupMember, GroupPermissionSet):
+        from mast.auth.models import SsoGroupMap
+        for model in (GroupMember, GroupPermissionSet, SsoGroupMap):
             session.execute(delete(model).where(
                 model.group_id == record.id))
         session.delete(record)
@@ -787,6 +788,28 @@ def revoke(group, set_name):
         return _group_view(session, record)
 
 
+def check_members(users):
+    """
+    _function_: `mast.permissions.check_members(users)`
+
+    Raise `PermissionError` if the groups of one of `users` (names) are
+    not changed by hand: those of a user of single sign-on come from the
+    identity provider (`mast.auth.sso`).
+    """
+    from mast.auth.models import User
+    from mast.auth.users import normalize
+    with db.session(write=False) as session:
+        found = session.scalars(select(User.name).where(
+            User.name.in_([normalize(u) for u in users]),
+            User.sso_issuer.is_not(None)).order_by(User.name)).all()
+    if found:
+        raise PermissionError(
+            "The groups of {} come from the identity provider. Change them "
+            "there, or change which group of the provider gives which group "
+            "of MAST (mast sso map), or disable the user.".format(
+                ", ".join(found)))
+
+
 def add_member(group, user):
     """
     _function_: `mast.permissions.add_member(group, user)`
@@ -794,6 +817,7 @@ def add_member(group, user):
     Put the user `user` in the group `group`.
     """
     sync_plugin_groups()
+    check_members([user])
     with db.session() as session:
         record = _group(session, group)
         user_id = _user_id(session, user)
@@ -812,6 +836,7 @@ def remove_member(group, user):
     Take the user `user` out of the group `group`.
     """
     sync_plugin_groups()
+    check_members([user])
     with db.session() as session:
         record = _group(session, group)
         user_id = _user_id(session, user)
@@ -1242,6 +1267,8 @@ def set_groups(user, groups):
     for group in wanted:
         get_group(group)
     current = groups_of(user)
+    if set(current) != set(wanted):
+        check_members([user])
     for group in current:
         if group not in wanted:
             remove_member(group, user)
