@@ -33,6 +33,7 @@ _JOBS = "/jobs#jobs"
 _SCHEDULES = "/admin/schedules"
 _USERS = "/admin/users#users"
 _TOKENS = "/admin/users#tokens"
+_SSO = "/admin/users#sso"
 _GROUPS = "/admin/permissions#groups"
 _SETS = "/admin/permissions#sets"
 _CHECK = "/admin/permissions#check"
@@ -114,6 +115,11 @@ PAGES = {
     "core.list-tokens": _TOKENS,
     "core.issue-token": _TOKENS,
     "core.revoke-token": _TOKENS,
+    # mast sso
+    "core.show-sso": _SSO,
+    "core.map-sso-group": _SSO,
+    "core.unmap-sso-group": _SSO,
+    "core.check-sso": _SSO,
     # mast permissions
     "core.add-permission-set": _SETS,
     "core.update-permission-set": _SETS,
@@ -161,6 +167,9 @@ CLI_ONLY = {
     "core.rotate-service-token":
         "The same: the new token goes to a file on the MAST host, never "
         "through a browser.",
+    "core.set-sso-secret":
+        "The client secret goes to a file that only the owner of the MAST "
+        "home can read, never through a browser.",
     "core.rotate-credential-key":
         "It re-encrypts the credential store with a new key file on the "
         "MAST host, which the web server itself reads.",

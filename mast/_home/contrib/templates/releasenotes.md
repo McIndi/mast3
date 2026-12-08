@@ -40,6 +40,13 @@ whether to install it) and `SHA256SUMS`. Two builds of one commit give
 the same bytes. A new plugin has a release workflow that runs it on a
 tag, attests the files and their SBOM, and publishes them; its `test`
 extra is now `dev`, with `build`.
+* **Single sign-on.** People log in to the web UI with your identity
+provider, over OpenID Connect (Keycloak, Microsoft Entra ID, Okta and
+others; we test with Keycloak). `mast sso` and Admin → Users → Single
+sign-on say which group of the provider gives which group of MAST. The
+accounts are made at the first login, and each login is in the audit
+trail. The local users stay. It is off until you set it up: see "Single
+sign-on" in the Operator's Guide.
 * **`mast remote run`** runs a command on a MAST server from a pipeline:
 it sends the files, shows the progress and the result, saves the files
 that the job wrote (`--download`), and exits with the status of the job.
@@ -66,12 +73,14 @@ covers them; any other may change in any release.
 
 ## Changes that need your attention
 
-* `mast jobs upgrade-db` brings the tables of core to revision `0013`.
+* `mast jobs upgrade-db` brings the tables of core to revision `0014`.
 Revision `0010` gives the events of the credential store the prefix
 `core.` (`core.credential.create`) and chains them. Revision `0011`
 adds the group `auditor`, unless you have a set or a group of that
 name already. Revision `0012` adds the cursors of the destinations. Revision `0013`
-adds the ref of a job.
+adds the ref of a job. Revision `0014` adds single sign-on; going back
+from it disables the users of single sign-on.
+* MAST has a new dependency, `pyjwt`.
 * The commands that take backups (`predeploy`, `deploy`, `normal-backup`
 and others) now keep them in `var/backups/jobs/JOB` when the web UI or
 the API runs them. Before, they were deleted with their job, after 90

@@ -66,7 +66,9 @@ def login(argv):
         sys.stderr.write(
             "mast login: The user name or the password is not correct, or "
             "the user is disabled or locked. A service account has no "
-            "password: use mast --as NAME.\n")
+            "password: use mast --as NAME. A user of single sign-on has none "
+            "either: make a token in the web UI (My tokens) and give it in "
+            "MAST_TOKEN.\n")
         return 1
     if user.must_change:
         sys.stderr.write("mast login: {} must choose a new password first "

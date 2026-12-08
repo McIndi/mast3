@@ -28,7 +28,9 @@ saved and again for each job.
 * **Coalescing:** if the job of the last run still waits or runs, the
 run is skipped and `last_skip_reason` says why.
 * If its execution identity is removed, disabled or may no longer
-submit its jobs, the schedule is paused (`enabled` false).
+submit its jobs, the schedule is paused (`enabled` false). If it is a
+user of single sign-on who must log in again first, its runs are only
+skipped until they do.
 * **One firing:** each run is claimed in a transaction that compares
 `last_fired_at`, so two workers on one database do not both submit it.
 
@@ -47,7 +49,7 @@ from mast import cron
 from mast.cli import params as cli_params
 from mast.jobs import db, queue, registry
 from mast.jobs.auth import (
-    SYSTEM, Denied, Forbidden, Principal, authorize, user_principal)
+    SYSTEM, Denied, Forbidden, Lapsed, Principal, authorize, user_principal)
 from mast.jobs.models import QUEUED, RUNNING, Job, Schedule
 from mast.logging import make_logger
 
@@ -509,6 +511,17 @@ def _fire(info, force=False):
             logger.warning("Schedule {}: {}".format(info.name, reason))
             _record(info.id, reason=reason)
             return None, reason
+    try:
+        user_principal(run_as_of(info))
+    except Lapsed as exc:
+        reason = "Skipped: it runs as {}, and {}. It runs again after they " \
+                 "log in.".format(run_as_of(info), exc)
+        logger.warning("Schedule {}: {}".format(info.name, reason))
+        _record(info.id, reason=reason)
+        return None, reason
+    except Forbidden:
+        # MAST itself, or who may no longer: below
+        pass
     creator, problem = principal_for(run_as_of(info))
     if creator is None:
         reason = "Paused: {}.".format(problem)

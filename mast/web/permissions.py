@@ -198,6 +198,7 @@ def add_group():
             # Its members as PATCH would set them: that needs the same
             _admin("update-group")
             _known_users(members)
+            permissions.check_members(members)
         found = permissions.add_group(
             str(body.get("name") or ""), str(body.get("description") or ""),
             _list(body.get("sets"), "sets") or [])
@@ -252,6 +253,9 @@ def change_group(name):
         sets = _list(body.get("sets"), "sets")
         members = _list(body.get("members"), "members")
         found = permissions.get_group(name)
+        if members is not None:
+            # Before anything is changed
+            permissions.check_members(set(members) ^ set(found.members))
         if body.get("description") is not None:
             found = permissions.update_group(name, str(body["description"]))
         if sets is not None:

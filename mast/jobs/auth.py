@@ -58,7 +58,8 @@ still cancel them.
 import contextvars
 from dataclasses import dataclass
 
-__all__ = ["Principal", "SYSTEM", "Forbidden", "Denied", "authorize", "may",
+__all__ = ["Principal", "SYSTEM", "Forbidden", "Denied", "Lapsed",
+           "authorize", "may",
            "principal_of", "cli_principal", "user_principal", "job_reader",
            "job_principal", "command_path"]
 
@@ -96,6 +97,11 @@ class Denied(Forbidden):
     admin who changes the permissions or the user can fix it."""
 
 
+class Lapsed(Denied):
+    """The user must log in with single sign-on again first
+    (`mast.auth.users.lapsed`). Then it works again by itself."""
+
+
 def cli_principal():
     """
     _function_: `mast.jobs.auth.cli_principal()`
@@ -129,6 +135,9 @@ def _user(name):
         raise Denied("{} is not a user of MAST".format(name))
     if found.disabled:
         raise Denied("the user {} is disabled".format(name))
+    reason = users.lapsed(found)
+    if reason:
+        raise Lapsed(reason)
     return found
 
 

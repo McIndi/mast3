@@ -9,7 +9,8 @@
 {% endcall %}
 {{ ui.alerts() }}
 {% set may_tokens = may("core.list-tokens") %}
-{% call ui.tabs([("users", "Users")] + ([("tokens", "Tokens")] if may_tokens else [])) %}
+{% set may_sso = may("core.show-sso") %}
+{% call ui.tabs([("users", "Users")] + ([("tokens", "Tokens")] if may_tokens else []) + ([("sso", "Single sign-on")] if may_sso else [])) %}
 {% call ui.tab_panel("users", help="Each user with their groups, their state and their last login. Locked: too many wrong passwords, until an admin unlocks them. Rules lists every rule that applies to them.") %}
 {{ ui.table(["User", "Groups", "State", "Last login", ""], body="data-user-rows", name="users", filter=true) }}
 {% endcall %}
@@ -24,6 +25,30 @@
     </div>
 </div>
 {{ ui.table(["Id", "User", "For", "Created", "Last used", "Expires", "State", ""], body="data-token-rows", name="tokens", filter=true) }}
+{% endcall %}
+{% endif %}
+{% if may_sso %}
+{% call ui.tab_panel("sso", help="People log in with your identity provider (OpenID Connect). Someone who is in a mapped group gets an account at their first login, and the groups of MAST that the mapping gives. The settings are in sso.conf, and are changed on the MAST host (mast config, mast sso).") %}
+<div class="mb-3" data-sso-state aria-live="polite"></div>
+{% if may("core.check-sso") %}<div class="mb-4"><button class="btn btn-sm btn-outline-secondary" type="button" data-sso-check>Check the connection</button>
+<div class="mt-2" data-sso-checks aria-live="polite"></div></div>{% endif %}
+{% if may("core.map-sso-group") %}
+<form class="row g-2 align-items-end mb-2" data-sso-map autocomplete="off">
+    <div class="col-12 col-sm-5">
+        <label class="form-label small" for="sso-provider-group">Group at the provider, exactly as it sends it</label>
+        <input class="form-control form-control-sm" id="sso-provider-group" name="provider_group" maxlength="255" required>
+    </div>
+    <div class="col-8 col-sm-4">
+        <label class="form-label small" for="sso-group">Gives the group of MAST</label>
+        <select class="form-select form-select-sm" id="sso-group" name="group" required>
+            <option value="">Choose a group</option>
+            {% for group in groups %}<option>{{ group }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-4 col-sm-3"><button class="btn btn-sm btn-primary" type="submit">Map the group</button></div>
+</form>
+{% endif %}
+{{ ui.table(["Group at the provider", "Group of MAST", ""], body="data-sso-rows", name="sso-groups", filter=true) }}
 {% endcall %}
 {% endif %}
 {% endcall %}

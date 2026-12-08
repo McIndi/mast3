@@ -1,7 +1,8 @@
 // Admin -> Users: list, add with a temporary password, choose the groups,
 // disable and enable, a new temporary password, delete; and the tokens
-// (mast users tokens), which can be revoked here.
-import {api, el, onTab, ref, showError, time, conceal} from "./api.js";
+// (mast users tokens), which can be revoked here; and single sign-on (mast
+// sso): its state, its check, and the groups of the provider.
+import {api, el, onTab, ref, refs, showError, time, conceal} from "./api.js";
 
 const rows = document.querySelector("[data-user-rows]");
 const errorBox = document.querySelector("[data-error]");
@@ -31,6 +32,7 @@ function state(user) {
     const parts = [];
     if (user.disabled) parts.push("disabled");
     if (user.locked) parts.push("locked");
+    if (user.lapsed) parts.push("must log in again");
     if (user.must_change) parts.push("must change password");
     return parts.join(", ");
 }
@@ -84,21 +86,23 @@ function row(user) {
 
     const remove = el("button", {type: "button", className: "btn btn-sm btn-outline-danger", disabled: own}, "Delete");
     remove.addEventListener("click", () => {
-        if (window.confirm("Delete the user " + user.name + "? Their jobs stay.")) {
+        if (window.confirm("Delete the user " + user.name + "? Their jobs stay." +
+            (user.sso ? " They get a new account at their next login: to keep them out, disable them." : ""))) {
             act(api.del("/users/" + encodeURIComponent(user.name)), "Deleted " + user.name + ".");
         }
     });
 
     return el("tr", {},
         el("td", {}, user.name, own ? el("span", {className: "badge text-bg-info ms-1", dataset: {icon: "user"}}, "you") : null,
-           user.kind === "service" ? el("span", {className: "badge text-bg-secondary ms-1", dataset: {icon: "robot"}}, "service") : null),
-        el("td", {}, groups, save),
+           user.kind === "service" ? el("span", {className: "badge text-bg-secondary ms-1", dataset: {icon: "robot"}}, "service") : null,
+           user.sso ? el("span", {className: "badge text-bg-secondary ms-1", title: "Logs in with single sign-on"}, "SSO") : null),
+        user.sso ? el("td", {title: "From the identity provider"}, refs("group", user.groups)) : el("td", {}, groups, save),
         el("td", {className: "small"}, state(user)),
         el("td", {className: "small"}, time(user.last_login_at)),
         el("td", {}, el("div", {className: "d-flex flex-wrap gap-1"},
             el("a", {className: "btn btn-sm btn-outline-secondary", title: "Every rule that applies to " + user.name,
                      href: "/admin/permissions?user=" + encodeURIComponent(user.name) + "#effective"}, "Rules"),
-            unlock, toggle, reset, remove), passwordForm));
+            unlock, toggle, user.sso ? null : reset, remove), passwordForm));
 }
 
 async function refresh() {
@@ -172,4 +176,75 @@ if (tokenRows) {
     allTokens.addEventListener("change", refreshTokens);
     onTab((tab, first) => { if (tab === "tokens" && first) refreshTokens(); });
     document.addEventListener("mast:token-made", refreshTokens);
+}
+
+// Single sign-on
+// ==============
+
+const ssoRows = document.querySelector("[data-sso-rows]");
+const ssoState = document.querySelector("[data-sso-state]");
+const ssoMap = document.querySelector("[data-sso-map]");
+const ssoCheck = document.querySelector("[data-sso-check]");
+
+function ssoRow(mapping) {
+    let unmap = null;
+    if (ssoMap) {
+        unmap = el("button", {type: "button", className: "btn btn-sm btn-outline-danger"}, "Remove");
+        unmap.addEventListener("click", async () => {
+            if (!window.confirm("Stop giving " + mapping.group + " to " + mapping.provider_group +
+                                "? Who has the group only by this loses it now.")) return;
+            await act(api.del("/sso/groups/" + mapping.id), mapping.provider_group + " no longer gives " + mapping.group + ".");
+            refreshSso();
+        });
+    }
+    return el("tr", {dataset: {key: String(mapping.id)}},
+        el("td", {className: "font-monospace"}, mapping.provider_group),
+        el("td", {}, ref("group", mapping.group)), el("td", {className: "text-end"}, unmap));
+}
+
+async function refreshSso() {
+    try {
+        const sso = await api.get("/sso");
+        const facts = sso.problem ? [["Settings", sso.problem]]
+            : [["Issuer", sso.issuer], ["Client id", sso.client_id], ["Redirect URI", sso.redirect_uri]];
+        ssoState.replaceChildren(
+            el("p", {className: "mb-2"}, sso.enabled ? "Single sign-on is on. " : "Single sign-on is off. ",
+               "Tokens and schedules of its users stop " + sso.login_days + " days after their last login."),
+            el("dl", {className: "row small mb-0"}, ...facts.flatMap(([name, value]) => [
+                el("dt", {className: "col-sm-3 col-lg-2"}, name), el("dd", {className: "col-sm-9 col-lg-10 text-break"}, value)])));
+        ssoRows.replaceChildren(...(sso.mappings.length ? sso.mappings.map(ssoRow)
+            : [el("tr", {}, el("td", {colSpan: 3, className: "text-body-secondary"},
+                  "No group is mapped, so nobody can log in with single sign-on."))]));
+    } catch (error) {
+        showError(errorBox, error);
+    }
+}
+
+if (ssoRows) onTab((tab, first) => { if (tab === "sso" && first) refreshSso(); });
+
+if (ssoMap) {
+    ssoMap.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(ssoMap));
+        await act(api.post("/sso/groups", data), data.provider_group + " now gives " + data.group + ".");
+        if (errorBox.classList.contains("d-none")) ssoMap.reset();
+        refreshSso();
+    });
+}
+
+if (ssoCheck) {
+    ssoCheck.addEventListener("click", async () => {
+        const box = document.querySelector("[data-sso-checks]");
+        showError(errorBox, null);
+        ssoCheck.disabled = true;
+        try {
+            const answer = await api.post("/sso/check", {});
+            box.replaceChildren(el("ul", {className: "list-unstyled small mb-0"}, ...answer.checks.map((check) =>
+                el("li", {className: check.ok === false ? "text-danger" : ""},
+                   check.what + ": " + (check.ok === false ? "failed. " : check.ok ? "ok. " : "") + check.detail))));
+        } catch (error) {
+            showError(errorBox, error);
+        }
+        ssoCheck.disabled = false;
+    });
 }
