@@ -609,6 +609,28 @@ class TestLink(SsoCase):
         self.assertEqual(users.get("asmith").sso_link, "alice")
         self.assertEqual(permissions.groups_of("asmith"), ["operator"])
 
+    def test_who_logged_in_before_has_an_account(self):
+        self.sso_login()
+        with self.assertRaisesRegex(sso.LinkError, "users delete -u alice"):
+            sso.allow_link("asmith", "Alice")
+        # Renamed at the provider since: only the login can tell
+        self.provider.claims["preferred_username"] = "alice.new"
+        sso.allow_link("asmith", "alice.new")
+        self.client = self.app.test_client()
+        self.sso_login()
+        self.assertEqual(self.me(), "alice")
+        self.assertIsNone(users.get("asmith").sso_link)
+        event = audit.find(action="core.user.link-sso", limit=1)[0]
+        self.assertEqual((event.outcome, event.object),
+                         ("failed", "user:asmith"))
+        self.assertIn("account alice", event.detail["reason"])
+        # What the message says to do
+        users.delete("alice")
+        sso.allow_link("asmith", "alice.new")
+        self.client = self.app.test_client()
+        self.sso_login()
+        self.assertEqual(self.me(), "asmith")
+
     def test_who_cannot_move(self):
         users.add_service("nightly")
         with self.assertRaisesRegex(sso.LinkError, "service"):

@@ -1803,7 +1803,9 @@ account. Until then nothing changes. The account keeps its name, tokens,
 schedules and jobs. Its password stops, its open sessions end, and its
 groups become the ones that the provider gives. So map the groups first:
 a schedule that the new groups do not allow is paused. Check that nobody
-else can take that name at the provider in the meantime. **Move to SSO**
+else can take that name at the provider in the meantime. Someone who
+logged in with single sign-on before you allowed the move already has a
+second account: delete that one first. **Move to SSO**
 in Admin → Users does the same.
 
 To keep someone out, **disable** the user. A user that you delete gets a

@@ -368,6 +368,14 @@ def allow_link(user, provider_name=None):
         if other:
             raise LinkError("The login of {} already takes the account {}."
                             .format(name, other))
+        # They logged in before this: each login finds that account
+        if session.scalars(select(User.id).where(
+                User.name == name, User.sso_issuer.is_not(None))).first():
+            raise LinkError(
+                "{0} already logged in with single sign-on and has the "
+                "account {0}. To give them the account {1} instead, delete "
+                "the user {0} first (mast users delete -u {0}), then do this "
+                "again.".format(name, record.name))
         record.sso_link_name = name
         record.sso_link_until = now + timedelta(days=LINK_DAYS)
         audit.record("core.sso.allow-link", "user:" + record.name,
@@ -396,17 +404,36 @@ def cancel_link(user):
         return users.UserInfo.model_validate(record)
 
 
-def _linked(session, name, issuer, subject, groups):
-    """The local user whom an admin let the login of `name` take, now a
-    user of single sign-on, or None."""
+def _waiting(session, name):
+    """The local user whose account the login of `name` may take now, or
+    None."""
     name = _link_name(name)
     if not name:
         return None
     # Locked (PostgreSQL): of two logins at once, only one takes it
-    user = session.scalars(select(User).where(
+    return session.scalars(select(User).where(
         User.sso_link_name == name, User.sso_link_until > users._now(),
         User.sso_issuer.is_(None), User.disabled.is_(False))
         .with_for_update()).first()
+
+
+def _not_linked(session, name, has):
+    """The login of `name` has the account `has` already, under another
+    name than `allow_link` could see: end the approval, and record why."""
+    user = _waiting(session, name)
+    if user is None:
+        return
+    user.sso_link_name = user.sso_link_until = None
+    audit.record("core.user.link-sso", "user:" + user.name, audit.FAILED,
+                 session=session, principal="mast",
+                 provider_name=_link_name(name),
+                 reason="this person already has the account " + has)
+
+
+def _linked(session, name, issuer, subject, groups):
+    """The local user whom an admin let the login of `name` take, now a
+    user of single sign-on, or None."""
+    user = _waiting(session, name)
     if user is None:
         return None
     user.sso_issuer, user.sso_subject = issuer, subject
@@ -418,7 +445,8 @@ def _linked(session, name, issuer, subject, groups):
     # The sessions that the password opened end
     user.session_epoch += 1
     audit.record("core.user.link-sso", "user:" + user.name, session=session,
-                 principal="mast", provider_name=name, issuer=issuer)
+                 principal="mast", provider_name=_link_name(name),
+                 issuer=issuer)
     return user
 
 
@@ -531,6 +559,7 @@ def _sign_in(issuer, subject, name, groups):
                 "no-group", "The identity provider knows you, but none of "
                 "your groups there may use MAST. Ask an admin of MAST.")
         if user is not None:
+            _not_linked(session, name, user.name)
             name = user.name
             # Also if they are refused: they lose what they no longer have
             user.sso_groups = groups
