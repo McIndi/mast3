@@ -245,7 +245,9 @@ def list_users(params: Params):
           "disabled" if user.disabled
           else "must log in again" if users.lapsed(user)
           else "locked (mast users unlock)" if users.is_locked(user)
-          else "must change password" if user.must_change else "",
+          else "must change password" if user.must_change
+          else "may move to sso as " + user.sso_link if user.sso_link
+          else "",
           _when(user.created_at), _when(user.last_login_at))
          for user in found])
 

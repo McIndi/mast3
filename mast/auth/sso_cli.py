@@ -16,13 +16,14 @@ provider, and which of its groups gives which group of MAST.
 * `set-secret`: Keep the client secret of the provider.
 * `map` and `unmap`: Which group of the provider gives which group of
 MAST.
+* `link` and `cancel-link`: Let a local user move to single sign-on.
 * `check`: Try the settings, the provider and the client secret.
 """
 import getpass
 import sys
 
 from mast import permissions
-from mast.auth import sso
+from mast.auth import sso, users
 from mast.cli import Cli, Option, Params, Table, Text
 from mast.roots import CORE
 
@@ -117,6 +118,50 @@ def unmap_group(params: Unmap):
         _fail(exc)
     return Text("{} at the identity provider no longer gives the group {}."
                 .format(found.provider_group, found.group))
+
+
+class UserParams(Params):
+    user: str = Option(complete="user", short="u",
+                       help="The name of the local user.")
+
+
+class Link(UserParams):
+    provider_name: str | None = Option(
+        None, short="p", help="The name of the person at the identity "
+                              "provider, if it is not the name of the user: "
+                              "alice@example.com.")
+
+
+def _link(change, *args):
+    try:
+        return change(*args)
+    except users.UserNotFound as exc:
+        _fail("There is no user {}.".format(exc))
+    except (sso.LinkError, users.InvalidName) as exc:
+        _fail(exc)
+
+
+@cli.command("link", effect="change", id="link-sso-user")
+def link(params: Link):
+    """Let a local user move to single sign-on: the next login of that
+    person at the identity provider, within 7 days, takes the account. It
+    keeps its tokens, schedules and jobs. From then on its password does
+    not work, and its groups are those that the provider gives (mast sso
+    map). Until then, nothing changes."""
+    found = _link(sso.allow_link, params.user, params.provider_name)
+    return Text("The next login of {} with single sign-on, until {}, takes "
+                "the account {}. Its groups are then those that the identity "
+                "provider gives. Keep a local admin for when the provider "
+                "cannot be reached.".format(
+                    found.sso_link_name, found.sso_link_until.astimezone()
+                    .strftime("%Y-%m-%d %H:%M"), found.name))
+
+
+@cli.command("cancel-link", effect="change", id="cancel-sso-link")
+def cancel_link(params: UserParams):
+    """Undo link, before the person logged in with single sign-on."""
+    found = _link(sso.cancel_link, params.user)
+    return Text("{} stays a local user.".format(found.name))
 
 
 @cli.command("check", effect="read", id="check-sso")

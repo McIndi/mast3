@@ -51,7 +51,7 @@ __all__ = [
 
 CORE = "core"
 # The newest revision of the tables of core, in mast/jobs/migrations
-CORE_HEAD = "0014"
+CORE_HEAD = "0015"
 CORE_LOCATION = "mast.jobs:migrations"
 
 # The tables of core

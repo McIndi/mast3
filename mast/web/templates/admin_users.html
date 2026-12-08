@@ -13,6 +13,7 @@
 {% call ui.tabs([("users", "Users")] + ([("tokens", "Tokens")] if may_tokens else []) + ([("sso", "Single sign-on")] if may_sso else [])) %}
 {% call ui.tab_panel("users", help="Each user with their groups, their state and their last login. Locked: too many wrong passwords, until an admin unlocks them. Rules lists every rule that applies to them.") %}
 {{ ui.table(["User", "Groups", "State", "Last login", ""], body="data-user-rows", name="users", filter=true) }}
+{% if sso and may("core.link-sso-user") %}<div data-sso-may-link hidden></div>{% endif %}
 {% endcall %}
 {% if may_tokens %}
 {% call ui.tab_panel("tokens", help="A token lets a script or mast login act as its user without a password. Revoke one that leaked or that is no longer used: whoever uses it is refused from then on.") %}
