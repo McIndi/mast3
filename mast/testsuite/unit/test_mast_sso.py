@@ -542,6 +542,109 @@ class TestAccount(SsoCase):
         self.assertIsNone(cli._somebody_manages_users())
 
 
+class TestLink(SsoCase):
+    """An admin lets a local user move to single sign-on."""
+
+    def setUp(self):
+        super().setUp()
+        users.add("asmith", PASSWORD, ["operator"], temporary=False)
+
+    def test_the_account_moves(self):
+        before = users.get("asmith")
+        local = self.app.test_client()
+        self.login("asmith", client=local)
+        token = tokens.issue("asmith", "script", hours=24)[1]
+        sso.allow_link("asmith", " Alice ")
+        # Nothing changes before the login
+        self.assertEqual(self.me(local), "asmith")
+        self.sso_login()
+        self.assertEqual(self.me(), "asmith")
+        found = users.get("asmith")
+        self.assertEqual((found.id, found.sso, found.sso_link),
+                         (before.id, True, None))
+        self.assertEqual(permissions.groups_of("asmith"), ["viewer"])
+        self.assertEqual(tokens.authenticate(token).name, "asmith")
+        # The password and its sessions stop
+        self.assertIsNone(self.me(local))
+        with self.assertRaises(users.LoginFailed):
+            users.authenticate("asmith", PASSWORD)
+        event = audit.find(action="core.user.link-sso", limit=1)[0]
+        self.assertEqual((event.principal, event.object),
+                         ("mast", "user:asmith"))
+        # The next login is the same account, and someone else who takes
+        # the name at the provider is not
+        self.client = self.app.test_client()
+        self.sso_login()
+        self.assertEqual(self.me(), "asmith")
+        self.provider.claims["sub"] = "s-2"
+        self.client = self.app.test_client()
+        self.sso_login()
+        self.assertEqual(self.me(), "alice")
+
+    def test_only_the_name_that_the_admin_gave(self):
+        sso.allow_link("asmith", "alice.smith@example.com")
+        self.provider.claims["preferred_username"] = "asmith"
+        self.refused(403, "already has another account")
+        self.assertFalse(users.get("asmith").sso)
+
+    def test_what_stops_it(self):
+        def late():
+            with db.session() as session:
+                session.query(User).filter_by(name="asmith").one() \
+                    .sso_link_until = datetime.now(
+                        timezone.utc) - timedelta(minutes=1)
+        self.provider.claims["preferred_username"] = "asmith"
+        for stop in (late, lambda: sso.cancel_link("asmith"),
+                     lambda: users.disable("asmith")):
+            sso.allow_link("asmith")
+            stop()
+            self.client = self.app.test_client()
+            self.refused(403, "already has another account")
+            self.assertFalse(users.get("asmith").sso)
+
+    def test_a_login_without_a_mapped_group_does_not_take_it(self):
+        sso.allow_link("asmith", "alice")
+        self.provider.claims["groups"] = ["/sales"]
+        self.refused(403, "none of your groups")
+        self.assertEqual(users.get("asmith").sso_link, "alice")
+        self.assertEqual(permissions.groups_of("asmith"), ["operator"])
+
+    def test_who_cannot_move(self):
+        users.add_service("nightly")
+        with self.assertRaisesRegex(sso.LinkError, "service"):
+            sso.allow_link("nightly")
+        with self.assertRaisesRegex(sso.LinkError, "does not wait"):
+            sso.cancel_link("asmith")
+        sso.allow_link("asmith", "alice")
+        with self.assertRaisesRegex(sso.LinkError, "asmith"):
+            sso.allow_link("viewer", "ALICE")
+        self.sso_login()
+        with self.assertRaisesRegex(sso.LinkError, "already"):
+            sso.allow_link("asmith")
+        users.disable("viewer")
+        with self.assertRaisesRegex(sso.LinkError, "disabled"):
+            sso.allow_link("viewer")
+
+    def test_the_api(self):
+        self.login("admin")
+        headers = {"X-CSRF-Token": self.token()}
+        path = "/api/v1/sso/links/"
+        made = self.client.put(path + "asmith", headers=headers,
+                               json={"provider_name": "alice"})
+        self.assertEqual(made.get_json()["sso_link"], "alice")
+        self.assertEqual(self.client.delete(
+            path + "asmith", headers=headers).get_json()["sso_link"], None)
+        self.assertEqual(self.client.delete(
+            path + "asmith", headers=headers).status_code, 422)
+        self.assertEqual(self.client.put(
+            path + "nobody", headers=headers, json={}).status_code, 404)
+        self.client = self.app.test_client()
+        self.login("operator")
+        self.assertEqual(self.client.put(
+            path + "asmith", headers={"X-CSRF-Token": self.token()},
+            json={}).status_code, 403)
+
+
 class TestManage(SsoCase):
 
     def run_cli(self, *argv):

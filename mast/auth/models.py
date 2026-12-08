@@ -59,6 +59,10 @@ class User(Base):
     sso_issuer: Mapped[str | None] = mapped_column(String(255))
     sso_subject: Mapped[str | None] = mapped_column(String(255))
     sso_groups: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
+    # A local user who may move to single sign-on (mast sso link): the
+    # name at the provider (lower case) whose login takes the account
+    sso_link_name: Mapped[str | None] = mapped_column(String(255))
+    sso_link_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class ApiToken(Base):

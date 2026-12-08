@@ -120,6 +120,8 @@ PAGES = {
     "core.map-sso-group": _SSO,
     "core.unmap-sso-group": _SSO,
     "core.check-sso": _SSO,
+    "core.link-sso-user": _USERS,
+    "core.cancel-sso-link": _USERS,
     # mast permissions
     "core.add-permission-set": _SETS,
     "core.update-permission-set": _SETS,

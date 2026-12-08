@@ -19,7 +19,8 @@ that is mapped to a group of MAST, at their first login.
 * **Who they are.** The issuer and the subject (`sub`) of the provider,
 which never change; not their name. A login never takes an account that
 someone else has: a local user or a service account of the same name
-stays as it is, and the login is refused.
+stays as it is, and the login is refused. Only an admin can let the next
+login of a name at the provider take a local account (`allow_link`).
 * **Their groups** are those that the mapping gives, from the groups that
 the provider sent at their last login. Nobody changes them by hand. A
 change to the mapping applies at once.
@@ -31,6 +32,7 @@ cannot be reached.
 """
 import os
 from dataclasses import dataclass
+from datetime import timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -43,7 +45,8 @@ from mast.jobs import db
 
 __all__ = ["Settings", "SsoError", "Refused", "settings", "enabled",
            "secret", "secret_path", "set_secret", "Mapping", "mappings",
-           "add_mapping", "remove_mapping", "sign_in", "finish", "check",
+           "add_mapping", "remove_mapping", "allow_link", "cancel_link", "LINK_DAYS",
+           "sign_in", "finish", "check",
            "CALLBACK"]
 
 CALLBACK = "/login/sso/callback"
@@ -316,6 +319,109 @@ def remove_mapping(mapping_id):
         return found[0]
 
 
+# A local user moves to single sign-on
+# ====================================
+
+# The days in which the person must log in
+LINK_DAYS = 7
+
+
+class LinkError(ValueError):
+    """The account cannot move to single sign-on. The message says why."""
+
+
+def _link_name(name):
+    """The name at the provider, as `sso_link_name` has it."""
+    return name.strip().lower() if isinstance(name, str) else ""
+
+
+def allow_link(user, provider_name=None):
+    """
+    _function_: `mast.auth.sso.allow_link(user, provider_name=None)`
+
+    Let the local user `user` move to single sign-on: the next login of
+    the person whom the provider calls `provider_name` (by default, the
+    name of the user), within `LINK_DAYS`, takes the account. It keeps its
+    name, tokens, schedules and jobs. Its password stops then, and its
+    groups are those that the provider gives. Return the `UserInfo`.
+    Raises `LinkError` or `mast.auth.users.UserNotFound`.
+    """
+    with db.session() as session:
+        record = users._require(session, user)
+        if record.sso_issuer is not None:
+            raise LinkError("{} already logs in with single sign-on.".format(
+                record.name))
+        if record.kind != users.PERSON:
+            raise LinkError("{} is a service account: only a person logs in "
+                            "with single sign-on.".format(record.name))
+        if record.disabled:
+            raise LinkError("{} is disabled: enable the user first.".format(
+                record.name))
+        name = _link_name(provider_name or record.name)
+        if not 1 <= len(name) <= 255 or not name.isprintable():
+            raise LinkError("A name at the identity provider has 1 to 255 "
+                            "characters.")
+        now = users._now()
+        other = session.scalars(select(User.name).where(
+            User.sso_link_name == name, User.sso_link_until > now,
+            User.id != record.id)).first()
+        if other:
+            raise LinkError("The login of {} already takes the account {}."
+                            .format(name, other))
+        record.sso_link_name = name
+        record.sso_link_until = now + timedelta(days=LINK_DAYS)
+        audit.record("core.sso.allow-link", "user:" + record.name,
+                     session=session, provider_name=name,
+                     until=record.sso_link_until)
+        session.flush()
+        return users.UserInfo.model_validate(record)
+
+
+def cancel_link(user):
+    """
+    _function_: `mast.auth.sso.cancel_link(user)`
+
+    Undo `allow_link`, before the person logged in. Return the
+    `UserInfo`. Raises `LinkError` if there is nothing to undo.
+    """
+    with db.session() as session:
+        record = users._require(session, user)
+        if record.sso_link_name is None:
+            raise LinkError("{} does not wait for a login with single "
+                            "sign-on.".format(record.name))
+        record.sso_link_name = record.sso_link_until = None
+        audit.record("core.sso.cancel-link", "user:" + record.name,
+                     session=session)
+        session.flush()
+        return users.UserInfo.model_validate(record)
+
+
+def _linked(session, name, issuer, subject, groups):
+    """The local user whom an admin let the login of `name` take, now a
+    user of single sign-on, or None."""
+    name = _link_name(name)
+    if not name:
+        return None
+    # Locked (PostgreSQL): of two logins at once, only one takes it
+    user = session.scalars(select(User).where(
+        User.sso_link_name == name, User.sso_link_until > users._now(),
+        User.sso_issuer.is_(None), User.disabled.is_(False))
+        .with_for_update()).first()
+    if user is None:
+        return None
+    user.sso_issuer, user.sso_subject = issuer, subject
+    user.sso_groups = groups
+    user.sso_link_name = user.sso_link_until = None
+    user.password_hash = users.no_password()
+    user.must_change = False
+    user.failed_logins, user.locked_until = 0, None
+    # The sessions that the password opened end
+    user.session_epoch += 1
+    audit.record("core.user.link-sso", "user:" + user.name, session=session,
+                 principal="mast", provider_name=name, issuer=issuer)
+    return user
+
+
 # The login
 # =========
 
@@ -433,8 +539,13 @@ def _sign_in(issuer, subject, name, groups):
                 refused = Refused("disabled", "Your account in MAST is "
                                   "disabled. Ask an admin of MAST.")
         elif refused is None:
-            name, refused = _new_name(session, name)
-            if refused is None:
+            user = _linked(session, name, issuer, subject, groups)
+            if user is not None:
+                name = user.name
+                _apply(session, user, "mast")
+            else:
+                name, refused = _new_name(session, name)
+            if user is None and refused is None:
                 user = users.new_sso(session, name, issuer, subject, groups)
                 _apply(session, user, "mast")
         else:

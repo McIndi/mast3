@@ -112,6 +112,15 @@ class UserInfo(BaseModel):
     created_at: datetime
     last_login_at: datetime | None
     sso_issuer: str | None = None
+    sso_link_name: str | None = None
+    sso_link_until: datetime | None = None
+
+    @property
+    def sso_link(self):
+        """The name at the identity provider whose next login takes this
+        local account (`mast.auth.sso.allow_link`), or None."""
+        return self.sso_link_name if self.sso_link_until is not None \
+            and self.sso_link_until > _now() else None
 
     @property
     def sso(self):
@@ -259,11 +268,9 @@ def add_service(name, groups=()):
     to the web UI, and uses only tokens (`mast.auth.tokens`). It is put
     in the groups `groups`.
     """
-    import secrets as _secrets
     name = normalize(name)
     groups = _check_groups(groups)
-    # A hash of a password that nobody knows: no password works
-    hashed = passwords.hash_password(_secrets.token_urlsafe(48))
+    hashed = no_password()
     with db.session() as session:
         if session.scalars(select(User.id).where(User.name == name)).first():
             raise UserExists(name)
@@ -281,14 +288,17 @@ def add_service(name, groups=()):
     return found
 
 
+def no_password():
+    """The hash of a password that nobody knows: no password works."""
+    import secrets as _secrets
+    return passwords.hash_password(_secrets.token_urlsafe(48))
+
+
 def new_sso(session, name, issuer, subject, groups):
     """The new `User` of single sign-on, in the transaction `session`,
     for `mast.auth.sso`: the name is checked there."""
-    import secrets as _secrets
     user = User(
-        name=name, kind=PERSON,
-        # Of a password that nobody knows: no password works
-        password_hash=passwords.hash_password(_secrets.token_urlsafe(48)),
+        name=name, kind=PERSON, password_hash=no_password(),
         disabled=False, must_change=False, session_epoch=1, failed_logins=0,
         locked_until=None, created_at=_now(), last_login_at=None,
         sso_issuer=issuer, sso_subject=subject, sso_groups=list(groups))

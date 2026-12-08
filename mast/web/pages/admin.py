@@ -69,6 +69,7 @@ def _user_json(info):
         "name": info.name,
         "kind": info.kind,
         "sso": info.sso,
+        "sso_link": info.sso_link,
         "lapsed": users.lapsed(info) is not None,
         "groups": permissions.groups_of(info.name),
         "disabled": info.disabled,
@@ -116,6 +117,7 @@ def users_page():
     return flask.render_template(
         "admin_users.html",
         groups=[g.name for g in permissions.list_groups()],
+        sso=flask.current_app.config.get("MAST_SSO") is not None,
         min_length=passwords.MIN_LENGTH)
 
 
@@ -295,6 +297,53 @@ def check_sso():
     return flask.jsonify({"checks": [
         {"what": what, "ok": good, "detail": detail}
         for what, good, detail in sso.check()]})
+
+
+@blueprint.put("/api/v1/sso/links/<name>")
+def link_sso_user(name):
+    """
+    _function_: `mast.web.pages.admin.link_sso_user(name)`
+
+    Let the local user `name` move to single sign-on: the next login of
+    `{provider_name}` (by default, the name of the user) within 7 days
+    takes the account.
+
+    Exposed at: `/api/v1/sso/links/<name>` via PUT
+    """
+    from mast.auth import sso
+    _authorize("link-sso-user")
+    body = json_object()
+    return _sso_link(name, lambda: sso.allow_link(
+        name, str(body.get("provider_name") or "")),
+        "Let {} move to single sign-on")
+
+
+@blueprint.delete("/api/v1/sso/links/<name>")
+def cancel_sso_link(name):
+    """
+    _function_: `mast.web.pages.admin.cancel_sso_link(name)`
+
+    The user `name` stays a local user, if they did not log in with
+    single sign-on yet.
+
+    Exposed at: `/api/v1/sso/links/<name>` via DELETE
+    """
+    from mast.auth import sso
+    _authorize("cancel-sso-link")
+    return _sso_link(name, lambda: sso.cancel_link(name),
+                     "Did not let {} move to single sign-on after all")
+
+
+def _sso_link(name, change, message):
+    from mast.auth import sso
+    try:
+        info = change()
+    except users.UserNotFound:
+        return _error(404, "There is no user {}.".format(name))
+    except sso.LinkError as exc:
+        return _error(422, str(exc))
+    _log(message.format(info.name))
+    return flask.jsonify(_user_json(info))
 
 
 @blueprint.post("/api/v1/sso/groups")

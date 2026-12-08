@@ -12,6 +12,7 @@ sign-on") says how to use it.
 | S3 | The tokens and schedules of a user of single sign-on stop 7 days after their last login (`login_days`), and work again after the next. | The provider does not tell MAST when somebody leaves. Service accounts are for work that must go on. |
 | S4 | On the command line, they use a token of My tokens. | A `mast login` in the browser can come later. |
 | S5 | A login never takes an account that exists. | A person can often choose their name at the provider. |
+| S6 | An admin can let one named login at the provider take one local account, for 7 days (`mast sso link`). | Teams that use MAST already keep their tokens and schedules. The admin decides, not the name, and an approval that nobody used runs out. |
 
 ## How it works
 
@@ -33,6 +34,5 @@ the provider is down and every other admin uses it.
 
 ## Not built
 
-* A way to link a local user to single sign-on without deleting it.
 * A logout at the provider, SAML, SCIM, and `mast login` in the browser.
 * A test with Entra ID and Okta: we have no tenant. Keycloak is tested.

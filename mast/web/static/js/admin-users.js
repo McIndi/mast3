@@ -9,6 +9,7 @@ const errorBox = document.querySelector("[data-error]");
 const notice = document.querySelector("[data-notice]");
 const addForm = document.querySelector("[data-add-user]");
 const GROUPS = [...document.querySelectorAll("#new-groups option")].map((o) => o.value);
+const MAY_LINK = document.querySelector("[data-sso-may-link]") !== null;
 let me = null;
 
 function say(message) {
@@ -34,6 +35,7 @@ function state(user) {
     if (user.locked) parts.push("locked");
     if (user.lapsed) parts.push("must log in again");
     if (user.must_change) parts.push("must change password");
+    if (user.sso_link) parts.push("may move to single sign-on as " + user.sso_link);
     return parts.join(", ");
 }
 
@@ -74,6 +76,31 @@ function row(user) {
         }
     });
 
+    // A local person may move to single sign-on (mast sso link)
+    let link = null;
+    const linkForm = el("form", {className: "d-none input-group input-group-sm mt-1"});
+    if (MAY_LINK && user.sso_link) {
+        link = el("button", {type: "button", className: "btn btn-sm btn-outline-secondary"}, "Keep local");
+        link.addEventListener("click", () => act(
+            api.del("/sso/links/" + encodeURIComponent(user.name)), user.name + " stays a local user."));
+    } else if (MAY_LINK && !user.sso && !user.disabled && user.kind === "person") {
+        link = el("button", {type: "button", className: "btn btn-sm btn-outline-secondary"}, "Move to SSO");
+        const nameInput = el("input", {className: "form-control", value: user.name, required: true, maxLength: 255,
+                                       "aria-label": "Name of " + user.name + " at the identity provider"});
+        linkForm.append(el("span", {className: "input-group-text"}, "Name at the provider"), nameInput,
+                        el("button", {type: "submit", className: "btn btn-outline-primary"}, "Allow"));
+        link.addEventListener("click", () => {
+            linkForm.classList.toggle("d-none");
+            nameInput.focus();
+        });
+        linkForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            act(api.put("/sso/links/" + encodeURIComponent(user.name), {provider_name: nameInput.value}),
+                "The next login of " + nameInput.value + " with single sign-on, within 7 days, takes the account " + user.name +
+                ". Its password then stops, and its groups are those that the provider gives.");
+        });
+    }
+
     // Shown only while the user is locked (too many wrong passwords)
     const unlock = user.locked
         ? el("button", {type: "button", className: "btn btn-sm btn-outline-warning"}, "Unlock")
@@ -102,7 +129,7 @@ function row(user) {
         el("td", {}, el("div", {className: "d-flex flex-wrap gap-1"},
             el("a", {className: "btn btn-sm btn-outline-secondary", title: "Every rule that applies to " + user.name,
                      href: "/admin/permissions?user=" + encodeURIComponent(user.name) + "#effective"}, "Rules"),
-            unlock, toggle, user.sso ? null : reset, remove), passwordForm));
+            unlock, toggle, user.sso ? null : reset, link, remove), passwordForm, linkForm));
 }
 
 async function refresh() {

@@ -1788,11 +1788,23 @@ name. Their name in MAST is the one of their first login (the claim
 provider.
 
 A login never takes an account that exists. If a local user or a service
-account already has the name, the login is refused. To move a local user
-to single sign-on, delete the local user, and let them log in with the
-provider. Their tokens are deleted with the user, so they make new ones.
-Their schedules stay under their name, but one that was due in between
-is paused: enable it again.
+account already has the name, the login is refused.
+
+To move a local user to single sign-on, allow it for that user. Give the
+name at the provider if it is another one:
+
+    :::bash
+    ./mast sso link -u alice
+    ./mast sso link -u asmith -p alice.smith@example.com
+    ./mast sso cancel-link -u asmith      # before they logged in
+
+The next login of that name at the provider, within 7 days, takes the
+account. Until then nothing changes. The account keeps its name, tokens,
+schedules and jobs. Its password stops, its open sessions end, and its
+groups become the ones that the provider gives. So map the groups first:
+a schedule that the new groups do not allow is paused. Check that nobody
+else can take that name at the provider in the meantime. **Move to SSO**
+in Admin → Users does the same.
 
 To keep someone out, **disable** the user. A user that you delete gets a
 new account at the next login, while a group of theirs is mapped.
@@ -2280,7 +2292,7 @@ events are in the job database, in the table `audit_events`.
 |---|---|
 | Logins | A login, a failed login (with the reason), a lock after too many failures, a logout of the web GUI and of `mast logout`, a password that was set or changed |
 | Users and tokens | A user added, deleted, disabled, enabled or unlocked; a token issued or revoked, and all the tokens of a user revoked |
-| Single sign-on | A login and a refused login (`core.login` with `method` `sso`), a group mapped or unmapped, a new client secret |
+| Single sign-on | A login and a refused login (`core.login` with `method` `sso`), a group mapped or unmapped, a new client secret, a local user who may move (`core.sso.allow-link`) and who did (`core.user.link-sso`) |
 | Permissions | Permission sets, their rules, groups, grants, revokes and members, and the groups that a plugin brings |
 | Targets and fleets | A target added, changed, renamed or removed; extensions; trust, pin, unpin and review; a pin that did not match (once for each new identity); fleets and their members |
 | Credentials | Each change to the credential store, and each test of a credential |
