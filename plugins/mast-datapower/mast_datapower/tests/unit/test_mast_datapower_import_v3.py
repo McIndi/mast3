@@ -10,7 +10,8 @@ Unit tests for the import of a MAST 3.x installation (mast.setup.import_v3,
 step 13 of docs/design/mast-4.0.md), from a 3.x home made here: its
 database at the revision 0011 (the tables that the import reads), its
 key of credentials, a user, two appliances in an environment, a stored
-credential and schedules.
+credential and schedules. And from a home of the released 3.x, whose
+appliances and environments are in files.
 """
 import hashlib
 import io
@@ -190,7 +191,144 @@ INSERT INTO schedules VALUES (4, 'elsewhere', 'backups.normal-backup',
             import_v3.plan(tempfile.mkdtemp(dir=self.tmp))
 
 
+def make_released_home(folder, database=True):
+    """A home of the released 3.x (3.15.2.1), whose database has only
+    jobs, or of 3.14 (no `database`)."""
+    for name in ("etc/default", "etc/local", "var/jobs"):
+        os.makedirs(os.path.join(folder, *name.split("/")), exist_ok=True)
+    for name in ("server", "hosts", "environments", "appliances"):
+        Path(folder, "etc", "default", name + ".conf").write_text(
+            "[global]\nsoma_port: 5550\n" if name == "appliances" else "")
+    Path(folder, "etc", "local", "hosts.conf").write_text(
+        "[hosts]\nDP1: 10.0.0.1\ndp2: 10.0.0.2\nsolo: 10.0.0.9\n")
+    Path(folder, "etc", "local", "environments.conf").write_text(
+        "[prod]\nappliances: dp1 DP2 gw.example.com dp1\n"
+        "[solo]\nappliances: solo\n[bad name]\nappliances: dp2\n")
+    Path(folder, "etc", "local", "appliances.conf").write_text(
+        "[global]\nsoma_port: 5551\n[DP1]\nsoma_port: 15550\n"
+        "ssh_port: 12222\n[dp2]\nsoma_spec_file: etc/my-spec.xml\n"
+        "[broken]\nsoma_port: none\n")
+    Path(folder, "etc", "crontab").write_text(
+        "# nightly\n"
+        "0 2 * * * ./mast-backups normal-backup -a prod -c a:{0} -n\n"
+        "0 3 * * * C:\\mast\\mast-deployment.bat git-deploy -c a:{0}\n"
+        "0 4 * * * /opt/report --password {0}\n".format(SECRET))
+    path = os.path.join(folder, "var", "jobs", "jobs.db")
+    if database:
+        connection = sqlite3.connect(path)
+        connection.executescript("""
+PRAGMA journal_mode = WAL;
+CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL);
+CREATE TABLE jobs (id TEXT PRIMARY KEY, status TEXT);
+INSERT INTO alembic_version VALUES ('0001');
+INSERT INTO jobs VALUES ('j1', 'succeeded');
+""")
+        connection.close()
+    return path
+
+
+def tree(folder):
+    """Each file of `folder` and its digest."""
+    return {str(p.relative_to(folder)): digest(p)
+            for p in sorted(Path(folder).rglob("*")) if p.is_file()}
+
+
+class TestReleased(ImportCase):
+    """The import of a released 3.x: 3.15.2.1 and 3.14."""
+
+    def setUp(self):
+        super().setUp()
+        self.source = tempfile.mkdtemp(dir=self.tmp)
+        self.database = make_released_home(self.source)
+
+    def check(self):
+        # The same appliances as 3.x finds for these names: the case of
+        # an alias does not matter, and [global] is for all
+        self.assertEqual(
+            {f.name: f.members for f in registry.fleet_list()},
+            {"prod": ["DP1", "dp2", "gw.example.com"], "solo": ["solo-1"]})
+        found = {t.name: (t.address, t.attributes["soma_port"])
+                 for t in registry.list_targets()}
+        self.assertEqual(found, {
+            "DP1": ("10.0.0.1", 15550), "dp2": ("10.0.0.2", 5551),
+            "gw.example.com": ("gw.example.com", 5551),
+            "solo-1": ("10.0.0.9", 5551)})
+        dp1 = registry.by_name("DP1")
+        self.assertEqual(dp1.attributes["ssh_port"], 12222)
+        self.assertEqual(dp1.trust_for("soma").mode, "ca")
+        self.assertIn("solo in MAST 3.x", registry.by_name("solo-1").notes)
+
+    def test_the_rehearsal_is_what_apply_does(self):
+        before = tree(self.source)
+        planned = import_v3.plan(self.source)
+        self.assertEqual(planned.revision, "0001")
+        self.assertEqual(registry.list_targets(), [])
+        done = import_v3.apply(self.source)
+        self.assertEqual(planned.json(), done.json())
+        self.check()
+        # Not even the files that SQLite makes next to a database
+        self.assertEqual(tree(self.source), before)
+        self.assertEqual(planned.left, [
+            ("jobs", "1 job(s), 0 waiting or running")])
+
+    def test_what_is_not_imported(self):
+        found = import_v3.plan(self.source)
+        self.assertIn("etc/my-spec.xml is not in this home",
+                      dict(found.targets)["dp2"])
+        why = dict(found.unsupported)
+        self.assertIn("soma_port of datapower is a number", why["broken"])
+        self.assertIn("the environment is not imported", why["bad name"])
+        self.assertIn("datapower.normal-backup",
+                      why["etc/crontab, line 2"])
+        self.assertIn("git-deploy was removed", why["etc/crontab, line 3"])
+        self.assertIn("not a command", why["etc/crontab, line 4"])
+        # The tasks have passwords
+        self.assertNotIn(SECRET, json.dumps(found.json()))
+
+    def test_without_a_database(self):
+        # 3.14 and older, or a 3.15 that never ran a command
+        self.source = tempfile.mkdtemp(dir=self.tmp)
+        make_released_home(self.source, database=False)
+        before = tree(self.source)
+        self.assertIsNone(import_v3.apply(self.source).revision)
+        self.check()
+        self.assertEqual(tree(self.source), before)
+
+    def test_changes_that_are_not_in_the_database_file_yet(self):
+        # 3.x was killed: its last changes are in jobs.db-wal
+        connection = sqlite3.connect(self.database)
+        self.addCleanup(connection.close)
+        connection.execute("INSERT INTO jobs VALUES ('j2', 'queued')")
+        connection.commit()
+        self.assertTrue(os.path.getsize(self.database + "-wal"))
+        before = tree(self.source)
+        found = import_v3.plan(self.source)
+        self.assertIn("2 job(s), 1 waiting", found.left[0][1])
+        self.assertEqual(tree(self.source), before)
+
+    def test_the_first_admin_may_be_there(self):
+        # There are no users to import, so they cannot conflict
+        users.add("root-admin", SECRET + "!u", ["admin"])
+        import_v3.apply(self.source)
+        self.check()
+
+    def test_a_file_that_cannot_be_read(self):
+        Path(self.source, "etc", "local", "hosts.conf").write_text("dp1\n")
+        with self.assertRaisesRegex(import_v3.ImportRefused,
+                                    "cannot be read"):
+            import_v3.plan(self.source)
+
+
 class TestApply(ImportCase):
+
+    def test_the_global_settings_of_the_source(self):
+        Path(self.source, "etc", "local", "appliances.conf").write_text(
+            "[global]\nsoma_port: 5551\nretry_interval: 3\n")
+        import_v3.apply(self.source)
+        found = {t.name: (t.attributes["soma_port"],
+                          t.attributes["retry_interval"])
+                 for t in registry.list_targets()}
+        self.assertEqual(found, {"dp1": (5550, 3), "dp2": (5551, 3)})
 
     def test_the_import(self):
         before = digest(self.database)

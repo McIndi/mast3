@@ -131,17 +131,38 @@ are. The image runs as a user with no privilege and works with
 # Upgrading from MAST 3.x
 
 MAST 4.0 does not open a 3.x installation: install 4.0 in a new home
-and import 3.x into it, once. Upgrade 3.x to its newest release first
-(its database at the revision `0011`), and stop its workers and mastd,
-so that nothing changes while you import.
+and import 3.x into it, once. You do not have to upgrade 3.x first: the
+import reads every release from 3.14.10 to 3.15.2.1. Stop its workers and
+mastd, so that nothing changes while you import.
 
     :::bash
     mast setup install /opt/mast4/home
+    mast jobs upgrade-db
     mast setup import-v3 /opt/mast3            # a rehearsal: it only reports
     mast setup import-v3 /opt/mast3 --apply    # the import
 
 The rehearsal lists what would be imported, and what would not and why.
-The import brings in:
+From a released 3.x, the import brings in:
+
+* the appliances of `hosts.conf`, `environments.conf` and
+`appliances.conf`, as targets of the kind `datapower`, with their ports
+and settings. The settings of `[global]` that you changed come too. An
+alias keeps its name as `hosts.conf` writes it. In 3.x its case did not
+matter; in 4.0 the case of the name of a target does;
+* the environments, as fleets. If an environment and an appliance have the
+same name, the appliance gets another one (`NAME-1`).
+
+A released 3.x has no users and no stored credentials. After the import,
+add the first admin (`mast users add-first-admin -u NAME`) and store the
+credentials (`mast credentials add`). Mark the fleets that are production
+(`mast fleets update`).
+
+The tasks of `etc/crontab` are not imported. The report names the 4.0
+command of each: make a schedule of it, with a stored credential in place
+of the password (`mast schedules add`).
+
+From an installation of the branch `version_3`, which keeps all of this in
+its database (revision `0011`), the import brings in:
 
 * the users, with their passwords, in the groups of their roles;
 * the appliances, as targets of the kind `datapower`, with their ports,

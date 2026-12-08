@@ -51,8 +51,10 @@ def _local(name):
     return os.path.join(MAST_HOME, "etc", "local", name)
 
 
-def _read(path):
+def _read(path, case=False):
     config = configparser.ConfigParser(strict=False, interpolation=None)
+    if case:
+        config.optionxform = str
     if path and os.path.exists(path):
         config.read(path)
     return config
@@ -63,7 +65,9 @@ def _settings(section):
     for key in SETTINGS:
         if key in section and section[key].strip():
             value = section[key].strip()
-            values[key] = int(value) if key in _INTS else value
+            # One that is no number is refused when the target is added
+            values[key] = int(value) if key in _INTS and value.isdecimal() \
+                else value
     return values
 
 
@@ -75,26 +79,31 @@ def plan(hosts=None, environments=None, appliances=None):
     Read the three files and return `(appliances, environments)`:
     `{name: {"address": ..., <settings>}}` and `{name: [members]}`, in
     the order of the files. Nothing is changed.
+
+    As in 3.x, the case of an alias does not matter: an environment or a
+    section that writes it in another case means that alias, and gets
+    its name as `hosts.conf` writes it.
     """
-    hosts_conf = _read(hosts)
+    hosts_conf = _read(hosts, case=True)
     env_conf = _read(environments)
     app_conf = _read(appliances)
-    aliases = dict(hosts_conf.items("hosts")) \
-        if hosts_conf.has_section("hosts") else {}
-    found = {}
-    for alias, address in aliases.items():
-        found[alias] = {"address": address.strip()}
+    found, aliases = {}, {}
+    for alias, address in (hosts_conf.items("hosts") if
+                           hosts_conf.has_section("hosts") else ()):
+        name = aliases.setdefault(alias.lower(), alias)
+        found[name] = {"address": address.strip() or name}
     envs = {}
     for section in env_conf.sections():
-        members = env_conf.get(section, "appliances", fallback="").split()
-        envs[section] = members
+        members = [aliases.get(member.lower(), member) for member in
+                   env_conf.get(section, "appliances", fallback="").split()]
+        envs[section] = list(dict.fromkeys(members))
         for member in members:
             found.setdefault(member, {"address": member})
     for section in app_conf.sections():
         if section == "global":
             continue
-        entry = found.setdefault(
-            section, {"address": aliases.get(section, section)})
+        name = aliases.get(section.lower(), section)
+        entry = found.setdefault(name, {"address": name})
         entry.update(_settings(app_conf[section]))
     return found, envs
 

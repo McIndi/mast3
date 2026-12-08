@@ -54,6 +54,12 @@ The CLI Reference now also has the programs (`mast remote`, `setup`,
 `login`, `worker` and others) and a table of the commands of each root.
 The HTTP API Reference is new. The Python API Reference has every public
 module. The Operator's Guide has a section on DataPower appliances.
+* **The import reads the released 3.x.** `mast setup import-v3` now takes
+a home of 3.14.10 to 3.15.2.1, with its appliances and environments in
+files. Before, it took only a database of the branch `version_3`, which
+no release has. It also brings in the settings of `[global]` that you
+changed, and no longer makes files next to the database of 3.x. The
+aliases keep their upper and lower case, also with `mast targets import`.
 * **The public modules.** `mast plugins check --public` lists the
 modules of MAST that a plugin may import. The 4.x promise (Plugin API 1)
 covers them; any other may change in any release.
