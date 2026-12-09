@@ -354,12 +354,10 @@ def _crypto(target, who, kind):
     may = _may(who, "core.add-schedule")
     job = _last_job(crypto_page.COMMAND, target)
     by = []
-    for name, enabled, _, params in _schedules_of(crypto_page.COMMAND) + \
-            _schedules_of(crypto_page.ENDPOINT_COMMAND):
-        if not enabled:
-            continue
-        if _crypto_reads(name, params, target):
-            by.append(name)
+    for command in (crypto_page.COMMAND, crypto_page.ENDPOINT_COMMAND):
+        for name, enabled, _, params in _schedules_of(command):
+            if enabled and _crypto_reads(name, params, target, command):
+                by.append(name)
     if by:
         return _step("crypto", "Read its crypto inventory", COVERED,
                      "By the schedule {}.".format(", ".join(by)), may,
@@ -369,12 +367,14 @@ def _crypto(target, who, kind):
                  job=job)
 
 
-def _crypto_reads(name, params, target):
-    """Whether a schedule of the crypto inventory reads `target`."""
+def _crypto_reads(name, params, target, command=None):
+    """Whether a schedule of the crypto inventory (of `command`, by
+    default `core.crypto-inventory`) reads `target`."""
     from mast.crypto import page as crypto_page
     if params.get("targets") or params.get("appliances"):
         return _covers(params, target)
-    if name == crypto_page.ENDPOINT_SCHEDULE:
+    if command == crypto_page.ENDPOINT_COMMAND:
+        # Without targets: every endpoint target, and only those
         return target.kind == "endpoint"
     if target.name in (params.get("exclude") or []):
         return False

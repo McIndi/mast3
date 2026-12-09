@@ -294,6 +294,13 @@ class TestSchedules(OnboardingCase):
         info = onboarding.crypto_schedule("dp2", SYSTEM, "lab-read")
         self.assertEqual(info.params["targets"], ["dp1", "dp2"])
 
+    def test_an_endpoint_schedule_reads_only_endpoints(self):
+        from mast.crypto import page as crypto_page
+        onboarding.add_endpoints("dp1", [443], SYSTEM)
+        schedules.add("my-endpoints", crypto_page.ENDPOINT_COMMAND, {}, "0 2 * * *")
+        self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["crypto"], "todo")
+        self.assertEqual(_states(onboarding.checklist("dp1-tls-443", SYSTEM))["crypto"], "covered")
+
     def test_the_crypto_inventory_of_an_endpoint(self):
         """An endpoint target takes no credential: the endpoint schedule of
         the Crypto page reads it."""
