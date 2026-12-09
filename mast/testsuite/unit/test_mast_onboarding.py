@@ -153,6 +153,20 @@ class TestChecklist(OnboardingCase):
         schedules.update(monitoring.schedule_name("lab"), enabled=False)
         self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["monitoring"], "todo")
 
+    def test_endpoints_that_a_user_may_not_see(self):
+        from mast.jobs.auth import Principal
+        onboarding.add_endpoints("dp1", [443], SYSTEM)
+        users.add("carol", PASSWORD, [], temporary=False)
+        permissions.add_set("carol", [{"path": "mast/core/list-targets", "allow": ["x"],
+                                       "scope": {"targets": ["dp1"]}}])
+        permissions.add_group("carol", sets=["carol"])
+        permissions.add_member("carol", "carol")
+        step = {s["id"]: s for s in onboarding.checklist("dp1", Principal("carol"))}["endpoints"]
+        self.assertEqual((step["state"], step["endpoints"]), ("optional", []))
+        self.assertNotIn("dp1-tls-443", step["detail"])
+        step = {s["id"]: s for s in onboarding.checklist("dp1", SYSTEM)}["endpoints"]
+        self.assertEqual(step["endpoints"], ["dp1-tls-443"])
+
     def test_credentials_that_a_user_may_not_see(self):
         """Who may not list the store sees only the names of the
         credentials that they may use; the others are counted."""
@@ -202,6 +216,17 @@ class TestSchedules(OnboardingCase):
                                     command="conformance.hold")
         self.assertEqual((first.name, first.command), ("backup-backup-lab", "conformance.backup"))
         self.assertEqual((second.name, second.command), ("backup-list-items-lab", "conformance.list-items"))
+
+    def test_a_schedule_without_the_params_of_the_task_does_not_cover_it(self):
+        task = Task("backup", "conformance.backup", params=(("out_dir", "var/backups/all"),))
+        with mock.patch.object(plugins, "tasks_of", side_effect=lambda kind, role: [task] if role == "backup" else []):
+            schedules.add("backup-lab", "conformance.backup",
+                          {"appliances": ["lab"], "credential": "lab-read", "out_dir": "var/backups/one"},
+                          "0 3 * * *")
+            self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["backup"], "optional")
+            # Scheduled again by the wizard: with the params of the task
+            onboarding.schedule("dp1", "backup", SYSTEM, "lab", "lab-read")
+            self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["backup"], "covered")
 
     def test_what_cannot_be_scheduled(self):
         for args, words in (

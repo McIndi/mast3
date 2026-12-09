@@ -123,10 +123,24 @@ def _schedules_of(command):
                     Schedule.command == command).order_by(Schedule.name))]
 
 
-def _covering(command, target):
-    """The enabled schedules of `command` that read `target`."""
+def _same(value, wanted):
+    """Whether the value of a parameter of a schedule is the fixed
+    value of a task (lists in any order)."""
+    if isinstance(wanted, (list, tuple)):
+        return isinstance(value, (list, tuple)) and \
+            sorted(map(str, value)) == sorted(map(str, wanted))
+    return value == wanted
+
+
+def _covering(command, target, fixed=None):
+    """The enabled schedules of `command` that read `target`, with the
+    parameters `fixed` (those of a task: a backup of one domain does not
+    cover the task that backs up every domain)."""
     return [(name, cron) for name, enabled, cron, params
-            in _schedules_of(command) if enabled and _covers(params, target)]
+            in _schedules_of(command)
+            if enabled and _covers(params, target) and all(
+                _same(params.get(key), value)
+                for key, value in (fixed or {}).items())]
 
 
 def _last_job(command, target, credential=None):
@@ -318,7 +332,8 @@ def _scheduled(step, title, target, who, missing):
     found = []
     for task in tasks:
         item = _task_json(task)
-        item["by"] = [name for name, _ in _covering(task.command, target)]
+        item["by"] = [name for name, _ in _covering(
+            task.command, target, task.values())]
         item["job"] = _last_job(task.command, target)
         found.append(item)
     if all(t["by"] for t in found):
@@ -378,8 +393,12 @@ def _endpoints(target, who):
     if target.kind == "endpoint":
         return _step("endpoints", "Probe its TLS ports", NOT_NEEDED,
                      "It is a TLS port itself.", True)
+    from mast import permissions
+    # Only those that `who` sees
+    ids = permissions.visible_target_ids(who)
     found = sorted(t.name for t in registry.list_targets("endpoint")
-                   if t.address == target.address)
+                   if t.address == target.address and
+                   (ids is None or t.id in ids))
     may = _may(who, "core.add-target")
     if found:
         return _step("endpoints", "Probe its TLS ports", DONE,
