@@ -167,7 +167,7 @@ def _naive(moment):
     return moment
 
 
-def _last_job(command, target, credential=None, since=None):
+def _last_job(command, target, credential=None, since=None, user=None):
     """The newest job of `command` that ran on `target`, with
     `credential` if given, made since `since` if given: `{id, status,
     at}`, or None. Which targets a job ran on is what the queue recorded when it resolved its fleets
@@ -185,6 +185,8 @@ def _last_job(command, target, credential=None, since=None):
         for job in rows:
             params = job.params or {}
             if credential and params.get("credential") != credential:
+                continue
+            if user is not None and params.get("user") != user:
                 continue
             if since is not None and _naive(job.created_at) < _naive(since):
                 # Before the credential of that name was made
@@ -304,13 +306,35 @@ def _setup(target, who, kind):
                      "Its kind needs nothing installed.", True, tasks=[])
     may = all(_may(who, "submit", command=t.command, targets=[target.name])
               for t in tasks)
+    # A setup for a user (the root helper of Linux) prepares it for
+    # that user only: it must have run for the user of each stored
+    # credential bound to the target
+    from mast.credentials import store
+    try:
+        logins = sorted({c.username for c in store.list_credentials(
+            [target.name])})
+    except store.CredentialError:
+        logins = []
     found = []
+    left = []
     for task in tasks:
         item = _task_json(task)
-        item["job"] = _last_job(task.command, target)
+        try:
+            takes_user = "user" in _target_field(
+                task.command)[0].model.model_fields
+        except OnboardingError:
+            takes_user = False
+        if takes_user and logins:
+            jobs = [_last_job(task.command, target, user=u) for u in logins]
+            ok = all(j and j["status"] == "succeeded" for j in jobs)
+            done = [j for j in jobs if j]
+            item["job"] = max(done, key=lambda j: j["at"]) if done else None
+        else:
+            item["job"] = _last_job(task.command, target)
+            ok = bool(item["job"]) and item["job"]["status"] == "succeeded"
+        if not ok:
+            left.append(item["title"])
         found.append(item)
-    left = [t["title"] for t in found
-            if not t["job"] or t["job"]["status"] != "succeeded"]
     if not left:
         return _step("setup", "Prepare it", DONE, "{} ran.".format(
             ", ".join(t["title"] for t in found)), may, tasks=found)

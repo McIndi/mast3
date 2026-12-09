@@ -177,6 +177,27 @@ class TestChecklist(OnboardingCase):
         self.assertEqual(info.params.get("exclude") or [], [])
         self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["crypto"], "covered")
 
+    def test_a_setup_for_a_user_counts_for_that_user(self):
+        """A setup that takes --user (the root helper of Linux) counts
+        only for the users of the credentials bound to the target."""
+        from pydantic import BaseModel
+        from mast.jobs import db, queue
+        from mast.jobs.models import Job
+
+        class Model(BaseModel):
+            appliances: list[str]
+            user: str
+        command = mock.Mock(model=Model)
+        job = queue.submit("conformance.add-item", {"appliances": ["dp1"], "credentials": ["root:x"]})
+        with db.session() as session:
+            found = session.get(Job, job)
+            found.status = "succeeded"
+            found.params = dict(found.params, user="reader")
+        with mock.patch.object(onboarding, "_target_field", return_value=(command, "appliances")):
+            self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["setup"], "done")
+            store.create("lab-ops", "operator", password=DEVICE_PASSWORD, bindings=["dp1"])
+            self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["setup"], "todo")
+
     def test_a_disabled_schedule_covers_nothing(self):
         onboarding.schedule("dp1", "index", SYSTEM, "lab", "lab-read")
         schedules.update("index-lab", enabled=False)
