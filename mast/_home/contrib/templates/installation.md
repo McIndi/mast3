@@ -56,13 +56,16 @@ for example through a link in `/usr/local/bin`. On macOS it needs macOS 13 or ne
 ## Installing from the packages (pip)
 
 MAST is also three Python packages: the core, `mcindi-mast`, and its
-plugins, `mcindi-mast-datapower` and `mcindi-mast-linux`. In a virtual
-environment of Python 3.13 or newer, install the plugins that you need
-(each brings the core), then make a home with `mast setup install`:
+plugins, `mcindi-mast-datapower` and `mcindi-mast-linux`. For a package
+installation, build wheels from the selected version of the source with
+`uv build --all-packages --wheel`, or obtain them from your package
+administrator. In a virtual environment of Python 3.13 or newer, install
+the core wheel and the plugin wheels you need. To install both plugins
+from a wheel directory containing only this build's wheels:
 
     :::bash
     python3 -m venv /opt/mast/venv
-    /opt/mast/venv/bin/pip install mcindi-mast-datapower mcindi-mast-linux
+    /opt/mast/venv/bin/pip install /path/to/dist/mcindi_mast*.whl
     /opt/mast/venv/bin/mast setup install /opt/mast/home
     /opt/mast/venv/bin/mast jobs upgrade-db
 

@@ -16,7 +16,7 @@ MAST has run in large financial services and healthcare DataPower estates for ov
 
 ## Quick start
 
-1. Download the installer for Linux, Windows or macOS from the [releases](https://github.com/McIndi/mast3/releases), and unzip it where MAST should live. It has its own Python and needs no internet access. MAST is also on PyPI and in container images: see the [Installation Guide](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/installation.md).
+1. Download the installer for Linux, Windows or macOS from the [releases](https://github.com/McIndi/mast3/releases), and unzip it where MAST should live. It has its own Python and needs no internet access. Container images and Python package installation are covered in the [Installation Guide](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/installation.md).
 2. In that folder, make a certificate for the web UI and the first admin, and log in (on Windows, `mast.bat` and `mast-python.bat`):
 
    ```shell
@@ -38,6 +38,8 @@ MAST has run in large financial services and healthcare DataPower estates for ov
    ```
 
 4. Start the web UI with `./mast web`, and open `https://127.0.0.1:5000/`.
+
+For Linux targets, see [A Linux host](mast/_home/contrib/templates/getting-started.md#a-linux-host).
 
 ## Documentation
 
