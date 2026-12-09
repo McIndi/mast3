@@ -533,6 +533,15 @@ class TestRoutes(WebCase):
         self.assertEqual(self.api("patch", "/fleets/lab", {"members": ["dp1"], "add_members": ["dp3"]}).status_code,
                          400)
 
+    def test_member_names_are_exact(self):
+        registry.add("DP1", "device", "10.0.0.11")
+        self.login("admin")
+        answer = self.api("patch", "/fleets/lab", {"add_members": ["DP1", "DP1"]})
+        self.assertEqual(answer.status_code, 200, answer.get_data())
+        self.assertEqual(registry.fleet_get("lab").members, ["dp1", "DP1"])
+        self.api("patch", "/fleets/lab", {"remove_members": ["dp1"]})
+        self.assertEqual(registry.fleet_get("lab").members, ["DP1"])
+
     def test_the_page(self):
         self.login("admin")
         page = self.client.get("/add-target")

@@ -1746,12 +1746,13 @@ def change_fleet(name):
         if "members" in body:
             registry.fleet_set_members(name, members)
         elif adding or removing:
+            # Names as the registry has them: exact, case and all
             current = registry.fleet_get(name).members
-            gone = {n.lower() for n in removing}
-            kept = [m for m in current if m.lower() not in gone]
-            known = {m.lower() for m in kept}
+            gone = set(removing)
+            kept = [m for m in current if m not in gone]
+            known = set(kept)
             registry.fleet_set_members(name, kept + [
-                n for n in adding if n.lower() not in known])
+                n for n in dict.fromkeys(adding) if n not in known])
         found = registry.fleet_update(
             name, description,
             None if "production" not in body else bool(body["production"]))
