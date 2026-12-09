@@ -132,6 +132,21 @@ class TestChecklist(OnboardingCase):
         schedules.update("index-lab", enabled=False)
         self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["index"], "todo")
 
+    def test_jobs_count_for_the_targets_that_they_ran_on(self):
+        """A setup that ran counts for the members of the fleet of that
+        time, and not for a new target of the same name."""
+        from mast.jobs import db, queue
+        from mast.jobs.models import Job
+        job = queue.submit("conformance.add-item", {"appliances": ["lab"], "credentials": ["root:x"]})
+        with db.session() as session:
+            session.get(Job, job).status = "succeeded"
+        self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["setup"], "done")
+        registry.fleet_set_members("lab", ["dp1", "dp2"])
+        self.assertEqual(_states(onboarding.checklist("dp2", SYSTEM))["setup"], "todo")
+        registry.remove("dp1")
+        registry.add("dp1", "device", "10.0.0.9")
+        self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["setup"], "todo")
+
     def test_left(self):
         steps = onboarding.checklist("dp1", SYSTEM)
         self.assertIn("identity", onboarding.left(steps))

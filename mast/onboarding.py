@@ -144,22 +144,22 @@ def _covering(command, target, fixed=None):
 
 
 def _last_job(command, target, credential=None):
-    """The newest job of `command` on `target` (by name, in its
-    parameters), with `credential` if given: `{id, status, at}`, or
-    None."""
+    """The newest job of `command` that ran on `target`, with
+    `credential` if given: `{id, status, at}`, or None. Which targets a
+    job ran on is what the queue recorded when it resolved its fleets
+    (`JobTarget`), by the id of the target: a target that joined a
+    fleet later, or a new one of the same name, was not in it."""
     from sqlalchemy import select
     from mast.jobs import db
-    from mast.jobs.models import Job
+    from mast.jobs.models import Job, JobTarget
     with db.session(write=False) as session:
-        rows = session.scalars(select(Job).where(Job.command == command)
-                               .order_by(Job.created_at.desc()).limit(200))
+        rows = session.scalars(
+            select(Job).join(JobTarget, JobTarget.job_id == Job.id)
+            .where(Job.command == command,
+                   JobTarget.target_id == target.id)
+            .order_by(Job.created_at.desc()).limit(200))
         for job in rows:
             params = job.params or {}
-            names = list(params.get("targets") or []) + \
-                list(params.get("appliances") or [])
-            if target.name not in names and not set(names) & set(
-                    target.fleets):
-                continue
             if credential and params.get("credential") != credential:
                 continue
             at = job.finished_at or job.created_at
