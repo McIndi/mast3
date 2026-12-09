@@ -69,6 +69,14 @@ MAST 3.x (the branch `version_3`) stays licensed under the GNU General
 Public License version 3 only. McIndi Solutions gives best-effort
 security fixes for 3.x for issues reported before January 1, 2029.
 
+# Bundled Cronex code
+
+The cron-expression parser in `mast/cron/__init__.py` is adapted from
+[Eric Pruitt's Cronex](https://github.com/ericpruitt/cronex/blob/5b004cac239db7e1ff49fa92b9732335bbd23556/cronex.py),
+whose upstream revision marks the original code as public domain.
+McIndi's modifications and MAST scheduling integration are licensed under
+the Business Source License 1.1 (BUSL-1.1).
+
 # The packages that MAST uses
 
 MAST uses other open-source packages, such as Flask, SQLAlchemy,

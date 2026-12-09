@@ -1,8 +1,12 @@
 # This file is part of McIndi's Automated Solutions Tool (MAST).
 #
-# SPDX-License-Identifier: BUSL-1.1
-# MAST is licensed under the Business Source License 1.1. The LICENSE
-# file of its distribution has the terms and the Additional Use Grant.
+# The cron-expression parser is adapted from Eric Pruitt's Cronex.
+# The upstream revision identifies the original code as public domain:
+# https://github.com/ericpruitt/cronex/blob/5b004cac239db7e1ff49fa92b9732335bbd23556/cronex.py
+#
+# McIndi's modifications and MAST scheduling integration are licensed
+# under the Business Source License 1.1 (BUSL-1.1). See LICENSE for
+# the terms and the Additional Use Grant.
 #
 # Copyright 2015-2024, McIndi Solutions, All rights reserved.
 
@@ -45,7 +49,6 @@ mast_home = MAST_HOME
 
 __all__ = ["CronExpression", "parse_atom", "DEFAULT_EPOCH", "SUBSTITUTIONS",
            "parse_schedule", "is_due", "next_runs"]
-__license__ = "Public Domain"
 
 DAY_NAMES = list(zip(('sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'), list(range(7))))
 MINUTES = (0, 59)
