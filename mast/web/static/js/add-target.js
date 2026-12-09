@@ -478,6 +478,25 @@ section("monitoring").querySelector("[data-monitoring-form]").addEventListener("
               "The fleet " + fleet + " is polled every " + form.elements.every.value + " minutes.");
 });
 
+// What a schedule of the chosen fleet covers: each member, not only
+// this target
+function showReach(form, id) {
+    const box = form.querySelector("[data-fleet-reach]");
+    const fleet = fleets.find((f) => f.name === form.elements.fleet.value);
+    if (!fleet) {
+        box.replaceChildren();
+        return;
+    }
+    const others = fleet.members.filter((m) => m !== name);
+    const what = id === "backup" ? "backs up" : "collects the index of";
+    box.replaceChildren(el("span", {className: others.length ? "text-warning-emphasis" : "text-body-secondary"},
+        others.length
+            ? "This schedule " + what + " every target of " + fleet.name + ", not only " + name + ": " +
+              fleet.members.join(", ") + ", and each target added to it later. "
+            : "This schedule " + what + " each target of " + fleet.name + ", and each one added to it later. ",
+        id === "backup" ? "One job backs them up one after the other." : ""));
+}
+
 function showScheduled(id) {
     const box = section(id);
     const form = box.querySelector('[data-schedule-form="' + id + '"]');
@@ -487,6 +506,7 @@ function showScheduled(id) {
     if (found.state === "covered") form.hidden = true;
     fillTasks(form, found);
     if (!form.elements.cron.value) form.elements.cron.value = setup.defaults[id] || "";
+    showReach(form, id);
     if (id === "backup" && found.tasks.length) {
         box.querySelector("[data-backup-about]").textContent = "A schedule on its fleet backs up each target of the fleet (" +
             found.tasks.map((t) => t.title).join(", ") + "). MAST keeps each backup with its job, under var/backups/jobs.";
@@ -520,6 +540,11 @@ function showCrypto() {
     box.querySelector("[data-endpoints]").replaceChildren(endpoints.endpoints && endpoints.endpoints.length
         ? el("p", {className: "small"}, "Its endpoint targets: ", ...endpoints.endpoints.flatMap((n, i) => [i ? ", " : "", ref("target", n)]))
         : el("span"));
+}
+
+for (const id of ["index", "backup"]) {
+    const form = section(id).querySelector('[data-schedule-form="' + id + '"]');
+    form.elements.fleet.addEventListener("change", () => showReach(form, id));
 }
 
 section("crypto").querySelector("[data-crypto-form]").addEventListener("submit", async (event) => {

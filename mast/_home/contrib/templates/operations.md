@@ -1045,6 +1045,12 @@ through what MAST needs to fully work with it, one step at a time:
 12. **Review and run**: what is done and what is left, and the first
     status poll, index and crypto inventory, run now.
 
+The schedules of the index and of the backups are for the whole fleet:
+they read or back up every target of the fleet, not only the new one,
+and each target added to it later. The wizard names the targets that a
+schedule covers before you make it. A backup job backs up its targets
+one after the other, and two jobs never act on one target at once.
+
 Each step is saved when you do it. A step that a schedule of its fleet
 already does shows by which, so a second target of a fleet takes only
 its first steps. Stop at any time: the page of the target says which
