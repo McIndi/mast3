@@ -22,11 +22,14 @@ that passwords and session cookies never cross a network without TLS
 """
 import getpass
 import os
+import queue
 import sys
+import threading
 
 import cherrypy
 from cheroot.ssl.builtin import BuiltinSSLAdapter
 from cheroot.wsgi import WSGIServer
+from cherrypy.process.plugins import SignalHandler
 
 from mast.config import MAST_HOME
 from mast.logging import make_logger
@@ -59,6 +62,52 @@ class InsecureServer(StartupError):
     The web UI would listen without TLS (`secure = false`) on an
     address that other hosts can reach.
     """
+
+
+class _SignalHandler(SignalHandler):
+    """
+    The signals of CherryPy, handled in a thread.
+
+    The handler of CherryPy writes to the log, then acts. Python runs a
+    handler in the main thread, between two steps of what that thread
+    does: when that is a write to the log, the second write raises an
+    error, the signal is lost and the server does not stop. This
+    handler only puts the signal in a queue (`SimpleQueue.put` may
+    interrupt itself), and a thread does the rest.
+    """
+
+    def __init__(self, bus):
+        super().__init__(bus)
+        self._caught = queue.SimpleQueue()
+        self._thread = None
+
+    def subscribe(self):
+        # Only the main thread can set handlers. In mastd the web server
+        # is another thread, and mastd has its own handlers.
+        if threading.current_thread() is not threading.main_thread():
+            return
+        self._thread = threading.Thread(
+            target=self._run, name="mast-web-signals", daemon=True)
+        self._thread.start()
+        super().subscribe()
+
+    def _handle_signal(self, signum=None, frame=None):
+        self._caught.put(signum)
+
+    def _run(self):
+        while (signum := self._caught.get()) is not None:
+            try:
+                super()._handle_signal(signum)
+            except Exception:
+                make_logger("gui.main").exception(
+                    "An error occurred while handling a signal")
+
+    def finish(self):
+        """Wait until the thread has handled the signals: it must not
+        write to the log while Python exits."""
+        if self._thread is not None:
+            self._caught.put(None)
+            self._thread.join(10)
 
 
 def _in_home(path):
@@ -188,9 +237,10 @@ def main():
         WSGIServer.ssl_adapter = BuiltinSSLAdapter(
             _in_home(server["cert"]), _in_home(server["key"]),
             _in_home(cacert) if cacert else None)
+    engine = cherrypy.engine
+    signals = engine.signal_handler = _SignalHandler(engine)
     try:
-        engine = cherrypy.engine
-        engine.signal_handler.subscribe()
+        signals.subscribe()
         if hasattr(engine, "console_control_handler"):
             engine.console_control_handler.subscribe()
         print("MAST Web listening on {}://{}:{}".format(
@@ -203,6 +253,8 @@ def main():
     except Exception:
         logger.exception(
             "Sorry, an unhandled exception occurred while starting CherryPy")
+    finally:
+        signals.finish()
 
 
 def web_parser():
