@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_components.html" as ui %}
 {% block title %}{{ name }} · Targets · MAST{% endblock %}
-{% block scripts %}{% if status and may_history %}<script type="module" src="{{ url_for('static', filename='js/status-target.js') }}"></script>{% endif %}<script type="module" src="{{ url_for('static', filename='js/views.js') }}"></script>{% if nav_pages|selectattr("name", "equalto", "crypto")|list %}<script type="module" src="{{ url_for('static', filename='js/scope-crypto.js') }}"></script>{% endif %}{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/target-setup.js') }}"></script>{% if status and may_history %}<script type="module" src="{{ url_for('static', filename='js/status-target.js') }}"></script>{% endif %}<script type="module" src="{{ url_for('static', filename='js/views.js') }}"></script>{% if nav_pages|selectattr("name", "equalto", "crypto")|list %}<script type="module" src="{{ url_for('static', filename='js/scope-crypto.js') }}"></script>{% endif %}{% endblock %}
 {% block content %}
 {% set plugin_items = plugin_views([name]) %}
 {% set kind = (row.kind if row else status.kind) %}
@@ -16,6 +16,7 @@
 {% endcall %}
 </div>
 {{ ui.alerts(notice=false) }}
+<div class="alert alert-secondary d-none small" role="status" data-setup-left data-name="{{ name }}"></div>
 
 <dl class="mast-facts">
     {% if row %}

@@ -24,6 +24,9 @@ PAGES = ("/", "/overview", "/targets", "/targets/dp1", "/targets/dp3",
          "/admin/users", "/admin/targets", "/admin/credentials",
          "/admin/permissions", "/admin/schedules", "/admin/monitoring",
          "/admin/plugins", "/admin/config", "/admin/support", "/targets/nothing", "/nothing",
+         # The wizard Add a target, new and going on with dp1
+         "/add-target", "/add-target?target=dp1",
+         "/add-target?target=dp1#identity", "/add-target?target=dp1#review",
          # The views that load when they are shown
          "/targets/dp1#crypto", "/fleets/lab#crypto",
          "/crypto?target=dp1#findings")

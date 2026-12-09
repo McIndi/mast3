@@ -5,7 +5,7 @@
 {% block content %}
 {% set help %}A target has a base kind (see Admin → Plugins), the attributes of that kind, and extensions of other kinds. Each endpoint (a port that MAST connects to) is checked by a certificate authority, a pinned certificate or host key, or not at all. When the address or a port changes, a pin must be reviewed before MAST connects again. <code>mast targets</code> does the same.{% endset %}
 {% call ui.page_header("Targets", crumbs=[("Admin", "/admin")], help=help) %}
-    <button class="btn btn-sm btn-primary" type="button" data-drawer-add>Add a target</button>
+    <a class="btn btn-sm btn-primary" href="/add-target">Add a target</a>
 {% endcall %}
 {{ ui.alerts() }}
 {% set may_export = may("core.export-targets") %}

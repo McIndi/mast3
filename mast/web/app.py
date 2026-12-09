@@ -32,6 +32,7 @@ from mast.web import api, auth, refs, security
 from mast.web import credentials as _credentials  # noqa: F401
 from mast.web import permissions as _permissions  # noqa: F401
 from mast.web import schedules as _schedules  # noqa: F401
+from mast.web import onboarding as _onboarding  # noqa: F401
 from mast.web.page import MAX_ROW_ID, load_pages
 
 __all__ = ["create_app", "settings"]

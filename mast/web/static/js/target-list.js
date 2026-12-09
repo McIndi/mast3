@@ -134,7 +134,8 @@ function drawMenus() {
                 fleet.name, el("span", {className: "text-body-secondary small ms-2"},
                     missing.length ? "+" + missing.length : "all in it"));
             button.addEventListener("click", () => act(
-                api.patch("/fleets/" + encodeURIComponent(fleet.name), {members: fleet.members.concat(missing)}),
+                // Only these: the members that the user does not see stay
+                api.patch("/fleets/" + encodeURIComponent(fleet.name), {add_members: missing}),
                 "Added " + missing.join(", ") + " to the fleet " + fleet.name + "."));
             return el("li", {}, button);
         });
@@ -153,8 +154,7 @@ function drawMenus() {
             const button = el("button", {type: "button", className: "dropdown-item"},
                 fleet.name, el("span", {className: "text-body-secondary small ms-2"}, "−" + leaving.length));
             button.addEventListener("click", () => act(
-                api.patch("/fleets/" + encodeURIComponent(fleet.name),
-                          {members: fleet.members.filter((m) => !leaving.includes(m))}),
+                api.patch("/fleets/" + encodeURIComponent(fleet.name), {remove_members: leaving}),
                 "Took " + leaving.join(", ") + " out of the fleet " + fleet.name + "."));
             return el("li", {}, button);
         });

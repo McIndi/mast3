@@ -29,7 +29,7 @@ from mast.plugins import (
     SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
     Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor, Action,
-    View)
+    Task, View)
 
 __all__ = ["manifest", "DATAPOWER", "GROUPS", "MONITOR", "READ_COMMANDS"]
 
@@ -44,6 +44,11 @@ DATAPOWER = Kind(
     credential_test="datapower.check-credentials",
     # The Test button of the target bar: SOMA and SSH
     connectivity_test="datapower.test-connectivity",
+    # What the wizard Add a target schedules: the appliance index, and a
+    # backup of every domain
+    tasks=(Task("index", "datapower.collect-index"),
+           Task("backup", "datapower.normal-backup",
+                "Back up every domain", (("Domain", ("all-domains",)),))),
     # The scope of an asset of the crypto inventory
     scope="domain",
     attributes=(

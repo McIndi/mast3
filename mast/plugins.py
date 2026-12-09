@@ -73,6 +73,7 @@ __all__ = ["View", "Action", "Table", "views", "actions",
            "kinds", "provider_of", "lineage", "capabilities", "accepting",
            "base_of", "scope_of", "collectors", "collector_of", "choice_modules", "status_functions", "schema", "endpoints_of", "schema_version", "is_name",
            "credential_types", "credential_test", "connectivity_test",
+           "Task", "TASK_ROLES", "tasks_of",
            "CREDENTIAL_TYPES",
            "Attribute", "Endpoint", "ATTRIBUTE_TYPES", "PROTOCOLS", "reset"]
 
@@ -173,7 +174,7 @@ class Kind(object):
     _class_: `mast.plugins.Kind(name, title, extends=None,
     capabilities=(), attributes=(), endpoints=(), version=1,
     credential_types=(), credential_test=None, scope="scope",
-    connectivity_test=None, terminal=None)`
+    connectivity_test=None, terminal=None, tasks=())`
 
     A kind of target that a plugin gives.
 
@@ -214,6 +215,10 @@ class Kind(object):
     * `terminal`: `module:attribute` of the `mast.terminal.shell.Shell`
     of its targets on the Terminal page of the web UI, if they have
     one. An extension without one has that of the kind that it extends.
+    * `tasks`: Its `Task`s: the commands that the wizard Add a target
+    of the web UI runs once (`setup`) or schedules for the fleet of the
+    target (`index`, `backup`). An extension without a task of a role
+    has those of the nearest kind that it extends.
     """
     name: str
     title: str
@@ -227,6 +232,54 @@ class Kind(object):
     scope: str = "scope"
     connectivity_test: str = None
     terminal: str = None
+    tasks: tuple = field(default=())
+
+
+# The roles of a Task
+TASK_ROLES = ("setup", "index", "backup")
+
+
+@dataclass(frozen=True)
+class Task(object):
+    """
+    _class_: `mast.plugins.Task(role, command, title="", params=())`
+
+    A command that MAST runs on the targets of a kind to set them up and
+    keep them: the wizard Add a target of the web UI runs a `setup` task
+    once on a new target, and offers to schedule the `index` and
+    `backup` tasks for its fleet (and to run them once).
+
+    * `role`: One of `TASK_ROLES`. `setup`: prepares a target for MAST,
+    once, with a login that may change it (`linux.install-helper`).
+    `index`: collects what MAST keeps of a target to show and search it
+    (`linux.collect-index`). `backup`: backs it up; MAST keeps the
+    backups with the job (`linux.backup`).
+    * `command`: The id of the command (`provider.name`). It takes the
+    targets, and a stored credential (`--credential`) or, for `setup`,
+    `username:password` (`--credentials`). A `setup` command may take
+    `--user`: the user that MAST logs in as later (that of the stored
+    credential).
+    * `title`: Its name for people, for a kind with more than one task
+    of the role (`Back up every domain`). The default is the command.
+    * `params`: The other parameters that it needs, the same for every
+    target, as `(name, value)` pairs: `(("Domain", ("all-domains",)),)`.
+    A tuple is given as a list.
+
+    A kind may have more than one task of a role: the wizard offers each.
+    """
+    role: str
+    command: str
+    title: str = ""
+    params: tuple = field(default=())
+
+    def values(self):
+        """
+        _method_: `mast.plugins.Task.values(self)`
+
+        Its `params` as a dict, with each tuple as a list.
+        """
+        return {name: list(value) if isinstance(value, tuple) else value
+                for name, value in self.params}
 
 
 # The kinds of target of core itself, which no plugin may give: a TCP or
@@ -800,6 +853,28 @@ def _schema_problem(kind):
             or kind.connectivity_test.count(".") != 1):
         return "the connectivity test {!r} of the kind {} is not the id " \
                "of a command".format(kind.connectivity_test, kind.name)
+    if isinstance(kind.tasks, (str, Task)) or not all(
+            isinstance(task, Task) for task in kind.tasks):
+        return "the tasks of the kind {} are not a tuple of " \
+               "mast.plugins.Task".format(kind.name)
+    seen_tasks = set()
+    for task in kind.tasks:
+        if task.role not in TASK_ROLES:
+            return "a task of the kind {} has the role {!r}, not one of " \
+                   "{}".format(kind.name, task.role, ", ".join(TASK_ROLES))
+        if not isinstance(task.command, str) or task.command.count(".") != 1:
+            return "the task {!r} of the kind {} is not the id of a " \
+                   "command".format(task.command, kind.name)
+        if (task.role, task.command) in seen_tasks:
+            return "the kind {} has the {} task {} twice".format(
+                kind.name, task.role, task.command)
+        seen_tasks.add((task.role, task.command))
+        if isinstance(task.params, (str, dict)) or not all(
+                isinstance(pair, tuple) and len(pair) == 2
+                and isinstance(pair[0], str) for pair in task.params):
+            return "the params of the task {} of the kind {} are not a " \
+                   "tuple of (name, value) pairs".format(task.command,
+                                                         kind.name)
     if not isinstance(kind.version, int) or kind.version < 1:
         return "the version of the kind {} is not a number from 1".format(
             kind.name)
@@ -1533,6 +1608,22 @@ def connectivity_test(kind):
         if known[name].connectivity_test:
             return known[name].connectivity_test
     return credential_test(kind)
+
+
+def tasks_of(kind, role):
+    """
+    _function_: `mast.plugins.tasks_of(kind, role)`
+
+    Return the `Task`s of `role` (one of `TASK_ROLES`) of the targets of
+    `kind`: those of the kind, or of the nearest kind that it extends
+    that has some; `[]` if none has.
+    """
+    known = kinds()
+    for name in lineage(kind):
+        found = [t for t in known[name].tasks if t.role == role]
+        if found:
+            return found
+    return []
 
 
 def schema_version(kind):

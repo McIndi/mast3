@@ -26,7 +26,7 @@ from mast.plugins import (
     SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
     Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor, Action,
-    View)
+    Task, View)
 
 __all__ = ["manifest", "LINUX", "GROUPS", "MONITOR"]
 
@@ -50,6 +50,11 @@ LINUX = Kind(
     # types of a target, mast.registry)
     credential_types=("password", "ssh-key"),
     credential_test="linux.check-credentials",
+    # What the wizard Add a target runs: the root helper once, then the
+    # host index and the backups
+    tasks=(Task("setup", "linux.install-helper"),
+           Task("index", "linux.collect-index"),
+           Task("backup", "linux.backup")),
     attributes=(
         Attribute("ssh_port", "port", default=22, help="The port of SSH."),
         Attribute("connect_timeout", "int", default=15,

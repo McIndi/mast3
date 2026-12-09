@@ -30,6 +30,8 @@ sees the targets whose status they may read, and only that.
 
 * `GET /targets`: the page.
 * `GET /targets/<name>`: the page of a target.
+* `GET /add-target`: the wizard Add a target (`?target=NAME` to go on
+with the setup of one).
 * `GET /api/v1/targets-overview`: the targets (without their status) as
 JSON.
 """
@@ -394,6 +396,42 @@ def commands_page():
                             flask.request.args.items(multi=True)
                             if key in ("appliance", "from")]
     return flask.redirect("/targets?" + urlencode(args), 301)
+
+
+@blueprint.get("/add-target")
+def add_target_page():
+    """
+    _function_: `mast.web.pages.targets.add_target_page()`
+
+    The wizard Add a target: it adds a target, then leads through what
+    MAST needs to fully work with it, one step at a time, and saves each
+    step when it is done (`mast.onboarding`). With `?target=NAME` it goes
+    on with the setup of a target that the user sees. It needs
+    `core.add-target`, or a target to go on with.
+
+    Exposed at: `/add-target` via GET
+    """
+    from mast import registry
+    from mast.credentials import store
+    from mast.status import monitoring
+    from mast.web.auth import principal
+    who = principal()
+    name = flask.request.args.get("target") or ""
+    if name:
+        try:
+            target = registry.get(name)
+        except registry.UnknownName:
+            target = None
+        if target is None or not _may(who, "core.list-targets") or \
+                not _visible(who, [target]):
+            flask.abort(404, description="There is no target {} that you "
+                                         "may see.".format(name))
+        name = target.name
+    elif not _may(who, "core.add-target"):
+        flask.abort(403, description="You may not add targets.")
+    return flask.render_template(
+        "add_target.html", target=name, purposes=store.PURPOSES,
+        types=store.TYPES, intervals=monitoring.INTERVALS)
 
 
 @blueprint.get("/targets/<name>")
