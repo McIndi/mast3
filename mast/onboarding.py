@@ -132,11 +132,26 @@ def _same(value, wanted):
     return value == wanted
 
 
+def _unusable(credential, names):
+    """Why the stored `credential` cannot be used on the targets or
+    fleets `names` (the check of the queue, which refuses the whole job
+    of a fleet for one member), or None."""
+    if not credential:
+        return None
+    from mast.credentials import store
+    from mast.jobs.auth import Forbidden
+    try:
+        store.check_targets(credential, names)
+    except Forbidden as exc:
+        return str(exc)
+    return None
+
+
 def _covering(command, target, fixed=None):
-    """The enabled schedules of `command` that read `target`, with the
-    parameters `fixed` (those of a task: a backup of one domain does not
-    cover the task that backs up every domain)."""
-    return [(name, cron) for name, enabled, cron, params
+    """`(name, params)` of the enabled schedules of `command` that read
+    `target`, with the parameters `fixed` (those of a task: a backup of
+    one domain does not cover the task that backs up every domain)."""
+    return [(name, params) for name, enabled, cron, params
             in _schedules_of(command)
             if enabled and _covers(params, target) and all(
                 _same(params.get(key), value)
@@ -312,6 +327,14 @@ def _monitoring(target, who, kind):
         return _step("monitoring", "Monitor its status", NOT_NEEDED,
                      "Its kind has no status to poll.", may)
     polled = _polling(target)
+    broken = [(f, _unusable(c, [target.name])) for f, c in polled]
+    broken = [(f, why) for f, why in broken if why]
+    if broken and len(broken) == len(polled):
+        return _step("monitoring", "Monitor its status", TODO,
+                     " ".join("The polling of {} fails until then: {}".format(
+                         f, why) for f, why in broken), may,
+                     job=_last_job("core.collect-status", target))
+    polled = [(f, c) for f, c in polled if f not in dict(broken)]
     if polled:
         return _step("monitoring", "Monitor its status", COVERED,
                      "Polled with the fleet {}.".format(
@@ -330,12 +353,24 @@ def _scheduled(step, title, target, who, missing):
         return _step(step, title, NOT_NEEDED, missing, True, tasks=[])
     may = _may(who, "core.add-schedule")
     found = []
+    broken = []
     for task in tasks:
         item = _task_json(task)
-        item["by"] = [name for name, _ in _covering(
-            task.command, target, task.values())]
+        item["by"] = []
+        for name, params in _covering(task.command, target,
+                                      task.values()):
+            why = _unusable(params.get("credential"), [target.name])
+            if why:
+                # Its jobs are refused, for the whole fleet
+                broken.append("The schedule {} fails until then: {}".format(
+                    name, why))
+            else:
+                item["by"].append(name)
         item["job"] = _last_job(task.command, target)
         found.append(item)
+    if broken and not all(t["by"] for t in found):
+        return _step(step, title, TODO, " ".join(broken), may, tasks=found,
+                     by=[n for t in found for n in t["by"]])
     if all(t["by"] for t in found):
         return _step(step, title, COVERED, "By the schedule {}.".format(
             ", ".join(n for t in found for n in t["by"])), may,
@@ -588,6 +623,13 @@ def schedule(name, step, principal, fleet, credential, cron=None,
         raise OnboardingError("A schedule needs a stored credential.")
     command, extra = _task_of(target, step, command)
     _, field = _target_field(command)
+    why = _unusable(credential, [fleet])
+    if why:
+        # The queue would refuse each of its jobs, for every member
+        raise OnboardingError(
+            "A schedule of the fleet {} runs on each member with {}: {} "
+            "Bind {} to the fleet (Admin → Credentials), or to each "
+            "member.".format(fleet, credential, why, credential))
     params = dict(extra)
     params.update({field: [fleet], "credential": credential})
     cron = cron or DEFAULT_CRON[step]

@@ -1049,7 +1049,12 @@ The schedules of the index and of the backups are for the whole fleet:
 they read or back up every target of the fleet, not only the new one,
 and each target added to it later. The wizard names the targets that a
 schedule covers before you make it. A backup job backs up its targets
-one after the other, and two jobs never act on one target at once.
+one after the other, and two jobs never act on one target at once. A
+schedule of a fleet logs in to each member with its stored credential,
+and MAST refuses the whole job if one member is not bound to it, or is
+not checked: bind the credential of the fleet to a new member (Choose
+its credential), or bind it to the fleet. Until then the wizard shows
+the step as left, with the reason.
 
 Each step is saved when you do it. A step that a schedule of its fleet
 already does shows by which, so a second target of a fleet takes only

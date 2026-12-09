@@ -127,6 +127,29 @@ class TestChecklist(OnboardingCase):
         self.assertEqual((states["index"], states["backup"], states["crypto"]),
                          ("covered", "covered", "covered"))
 
+    def test_a_schedule_whose_credential_is_not_bound_to_it(self):
+        """The queue refuses the job of a fleet if one member is not bound
+        to its credential: such a schedule does not cover that member,
+        and the step says why, until the credential is bound to it."""
+        from mast.status import monitoring
+        store.rebind("lab-read", ["dp1"])
+        onboarding.schedule("dp1", "index", SYSTEM, "lab", "lab-read")
+        monitoring.set_polling("lab", SYSTEM, every=5, credential="lab-read", enabled=True)
+        registry.fleet_set_members("lab", ["dp1", "dp2"])
+        steps = {s["id"]: s for s in onboarding.checklist("dp2", SYSTEM)}
+        for step in ("index", "monitoring"):
+            self.assertEqual(steps[step]["state"], "todo", step)
+            self.assertIn("not bound", steps[step]["detail"])
+        self.assertEqual(steps["index"]["by"], [])
+        # The wizard does not make another one like it
+        with self.assertRaises(onboarding.OnboardingError) as caught:
+            onboarding.schedule("dp2", "index", SYSTEM, "lab", "lab-read")
+        self.assertIn("Bind lab-read to the fleet", str(caught.exception))
+        # Bound: covered
+        store.rebind("lab-read", ["dp1", "dp2"])
+        states = _states(onboarding.checklist("dp2", SYSTEM))
+        self.assertEqual((states["index"], states["monitoring"]), ("covered", "covered"))
+
     def test_a_disabled_schedule_covers_nothing(self):
         onboarding.schedule("dp1", "index", SYSTEM, "lab", "lab-read")
         schedules.update("index-lab", enabled=False)
