@@ -474,7 +474,8 @@ section("monitoring").querySelector("[data-monitoring-form]").addEventListener("
         return;
     }
     await act(api.put("/monitoring/" + encodeURIComponent(fleet),
-                      {every: parseInt(form.elements.every.value, 10), credential: form.elements.credential.value}),
+                      {every: parseInt(form.elements.every.value, 10), credential: form.elements.credential.value,
+                       enabled: true}),
               "The fleet " + fleet + " is polled every " + form.elements.every.value + " minutes.");
 });
 

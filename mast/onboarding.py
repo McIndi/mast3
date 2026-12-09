@@ -648,6 +648,11 @@ def crypto_schedule(name, principal, credential, hour=2):
                              if n != target.name]
         if not params["exclude"]:
             del params["exclude"]
+        # One that names its targets reads only those: name it too
+        for field in ("targets", "appliances"):
+            names = list(params.get(field) or [])
+            if names and not _covers({field: names}, target):
+                params[field] = names + [target.name]
         return schedules.update(title, principal=principal, params=params,
                                 enabled=True)
     others = set()

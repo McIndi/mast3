@@ -283,6 +283,17 @@ class TestSchedules(OnboardingCase):
         self.assertTrue(info.enabled)
         self.assertNotIn("dp1", info.params.get("exclude") or [])
 
+    def test_a_crypto_schedule_that_names_its_targets(self):
+        store.rebind("lab-read", ["lab", "dp2"])
+        schedules.add("crypto-inventory-lab-read", "core.crypto-inventory",
+                      {"credential": "lab-read", "targets": ["dp1"]}, "0 2 * * *")
+        info = onboarding.crypto_schedule("dp2", SYSTEM, "lab-read")
+        self.assertEqual(info.params["targets"], ["dp1", "dp2"])
+        self.assertEqual(_states(onboarding.checklist("dp2", SYSTEM))["crypto"], "covered")
+        # Again: left as it is
+        info = onboarding.crypto_schedule("dp2", SYSTEM, "lab-read")
+        self.assertEqual(info.params["targets"], ["dp1", "dp2"])
+
     def test_the_crypto_inventory_of_an_endpoint(self):
         """An endpoint target takes no credential: the endpoint schedule of
         the Crypto page reads it."""
