@@ -158,10 +158,19 @@ def _covering(command, target, fixed=None):
                 for key, value in (fixed or {}).items())]
 
 
-def _last_job(command, target, credential=None):
+def _naive(moment):
+    """A datetime in UTC without its zone, to compare those of the
+    database (some without a zone) with each other."""
+    from datetime import timezone
+    if moment is not None and moment.tzinfo is not None:
+        moment = moment.astimezone(timezone.utc).replace(tzinfo=None)
+    return moment
+
+
+def _last_job(command, target, credential=None, since=None):
     """The newest job of `command` that ran on `target`, with
-    `credential` if given: `{id, status, at}`, or None. Which targets a
-    job ran on is what the queue recorded when it resolved its fleets
+    `credential` if given, made since `since` if given: `{id, status,
+    at}`, or None. Which targets a job ran on is what the queue recorded when it resolved its fleets
     (`JobTarget`), by the id of the target: a target that joined a
     fleet later, or a new one of the same name, was not in it."""
     from sqlalchemy import select
@@ -176,6 +185,9 @@ def _last_job(command, target, credential=None):
         for job in rows:
             params = job.params or {}
             if credential and params.get("credential") != credential:
+                continue
+            if since is not None and _naive(job.created_at) < _naive(since):
+                # Before the credential of that name was made
                 continue
             at = job.finished_at or job.created_at
             return {"id": job.id, "status": job.status,
@@ -254,10 +266,15 @@ def _credential_steps(target, who, kind):
                      "Its kind has no credential test.", True)
     else:
         last = None
-        for name in names:
-            job = _last_job(test_command, target, name)
+        for found_one in found:
+            if found_one.last_tested_at is None:
+                # Never tested, or its secret was replaced since (that
+                # clears the test): the old jobs do not count
+                continue
+            job = _last_job(test_command, target, found_one.name,
+                            since=found_one.created_at)
             if job and (last is None or job["at"] > last[1]["at"]):
-                last = (name, job)
+                last = (found_one.name, job)
         may_test = _may(who, "core.test-credential")
         if last is None:
             test = _step("test", "Test the login", TODO,
@@ -411,7 +428,9 @@ def _crypto_reads(name, params, target, command=None):
     if command == crypto_page.ENDPOINT_COMMAND:
         # Without targets: every endpoint target, and only those
         return target.kind == "endpoint"
-    if target.name in (params.get("exclude") or []):
+    # As the inventory reads it: without case
+    if target.name.strip().lower() in {
+            n.strip().lower() for n in params.get("exclude") or []}:
         return False
     credential = params.get("credential")
     if not credential:
@@ -686,8 +705,9 @@ def crypto_schedule(name, principal, credential, hour=2):
         existing = None
     if existing is not None:
         params = dict(existing.params or {})
-        params["exclude"] = [n for n in params.get("exclude") or []
-                             if n != target.name]
+        params["exclude"] = [
+            n for n in params.get("exclude") or []
+            if n.strip().lower() != target.name.strip().lower()]
         if not params["exclude"]:
             del params["exclude"]
         # One that names its targets reads only those: name it too

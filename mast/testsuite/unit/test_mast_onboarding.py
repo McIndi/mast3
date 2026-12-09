@@ -150,6 +150,33 @@ class TestChecklist(OnboardingCase):
         states = _states(onboarding.checklist("dp2", SYSTEM))
         self.assertEqual((states["index"], states["monitoring"]), ("covered", "covered"))
 
+    def test_a_login_test_counts_for_the_secret_that_it_tested(self):
+        from mast.jobs import db, queue
+        from mast.jobs.models import Job
+        job = queue.submit("conformance.check-credentials", {"appliances": ["dp1"], "credential": "lab-read"})
+        with db.session() as session:
+            session.get(Job, job).status = "succeeded"
+        store.record_test("lab-read", True, appliance="dp1", job_id=job)
+        self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["test"], "done")
+        # A new secret clears the test
+        store.replace_secret("lab-read", password=DEVICE_PASSWORD)
+        self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["test"], "todo")
+        # A new credential of the same name is not the one tested
+        store.record_test("lab-read", True, appliance="dp1")
+        store.delete_credential("lab-read")
+        store.create("lab-read", "reader", password=DEVICE_PASSWORD, bindings=["lab"])
+        store.record_test("lab-read", True, appliance="dp1")
+        self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["test"], "todo")
+
+    def test_an_exclusion_is_read_without_case(self):
+        store.rebind("lab-read", ["lab", "dp2"])
+        schedules.add("crypto-inventory-lab-read", "core.crypto-inventory",
+                      {"credential": "lab-read", "exclude": ["DP1 "]}, "0 2 * * *")
+        self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["crypto"], "todo")
+        info = onboarding.crypto_schedule("dp1", SYSTEM, "lab-read")
+        self.assertEqual(info.params.get("exclude") or [], [])
+        self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["crypto"], "covered")
+
     def test_a_disabled_schedule_covers_nothing(self):
         onboarding.schedule("dp1", "index", SYSTEM, "lab", "lab-read")
         schedules.update("index-lab", enabled=False)
