@@ -164,7 +164,16 @@ async function follow(jobId, box) {
 function fillCredentialChoices() {
     const usable = credentials.filter((c) => c.usable);
     const preferred = (step("credential") || {credentials: []}).credentials || [];
+    // A kind that takes no credential (an endpoint) is read without one
+    const none = (step("credential") || {}).state === "not-needed";
     for (const select of root.querySelectorAll("[data-credential-choice]")) {
+        select.parentElement.hidden = none;
+        if (none) {
+            select.replaceChildren(el("option", {value: ""}, "none"));
+            const submit = select.form && select.form.querySelector("[type=submit]");
+            if (submit) submit.disabled = false;
+            continue;
+        }
         const was = select.value;
         select.replaceChildren(...usable.map((c) => el("option", {value: c.name},
             c.name + " (" + c.username + ", " + c.purpose + ")")));
@@ -581,7 +590,7 @@ section("review").querySelector("[data-run-form]").addEventListener("submit", as
         box.append(jobBox);
         runs.append(box);
         try {
-            const started = await api.post(path("/setup/run"), {step: what, credential: credential});
+            const started = await api.post(path("/setup/run"), credential ? {step: what, credential: credential} : {step: what});
             follow(started.job_id, jobBox).then(refresh);
         } catch (error) {
             jobBox.replaceChildren(el("div", {className: "small text-danger"}, error.message));

@@ -154,20 +154,29 @@ def _last_job(command, target, credential=None):
     return None
 
 
-def _credentials(target):
-    """The stored credentials that can be used on `target`."""
+def _credentials(target, who):
+    """`(seen, hidden)`: the stored credentials that can be used on
+    `target` that `who` may see (all for who may list the store, else
+    those that `who` may use on it, as `GET /api/v1/credentials`), and
+    the number of the others."""
     from mast.credentials import store
     try:
-        return store.list_credentials([target.name])
+        found = store.list_credentials([target.name])
     except store.CredentialError:
-        return []
+        return [], 0
+    if _may(who, "core.list-credentials"):
+        return found, 0
+    seen = [c for c in found if jobs_auth.may(
+        who, "use-credential", resource=c.name, targets=[target.name])]
+    return seen, len(found) - len(seen)
 
 
 def _polling(target):
     """The polled fleets of `target`: `[(fleet, credential)]`."""
     from mast.status import monitoring
+    # A paused or removed schedule polls nothing, whatever the setting
     return [(s.fleet, s.credential) for s in monitoring.list_settings()
-            if s.fleet in target.fleets and s.enabled]
+            if s.fleet in target.fleets and s.enabled and not s.paused]
 
 
 def _identity(target, who):
@@ -194,7 +203,7 @@ def _identity(target, who):
 
 
 def _credential_steps(target, who, kind):
-    found = _credentials(target)
+    found, hidden = _credentials(target, who)
     may_store = _may(who, "core.add-credential") or \
         _may(who, "core.update-credential")
     if not plugins.credential_types(kind):
@@ -202,9 +211,12 @@ def _credential_steps(target, who, kind):
                       "MAST reads it without logging in.", may_store),
                 _step("test", "Test the login", NOT_NEEDED, "", True)]
     names = [c.name for c in found]
+    bound = names + (["{} that you may not use".format(hidden)]
+                     if hidden else [])
     credential = _step(
-        "credential", "Choose its credential", DONE if found else TODO,
-        "Bound: {}.".format(", ".join(names)) if found else
+        "credential", "Choose its credential",
+        DONE if found or hidden else TODO,
+        "Bound: {}.".format(", ".join(bound)) if bound else
         "Bind a stored credential to it, or store a new one.", may_store,
         credentials=names)
     test_command = plugins.credential_test(kind)
@@ -262,12 +274,18 @@ def _setup(target, who, kind):
                  "not.".format(" and ".join(left)), may, tasks=found)
 
 
-def _fleet(target, who):
+def _fleet(target, who, kind):
     may = _may(who, "core.update-fleet") or _may(who, "core.add-fleet")
     if target.fleets:
         return _step("fleet", "Put it in a fleet", DONE,
                      "In {}.".format(", ".join(target.fleets)), may,
                      fleets=list(target.fleets))
+    if not plugins.monitor_of(kind) and not any(
+            plugins.tasks_of(kind, role) for role in SCHEDULED):
+        # Nothing of the wizard is set on its fleet
+        return _step("fleet", "Put it in a fleet", OPTIONAL,
+                     "A fleet groups targets for commands and "
+                     "permissions.", may, fleets=[])
     return _step("fleet", "Put it in a fleet", TODO,
                  "Monitoring and the schedules of the wizard are set on a "
                  "fleet, so that a target added to it later is covered "
@@ -399,7 +417,7 @@ def checklist(name, principal):
     kind = target.kind
     steps = [_identity(target, principal)]
     steps += _credential_steps(target, principal, kind)
-    steps += [_setup(target, principal, kind), _fleet(target, principal),
+    steps += [_setup(target, principal, kind), _fleet(target, principal, kind),
               _monitoring(target, principal, kind),
               _scheduled("index", "Collect its index", target, principal,
                          "Its kind has no index."),
@@ -434,6 +452,9 @@ def _task_of(target, step, command=None):
         return tasks[0].command, tasks[0].values()
     if step == "status" and plugins.monitor_of(kind):
         return "core.collect-status", {}
+    if step == "crypto" and kind == "endpoint":
+        from mast.crypto import page as crypto_page
+        return crypto_page.ENDPOINT_COMMAND, {}
     if step == "crypto" and plugins.collector_of(kind):
         return "core.crypto-inventory", {}
     if step not in RUNNABLE:
@@ -473,11 +494,12 @@ def run(name, step, principal, credential=None, credentials=None,
         values["credentials"] = [credentials]
     elif credential:
         values["credential"] = credential
-    else:
+    elif "credential" in found.model.model_fields or \
+            "credentials" in found.model.model_fields:
         raise OnboardingError("Give a stored credential, or a login.")
     if "user" in found.model.model_fields:
         # Else the user of the stored credential bound to it, if one is
-        user = user or _bound_user(target.name)
+        user = user or _bound_user(target, principal)
         if user:
             values["user"] = user
     try:
@@ -490,11 +512,10 @@ def run(name, step, principal, credential=None, credentials=None,
     return jobs_client.start(command, params, principal=principal)
 
 
-def _bound_user(name):
-    """The user name of the first stored credential bound to the target
-    `name`, or None."""
-    from mast.credentials import store
-    for found in store.list_credentials(appliances=[name]):
+def _bound_user(target, who):
+    """The user name of the first stored credential bound to `target`
+    that `who` may see, or None."""
+    for found in _credentials(target, who)[0]:
         if found.username:
             return found.username
     return None
@@ -578,7 +599,8 @@ def crypto_schedule(name, principal, credential, hour=2):
 
     Make the Crypto page read the target `name` each day: the schedule
     `crypto-inventory-CREDENTIAL` of its stored `credential` (which must
-    be bound to it). One that exists is enabled, and stops leaving the
+    be bound to it); for an endpoint target, which takes no credential,
+    the schedule `crypto-endpoint-inventory`. One that exists is enabled, and stops leaving the
     target out; a new one reads the targets that the credential is bound
     to, but not those that another schedule of the page reads. Return
     its `ScheduleInfo`.
@@ -588,6 +610,8 @@ def crypto_schedule(name, principal, credential, hour=2):
     from mast.credentials import store
     from mast.jobs import schedules
     target = registry.get(name)
+    if target.kind == "endpoint":
+        return _endpoint_schedule(target, principal, hour)
     if not credential:
         raise OnboardingError("The crypto inventory needs a stored "
                               "credential.")
@@ -619,6 +643,30 @@ def crypto_schedule(name, principal, credential, hour=2):
         params["exclude"] = exclude
     return crypto_page._set_schedule(
         title, params, "0 {} * * *".format(int(hour)), principal)
+
+
+def _endpoint_schedule(target, principal, hour):
+    """The schedule `crypto-endpoint-inventory` of the Crypto page, which
+    reads endpoint targets without a credential: made for `target`, or
+    made to read it too. One that reads every endpoint target is only
+    enabled."""
+    from mast.crypto import page as crypto_page
+    from mast.jobs import schedules
+    title = crypto_page.ENDPOINT_SCHEDULE
+    try:
+        existing = schedules.get(title, principal=principal)
+    except schedules.UnknownSchedule:
+        existing = None
+    if existing is not None:
+        params = dict(existing.params or {})
+        names = list(params.get("targets") or [])
+        if names and target.name not in names:
+            params["targets"] = names + [target.name]
+        return schedules.update(title, principal=principal, params=params,
+                                enabled=True)
+    return crypto_page._set_schedule(
+        title, {"targets": [target.name]}, "0 {} * * *".format(int(hour)),
+        principal, crypto_page.ENDPOINT_COMMAND)
 
 
 def add_endpoints(name, ports, principal):

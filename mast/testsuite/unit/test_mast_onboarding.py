@@ -146,6 +146,31 @@ class TestChecklist(OnboardingCase):
         self.assertFalse(steps["index"]["may"])
 
 
+    def test_a_paused_polling_covers_nothing(self):
+        from mast.status import monitoring
+        monitoring.set_polling("lab", SYSTEM, every=5, credential="lab-read", enabled=True)
+        self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["monitoring"], "covered")
+        schedules.update(monitoring.schedule_name("lab"), enabled=False)
+        self.assertEqual(_states(onboarding.checklist("dp1", SYSTEM))["monitoring"], "todo")
+
+    def test_credentials_that_a_user_may_not_see(self):
+        """Who may not list the store sees only the names of the
+        credentials that they may use; the others are counted."""
+        from mast.jobs.auth import Principal
+        store.create("lab-ops", "operator", password=DEVICE_PASSWORD, bindings=["lab"])
+        users.add("bob", PASSWORD, [], temporary=False)
+        permissions.add_set("bob", [{"path": "mast/credentials/lab-ops", "allow": ["x"],
+                                     "scope": {"all": True}}])
+        permissions.add_group("bob", sets=["bob"])
+        permissions.add_member("bob", "bob")
+        steps = {s["id"]: s for s in onboarding.checklist("dp1", Principal("bob"))}
+        self.assertEqual(steps["credential"]["state"], "done")
+        self.assertEqual(steps["credential"]["credentials"], ["lab-ops"])
+        self.assertNotIn("lab-read", steps["credential"]["detail"])
+        self.assertIn("1 that you may not use", steps["credential"]["detail"])
+        self.assertEqual(onboarding._bound_user(registry.get("dp1"), Principal("bob")), "operator")
+
+
 class TestSchedules(OnboardingCase):
 
     def test_the_index_of_a_fleet(self):
@@ -218,6 +243,25 @@ class TestSchedules(OnboardingCase):
         self.assertTrue(info.enabled)
         self.assertNotIn("dp1", info.params.get("exclude") or [])
 
+    def test_the_crypto_inventory_of_an_endpoint(self):
+        """An endpoint target takes no credential: the endpoint schedule of
+        the Crypto page reads it."""
+        from mast.crypto import page as crypto_page
+        onboarding.add_endpoints("dp1", [443, 8443], SYSTEM)
+        info = onboarding.crypto_schedule("dp1-tls-443", SYSTEM, None, hour=4)
+        self.assertEqual((info.name, info.command, info.cron),
+                         (crypto_page.ENDPOINT_SCHEDULE, crypto_page.ENDPOINT_COMMAND, "0 4 * * *"))
+        self.assertEqual(info.params["targets"], ["dp1-tls-443"])
+        info = onboarding.crypto_schedule("dp1-tls-8443", SYSTEM, None)
+        self.assertEqual(info.params["targets"], ["dp1-tls-443", "dp1-tls-8443"])
+        states = _states(onboarding.checklist("dp1-tls-8443", SYSTEM))
+        self.assertEqual((states["credential"], states["crypto"], states["fleet"]),
+                         ("not-needed", "covered", "optional"))
+        # One that reads every endpoint stays so
+        schedules.update(info.name, params={}, enabled=False)
+        info = onboarding.crypto_schedule("dp1-tls-443", SYSTEM, None)
+        self.assertEqual((info.params.get("targets"), info.enabled), ([], True))
+
     def test_the_crypto_inventory_needs_a_bound_credential(self):
         with self.assertRaises(onboarding.OnboardingError) as caught:
             onboarding.crypto_schedule("dp2", SYSTEM, "lab-read")
@@ -258,6 +302,13 @@ class TestRun(OnboardingCase):
                 names = getattr(params, "appliances", None) or getattr(params, "targets", None)
                 self.assertEqual(list(names), ["dp1"])
                 self.assertEqual(params.credential, "lab-read")
+
+    def test_an_endpoint_is_read_without_a_credential(self):
+        from mast.crypto import page as crypto_page
+        onboarding.add_endpoints("dp1", [443], SYSTEM)
+        onboarding.run("dp1-tls-443", "crypto", SYSTEM)
+        self.assertEqual(self.start.call_args[0][0], crypto_page.ENDPOINT_COMMAND)
+        self.assertEqual(list(self.params().targets), ["dp1-tls-443"])
 
     def test_a_login_that_is_not_stored(self):
         onboarding.run("dp1", "setup", SYSTEM, credentials="root:" + DEVICE_PASSWORD)
