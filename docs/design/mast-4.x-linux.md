@@ -297,7 +297,10 @@ with a problem that says why.
   starts a revert that runs after `confirm_seconds` (an attribute,
   default 60) unless MAST connects again and confirms it with the token
   that the change returned. A revert is reported as the job's failure,
-  with the state that was restored.
+  with the state that was restored. systemd runs the wait as a unit of
+  its own, so that the end of the SSH session does not stop it. A reboot
+  does, so a unit (or a script of OpenRC) undoes at boot what was not
+  confirmed before it, once the network stack has set up the interfaces.
 
 ## Steps
 
