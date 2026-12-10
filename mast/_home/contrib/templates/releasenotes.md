@@ -312,6 +312,13 @@ after yours.
 * `mast jobs upgrade-db` brings the tables of core to revision `0017`, and
 adds the tables of the host index and of the appliance index. Going back
 from `0014` disables the users of single sign-on.
+* **linux-reader no longer takes the file reads from other groups.** It
+denied `get-file`, `get-directory`, `fetch-logs`, `backup` and
+`get-diag-info`, and a denial wins over every allow: a user of
+linux-reader who was also in linux-files or linux-operator could not run
+them, and a schedule of theirs that backs up hosts failed. linux-reader
+now allows its read commands by name and leaves those out. An upgrade
+brings the set up to date, unless an admin changed it.
 * **Restore a backup from the page of its target.** The new Backups tab
 of a target lists the backups that MAST took of it, with Download and
 Restore; Restore opens the restore command with the backup chosen on the

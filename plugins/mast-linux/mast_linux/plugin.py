@@ -119,6 +119,20 @@ def _all(path, allow):
 FILE_READS = ("get-file", "get-directory", "fetch-logs", "backup",
               "get-diag-info")
 
+# The other reads: what linux-reader may run. Each is allowed by name, so
+# that the file reads are only left out of linux-reader, not denied: a
+# deny would take them from a user of linux-reader who is also in
+# linux-files or linux-operator (a test checks that the two lists are
+# every command of the plugin that reads)
+READ_COMMANDS = ("check-connectivity", "check-credentials", "check-index",
+                 "collect-crypto", "collect-index", "compare-hosts",
+                 "find-group", "find-package", "find-port", "find-service",
+                 "find-user", "get-firewall", "get-interfaces", "get-network",
+                 "get-status", "index-changes", "list-authorized-keys",
+                 "list-files", "list-groups", "list-hosts-entries",
+                 "list-packages", "list-services", "list-updates",
+                 "list-users", "tcp-connection-test")
+
 FILE_CHANGES = ("set-file", "copy-file", "del-file", "create-dir", "restore",
                 "predeploy", "deploy", "postdeploy")
 ACCOUNT_CHANGES = ("add-user", "del-user", "lock-user", "unlock-user",
@@ -139,9 +153,8 @@ GROUPS = (
           "Run the Linux commands that only read, on every host, but those "
           "that show the content of files (get-file, get-directory, "
           "fetch-logs, backup, get-diag-info).",
-          (_all("*", "rx"),) + tuple(
-              {"path": "mast/linux/" + name, "deny": ["x"], "scope": None}
-              for name in FILE_READS) + SEE_ALL),
+          (_all("*", "r"),) + tuple(_all(name, "x")
+                                    for name in READ_COMMANDS) + SEE_ALL),
     Group("linux-files",
           "Read and change the files of every host (but those of the deny "
           "list), back them up and restore them, and deploy.",

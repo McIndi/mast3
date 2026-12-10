@@ -596,6 +596,30 @@ class TestStoredKeyJobs(LinuxCase):
         self.assertTrue(all(d.allowed for d in decision))
         self.assertTrue(Principal("olga"))
 
+    def test_the_reader_leaves_out_the_file_reads_without_denying_them(self):
+        from mast.jobs import registry as commands
+        from mast_linux.plugin import FILE_READS, READ_COMMANDS
+        reads = {c.name for c in commands.commands("linux")
+                 if c.effect == "read"}
+        self.assertEqual(set(READ_COMMANDS) | set(FILE_READS), reads)
+        self.assertFalse(set(READ_COMMANDS) & set(FILE_READS))
+        permissions.add_member("linux-reader", "olga")
+        for command, allowed in (("linux.get-status", True),
+                                 ("linux.get-file", False),
+                                 ("linux.backup", False)):
+            with self.subTest(command=command):
+                self.assertEqual(all(d.allowed for d in
+                                     permissions.check_command(
+                                         "olga", command, ["web1"])),
+                                 allowed)
+        # Also in a group that may back up: linux-reader takes nothing
+        permissions.add_member("linux-files", "olga")
+        for command in ("linux.backup", "linux.get-file"):
+            with self.subTest(command=command, also="linux-files"):
+                self.assertTrue(all(d.allowed for d in
+                                    permissions.check_command(
+                                        "olga", command, ["web1"])))
+
 
 class TestTerminal(LinuxCase):
     """The shell of a Linux host on the Terminal page (mast_linux.terminal)."""
