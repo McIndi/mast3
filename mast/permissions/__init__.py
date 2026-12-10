@@ -688,9 +688,18 @@ def add_group(name, description="", sets=()):
             session.add(GroupPermissionSet(
                 group_id=record.id, set_id=_set(session, set_name).id))
         session.flush()
+        _kept_by_admin(session, name)
         audit.record("core.group.add", "group:" + name, session=session,
                      sets=list(sets), description=description or "")
         return _group_view(session, record)
+
+
+def _kept_by_admin(session, name):
+    # An admin made the group of a plugin, or changed its description:
+    # its description no longer follows the plugin
+    row = session.get(PluginGroup, name)
+    if row is not None:
+        row.kept_by_admin = True
 
 
 def update_group(name, description=None):
@@ -704,6 +713,7 @@ def update_group(name, description=None):
         record = _group(session, name)
         if description is not None:
             record.description = description
+            _kept_by_admin(session, name)
         audit.record("core.group.update", "group:" + name, session=session,
                      description=description)
         session.flush()
@@ -963,14 +973,20 @@ def _sync_group_text(session, row, provider, group):
     # oldest events first) and no admin changed its description in it.
     found = session.scalars(select(UserGroup).where(
         UserGroup.name == row.name)).first()
-    if found is None or row.description == group.description:
+    if found is None or row.kept_by_admin or \
+            row.description == group.description:
         return
     if row.description is not None:
         follows = found.description == row.description
     else:
         follows = _untouched_in_audit(session, row.name)
     row.description = group.description
-    if not follows or found.description == group.description:
+    if not follows:
+        # Decided once: a later text of the plugin that happens to be
+        # the admin's does not make the group the plugin's again
+        row.kept_by_admin = True
+        return
+    if found.description == group.description:
         return
     found.description = group.description
     audit.record("core.group.update", "group:" + row.name, session=session,

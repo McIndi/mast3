@@ -397,7 +397,9 @@ class TestPluginGroups(PermissionsCase):
         # group is not known, and the set has the newer text already
         from mast.permissions.models import PluginGroup
         with db.session() as session:
-            session.get(PluginGroup, "acme-users").description = None
+            row = session.get(PluginGroup, "acme-users")
+            row.description = None
+            row.kept_by_admin = False
 
     def test_a_stale_group_of_an_older_home(self):
         self.acme("Look")
@@ -426,6 +428,24 @@ class TestPluginGroups(PermissionsCase):
         self.assertEqual(self.acme("Look at the widgets"), "Our lookers")
         # From now on the plugin's text is known: still the admin's
         self.assertEqual(self.acme("Look at everything"), "Our lookers")
+
+    def test_an_admins_text_that_a_plugin_happens_to_use(self):
+        self.acme("Look")
+        permissions.update_group("acme-users", "Look at the widgets")
+        self.assertEqual(self.acme("Look at the widgets"),
+                         "Look at the widgets")
+        self.assertEqual(self.acme("Look at everything"),
+                         "Look at the widgets")
+
+    def test_a_stale_admins_text_that_a_plugin_happens_to_use(self):
+        self.acme("Look")
+        permissions.update_group("acme-users", "Look at the widgets")
+        self.stale()
+        permissions._synced.clear()
+        self.assertEqual(self.acme("Look at the widgets"),
+                         "Look at the widgets")
+        self.assertEqual(self.acme("Look at everything"),
+                         "Look at the widgets")
 
     def test_a_stale_group_whose_history_was_pruned(self):
         # The audit trail no longer has the event that made the group:

@@ -25,7 +25,7 @@ A change to these tables needs a migration in
 """
 from datetime import datetime
 
-from sqlalchemy import JSON, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from mast.jobs.models import Base, UTCDateTime
@@ -85,3 +85,7 @@ class PluginGroup(Base):
     # The description that the plugin last gave the group; None before
     # revision 0016, and for a group that an admin had made already
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # An admin made or changed the group's description: it no longer
+    # follows the plugin
+    kept_by_admin: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false())
