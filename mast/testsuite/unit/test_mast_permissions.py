@@ -15,7 +15,9 @@ import json
 import os
 import unittest
 
-from mast import permissions, registry
+from sqlalchemy import select
+
+from mast import audit, permissions, registry
 from mast.auth import users
 from mast.jobs import db
 from mast.permissions import InvalidRule, check_path, path_matches
@@ -345,6 +347,85 @@ class TestPluginGroups(PermissionsCase):
         found = permissions.get_set("acme-users")
         self.assertEqual((found.description, found.rules[0].path),
                          ("Look and reboot", "mast/acme/*"))
+
+    def acme(self, description):
+        # Install, or update, a plugin acme with the group acme-users
+        import sys
+        from mast import plugins
+        from mast.plugins import Group
+        from mast.testsuite.unit.test_mast_commands import (
+            PluginsCase, fake_plugin)
+        if not hasattr(self, "_acme"):
+            self._acme = fake_plugin("acme", ("look", "reboot"))
+            first, name = self._acme
+            sys.modules[name].manifest = permissions_manifest(
+                sys.modules[name].manifest, Group(
+                    "acme-users", description,
+                    ({"path": "mast/acme/look", "allow": ["x"]},)))
+            PluginsCase.use(self, first)
+        else:
+            name = self._acme[1]
+            sys.modules[name].manifest = permissions_manifest(
+                sys.modules[name].manifest, Group(
+                    "acme-users", description,
+                    ({"path": "mast/acme/look", "allow": ["x"]},)))
+            plugins.reset()
+        return permissions.get_group("acme-users").description
+
+    def test_the_group_follows_a_newer_version(self):
+        self.assertEqual(self.acme("Look"), "Look")
+        self.assertEqual(self.acme("Look at the widgets"),
+                         "Look at the widgets")
+        self.assertEqual(permissions.get_set("acme-users").description,
+                         "Look at the widgets")
+        events = [e for e in audit.find(action="core.group.update")
+                  if e.object == "group:acme-users"]
+        self.assertEqual(events[0].detail.get("description"),
+                         "Look at the widgets")
+
+    def test_what_an_admin_writes_on_a_group_stays(self):
+        self.acme("Look")
+        permissions.update_group("acme-users", "Our lookers")
+        self.assertEqual(self.acme("Look at the widgets"), "Our lookers")
+        # The set still follows the plugin
+        self.assertEqual(permissions.get_set("acme-users").description,
+                         "Look at the widgets")
+        self.assertEqual(self.acme("Look at everything"), "Our lookers")
+
+    def stale(self):
+        # A home older than revision 0016: the plugin's text on the
+        # group is not known, and the set has the newer text already
+        from mast.permissions.models import PluginGroup
+        with db.session() as session:
+            session.get(PluginGroup, "acme-users").description = None
+
+    def test_a_stale_group_of_an_older_home(self):
+        self.acme("Look")
+        self.stale()
+        # A new process (the cache of the sync is per process)
+        permissions._synced.clear()
+        self.assertEqual(self.acme("Look at the widgets"),
+                         "Look at the widgets")
+        # Its set had the newer text before the group: still brought up
+        self.acme("Look")
+        self.stale()
+        with db.session() as session:
+            from mast.permissions.models import PermissionSet
+            session.scalars(select(PermissionSet).where(
+                PermissionSet.name == "acme-users")).one().description = \
+                "Look at the widgets"
+        permissions._synced.clear()
+        self.assertEqual(self.acme("Look at the widgets"),
+                         "Look at the widgets")
+
+    def test_a_stale_group_that_an_admin_changed(self):
+        self.acme("Look")
+        permissions.update_group("acme-users", "Our lookers")
+        self.stale()
+        permissions._synced.clear()
+        self.assertEqual(self.acme("Look at the widgets"), "Our lookers")
+        # From now on the plugin's text is known: still the admin's
+        self.assertEqual(self.acme("Look at everything"), "Our lookers")
 
     keep_conformance = True
 

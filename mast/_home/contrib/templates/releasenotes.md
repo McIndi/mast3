@@ -309,9 +309,17 @@ after yours.
 
 ### 4.0.0-rc4
 
-* `mast jobs upgrade-db` brings the tables of core to revision `0015`, and
+* `mast jobs upgrade-db` brings the tables of core to revision `0016`, and
 adds the tables of the host index and of the appliance index. Going back
 from `0014` disables the users of single sign-on.
+* **Group descriptions follow their plugin.** A newer version of a plugin
+brought the description of its permission set up to date, but not the
+description of its group, so `linux-operator` and `linux-reader` showed
+the text of an older version. Now the group's description follows too,
+unless an admin changed it (`mast groups update`). Revision `0016` keeps
+the text that the plugin last gave each group. A home made before it
+takes the newer text once, unless its audit trail shows that an admin
+changed the group's description.
 * **Who sees what.** A target shows only for a rule on
 `mast/core/list-targets` that covers it, and a fleet only for one on
 `mast/core/list-fleets`. The upgrade gives the rules without a scope the

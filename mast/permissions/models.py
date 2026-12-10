@@ -82,3 +82,6 @@ class PluginGroup(Base):
     name: Mapped[str] = mapped_column(String(64), primary_key=True)
     provider: Mapped[str] = mapped_column(String(64))
     made_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    # The description that the plugin last gave the group; None before
+    # revision 0016, and for a group that an admin had made already
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
