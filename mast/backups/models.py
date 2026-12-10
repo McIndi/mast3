@@ -9,7 +9,7 @@
 """The table of the backups that MAST keeps (`mast.backups`)."""
 from datetime import datetime
 
-from sqlalchemy import JSON, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from mast.jobs.models import Base, UTCDateTime
@@ -31,7 +31,7 @@ class BackupRecord(Base):
     job_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # The file: relative to MAST_HOME when it is in it
     path: Mapped[str] = mapped_column(Text)
-    size: Mapped[int] = mapped_column(Integer)
+    size: Mapped[int] = mapped_column(BigInteger)
     taken_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
     # What it holds, for people (`domains default, mydomain`)
     label: Mapped[str] = mapped_column(Text)

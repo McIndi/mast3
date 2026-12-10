@@ -31,7 +31,7 @@ def upgrade():
         sa.Column("command", sa.String(length=200), nullable=False),
         sa.Column("job_id", sa.String(length=64), nullable=True),
         sa.Column("path", sa.Text(), nullable=False),
-        sa.Column("size", sa.Integer(), nullable=False),
+        sa.Column("size", sa.BigInteger(), nullable=False),
         sa.Column("taken_at", UTCDateTime(), nullable=False),
         sa.Column("label", sa.Text(), nullable=False),
         sa.Column("values", sa.JSON(), nullable=False))

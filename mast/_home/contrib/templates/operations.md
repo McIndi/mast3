@@ -1089,9 +1089,11 @@ too.
 A backup can hold secrets, so you see one only if you may run the
 command that took it on that target; Restore shows only if you may run
 the restore command there as well (the Permissions tab shows who may).
-A backup of a job of Run is deleted with the job (`[retention]` of
-`jobs.conf`); one of a schedule or of the command line stays in
-`var/backups` until you delete it, and then leaves the list. Backups
+MAST deletes no backup: one of a job of Run (in
+`var/backups/jobs/JOB`) stays when `[retention]` of `jobs.conf` deletes
+the job, and one of a schedule or of the command line stays in
+`var/backups`. Delete those that you no longer need, as they hold
+secrets; a deleted file leaves the list. Backups
 taken before MAST kept this list are not in it: restore them with the
 command and `--file-in PATH`.
 
