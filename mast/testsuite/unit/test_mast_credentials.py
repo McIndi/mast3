@@ -273,6 +273,10 @@ class TestStore(CredentialsCase):
         rebound = store.rebind("ro", ["dp3", "lab"], principal=ADMIN)
         self.assertEqual([(b.kind, b.name) for b in rebound.bindings],
                          [("target", "dp3"), ("fleet", "lab")])
+        # Each binding says its kind of target, for the wizard to offer
+        # the credentials used on targets of the same kind
+        self.assertEqual({b.target_kind for b in rebound.bindings},
+                         {"device"})
         self.assertTrue(store.bound_to("ro", "dp3"))
         self.assertTrue(store.bound_to("ro", "dp2"))
         store.rebind("ro", [], principal=ADMIN)

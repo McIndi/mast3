@@ -97,12 +97,14 @@ class Binding(BaseModel):
     _class_: `mast.credentials.store.Binding`
 
     A target (`kind="target"`) or a fleet (`kind="fleet"`) that a
-    credential is bound to.
+    credential is bound to, and its kind of target (`target_kind`, such
+    as `linux`).
     """
     model_config = ConfigDict(frozen=True)
 
     kind: str
     name: str
+    target_kind: str = ""
 
 
 class Credential(BaseModel):
@@ -335,11 +337,13 @@ def _bindings(session, record):
         if binding.target_id is not None:
             target = session.get(ApplianceRecord, binding.target_id)
             if target is not None:
-                found.append(Binding(kind="target", name=target.name))
+                found.append(Binding(kind="target", name=target.name,
+                                     target_kind=target.kind))
         elif binding.fleet_id is not None:
             target = session.get(EnvironmentRecord, binding.fleet_id)
             if target is not None:
-                found.append(Binding(kind="fleet", name=target.name))
+                found.append(Binding(kind="fleet", name=target.name,
+                                     target_kind=target.kind))
     return found
 
 
