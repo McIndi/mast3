@@ -122,7 +122,10 @@ def scrub(values):
 
 # What looks like a secret in any text that a target sent or was sent
 # (scrub_text): (pattern, replacement)
-_SECRET_WORDS = r"(?:password|passwd|passphrase|secret|privatekey|private-key)"
+_SECRET_WORDS = (r"(?:password|passwd|passphrase|secret|private[-_]?key|"
+                 r"api[-_]?key|access[-_]?key|auth[-_]?token|"
+                 r"access[-_]?token|refresh[-_]?token|session[-_]?token|"
+                 r"credentials?[-_]?value)")
 _TEXT_SECRETS = (
     # A private key in PEM
     (re.compile(r"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----.*?"
@@ -142,6 +145,13 @@ _TEXT_SECRETS = (
     (re.compile(r"(<(?:[\w.-]+:)?(?:file|set-file|input-file)\b[^>]*>)"
                 r"[^<]+(</(?:[\w.-]+:)?(?:file|set-file|input-file)>)"),
      r"\1(the contents of a file, not kept)\2"),
+    # A JSON member of that kind ("apiKey": "...")
+    (re.compile(r"(\"[\w.-]*" + _SECRET_WORDS + r"[\w.-]*\"\s*:\s*)"
+                r"\"(?:[^\"\\]|\\.)*\"", re.I),
+     r'\1"(redacted)"'),
+    # An HTTP header that logs in (Authorization: Basic ..., Bearer ...)
+    (re.compile(r"\b((?:proxy-)?authorization\s*:\s*)[^\r\n]+", re.I),
+     r"\1(redacted)"),
     # A password hash of crypt (/etc/shadow)
     (re.compile(r"\$(?:1|2[abxy]|5|6|y|gy|7|sha1|md5)\$[./A-Za-z0-9$=+]{8,}"),
      "(a password hash)"),
@@ -159,7 +169,9 @@ def scrub_text(text):
     Return `text` with what looks like a secret replaced: private keys
     in PEM, the values of XML elements and attributes whose name says
     password, passphrase, secret or private key, the contents of files
-    in SOMA (base64), password hashes of crypt, and `password=VALUE`.
+    in SOMA (base64), JSON members of that kind (and API keys, access
+    and session tokens), Authorization headers, password hashes of
+    crypt, and `password=VALUE`.
     The history of a job (`mast.jobs.transcript`) is scrubbed with it,
     besides the secrets of the job (`redactor`).
     """

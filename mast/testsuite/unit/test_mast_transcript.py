@@ -33,7 +33,16 @@ class TestScrubText(unittest.TestCase):
                 ("bob:$6$saltsalt$abcdefghij:19000::", "bob:(a password hash)",
                  "saltsalt"),
                 ("password=abc123 user=bob", "user=bob", "abc123"),
-                ("token: t0k3n", "token: (redacted)", "t0k3n")):
+                ("token: t0k3n", "token: (redacted)", "t0k3n"),
+                ('{"apiKey": "k-123", "user": "bob"}', '"user": "bob"',
+                 "k-123"),
+                ('{"client_secret": "c\\"s"}', '"client_secret": '
+                 '"(redacted)"', 'c\\"s'),
+                ("<x:AccessToken>at-9</x:AccessToken>",
+                 "<x:AccessToken>(redacted)", "at-9"),
+                ("Authorization: Bearer eyJabc\nHost: dp1",
+                 "Host: dp1", "eyJabc"),
+                ("x-api-key=abc987 y=1", "y=1", "abc987")):
             with self.subTest(text=text):
                 found = scrub_text(text)
                 self.assertIn(kept, found)

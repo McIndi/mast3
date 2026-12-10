@@ -279,13 +279,21 @@ crypto inventory, or a terminal session) says so. A part longer than
 64 KB is cut.
 
 Secrets are not kept: the secret parameters of the job and the password
-of its stored credential are `********`; the values of SOMA elements
-and attributes for passwords, passphrases and secrets, the contents of
-files in SOMA, private keys and password hashes are `(redacted)`; a
+of its stored credential are `********`; the values of XML elements
+and attributes and of JSON members whose name says password,
+passphrase, secret, private key, API key or token, Authorization
+headers, the contents of files in SOMA, private keys and password
+hashes are `(redacted)`; a
 password on the input of a command (a new password, the password for
 sudo), the contents of files that a command reads or writes (get-file,
 backup, restore, deploy) and binary output are kept only as their size.
 Jobs from before MAST 4.0.0 keep the history that they had.
+
+Other than the secrets of the job, redaction finds a secret by its
+name, so a secret under another name (a custom field of a
+configuration, for example) can stay in the history. Whoever may read
+the job may download it: check a history before you share it outside
+MAST.
 
 The first characters of an id are enough, as long as they are unique.
 
