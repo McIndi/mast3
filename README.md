@@ -1,12 +1,12 @@
-# MAST for IBM DataPower
+# MAST: Fleet Automation for IBM DataPower and Linux
 
-McIndi's Automated Solutions Tool (MAST) manages fleets of IBM DataPower appliances and Linux hosts from one place: backups, deployments, configuration promotion, user and network changes, monitoring and certificate audits, across as many targets as you have.
+McIndi's Automated Solutions Tool (MAST) gives teams one place to run, schedule, and audit jobs across IBM DataPower appliances and Linux hosts. The DataPower and Linux plugins ship with MAST. Use the bundled plugins for those targets, or build a plugin for another system using the [plugin interface](mast/_home/contrib/templates/plugins.md).
 
 MAST has run in large financial services and healthcare DataPower estates for over a decade, including a commercial license held by a Big Four firm from 2015 to 2026. From 4.0.0 it is source-available under the Business Source License 1.1: evaluation, personal use, and production use by an organization whose total finances (revenue plus capital raised, or the budget of a public body or non-profit, with its affiliates) were less than US$10 million in its last fiscal year are free; larger organizations need a commercial license from [McIndi Solutions](https://www.mcindi.com/software/mast/), which also sells support. No one, whatever their size, may host MAST for others as a managed service or resell access to it. Each version becomes GPL-3.0-only four years after its release. MAST 3.x stays under the GPLv3.
 
 ## What MAST does
 
-- **Operations:** backups and checkpoints, exports, imports and deployments, domains, firmware, files, logs and IBM support cases (PMR).
+- **DataPower appliances:** backups and checkpoints, configuration exports, imports and deployments, domain and firmware management, files, logs, and IBM support cases (PMR).
 - **Administration:** users and groups, network addresses, routes and host aliases, connection tests, on many targets at once.
 - **Linux hosts:** files, users, packages, services, the firewall, backups and deployments, and an index of every host to search.
 - **Monitoring:** the health of each target, with thresholds and up to 400 days of history.
@@ -16,7 +16,7 @@ MAST has run in large financial services and healthcare DataPower estates for ov
 
 ## Quick start
 
-1. Download the installer for Linux, Windows or macOS from the [releases](https://github.com/McIndi/mast3/releases), and unzip it where MAST should live. It has its own Python and needs no internet access. MAST is also on PyPI and in container images: see the [Installation Guide](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/installation.md).
+1. Download the installer for Linux, Windows or macOS from the [releases](https://github.com/McIndi/mast3/releases), and unzip it where MAST should live. It has its own Python and needs no internet access. Container images and Python package installation are covered in the [Installation Guide](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/installation.md).
 2. In that folder, make a certificate for the web UI and the first admin, and log in (on Windows, `mast.bat` and `mast-python.bat`):
 
    ```shell
@@ -38,6 +38,8 @@ MAST has run in large financial services and healthcare DataPower estates for ov
    ```
 
 4. Start the web UI with `./mast web`, and open `https://127.0.0.1:5000/`.
+
+For Linux targets, see [A Linux host](mast/_home/contrib/templates/getting-started.md#a-linux-host).
 
 ## Documentation
 

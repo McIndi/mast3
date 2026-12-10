@@ -1,16 +1,15 @@
 [Back to index](./index.html)
-<h1>MAST for IBM DataPower Version {0}</h1>
+<h1>MAST Version {0}</h1>
 <h2>Getting Started Guide</h2>
 
 [TOC]
 
 # Introduction
 
-Welcome to the MAST for IBM DataPower Getting Started Guide. In this guide
-we will cover some basic configuration and use of MAST for IBM DataPower.
-Please note, however, that upon installation MAST for IBM DataPower is ready
-for use, but to make the product easier to use and to maximize your investment
-in the product some simple configuration will help.
+This guide covers the first setup steps for MAST and examples for the
+installed plugins. The shared setup applies whether you manage IBM
+DataPower appliances, Linux hosts, or both. Before starting, choose a
+bundle in the [Installation Guide](./installation.html#the-bundles).
 
 
 NOTE: Throughout this document we will refer to $MAST_HOME, please be advised

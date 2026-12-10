@@ -1,6 +1,6 @@
 [Back to index](./index.html)
 
-<h1>MAST for IBM DataPower Version {0}</h1>
+<h1>MAST Version {0}</h1>
 <h2>Licensing</h2>
 
 [TOC]

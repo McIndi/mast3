@@ -1,13 +1,16 @@
 [Back to index](./index.html)
-<h1>MAST for IBM DataPower Version {0}</h1>
+<h1>MAST Version {0}</h1>
 <h2>Installation Guide</h2>
 
 [TOC]
 
 # Introduction
 
-The installation of MAST for IBM DataPower has been designed to be as easy as
-possible. Let's first review the requirements:
+MAST can manage IBM DataPower appliances, Linux hosts, or both from one
+installation. Choose the core, DataPower, Linux, or combined bundle for your
+targets. The MAST host and the systems it manages are separate: for example, you
+can run MAST on Windows and manage Linux hosts remotely. For additional target
+types, see the [Plugin Author's Guide](./plugins.html).
 
 # Requirements
 
@@ -38,7 +41,7 @@ from the MAST server.
 
 Download the installer for your platform from the
 [releases](https://github.com/McIndi/mast3/releases).
-The easiest way to install MAST for IBM DataPower is to place the installation zip file
+The easiest way to install MAST is to place the installation zip file
 in the directory you want your MAST installation and extract it. That directory is
 `$MAST_HOME`. Put your own configuration in `$MAST_HOME/etc/local`: a file there
 overrides the settings of the file with the same name in `$MAST_HOME/etc/default`.
@@ -53,13 +56,16 @@ for example through a link in `/usr/local/bin`. On macOS it needs macOS 13 or ne
 ## Installing from the packages (pip)
 
 MAST is also three Python packages: the core, `mcindi-mast`, and its
-plugins, `mcindi-mast-datapower` and `mcindi-mast-linux`. In a virtual
-environment of Python 3.13 or newer, install the plugins that you need
-(each brings the core), then make a home with `mast setup install`:
+plugins, `mcindi-mast-datapower` and `mcindi-mast-linux`. For a package
+installation, build wheels from the selected version of the source with
+`uv build --all-packages --wheel`, or obtain them from your package
+administrator. In a virtual environment of Python 3.13 or newer, install
+the core wheel and the plugin wheels you need. To install both plugins
+from a wheel directory containing only this build's wheels:
 
     :::bash
     python3 -m venv /opt/mast/venv
-    /opt/mast/venv/bin/pip install mcindi-mast-datapower mcindi-mast-linux
+    /opt/mast/venv/bin/pip install /path/to/dist/mcindi_mast*.whl
     /opt/mast/venv/bin/mast setup install /opt/mast/home
     /opt/mast/venv/bin/mast jobs upgrade-db
 
