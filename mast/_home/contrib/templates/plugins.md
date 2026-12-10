@@ -212,6 +212,50 @@ and imports the commands, pages and the rest only when it needs them.
 if not, why and what to do. A plugin with one fault is left out whole:
 none of its commands or pages can be used, and the rest of MAST works.
 
+## Tasks
+
+The wizard **Add a target** of the web UI adds a target, then sets up
+what MAST needs to fully work with it: its identity, a stored
+credential, a fleet, monitoring, the crypto inventory, and the tasks of
+its kind. A `Task` names a command of your plugin and what it is for:
+
+    :::python
+    from mast.plugins import Kind, Task
+
+    WIDGET = Kind(
+        "widget", "Acme widget",
+        # ...
+        tasks=(
+            Task("setup", "acme.install-agent"),
+            Task("index", "acme.collect-index"),
+            Task("backup", "acme.backup", "Back up the configuration",
+                 params=(("scope", "config"),)),
+            Task("backup", "acme.secure-backup", "Back up everything"),
+        ))
+
+* `role` is what the task is for. `setup` prepares a new target once,
+  with a login that may change it, such as an agent or a helper to
+  install; the wizard runs it with a user name and a password that it
+  does not store. `index` collects what MAST keeps of a target to show
+  and search it. `backup` backs it up. The wizard runs the `index`
+  task once, and makes a schedule of the `index` and `backup` tasks for
+  the fleet of the target, so that a target added to the fleet later is
+  covered too.
+* `command` is the id of one of your commands. It takes the targets,
+  and a stored credential (`--credential`), or `--credentials` for a
+  `setup` task. A `setup` command may take `--user`: the user that MAST
+  logs in as later, that of the stored credential.
+* `title` names the task for people, when the kind has more than one
+  task of a role. The wizard offers each.
+* `params` are the other parameters of the command, the same for each
+  target, as `(name, value)` pairs.
+
+All of them are optional: a kind without a task of a role skips that
+step. An extension without a task of a role has those of the kind that
+it extends. A kind names a command once in each role. An `index` or
+`backup` command must be one that a schedule can run: a job that reads
+with a stored credential (`mast schedules add` checks the same).
+
 # Status monitoring
 
 Core polls the status of the targets of the fleets that an admin chooses

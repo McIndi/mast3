@@ -146,7 +146,6 @@ form.addEventListener("submit", async (event) => {
     }
 });
 cancelEdit.addEventListener("click", () => { edit(null); conceal(form); });
-document.querySelector("[data-drawer-add]").addEventListener("click", () => { edit(null); reveal(form); });
 
 // The extensions of the target that is edited
 // The extension form adds one, until Edit of an extension fills it in
@@ -379,12 +378,15 @@ function fleetRow(fleet) {
                                       "aria-label": "Description of " + fleet.name});
     const save = el("button", {type: "button", className: "btn btn-sm btn-outline-primary"}, "Save");
     save.addEventListener("click", () => {
-        // Keep the order of the members that stay, then the new ones
-        const checked = [...boxes.querySelectorAll("input:checked")].map((i) => i.value);
-        const members = fleet.members.filter((m) => checked.includes(m))
-            .concat(checked.filter((m) => !fleet.members.includes(m)));
-        act(api.patch("/fleets/" + encodeURIComponent(fleet.name),
-                      {members: members, production: production.checked, description: description.value}),
+        // Only what changed: members that one does not see stay
+        const shown = [...boxes.querySelectorAll("input")];
+        const checked = shown.filter((i) => i.checked).map((i) => i.value);
+        const body = {production: production.checked, description: description.value};
+        const adding = checked.filter((m) => !fleet.members.includes(m));
+        const leaving = shown.filter((i) => !i.checked && fleet.members.includes(i.value)).map((i) => i.value);
+        if (adding.length) body.add_members = adding;
+        if (leaving.length) body.remove_members = leaving;
+        act(api.patch("/fleets/" + encodeURIComponent(fleet.name), body),
             "Saved the fleet " + fleet.name + ".");
     });
     const remove = el("button", {type: "button", className: "btn btn-sm btn-outline-danger"}, "Remove");

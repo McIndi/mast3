@@ -218,6 +218,10 @@ and more of a target, a fleet or all targets. The actions are next to what
 they change.
 * **The Terminal page** opens an SSH shell on several appliances or Linux
 hosts, side by side. Each session is recorded as a job.
+* **Add a target** is a wizard: after the target, it checks its identity,
+binds a credential and tests it, prepares it (the root helper of a Linux
+host), and sets up its fleet, monitoring, index, crypto inventory and
+backups. The page of a target says which steps are left.
 * **The documentation** is in the web UI (**Docs**) and needs no internet
 access. Its references match the MAST that you run.
 
@@ -276,6 +280,9 @@ with what support first asks for, without secrets.
 * **Plugin API 1.** A plugin gives MAST new kinds of target, with their
 commands, permissions, status, views and tables. A plugin made for 4.0
 loads on every 4.x release.
+* **Tasks of a kind** (`mast.plugins.Task`): the commands that the wizard
+Add a target runs to prepare a new target, and schedules to index it and
+back it up.
 * **Tools**: `mast plugins new` makes a plugin that passes its tests, `mast
 plugins check` checks one, and `mast plugins package` makes a release of
 it. `mast.testing` is the test harness. See the [Plugin Author's
@@ -326,6 +333,11 @@ Crypto page.
 * Backups that the web UI or the API takes now stay in
 `var/backups/jobs/JOB`. Before, they were deleted with their job.
 * `mast schedules` shows the next runs in UTC, as the cron fields are.
+* The Add a target drawer of the Targets page is now the wizard **Add a
+target** (`/add-target`).
+* `PATCH /api/v1/fleets/NAME` takes `add_members` and `remove_members`. The
+Targets page uses them, so a user who sees only some members of a fleet no
+longer takes the others out of it.
 * New dependency: `pyjwt`. The DataPower plugin no longer needs pyOpenSSL.
 * New since rc3: the audit trail, single sign-on, the Linux commands that
 change a host and the host index, the appliance index, `mast remote run`,

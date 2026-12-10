@@ -163,6 +163,9 @@ never an attribute: it is in a stored credential. A kind also says which types o
 stored credential its targets take (`credential_types`: `password`,
 `ssh-key`) and which command tests a credential on one of them
 (`credential_test`, needed with the capability `test-credentials`).
+Its `tasks` (`mast.plugins.Task`) are the commands that the wizard Add
+a target runs once to prepare a new target (`setup`), and schedules for
+its fleet (`index`, `backup`); see "Tasks" in the Plugin Author's Guide.
 A target has one base kind and any number of extensions. A kind with
 `extends` is an extension of another kind, of this plugin or another
 one: an API Connect plugin could give

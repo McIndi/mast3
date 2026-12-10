@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% import "_components.html" as ui %}
+{% block title %}{{ "Set up " ~ target if target else "Add a target" }} · Targets · MAST{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/add-target.js') }}"></script>{% endblock %}
+{% block content %}
+{% set help %}<p>Add a target, then set up what MAST needs to fully work with it, one step at a time. Each step is saved when you do it: stop at any time, and its page shows what is left, with a link back here.</p>
+<p>Monitoring and the schedules of the index and the backups are set on a fleet, so that a target that you add to the fleet later is covered too. A step that a schedule of its fleet already does shows by which.</p>{% endset %}
+{% call ui.page_header("Set up " ~ target if target else "Add a target", crumbs=[("Targets", "/targets")], help=help) %}
+    <a class="btn btn-sm btn-outline-secondary d-none" href="#" data-target-link>Open the target</a>
+{% endcall %}
+{{ ui.alerts() }}
+<div class="mast-wizard" data-wizard data-target-name="{{ target }}" data-intervals="{{ intervals|join(' ') }}">
+    <nav class="mast-wizard-steps" aria-label="Steps">
+        <ol data-step-list>
+            <li><button type="button" data-goto="target"><span>The target</span><small data-state-of="target"></small></button></li>
+            <li><button type="button" data-goto="identity"><span>Check its identity</span><small data-state-of="identity"></small></button></li>
+            <li><button type="button" data-goto="credential"><span>Choose its credential</span><small data-state-of="credential"></small></button></li>
+            <li><button type="button" data-goto="test"><span>Test the login</span><small data-state-of="test"></small></button></li>
+            <li><button type="button" data-goto="setup"><span>Prepare it</span><small data-state-of="setup"></small></button></li>
+            <li><button type="button" data-goto="fleet"><span>Put it in a fleet</span><small data-state-of="fleet"></small></button></li>
+            <li><button type="button" data-goto="monitoring"><span>Monitor its status</span><small data-state-of="monitoring"></small></button></li>
+            <li><button type="button" data-goto="index"><span>Collect its index</span><small data-state-of="index"></small></button></li>
+            <li><button type="button" data-goto="crypto"><span>Crypto inventory</span><small data-state-of="crypto"></small></button></li>
+            <li><button type="button" data-goto="backup"><span>Back it up</span><small data-state-of="backup"></small></button></li>
+            <li><button type="button" data-goto="access"><span>Who can see it</span><small data-state-of="access"></small></button></li>
+            <li><button type="button" data-goto="review"><span>Review and run</span><small data-state-of="review"></small></button></li>
+        </ol>
+    </nav>
+
+    <div class="mast-wizard-panel">
+    <section data-step="target" hidden>
+        <h2>The target</h2>
+        <p class="text-body-secondary small">The name is what users type; the address is where MAST connects. The kind decides the other fields, and never changes.</p>
+        <form class="row g-2" data-target-form autocomplete="off">
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label class="form-label small" for="w-name">Name</label>
+                <input class="form-control form-control-sm" id="w-name" name="name" required>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label class="form-label small" for="w-kind">Kind</label>
+                <select class="form-select form-select-sm" id="w-kind" name="kind" required></select>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label class="form-label small" for="w-address">Address</label>
+                <input class="form-control form-control-sm" id="w-address" name="address" placeholder="the name">
+                <div class="form-text">Hostname or IP address.</div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label class="form-label small" for="w-notes">Notes</label>
+                <input class="form-control form-control-sm" id="w-notes" name="notes">
+            </div>
+            <details class="col-12">
+                <summary class="small">Settings of the kind</summary>
+                <fieldset class="row g-2 m-0 mt-1 p-0" data-attributes></fieldset>
+            </details>
+            <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Add the target</button></div>
+        </form>
+        <div class="d-none" data-target-summary></div>
+    </section>
+
+    <section data-step="identity" hidden>
+        <h2>Check its identity</h2>
+        <p class="text-body-secondary small">MAST connected to each endpoint without a credential and shows what it found. Compare it with what the target itself shows, on its console or from someone you trust, before you pin it. From then on MAST sends credentials only to this host key or certificate.</p>
+        <div class="row g-3" data-trust-cards></div>
+        <div class="mt-2 d-flex flex-wrap gap-1">
+            <button class="btn btn-sm btn-primary" type="button" data-pin>Pin what is checked</button>
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-trust-again>Connect again</button>
+        </div>
+    </section>
+
+    <section data-step="credential" hidden>
+        <h2>Choose its credential</h2>
+        <p class="text-body-secondary small">MAST logs in with a stored credential: operators use it by name and never see the secret. One for <em>collecting</em> is used only by commands that only read; that is enough for monitoring, the index, the crypto inventory and the backups.</p>
+        <div data-bound></div>
+        <form class="row g-2 mb-3" data-bind-form autocomplete="off">
+            <div class="col-12 col-sm-6 col-lg-4">
+                <label class="form-label small" for="w-credential">A stored credential</label>
+                <select class="form-select form-select-sm" id="w-credential" name="credential"></select>
+                <div class="form-text">It is bound to the target too.</div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-4 align-self-end"><button class="btn btn-sm btn-primary" type="submit">Use this one</button></div>
+        </form>
+        <details data-new-credential>
+            <summary class="small">Store a new credential</summary>
+            <form class="row g-2 mt-1" data-credential-form autocomplete="off">
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <label class="form-label small" for="c-name">Name</label>
+                    <input class="form-control form-control-sm" id="c-name" name="name" required>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <label class="form-label small" for="c-username">User name</label>
+                    <input class="form-control form-control-sm" id="c-username" name="username" required>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <label class="form-label small" for="c-type">Type</label>
+                    <select class="form-select form-select-sm" id="c-type" name="type">
+                        {% for type in types %}<option>{{ type }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <label class="form-label small" for="c-purpose">Purpose</label>
+                    <select class="form-select form-select-sm" id="c-purpose" name="purpose">
+                        {% for purpose in purposes %}<option>{{ purpose }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3" data-secret="password">
+                    <label class="form-label small" for="c-password">Password</label>
+                    <input class="form-control form-control-sm" id="c-password" name="password" type="password" autocomplete="new-password">
+                </div>
+                <div class="col-12 col-lg-6 d-none" data-secret="ssh-key">
+                    <label class="form-label small" for="c-key">Private key</label>
+                    <textarea class="form-control form-control-sm font-monospace" id="c-key" name="private_key" rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3 d-none" data-secret="ssh-key">
+                    <label class="form-label small" for="c-passphrase">Passphrase</label>
+                    <input class="form-control form-control-sm" id="c-passphrase" name="passphrase" type="password" autocomplete="new-password">
+                </div>
+                <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Store it for this target</button></div>
+            </form>
+        </details>
+    </section>
+
+    <section data-step="test" hidden>
+        <h2>Test the login</h2>
+        <p class="text-body-secondary small">MAST logs in with the credential and says whether it works, and whether it may change the target. Nothing is changed.</p>
+        <form class="row g-2" data-test-form autocomplete="off">
+            <div class="col-12 col-sm-6 col-lg-4">
+                <label class="form-label small" for="t-credential">Credential</label>
+                <select class="form-select form-select-sm" id="t-credential" name="credential" data-credential-choice></select>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-4 align-self-end"><button class="btn btn-sm btn-primary" type="submit">Test it</button></div>
+        </form>
+        <div class="mt-2" data-job-box="test"></div>
+    </section>
+
+    <section data-step="setup" hidden>
+        <h2>Prepare it</h2>
+        <p class="text-body-secondary small" data-setup-about></p>
+        <form class="row g-2" data-setup-form autocomplete="off">
+            <div class="col-12 col-sm-4 col-lg-3" data-task-choice hidden>
+                <label class="form-label small" for="s-command">Task</label>
+                <select class="form-select form-select-sm" id="s-command" name="command"></select>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label class="form-label small" for="s-username">Log in as</label>
+                <input class="form-control form-control-sm" id="s-username" name="username" required>
+                <div class="form-text">root, or a user that sudo lets in with its password.</div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label class="form-label small" for="s-password">Its password</label>
+                <input class="form-control form-control-sm" id="s-password" name="password" type="password" autocomplete="off" required>
+                <div class="form-text">Used for this job only. It is not stored.</div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3" data-setup-user>
+                <label class="form-label small" for="s-user">For the user</label>
+                <input class="form-control form-control-sm" id="s-user" name="user">
+                <div class="form-text">The user of its stored credential.</div>
+            </div>
+            <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Prepare it</button></div>
+        </form>
+        <div class="mt-2" data-job-box="setup"></div>
+    </section>
+
+    <section data-step="fleet" hidden>
+        <h2>Put it in a fleet</h2>
+        <p class="text-body-secondary small">A fleet is a named group of targets of one kind. Monitoring and the schedules of the next steps are set on the fleet, so that a target that you add to it later is covered too.</p>
+        <div data-fleet-choices></div>
+        <form class="row g-2 align-items-end mt-2" data-fleet-form autocomplete="off">
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label class="form-label small" for="f-name">Or a new fleet</label>
+                <input class="form-control form-control-sm" id="f-name" name="name" required>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-4">
+                <label class="form-label small" for="f-description">Description</label>
+                <input class="form-control form-control-sm" id="f-description" name="description">
+            </div>
+            <div class="col-6 col-lg-2">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="f-production" name="production">
+                    <label class="form-check-label small" for="f-production">Production</label>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3"><button class="btn btn-sm btn-primary" type="submit">Add the fleet with it</button></div>
+        </form>
+    </section>
+
+    <section data-step="monitoring" hidden>
+        <h2>Monitor its status</h2>
+        <p class="text-body-secondary small">MAST polls a fleet for the status of its targets, with a stored credential, and keeps their health and history. Admin → Monitoring sets the thresholds.</p>
+        <div data-covered="monitoring"></div>
+        <form class="row g-2" data-monitoring-form autocomplete="off">
+            <div class="col-12 col-sm-4 col-lg-3">
+                <label class="form-label small" for="m-fleet">Fleet</label>
+                <select class="form-select form-select-sm" id="m-fleet" name="fleet" data-fleet-choice></select>
+            </div>
+            <div class="col-12 col-sm-4 col-lg-3">
+                <label class="form-label small" for="m-every">Every</label>
+                <select class="form-select form-select-sm" id="m-every" name="every">
+                    {% for minutes in intervals %}<option value="{{ minutes }}"{% if minutes == 5 %} selected{% endif %}>{{ minutes }} min</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-sm-4 col-lg-3">
+                <label class="form-label small" for="m-credential">Credential</label>
+                <select class="form-select form-select-sm" id="m-credential" name="credential" data-credential-choice></select>
+            </div>
+            <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Poll the fleet</button></div>
+        </form>
+    </section>
+
+    <section data-step="index" hidden>
+        <h2>Collect its index</h2>
+        <p class="text-body-secondary small" data-index-about>The index is what MAST read of the target the last time it collected it: its views and searches read the index, not the target.</p>
+        <div data-covered="index"></div>
+        <form class="row g-2" data-schedule-form="index" autocomplete="off">
+            <div class="col-12 col-sm-4 col-lg-3" data-task-choice hidden>
+                <label class="form-label small" for="i-command">Task</label>
+                <select class="form-select form-select-sm" id="i-command" name="command"></select>
+            </div>
+            <div class="col-12 col-sm-4 col-lg-3">
+                <label class="form-label small" for="i-fleet">Fleet</label>
+                <select class="form-select form-select-sm" id="i-fleet" name="fleet" data-fleet-choice></select>
+            </div>
+            <div class="col-12 col-sm-4 col-lg-3">
+                <label class="form-label small" for="i-cron">When (cron, UTC)</label>
+                <input class="form-control form-control-sm font-monospace" id="i-cron" name="cron">
+            </div>
+            <div class="col-12 col-sm-4 col-lg-3">
+                <label class="form-label small" for="i-credential">Credential</label>
+                <select class="form-select form-select-sm" id="i-credential" name="credential" data-credential-choice></select>
+            </div>
+            <div class="col-12 small" role="status" data-fleet-reach></div>
+            <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Schedule it for the fleet</button></div>
+        </form>
+    </section>
+
+    <section data-step="crypto" hidden>
+        <h2>Crypto inventory</h2>
+        <p class="text-body-secondary small">The Crypto page reads the certificates, keys and TLS of the targets each day, with a stored credential, and finds what expires or is weak.</p>
+        <div data-covered="crypto"></div>
+        <form class="row g-2" data-crypto-form autocomplete="off">
+            <div class="col-12 col-sm-4 col-lg-3">
+                <label class="form-label small" for="y-credential">Credential</label>
+                <select class="form-select form-select-sm" id="y-credential" name="credential" data-credential-choice></select>
+            </div>
+            <div class="col-12 col-sm-4 col-lg-2">
+                <label class="form-label small" for="y-hour">At (UTC)</label>
+                <select class="form-select form-select-sm" id="y-hour" name="hour">
+                    {% for hour in range(24) %}<option value="{{ hour }}"{% if hour == 2 %} selected{% endif %}>{{ "%02d:00"|format(hour) }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Read it each day</button></div>
+        </form>
+        <h3 class="h6 mt-4">Probe its TLS ports</h3>
+        <p class="text-body-secondary small">Optional. Each TLS port becomes an endpoint target that the crypto inventory reads as a client does: the protocols, the key exchange groups (post-quantum too) and the certificates that it sends.</p>
+        <div data-endpoints></div>
+        <form class="row g-2 align-items-end" data-endpoints-form autocomplete="off">
+            <div class="col-12 col-sm-6 col-lg-4">
+                <label class="form-label small" for="e-ports">Ports</label>
+                <input class="form-control form-control-sm" id="e-ports" name="ports" placeholder="443 8443">
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3"><button class="btn btn-sm btn-outline-primary" type="submit">Add them</button></div>
+        </form>
+    </section>
+
+    <section data-step="backup" hidden>
+        <h2>Back it up</h2>
+        <p class="text-body-secondary small" data-backup-about></p>
+        <div data-covered="backup"></div>
+        <form class="row g-2" data-schedule-form="backup" autocomplete="off">
+            <div class="col-12 col-sm-4 col-lg-3" data-task-choice hidden>
+                <label class="form-label small" for="b-command">Task</label>
+                <select class="form-select form-select-sm" id="b-command" name="command"></select>
+            </div>
+            <div class="col-12 col-sm-4 col-lg-3">
+                <label class="form-label small" for="b-fleet">Fleet</label>
+                <select class="form-select form-select-sm" id="b-fleet" name="fleet" data-fleet-choice></select>
+            </div>
+            <div class="col-12 col-sm-4 col-lg-3">
+                <label class="form-label small" for="b-cron">When (cron, UTC)</label>
+                <input class="form-control form-control-sm font-monospace" id="b-cron" name="cron">
+            </div>
+            <div class="col-12 col-sm-4 col-lg-3">
+                <label class="form-label small" for="b-credential">Credential</label>
+                <select class="form-select form-select-sm" id="b-credential" name="credential" data-credential-choice></select>
+            </div>
+            <div class="col-12 small" role="status" data-fleet-reach></div>
+            <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">Schedule it for the fleet</button></div>
+        </form>
+    </section>
+
+    <section data-step="access" hidden>
+        <h2>Who can see it</h2>
+        <p class="text-body-secondary small">A user sees a target through a rule on <code>mast/core/list-targets</code> that covers it, its fleet or every target, and runs a command on it through a rule on that command. A target in a new fleet may be hidden from those whose rules name fleets. Admin → Permissions changes the rules.</p>
+        <div data-access></div>
+        <a class="btn btn-sm btn-outline-secondary" href="/admin/permissions">Admin → Permissions</a>
+    </section>
+
+    <section data-step="review" hidden>
+        <h2>Review and run</h2>
+        <p class="text-body-secondary small">What is set up, and what is left. Run the first poll, index and crypto inventory now, so that its page shows them without waiting for the schedules.</p>
+        <ul class="list-unstyled" data-review></ul>
+        <form class="row g-2 align-items-end" data-run-form autocomplete="off">
+            <div class="col-12 col-sm-6 col-lg-4">
+                <label class="form-label small" for="r-credential">Credential</label>
+                <select class="form-select form-select-sm" id="r-credential" name="credential" data-credential-choice></select>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-4"><button class="btn btn-sm btn-primary" type="submit">Run them now</button></div>
+        </form>
+        <ul class="list-unstyled mt-2" data-runs></ul>
+    </section>
+
+    <div class="mast-wizard-nav">
+        <button class="btn btn-sm btn-outline-secondary" type="button" data-back>Back</button>
+        <button class="btn btn-sm btn-outline-secondary" type="button" data-next>Next</button>
+    </div>
+    </div>
+</div>
+{% endblock %}

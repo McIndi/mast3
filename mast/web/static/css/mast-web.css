@@ -354,3 +354,34 @@ mast-tabs { display: block; }
 /* The Permissions view: the rule and its scope get the room */
 .mast-relevant th:nth-child(2), .mast-relevant td:nth-child(2) { min-width: 24rem; width: 40%; }
 .mast-relevant td:nth-child(2) code { white-space: nowrap; }
+
+/* The wizard Add a target (add_target.html): the steps on the left, one
+   step at a time on the right; a narrow window puts the steps on top */
+.mast-wizard { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.mast-wizard-steps { position: sticky; top: calc(var(--mast-topbar-height) + 0.5rem); }
+.mast-wizard-steps ol { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.mast-wizard-steps li { counter-increment: step; }
+.mast-wizard-steps button {
+    display: grid; grid-template-columns: 1.75rem 1fr; width: 100%; text-align: left; border: 0;
+    border-left: 3px solid transparent; background: none; padding: 0.35rem 0.5rem; color: inherit;
+}
+.mast-wizard-steps button::before { content: counter(step); grid-row: span 2; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
+.mast-wizard-steps button small { grid-column: 2; color: var(--bs-secondary-color); }
+.mast-wizard-steps button[aria-current] { border-left-color: var(--bs-primary); background: var(--bs-tertiary-bg); font-weight: 600; }
+.mast-wizard-steps button:disabled { opacity: 0.5; }
+.mast-wizard-steps button[data-state="done"] small, .mast-wizard-steps button[data-state="covered"] small { color: var(--bs-success-text-emphasis); }
+.mast-wizard-steps button[data-state="todo"] small { color: var(--bs-warning-text-emphasis); }
+.mast-wizard-panel h2 { font-size: 1.15rem; }
+.mast-wizard-panel h2:focus { outline: none; }
+.mast-wizard-nav { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--bs-border-color); }
+.mast-wizard-result { max-height: 16rem; overflow: auto; background: var(--bs-tertiary-bg); padding: 0.5rem; border-radius: var(--bs-border-radius); white-space: pre-wrap; }
+.mast-wizard-state { display: inline-block; min-width: 5.5rem; font-size: 0.8rem; color: var(--bs-secondary-color); }
+.mast-wizard-state[data-state="done"], .mast-wizard-state[data-state="covered"] { color: var(--bs-success-text-emphasis); }
+.mast-wizard-state[data-state="todo"] { color: var(--bs-warning-text-emphasis); }
+@media (max-width: 767.98px) {
+    .mast-wizard { grid-template-columns: 1fr; }
+    .mast-wizard-steps { position: static; }
+    .mast-wizard-steps ol { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+    .mast-wizard-steps button { border-left: 0; border-bottom: 3px solid transparent; }
+    .mast-wizard-steps button[aria-current] { border-bottom-color: var(--bs-primary); }
+}

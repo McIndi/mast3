@@ -14,7 +14,7 @@ It imports nothing else of the plugin.
 from mast.plugins import (
     SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
-    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor)
+    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor, Task)
 
 __all__ = ["manifest", "DEVICE", "HOST", "GROUPS", "READ_COMMANDS",
            "PROVIDER"]
@@ -27,6 +27,10 @@ DEVICE = Kind(
     credential_types=("password",),
     credential_test="conformance.check-credentials",
     connectivity_test="conformance.test-connectivity",
+    # The commands of the wizard Add a target (mast.onboarding)
+    tasks=(Task("setup", "conformance.add-item"),
+           Task("index", "conformance.list-items"),
+           Task("backup", "conformance.backup")),
     scope="partition",
     attributes=(
         Attribute("api_port", "port", default=8443,

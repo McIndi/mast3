@@ -1721,7 +1721,10 @@ def change_fleet(name):
     """
     _function_: `mast.web.api.change_fleet(name)`
 
-    Change `description`, `production` or `members` of a fleet.
+    Change `description`, `production` or `members` of a fleet, or add
+    and remove members with `add_members` and `remove_members`: those
+    leave the other members as they are, also those that the user does
+    not see.
 
     Exposed at: `/api/v1/fleets/<name>` via PATCH
     """
@@ -1729,6 +1732,10 @@ def change_fleet(name):
     jobs_auth.authorize(principal(), "core.update-fleet")
     body = json_object()
     members = name_list(body, "members")
+    adding = name_list(body, "add_members")
+    removing = name_list(body, "remove_members")
+    if "members" in body and (adding or removing):
+        bad_request("give members, or add_members and remove_members")
     # Checked before anything changes: the members are written first
     description = body.get("description")
     if description is not None and not isinstance(description, str):
@@ -1738,6 +1745,14 @@ def change_fleet(name):
         # changes, and the rest is checked above
         if "members" in body:
             registry.fleet_set_members(name, members)
+        elif adding or removing:
+            # Names as the registry has them: exact, case and all
+            current = registry.fleet_get(name).members
+            gone = set(removing)
+            kept = [m for m in current if m not in gone]
+            known = set(kept)
+            registry.fleet_set_members(name, kept + [
+                n for n in dict.fromkeys(adding) if n not in known])
         found = registry.fleet_update(
             name, description,
             None if "production" not in body else bool(body["production"]))

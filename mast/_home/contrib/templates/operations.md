@@ -1013,6 +1013,57 @@ when the job is queued. If a target is removed or its configuration
 changes (`mast targets show` gives its revision) before the job starts,
 the job fails without sending anything; queue it again.
 
+## Adding a target with the wizard
+
+**Targets → Add a target** in the web UI adds a target, then leads
+through what MAST needs to fully work with it, one step at a time:
+
+1. **The target**: its name, kind, address and the settings of its
+   kind.
+2. **Check its identity**: MAST connects to each endpoint without a
+   credential and shows its SSH host key or TLS certificate. Compare it
+   with what the target shows on its console, then pin it (see
+   "Checking who the target is").
+3. **Choose its credential**: bind a stored credential to it, or store
+   a new one. One for collecting is enough for the rest.
+4. **Test the login**: the credential test of its kind.
+5. **Prepare it**: what its kind installs once, with a login that may
+   change it and that is not stored. For a Linux host: the root helper
+   (`mast linux install-helper`). Commands that change a host need it.
+6. **Put it in a fleet**: an existing one of its kind, or a new one.
+7. **Monitor its status**: poll the fleet (see "Monitoring").
+8. **Collect its index**: a schedule `index-FLEET` of the fleet.
+9. **Crypto inventory**: the schedule `crypto-inventory-CREDENTIAL` of
+   the Crypto page reads it each day; its TLS ports can be added as
+   endpoint targets (`NAME-tls-PORT`).
+10. **Back it up**: a schedule `backup-FLEET` of the fleet, for Linux
+    hosts (`mast linux backup`, the paths of `backup_paths`) and
+    DataPower appliances (`normal-backup` of every domain). The backups
+    stay with their jobs, in `var/backups/jobs/JOB`.
+11. **Who can see it**: the groups that see and read it. A target in a
+    new fleet may be hidden from users whose rules name fleets.
+12. **Review and run**: what is done and what is left, and the first
+    status poll, index and crypto inventory, run now.
+
+The schedules of the index and of the backups are for the whole fleet:
+they read or back up every target of the fleet, not only the new one,
+and each target added to it later. The wizard names the targets that a
+schedule covers before you make it. A backup job backs up its targets
+one after the other, and two jobs never act on one target at once. A
+schedule of a fleet logs in to each member with its stored credential,
+and MAST refuses the whole job if one member is not bound to it, or is
+not checked: bind the credential of the fleet to a new member (Choose
+its credential), or bind it to the fleet. Until then the wizard shows
+the step as left, with the reason.
+
+Each step is saved when you do it. A step that a schedule of its fleet
+already does shows by which, so a second target of a fleet takes only
+its first steps. Stop at any time: the page of the target says which
+steps are left, with a link back to the wizard. Each step needs the
+permission of what it does (adding a schedule, setting the polling of a
+fleet, pinning); a step that you may not do says so, and the others
+still work.
+
 ## Checking who the target is
 
 Before MAST sends a password, it checks that it talks to the target
@@ -1590,9 +1641,9 @@ fleet or take them out, or make a new fleet with them; the Fleets
 drawer adds, changes and removes fleets.
 * **Terminal** (operator): an SSH shell on the targets of the target
 bar, side by side (see "The Terminal page").
-* **Targets → Add a target** (with `core.add-target`): a name, a kind,
-an address and the attributes of the kind; the page of the new target
-opens. Admin → Targets also changes targets, their extensions and the
+* **Targets → Add a target** (with `core.add-target`): the wizard
+that adds a target and sets it up (see "Adding a target with the
+wizard"). Admin → Targets also changes targets, their extensions and the
 trust of their endpoints. In the **Fleets** view, each fleet shows its
 description and members; **Edit** changes its description and whether
 it is production.
