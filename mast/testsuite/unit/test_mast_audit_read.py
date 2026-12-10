@@ -16,7 +16,7 @@ import json
 import os
 import unittest
 
-from sqlalchemy import update
+from sqlalchemy import text, update
 
 from mast import audit, permissions
 from mast.audit.cli import cli as audit_cli
@@ -173,7 +173,12 @@ class TestTheAuditorGroup(SqliteCase):
         db.engine()
         schemas.downgrade(db.engine(), "0010")
         self.addCleanup(schemas.upgrade, db.engine())
-        permissions.add_group("auditor", "ours")
+        # As revision 0010 has it: the code of MAST needs the newest
+        # tables, so the group is made with SQL
+        with db.engine().begin() as connection:
+            connection.execute(text(
+                "INSERT INTO user_groups (name, description) "
+                "VALUES ('auditor', 'ours')"))
         with contextlib.redirect_stdout(io.StringIO()) as out:
             schemas.upgrade(db.engine())
         self.assertIn("left as it is", out.getvalue())

@@ -688,9 +688,18 @@ def add_group(name, description="", sets=()):
             session.add(GroupPermissionSet(
                 group_id=record.id, set_id=_set(session, set_name).id))
         session.flush()
+        _kept_by_admin(session, name)
         audit.record("core.group.add", "group:" + name, session=session,
                      sets=list(sets), description=description or "")
         return _group_view(session, record)
+
+
+def _kept_by_admin(session, name):
+    # An admin made the group of a plugin, or changed its description:
+    # its description no longer follows the plugin
+    row = session.get(PluginGroup, name)
+    if row is not None:
+        row.kept_by_admin = True
 
 
 def update_group(name, description=None):
@@ -704,6 +713,7 @@ def update_group(name, description=None):
         record = _group(session, name)
         if description is not None:
             record.description = description
+            _kept_by_admin(session, name)
         audit.record("core.group.update", "group:" + name, session=session,
                      description=description)
         session.flush()
@@ -902,7 +912,8 @@ def sync_plugin_groups():
         return []
     made = []
     with db.session() as session:
-        seen = {row.name for row in session.scalars(select(PluginGroup))}
+        seen = {row.name: row
+                for row in session.scalars(select(PluginGroup))}
         for name, (provider, group) in sorted(wanted.items()):
             try:
                 rules = [check_rule(rule) for rule in group.rules]
@@ -911,10 +922,10 @@ def sync_plugin_groups():
             record = session.scalars(select(PermissionSet).where(
                 PermissionSet.name == name)).first()
             if name in seen:
-                if record is not None and \
-                        record.updated_by == _plugin_marker(provider) and (
-                            record.rules != _stored(rules) or
-                            record.description != group.description):
+                ours = record is not None and \
+                    record.updated_by == _plugin_marker(provider)
+                if ours and (record.rules != _stored(rules) or
+                             record.description != group.description):
                     record.rules = _stored(rules)
                     record.description = group.description
                     record.updated_at = _now()
@@ -922,14 +933,17 @@ def sync_plugin_groups():
                                  "permission-set:" + name, session=session,
                                  principal="mast", plugin=provider,
                                  rules=_stored(rules))
+                if ours:
+                    _sync_group_text(session, seen[name], provider, group)
                 continue
-            session.add(PluginGroup(name=name, provider=provider,
-                                    made_at=_now()))
+            row = PluginGroup(name=name, provider=provider, made_at=_now())
+            session.add(row)
             taken = session.scalars(select(UserGroup.id).where(
                 UserGroup.name == name)).first()
             if record is not None or taken is not None:
                 # An admin has the name already: theirs stays
                 continue
+            row.description = group.description
             record = PermissionSet(
                 name=name, description=group.description,
                 rules=_stored(rules), updated_by=_plugin_marker(provider),
@@ -947,6 +961,54 @@ def sync_plugin_groups():
             made.append(name)
     _synced[db.engine()] = key
     return made
+
+
+def _sync_group_text(session, row, provider, group):
+    # The description of a group that the plugin made follows the
+    # plugin, as that of its set does, until an admin changes it.
+    # `row.description` is what the plugin last gave the group. A home
+    # older than revision 0016 has none: then the group follows the
+    # plugin only if the audit trail still has the whole history of the
+    # group (the event of the plugin that made it: pruning removes the
+    # oldest events first) and no admin changed its description in it.
+    found = session.scalars(select(UserGroup).where(
+        UserGroup.name == row.name)).first()
+    if found is None or row.kept_by_admin or \
+            row.description == group.description:
+        return
+    if row.description is not None:
+        follows = found.description == row.description
+    else:
+        follows = _untouched_in_audit(session, row.name)
+    row.description = group.description
+    if not follows:
+        # Decided once: a later text of the plugin that happens to be
+        # the admin's does not make the group the plugin's again
+        row.kept_by_admin = True
+        return
+    if found.description == group.description:
+        return
+    found.description = group.description
+    audit.record("core.group.update", "group:" + row.name, session=session,
+                 principal="mast", plugin=provider,
+                 description=group.description)
+
+
+def _untouched_in_audit(session, name):
+    # The group now is the one of its last core.group.add: the plugin
+    # must have made it, and no admin may have changed its description
+    # since. Without that event (pruned), nothing is known.
+    from mast.audit.models import AuditEvent
+    events = list(session.scalars(select(AuditEvent).where(
+        AuditEvent.action.in_(("core.group.add", "core.group.update")),
+        AuditEvent.object == "group:" + name).order_by(AuditEvent.id)))
+    made = [e for e in events if e.action == "core.group.add"]
+    if not made or "plugin" not in (made[-1].detail or {}):
+        return False
+    return not any(
+        e.id > made[-1].id and e.action == "core.group.update" and
+        (e.detail or {}).get("description") is not None and
+        "plugin" not in (e.detail or {}) for e in events)
 
 
 # Decisions
