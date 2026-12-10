@@ -226,19 +226,63 @@ class TestBackupsCommands(PluginCase):
 
     def test_restore_normal_backup(self):
         result, messages = self.call(
-            backups.restore_normal_backup, file_in="backup.zip", Domain="d",
-            out_dir=self.out_dir)
+            backups.restore_normal_backup, file_in="backup.zip",
+            Domain=["d"], out_dir=self.out_dir)
         self.assertIsInstance(result, SeeDownload)
         action, kwargs = result.env.actions[0]
         self.assertEqual("restore_normal_backup", action)
         self.assertEqual("backup.zip", kwargs["file_in"])
+        self.assertEqual(["d"], kwargs["domain"])
         self.assertTrue(kwargs["import_domain"])
         self.assertFalse(kwargs["reset_domain"])
         (filename,) = glob.glob(os.path.join(
             self.out_dir, "restore_normal_backup", "*", "*-dp1-d-results.xml"))
-        self.assertIn(filename, messages[0])
+        self.assertIn(filename, messages[-1])
         with self.assertRaises(ValueError):
-            self.call(backups.restore_normal_backup, Domain="d")
+            self.call(backups.restore_normal_backup, Domain=["d"])
+
+    def backup_of(self, *domains, xml=False):
+        export = ('<datapower-configuration version="3"><export-details/>'
+                  '<domains>{}</domains></datapower-configuration>').format(
+            "".join('<domain name="{}"/>'.format(d) for d in domains))
+        path = os.path.join(self.out_dir, "all." + ("xml" if xml else "zip"))
+        os.makedirs(self.out_dir, exist_ok=True)
+        if xml:
+            with open(path, "w") as fout:
+                fout.write(export)
+        else:
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("export.xml", export)
+                for domain in domains:
+                    archive.writestr(domain + ".zip", b"")
+        return path
+
+    def test_all_domains_are_restored_in_one_request(self):
+        for xml in (False, True):
+            with self.subTest(xml=xml):
+                path = self.backup_of("default", "app", "lab", xml=xml)
+                result, messages = self.call(
+                    backups.restore_normal_backup, file_in=path,
+                    source_type="XML" if xml else "ZIP",
+                    Domain=["all-domains"], out_dir=self.out_dir)
+                (action, kwargs), = result.env.actions[-1:]
+                self.assertEqual(["default", "app", "lab"], kwargs["domain"])
+                self.assertIn("default, app, lab", messages[0])
+        # Named domains and all-domains: each domain once
+        path = self.backup_of("default", "app")
+        result, _ = self.call(
+            backups.restore_normal_backup, file_in=path,
+            Domain=["app", "all-domains"], out_dir=self.out_dir)
+        self.assertEqual(["app", "default"],
+                         result.env.actions[-1][1]["domain"])
+
+    def test_a_backup_without_its_domains_is_not_restored(self):
+        path = self.backup_of()
+        for broken in (path, os.path.join(self.out_dir, "none.zip")):
+            with self.subTest(path=broken):
+                with self.assertRaises(ValueError):
+                    self.call(backups.restore_normal_backup, file_in=broken,
+                              Domain=["all-domains"], out_dir=self.out_dir)
 
     def test_secure_backup(self):
         result, messages = self.call(

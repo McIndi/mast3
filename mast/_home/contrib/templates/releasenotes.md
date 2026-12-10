@@ -312,6 +312,12 @@ after yours.
 * `mast jobs upgrade-db` brings the tables of core to revision `0017`, and
 adds the tables of the host index and of the appliance index. Going back
 from `0014` disables the users of single sign-on.
+* **`datapower restore-normal-backup` restores several domains in one
+run.** `-D` takes more than one domain, and `-D all-domains` restores
+every domain that the backup has (read from its `export.xml`), in one
+request to the appliance. Before, it took one domain, so a backup of all
+domains took one run per domain. A script that gives one `-D` works as
+before.
 * **The history of a job is what it sent its targets.** History of the
 result on the page of a job (and `mast jobs show -H`) now has every SOMA
 request and response of a DataPower job, every command of a Linux job
@@ -330,7 +336,7 @@ brings the set up to date, unless an admin changed it.
 * **Restore a backup from the page of its target.** The new Backups tab
 of a target lists the backups that MAST took of it, with Download and
 Restore; Restore opens the restore command with the backup chosen on the
-server, and a DataPower backup of one domain fills in its domain. A
+server, and a DataPower backup fills in its domains. A
 backup job lists its backups on its Files tab, with Restore too.
 Revision `0017` adds the table of the list (`backups`). Backups taken
 before it are not listed. See "Restoring a backup of a target" in the
