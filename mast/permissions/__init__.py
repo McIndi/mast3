@@ -979,16 +979,20 @@ def _sync_group_text(session, row, provider, group):
 
 
 def _untouched_in_audit(session, name):
+    # The group now is the one of its last core.group.add: the plugin
+    # must have made it, and no admin may have changed its description
+    # since. Without that event (pruned), nothing is known.
     from mast.audit.models import AuditEvent
     events = list(session.scalars(select(AuditEvent).where(
         AuditEvent.action.in_(("core.group.add", "core.group.update")),
-        AuditEvent.object == "group:" + name)))
-    made = any(e.action == "core.group.add" and
-               "plugin" in (e.detail or {}) for e in events)
-    changed = any(e.action == "core.group.update" and
-                  (e.detail or {}).get("description") is not None and
-                  "plugin" not in (e.detail or {}) for e in events)
-    return made and not changed
+        AuditEvent.object == "group:" + name).order_by(AuditEvent.id)))
+    made = [e for e in events if e.action == "core.group.add"]
+    if not made or "plugin" not in (made[-1].detail or {}):
+        return False
+    return not any(
+        e.id > made[-1].id and e.action == "core.group.update" and
+        (e.detail or {}).get("description") is not None and
+        "plugin" not in (e.detail or {}) for e in events)
 
 
 # Decisions

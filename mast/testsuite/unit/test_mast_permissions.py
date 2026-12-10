@@ -443,6 +443,16 @@ class TestPluginGroups(PermissionsCase):
         # From now on the plugin's text is known, and the group's differs
         self.assertEqual(self.acme("Look at everything"), "Look")
 
+    def test_a_stale_group_that_an_admin_made_again(self):
+        # Removed, and made again by an admin with their own text
+        self.acme("Look")
+        permissions.remove_group("acme-users")
+        permissions.add_group("acme-users", "Our lookers",
+                              sets=["acme-users"])
+        self.stale()
+        permissions._synced.clear()
+        self.assertEqual(self.acme("Look at the widgets"), "Our lookers")
+
     keep_conformance = True
 
     def test_bad_groups_leave_the_plugin_out(self):
