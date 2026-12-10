@@ -231,6 +231,7 @@ its kind. A `Task` names a command of your plugin and what it is for:
             Task("backup", "acme.backup", "Back up the configuration",
                  params=(("scope", "config"),)),
             Task("backup", "acme.secure-backup", "Back up everything"),
+            Task("restore", "acme.restore"),
         ))
 
 * `role` is what the task is for. `setup` prepares a new target once,
@@ -240,7 +241,9 @@ its kind. A `Task` names a command of your plugin and what it is for:
   and search it. `backup` backs it up. The wizard runs the `index`
   task once, and makes a schedule of the `index` and `backup` tasks for
   the fleet of the target, so that a target added to the fleet later is
-  covered too.
+  covered too. `restore` puts a backup back: the Backups tab of the page
+  of a target offers it on each backup (see "Backups of a target"
+  below); the wizard does not run it.
 * `command` is the id of one of your commands. It takes the targets,
   and a stored credential (`--credential`), or `--credentials` for a
   `setup` task. A `setup` command may take `--user`: the user that MAST
@@ -254,7 +257,38 @@ All of them are optional: a kind without a task of a role skips that
 step. An extension without a task of a role has those of the kind that
 it extends. A kind names a command once in each role. An `index` or
 `backup` command must be one that a schedule can run: a job that reads
-with a stored credential (`mast schedules add` checks the same).
+with a stored credential (`mast schedules add` checks the same). A
+`restore` command takes the backup in an option with
+`widget="upload"`.
+
+## Backups of a target
+
+A backup command calls `mast.backups.record` for each file that it
+writes, so that the page of the target lists it, with Download and
+Restore:
+
+    :::python
+    from mast import backups
+
+    path = os.path.join(params.out_dir, "{}-{}.tar".format(target.name, stamp))
+    # ... write the file ...
+    backups.record(target.name, path, "acme.backup",
+                   label="configuration",
+                   values={"scope": "config"})
+
+* `target` is the name of the target, `path` the file, and `command`
+the id of the command that took it.
+* `label` says what it holds, for people.
+* `values` are the values of the options of your `restore` command that
+putting this backup back needs, besides the file: Restore fills them in.
+An option that the command does not have is left out.
+
+In a job, the backup is of that job. `record` never fails your command:
+a backup that cannot be listed (a target that is not registered) is
+logged, and the file stays. Restore puts `backup:ID` in the upload
+option of your `restore` command, and the command receives the path of
+the file, as for an upload. A user sees a backup only if they may run
+the command that took it on its target.
 
 # Status monitoring
 

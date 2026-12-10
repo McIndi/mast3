@@ -77,14 +77,43 @@ function children(job) {
     }
 }
 
-function files(job) {
-    pageTabs().setHidden("files", !job.files.length);
-    pageTabs().setCount("files", job.files.length || null);
+// The backups that the job took, which MAST keeps (GET .../files): asked
+// for once, when the job has finished
+let keptBackups = null;
+
+async function files(job) {
+    if (job.finished && keptBackups === null) {
+        try {
+            keptBackups = (await api.get("/jobs/" + jobId + "/files")).backups || [];
+        } catch (error) {
+            keptBackups = [];
+        }
+    }
+    const kept = keptBackups || [];
+    const count = job.files.length + kept.length;
+    pageTabs().setHidden("files", !count);
+    pageTabs().setCount("files", count || null);
     const list = $("files");
     list.replaceChildren();
     for (const file of job.files) {
         list.append(el("li", {}, el("a", {href: "/api/v1/jobs/" + jobId + "/files/" + encodeURIComponent(file.name)}, file.name)));
     }
+    for (const backup of kept) {
+        list.append(backupItem(backup));
+    }
+}
+
+// A backup: its file, its target, and Restore if the user may run it
+function backupItem(backup) {
+    const item = el("li", {className: "d-flex flex-wrap gap-2 align-items-center"},
+        el("a", {href: "/api/v1/backups/" + backup.id + "/file"}, backup.name),
+        el("span", {className: "text-body-secondary"}, backup.target + (backup.label ? " · " + backup.label : "")));
+    if (backup.restore) {
+        item.append(el("button", {type: "button", className: "btn btn-sm btn-outline-danger py-0",
+                                  dataset: {runCommand: backup.restore.command, runTargets: backup.target,
+                                            runValues: JSON.stringify(backup.restore.values)}}, "Restore"));
+    }
+    return item;
 }
 
 async function result() {
@@ -125,7 +154,7 @@ async function refresh() {
         summary(job);
         params(job);
         children(job);
-        files(job);
+        await files(job);
         $("cancel").classList.toggle("d-none", !mayCancel(job));
         await events();
         if (job.finished && !shownResult) {

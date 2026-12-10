@@ -471,8 +471,16 @@ def target_page(name):
             status = with_crypto(store.statuses({readable.id}), who)[0]
             _, monitor = store.monitor_for(readable)
             panel = _panel(readable, monitor, status["detail"])
+    from mast import plugins
+    # The Backups tab: for a kind that backs up or restores
+    backup_tasks = [{"command": t.command, "title": t.title or "Back up",
+                     "values": t.values()}
+                    for t in plugins.tasks_of(target.kind, "backup")]
+    has_backups = bool(backup_tasks or
+                       plugins.tasks_of(target.kind, "restore"))
     return flask.render_template(
         "target.html", name=target.name, row=row, status=status,
+        backup_tasks=backup_tasks, has_backups=has_backups,
         panel=panel, stale_hours=STALE_HOURS,
         network_minutes=network.EVERY_MINUTES, network_rows=network.MAX_ROWS,
         may_history=status is not None

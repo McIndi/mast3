@@ -48,7 +48,7 @@ class TestTasks(SqliteCase):
         for tasks, words in (
                 (Task("backup", "acme.backup"), "tuple of mast.plugins.Task"),
                 (("acme.backup",), "tuple of mast.plugins.Task"),
-                ((Task("restore", "acme.restore"),), "role 'restore'"),
+                ((Task("cleanup", "acme.cleanup"),), "role 'cleanup'"),
                 ((Task("backup", "backup"),), "not the id of a command"),
                 ((Task("backup", "acme.backup"), Task("backup", "acme.backup")), "twice"),
                 ((Task("backup", "acme.backup", params={"a": 1}),), "(name, value) pairs")):
@@ -73,6 +73,14 @@ class TestTheTasksOfThePlugins(SqliteCase):
                 with self.subTest(kind=name, task=task.command):
                     found, field = onboarding._target_field(task.command)
                     self.assertTrue(getattr(found, "queued", True))
+                    if task.role == "restore":
+                        # It takes the backup in an upload option
+                        from mast.cli import params as cli_params
+                        self.assertIn("upload", [
+                            spec.widget for spec in
+                            cli_params.options(found.model)])
+                        seen += 1
+                        continue
                     login = {"credentials": ["root:secret"]} if task.role == "setup" \
                         else {"credential": "a-credential"}
                     if "user" in found.model.model_fields:

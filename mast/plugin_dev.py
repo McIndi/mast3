@@ -47,6 +47,7 @@ __all__ = ["PUBLIC", "Check", "check_program", "run_checks", "imports_of",
 PUBLIC = frozenset({
     "mast",
     "mast.audit",
+    "mast.backups",
     "mast.cli",
     "mast.cli.results",
     "mast.cli.widgets",

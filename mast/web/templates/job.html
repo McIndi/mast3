@@ -31,7 +31,7 @@
     {% call ui.tab_panel("children", help="The jobs that this job started, one for each part of its work (a target, a step). Each has its own result.") %}
         <ul class="list-group list-group-flush small" data-children></ul>
     {% endcall %}
-    {% call ui.tab_panel("files", help="The files that the job made, such as backups and exports. They are deleted with the job, when [retention] of jobs.conf no longer keeps it.") %}
+    {% call ui.tab_panel("files", help="The files that the job made, such as backups and exports. They are deleted with the job, when [retention] of jobs.conf no longer keeps it. A backup is listed with its target; Restore opens the restore command of its kind with the backup chosen, and you check the values before it runs. The page of the target lists all of its backups.") %}
         <ul class="list-unstyled small" data-files></ul>
     {% endcall %}
     {% endcall %}

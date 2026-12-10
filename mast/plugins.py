@@ -236,7 +236,7 @@ class Kind(object):
 
 
 # The roles of a Task
-TASK_ROLES = ("setup", "index", "backup")
+TASK_ROLES = ("setup", "index", "backup", "restore")
 
 
 @dataclass(frozen=True)
@@ -253,7 +253,12 @@ class Task(object):
     once, with a login that may change it (`linux.install-helper`).
     `index`: collects what MAST keeps of a target to show and search it
     (`linux.collect-index`). `backup`: backs it up; MAST keeps the
-    backups with the job (`linux.backup`).
+    backups with the job (`linux.backup`), and the command calls
+    `mast.backups.record` for each file, so that the target's page lists
+    it. `restore`: puts back a backup that `mast.backups.record` kept
+    (`linux.restore`); its upload option gets the backup, and the
+    values that the backup recorded fill its other options. The page of
+    a target offers Restore on each backup; the wizard does not run it.
     * `command`: The id of the command (`provider.name`). It takes the
     targets, and a stored credential (`--credential`) or, for `setup`,
     `username:password` (`--credentials`). A `setup` command may take

@@ -1064,6 +1064,37 @@ permission of what it does (adding a schedule, setting the polling of a
 fleet, pinning); a step that you may not do says so, and the others
 still work.
 
+## Restoring a backup of a target
+
+MAST keeps a list of the backups that its backup commands take
+(`datapower.normal-backup`, `linux.backup`), from a schedule, the
+command line or Run. The **Backups** tab of the page of a target lists
+them, the newest first: when it was taken, what it holds (the domains
+of a DataPower backup, the paths of a Linux one), its size and its job.
+
+* **Download** gets the file.
+* **Restore** opens Run with the restore command of the kind
+(`datapower.restore-normal-backup`, `linux.restore`), the target, and
+the backup chosen on the server: nothing to download and upload again.
+Check the values before it runs. A DataPower backup of one domain fills
+in that domain; for a backup of several domains (the wizard backs up
+`all-domains`), choose the domain to restore, and restore the others one
+after the other. `--dry-run` shows what a DataPower restore would change
+without changing it. "Upload a file instead" restores another file.
+* **Back up now** runs the backup task of the kind on this target.
+
+A finished backup job lists its backups on its Files tab, with Restore
+too.
+
+A backup can hold secrets, so you see one only if you may run the
+command that took it on that target; Restore shows only if you may run
+the restore command there as well (the Permissions tab shows who may).
+A backup of a job of Run is deleted with the job (`[retention]` of
+`jobs.conf`); one of a schedule or of the command line stays in
+`var/backups` until you delete it, and then leaves the list. Backups
+taken before MAST kept this list are not in it: restore them with the
+command and `--file-in PATH`.
+
 ## Checking who the target is
 
 Before MAST sends a password, it checks that it talks to the target

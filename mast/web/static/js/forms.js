@@ -50,9 +50,36 @@ function completes(input, option) {
     input.dataset.completeTargets = "bar";
 }
 
+// A backup that MAST keeps (backup:ID, from Restore of the Backups tab of a
+// target, mast.backups), in place of a file to upload; "Upload a file
+// instead" gives the file control back
+function keptBackup(option, id) {
+    const token = option.default;
+    const name = el("span", {className: "font-monospace text-break"}, token);
+    const input = el("input", {className: "form-control form-control-sm d-none", type: "file", id: id});
+    const other = el("button", {type: "button", className: "btn btn-link btn-sm p-0"}, "Upload a file instead");
+    const kept = el("div", {className: "small"}, "The kept backup ", name, " · ", other);
+    other.addEventListener("click", () => {
+        kept.classList.add("d-none");
+        input.classList.remove("d-none");
+    });
+    api.get("/backups/" + encodeURIComponent(token.slice("backup:".length))).then((backup) => {
+        name.textContent = backup.name + " (" + backup.target + (backup.label ? ", " + backup.label : "") + ")";
+    }).catch(() => {
+        name.textContent = token + ", which is gone or that you may not see";
+    });
+    return {node: el("div", {}, kept, input), read: async () => {
+        if (input.classList.contains("d-none")) return token;
+        return input.files.length ? (await api.upload(input.files[0])).token : null;
+    }};
+}
+
 // A control and a function that reads its value
 function control(option, id, context) {
     const kind = widgetControl(option.widget);
+    if (kind === "file" && typeof option.default === "string" && option.default.startsWith("backup:")) {
+        return keptBackup(option, id);
+    }
     if (kind === "file") {
         const input = el("input", {className: "form-control form-control-sm", type: "file", id: id,
                                    multiple: option.kind === "list"});

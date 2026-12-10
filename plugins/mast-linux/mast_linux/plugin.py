@@ -54,7 +54,8 @@ LINUX = Kind(
     # host index and the backups
     tasks=(Task("setup", "linux.install-helper"),
            Task("index", "linux.collect-index"),
-           Task("backup", "linux.backup")),
+           Task("backup", "linux.backup"),
+           Task("restore", "linux.restore")),
     attributes=(
         Attribute("ssh_port", "port", default=22, help="The port of SSH."),
         Attribute("connect_timeout", "int", default=15,
