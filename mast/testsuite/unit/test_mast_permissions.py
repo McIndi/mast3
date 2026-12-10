@@ -427,6 +427,22 @@ class TestPluginGroups(PermissionsCase):
         # From now on the plugin's text is known: still the admin's
         self.assertEqual(self.acme("Look at everything"), "Our lookers")
 
+    def test_a_stale_group_whose_history_was_pruned(self):
+        # The audit trail no longer has the event that made the group:
+        # an admin may have changed it in what was pruned, so it stays
+        from sqlalchemy import delete
+        from mast.audit.models import AuditEvent
+        self.acme("Look")
+        self.stale()
+        with db.session() as session:
+            session.execute(delete(AuditEvent).where(
+                AuditEvent.action == "core.group.add",
+                AuditEvent.object == "group:acme-users"))
+        permissions._synced.clear()
+        self.assertEqual(self.acme("Look at the widgets"), "Look")
+        # From now on the plugin's text is known, and the group's differs
+        self.assertEqual(self.acme("Look at everything"), "Look")
+
     keep_conformance = True
 
     def test_bad_groups_leave_the_plugin_out(self):

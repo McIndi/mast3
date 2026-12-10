@@ -318,8 +318,9 @@ description of its group, so `linux-operator` and `linux-reader` showed
 the text of an older version. Now the group's description follows too,
 unless an admin changed it (`mast groups update`). Revision `0016` keeps
 the text that the plugin last gave each group. A home made before it
-takes the newer text once, unless its audit trail shows that an admin
-changed the group's description.
+takes the newer text once, if its audit trail still has the whole
+history of the group and shows no change of its description by an admin.
+A group whose history was pruned keeps its text.
 * **Who sees what.** A target shows only for a rule on
 `mast/core/list-targets` that covers it, and a fleet only for one on
 `mast/core/list-fleets`. The upgrade gives the rules without a scope the

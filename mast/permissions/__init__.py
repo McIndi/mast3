@@ -956,10 +956,11 @@ def sync_plugin_groups():
 def _sync_group_text(session, row, provider, group):
     # The description of a group that the plugin made follows the
     # plugin, as that of its set does, until an admin changes it.
-    # `row.description` is what the plugin last gave the group; a home
-    # older than revision 0016 has none, and then the group follows the
-    # plugin unless the audit trail shows that an admin changed it.
-    from mast.audit.models import AuditEvent
+    # `row.description` is what the plugin last gave the group. A home
+    # older than revision 0016 has none: then the group follows the
+    # plugin only if the audit trail still has the whole history of the
+    # group (the event of the plugin that made it: pruning removes the
+    # oldest events first) and no admin changed its description in it.
     found = session.scalars(select(UserGroup).where(
         UserGroup.name == row.name)).first()
     if found is None or row.description == group.description:
@@ -967,12 +968,7 @@ def _sync_group_text(session, row, provider, group):
     if row.description is not None:
         follows = found.description == row.description
     else:
-        follows = not any(
-            (event.detail or {}).get("description") is not None and
-            "plugin" not in (event.detail or {})
-            for event in session.scalars(select(AuditEvent).where(
-                AuditEvent.action == "core.group.update",
-                AuditEvent.object == "group:" + row.name)))
+        follows = _untouched_in_audit(session, row.name)
     row.description = group.description
     if not follows or found.description == group.description:
         return
@@ -980,6 +976,19 @@ def _sync_group_text(session, row, provider, group):
     audit.record("core.group.update", "group:" + row.name, session=session,
                  principal="mast", plugin=provider,
                  description=group.description)
+
+
+def _untouched_in_audit(session, name):
+    from mast.audit.models import AuditEvent
+    events = list(session.scalars(select(AuditEvent).where(
+        AuditEvent.action.in_(("core.group.add", "core.group.update")),
+        AuditEvent.object == "group:" + name)))
+    made = any(e.action == "core.group.add" and
+               "plugin" in (e.detail or {}) for e in events)
+    changed = any(e.action == "core.group.update" and
+                  (e.detail or {}).get("description") is not None and
+                  "plugin" not in (e.detail or {}) for e in events)
+    return made and not changed
 
 
 # Decisions
