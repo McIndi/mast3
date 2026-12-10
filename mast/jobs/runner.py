@@ -258,7 +258,10 @@ def _execute(job_id, worker_id, lease, echo=None):
 
     try:
         # What the job sends its targets, and gets back: its history
-        with transcript.collecting() as exchanges:
+        # The secrets of the job are known once it starts (redact[0])
+        with transcript.collecting(
+                lambda text: redact[0](text)) \
+                as exchanges:
             outcome = _call(job_id, worker_id, store, guard, redact, lease)
     except JobLost:
         return None

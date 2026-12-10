@@ -61,7 +61,7 @@ def hidden(data, what):
     return _Hidden("({} bytes: {}, not kept)".format(size, what))
 
 
-def _part(value):
+def _part(value, redact=None):
     if isinstance(value, _Hidden):
         return value.text
     if value is None:
@@ -78,6 +78,10 @@ def _part(value):
         return "(empty)"
     from mast.jobs.secrets import scrub_text as scrub
     value = scrub(value)
+    # The secrets of the job before the cut, so that no part of one is
+    # kept at the end
+    if redact is not None:
+        value = redact(value)
     if len(value) > MAX_PART:
         value = value[:MAX_PART] + "\n(... {} more characters, not " \
             "kept)".format(len(value) - MAX_PART)
@@ -97,14 +101,16 @@ def add(target, via, title, parts):
     `("stdin", ...)`, `("exit status", 0)`. A value is text, bytes (kept
     if it is text) or `hidden(...)`.
     """
-    entries = _entries.get()
-    if entries is None:
+    found = _entries.get()
+    if found is None:
         return
+    entries, redact = found
     lines = ["--- {} {} {} ({})".format(
         datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        target, via, _part(title).splitlines()[0][:300] if title else "")]
+        target, via,
+        _part(title, redact).splitlines()[0][:300] if title else "")]
     for label, value in parts:
-        text = _part(value)
+        text = _part(value, redact)
         if "\n" in text.rstrip("\n"):
             lines.append("{}:".format(label))
             lines.append(text.rstrip("\n"))
@@ -114,15 +120,17 @@ def add(target, via, title, parts):
 
 
 @contextlib.contextmanager
-def collecting():
+def collecting(redact=None):
     """
-    _function_: `mast.jobs.transcript.collecting()`
+    _function_: `mast.jobs.transcript.collecting(redact=None)`
 
     A context manager in which `add()` keeps what it is given, in the
-    list that it yields.
+    list that it yields. `redact` (text to text), if given, is applied
+    to each part before a long part is cut: the runner gives the
+    secrets of the job.
     """
     entries = []
-    token = _entries.set(entries)
+    token = _entries.set((entries, redact))
     try:
         yield entries
     finally:

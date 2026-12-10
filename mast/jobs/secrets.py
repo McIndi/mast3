@@ -138,8 +138,8 @@ _TEXT_SECRETS = (
      r"<\1\2>(redacted)</\1>"),
     # An XML attribute of that kind
     (re.compile(r"(\s[\w.:-]*" + _SECRET_WORDS + r"[\w.-]*\s*=\s*)"
-                r"([\"'])[^\"']*\2", re.I),
-     r"\1\2(redacted)\2"),
+                r"(?:\"[^\"]*\"|'[^']*')", re.I),
+     r'\1"(redacted)"'),
     # The contents of a file in SOMA (set-file, get-file, a backup, an
     # import): base64
     (re.compile(r"(<(?:[\w.-]+:)?(?:file|set-file|input-file)\b[^>]*>)"

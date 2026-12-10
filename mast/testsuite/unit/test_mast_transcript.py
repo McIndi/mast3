@@ -23,6 +23,9 @@ class TestScrubText(unittest.TestCase):
                 ("<man:old-password>old1</man:old-password>",
                  "<man:old-password>(redacted)", "old1"),
                 ('<x passphrase="pp1" name="n"/>', 'name="n"', "pp1"),
+                ('<x password="don\'t-leak" name="n"/>', 'name="n"',
+                 "leak"),
+                ("<x password='say \"hi\"'/>", "password=", "hi"),
                 ("<dp:file name='a'>QUJDRA==</dp:file>",
                  "(the contents of a file, not kept)", "QUJDRA=="),
                 ("<man:input-file>UEsDBA==</man:input-file>",
@@ -82,3 +85,14 @@ class TestTranscript(unittest.TestCase):
         self.assertEqual(transcript.history([], error),
                          transcript.NOTHING +
                          "\nThe error that ended the job:\n" + error)
+
+    def test_the_secrets_of_the_job_go_before_the_cut(self):
+        secret = "s3cr3t-value"
+        text = "x" * (transcript.MAX_PART - 4) + secret
+        with transcript.collecting(
+                lambda t: t.replace(secret, "********")) as kept:
+            transcript.add("dp1", "SOMA", "get " + secret,
+                           [("response", text)])
+        [entry] = kept
+        self.assertNotIn("s3cr", entry)
+        self.assertIn("get ********", entry)
