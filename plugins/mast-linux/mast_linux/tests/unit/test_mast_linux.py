@@ -672,3 +672,38 @@ class TestTerminal(LinuxCase):
         self.assertEqual(command.effect, "change")
         with self.assertRaises(RuntimeError):
             commands.terminal(targets=["web1"])
+
+
+class TestBackupIsKept(LinuxCase):
+    """A backup is listed on the page of its host (mast.backups), with
+    the restore task of the kind."""
+
+    def test_a_backup_is_kept(self):
+        import io
+        import os
+        import tarfile
+        import tempfile
+        from mast import backups as kept
+        from mast_linux import backups
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode="w:gz") as tout:
+            info = tarfile.TarInfo("etc/hosts")
+            info.size = 3
+            tout.addfile(info, io.BytesIO(b"ok\n"))
+        target = registry.get("web1")
+        out = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(out))
+
+        def each(params, verb, save, header):
+            return save(None, target, None)
+        with mock.patch.object(backups.privileged, "notes",
+                               return_value=(data.getvalue(), [])), \
+                mock.patch.object(backups, "for_each_host", each):
+            name, count, left = backups.backup(backups.Backup(
+                targets=["web1"], credentials=["ops:secret"],
+                path=["/etc/hosts"], out_dir=out))
+        [found] = kept.list_for("web1")
+        self.assertEqual((found.path, found.command, found.label),
+                         (os.path.realpath(name), "linux.backup",
+                          "/etc/hosts"))
+        self.assertEqual(kept.restore_task("web1").command, "linux.restore")

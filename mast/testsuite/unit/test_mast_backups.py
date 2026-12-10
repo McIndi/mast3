@@ -102,6 +102,18 @@ class TestRecord(BackupsCase):
             backups.get(kept)
         self.assertEqual(backups.of_job(None), [])
 
+    def test_a_new_target_with_the_id_of_a_removed_one_has_none(self):
+        # SQLite may give the id of the last target removed to the next
+        kept = backups.record("dp2", _file(self.dir, "a.txt"),
+                              "conformance.backup")
+        old = registry.get("dp2").id
+        registry.remove("dp2")
+        registry.add("dp3", "device", "10.0.0.3")
+        self.assertEqual(registry.get("dp3").id, old)
+        self.assertEqual(backups.list_for("dp3"), [])
+        with self.assertRaises(backups.UnknownBackup):
+            backups.get(kept)
+
     def test_what_cannot_be_kept_does_not_fail_the_backup(self):
         # Not a registered target: logged, and None
         self.assertIsNone(backups.record(

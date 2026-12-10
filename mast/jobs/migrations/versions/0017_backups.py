@@ -24,7 +24,9 @@ def upgrade():
     op.create_table(
         "backups",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("target_id", sa.Integer(), nullable=False),
+        sa.Column("target_id", sa.Integer(),
+                  sa.ForeignKey("targets.id", ondelete="CASCADE"),
+                  nullable=False),
         sa.Column("target", sa.String(length=255), nullable=False),
         sa.Column("command", sa.String(length=200), nullable=False),
         sa.Column("job_id", sa.String(length=64), nullable=True),

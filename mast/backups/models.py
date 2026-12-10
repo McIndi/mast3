@@ -9,7 +9,7 @@
 """The table of the backups that MAST keeps (`mast.backups`)."""
 from datetime import datetime
 
-from sqlalchemy import JSON, Integer, String, Text
+from sqlalchemy import JSON, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from mast.jobs.models import Base, UTCDateTime
@@ -21,9 +21,10 @@ class BackupRecord(Base):
     __tablename__ = "backups"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # The target, by id (a renamed target keeps its backups), and its
-    # name when the backup was taken
-    target_id: Mapped[int] = mapped_column(Integer, index=True)
+    # The target, by id (a renamed target keeps its backups; a removed
+    # one takes them along), and its name when the backup was taken
+    target_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("targets.id", ondelete="CASCADE"), index=True)
     target: Mapped[str] = mapped_column(String(255))
     # The command that took it, and its job (None outside a job)
     command: Mapped[str] = mapped_column(String(200))
