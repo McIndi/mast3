@@ -69,6 +69,7 @@ PUBLIC = frozenset({
     "mast.jobs.db",
     "mast.jobs.models",
     "mast.jobs.runner",
+    "mast.jobs.transcript",
     "mast.jobs.schemas",
     "mast.jobs.secrets",
     "mast.logging",

@@ -731,3 +731,50 @@ class TestBackupIsKept(LinuxCase):
                          (os.path.realpath(name), "linux.backup",
                           "/etc/hosts"))
         self.assertEqual(kept.restore_task("web1").command, "linux.restore")
+
+
+class TestHistory(unittest.TestCase):
+    """What a host was sent and answered goes in the history of the job
+    (mast.jobs.transcript): a password on the input and the contents of
+    files only by their size."""
+
+    def host(self, out=b"", err=b"", status=0):
+        stdin, stdout, stderr = mock.Mock(), mock.Mock(), mock.Mock()
+        stdout.read.return_value = out
+        stderr.read.return_value = err
+        stdout.channel.recv_exit_status.return_value = status
+        client = mock.Mock()
+        client.exec_command.return_value = (stdin, stdout, stderr)
+        return hosts.Host("web1", client, 5, username="mast")
+
+    def test_a_command_and_its_output(self):
+        from mast.jobs import transcript
+        with transcript.collecting() as kept:
+            self.host(out=b"Linux 7.3\n", err=b"a warning").run("kernel")
+        [entry] = kept
+        self.assertIn("web1 SSH", entry)
+        self.assertIn("stdout: Linux 7.3", entry)
+        self.assertIn("stderr: a warning", entry)
+        self.assertIn("exit status: 0", entry)
+
+    def test_a_password_and_the_contents_of_files_are_not_kept(self):
+        from mast.jobs import transcript
+        from mast_linux import privileged
+        with transcript.collecting() as kept:
+            self.host().exchange("helper user-password bob",
+                                 data=b"hunter2\n",
+                                 **privileged._history("user-password"))
+            self.host(out=b"root:$6$saltsalt$hash:1:::\n").exchange(
+                "helper read-file /etc/shadow",
+                **privileged._history("read-file"))
+            self.host().exchange("helper keys-add bob", data=b"ssh-ed25519 AAAA\n",
+                                 **privileged._history("keys-add"))
+        text = "\n".join(kept)
+        self.assertNotIn("hunter2", text)
+        self.assertNotIn("saltsalt", text)
+        self.assertIn("(8 bytes: the new password, not kept)", text)
+        self.assertIn("bytes: the contents of files, not kept)", text)
+        self.assertIn("stdin: ssh-ed25519 AAAA", text)
+
+    def test_outside_a_job_nothing_is_kept(self):
+        self.host(out=b"x").run("kernel")

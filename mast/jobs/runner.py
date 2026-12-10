@@ -70,7 +70,7 @@ import uuid
 from mast.cli import Result, guarded, listening
 from mast.cli.results import (
     stored_credential, stored_identity, strip_ansi, tracking_targets)
-from mast.jobs import config, queue, secrets
+from mast.jobs import config, queue, secrets, transcript
 from mast.jobs.models import CANCELLED, FAILED, PARTIAL, SUCCEEDED
 from mast.logging import make_logger
 
@@ -257,9 +257,14 @@ def _execute(job_id, worker_id, lease, echo=None):
             raise JobRevoked(lease.revoked)
 
     try:
-        outcome = _call(job_id, worker_id, store, guard, redact, lease)
+        # What the job sends its targets, and gets back: its history
+        with transcript.collecting() as exchanges:
+            outcome = _call(job_id, worker_id, store, guard, redact, lease)
     except JobLost:
         return None
+    outcome = dict(outcome)
+    outcome["history"] = transcript.history(exchanges,
+                                            outcome.get("history"))
     clean = {"status": lambda value: value, "html": redact[0].html,
              "data": lambda value: secrets.redact_data(redact[0], value)}
     return {name: clean.get(name, redact[0])(value)

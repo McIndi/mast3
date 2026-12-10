@@ -36,7 +36,7 @@ from mast import keyfile
 from mast.cli import params as cli_params
 from mast.jobs import config
 
-__all__ = ["seal", "unseal", "scrub", "redactor", "redact_data", "Redactor",
+__all__ = ["seal", "unseal", "scrub", "scrub_text", "redactor", "redact_data", "Redactor",
            "SecretsError", "REDACTED", "CREDENTIALS_WIDGET"]
 
 _MARK = "$secret"
@@ -118,6 +118,56 @@ def scrub(values):
     return {
         name: {_MARK: None} if _is_sealed(value) else value
         for name, value in values.items()}
+
+
+# What looks like a secret in any text that a target sent or was sent
+# (scrub_text): (pattern, replacement)
+_SECRET_WORDS = r"(?:password|passwd|passphrase|secret|privatekey|private-key)"
+_TEXT_SECRETS = (
+    # A private key in PEM
+    (re.compile(r"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----.*?"
+                r"-----END \1-----", re.S),
+     r"-----BEGIN \1----- (redacted) -----END \1-----"),
+    # An XML element whose name says that it holds a secret (SOMA:
+    # <Password>, <dp:old-password>, <SharedSecret>)
+    (re.compile(r"<((?:[\w.-]+:)?[\w.-]*" + _SECRET_WORDS +
+                r"[\w.-]*)(\s[^>]*)?>([^<]+)</\1>", re.S | re.I),
+     r"<\1\2>(redacted)</\1>"),
+    # An XML attribute of that kind
+    (re.compile(r"(\s[\w.:-]*" + _SECRET_WORDS + r"[\w.-]*\s*=\s*)"
+                r"([\"'])[^\"']*\2", re.I),
+     r"\1\2(redacted)\2"),
+    # The contents of a file in SOMA (set-file, get-file, a backup, an
+    # import): base64
+    (re.compile(r"(<(?:[\w.-]+:)?(?:file|set-file|input-file)\b[^>]*>)"
+                r"[^<]+(</(?:[\w.-]+:)?(?:file|set-file|input-file)>)"),
+     r"\1(the contents of a file, not kept)\2"),
+    # A password hash of crypt (/etc/shadow)
+    (re.compile(r"\$(?:1|2[abxy]|5|6|y|gy|7|sha1|md5)\$[./A-Za-z0-9$=+]{8,}"),
+     "(a password hash)"),
+    # password=..., secret: ... in a line
+    (re.compile(r"\b(" + _SECRET_WORDS + r"|token)(\s*[=:]\s*)"
+                r"(?!\(redacted\))[^\s<>\"',;]+", re.I),
+     r"\1\2(redacted)"),
+)
+
+
+def scrub_text(text):
+    """
+    _function_: `mast.jobs.secrets.scrub_text(text)`
+
+    Return `text` with what looks like a secret replaced: private keys
+    in PEM, the values of XML elements and attributes whose name says
+    password, passphrase, secret or private key, the contents of files
+    in SOMA (base64), password hashes of crypt, and `password=VALUE`.
+    The history of a job (`mast.jobs.transcript`) is scrubbed with it,
+    besides the secrets of the job (`redactor`).
+    """
+    if not text:
+        return text
+    for pattern, replacement in _TEXT_SECRETS:
+        text = pattern.sub(replacement, text)
+    return text
 
 
 def _is_sealed(value):

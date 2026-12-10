@@ -171,7 +171,7 @@ class _Host:
         self.timeout = None
         self.helper_state = {"version": 2, "users": ["mast"]}
 
-    def exchange(self, command, data=None, timeout=None):
+    def exchange(self, command, data=None, timeout=None, **history):
         self.timeout = timeout
         if isinstance(self.answer, Exception):
             raise self.answer

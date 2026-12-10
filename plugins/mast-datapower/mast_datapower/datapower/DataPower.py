@@ -20,6 +20,7 @@ from .WSClientLib import etree
 from mast import trust as _tls
 from mast.logging import make_logger, logged
 from mast.cli.results import checkpoint, say
+from mast.jobs import transcript
 # from lxml import etree
 from functools import partial, wraps
 from mast.timestamp import Timestamp
@@ -36,6 +37,12 @@ import random
 import base64
 import os
 import re
+
+# The operation of a SOMA request, for the history of a job: the first
+# element in <request> and its class or name (get-status FirmwareVersion3)
+_OPERATION = re.compile(
+    r"<(?:[\w-]+:)?request\b[^>]*>\s*<(?:[\w-]+:)?([\w-]+)"
+    r"(?:[^>]*?\s(?:class|name|action)=[\"']([^\"']+)[\"'])?")
 
 
 class AuthenticationFailure(Exception):
@@ -1106,6 +1113,11 @@ class DataPower(object):
             "Finished execution of ssh_issue_command('{}', '{}'). Result: {}".format(
                 str(self), shown.replace(password, "********").strip(), resp
             ))
+        # The history of the job: a password typed at a prompt is not kept
+        typed = shown.replace(_s(password), "********").strip()
+        transcript.add(self.hostname, "SSH", typed,
+                       [("command", typed),
+                        ("response", resp.replace(_s(password), "********"))])
         return resp
 
     @correlate
@@ -1227,14 +1239,14 @@ class DataPower(object):
         except _tls.TLSError as e:
             # Nothing was sent: trying again cannot help
             _hist["response"] = str(e)
-            self._history.append(_hist)
+            self._remember(_hist)
             self.log_error(str(e))
             raise
         except Exception as e:
             _hist["response"] = str(e).replace("\n", "").replace("\r", "")
             if hasattr(e, "read"):
                 _hist["response"] = e.read().decode().replace("\n", "").replace("\r", "")
-            self._history.append(_hist)
+            self._remember(_hist)
             self.log_error(
                 "An error occurred trying to send request to "
                 "appliance: {}".format(_escape(str(e))))
@@ -1251,7 +1263,7 @@ class DataPower(object):
                         "request": _hist["request"],
                         "response": str(retry_error).replace(
                             "\n", "").replace("\r", "")}
-                    self._history.append(_retry_hist)
+                    self._remember(_retry_hist)
                     self.log_error(
                         "An error occurred trying to send request to "
                         "appliance: {}".format(_escape(str(retry_error))))
@@ -1266,7 +1278,7 @@ class DataPower(object):
             r"<dp:file\1>base 64 encoded file removed from log</dp:file>",
             self.last_response.decode().replace("\r", "").replace("\n", ""))
 
-        self._history.append(_hist)
+        self._remember(_hist)
 
         if status:
             obj = StatusResponse
@@ -2000,6 +2012,18 @@ class DataPower(object):
             _hist += "response: {}{}".format(entry["response"], os.linesep)
         return _hist
 
+    def _remember(self, entry, via="SOMA"):
+        """Keep a request and its response: in the history of this
+        appliance, and in that of the job (`mast.jobs.transcript`)."""
+        self._history.append(entry)
+        request = str(entry.get("request", ""))
+        found = _OPERATION.search(request)
+        title = " ".join(part for part in found.groups() if part) \
+            if found else request.splitlines()[0][:120] if request else ""
+        transcript.add(self.hostname, via, title,
+                       [("request", request),
+                        ("response", entry.get("response"))])
+
     @correlate
     @logged("audit")
     def get_certificate_details(
@@ -2555,7 +2579,7 @@ class DataPower(object):
                     "request": "Attempted set-file with "
                                "overwrite set to False",
                     "response": "File exists, aborting..."}
-                self._history.append(_hist)
+                self._remember(_hist)
                 self.log_error(
                     "Attempted to overwrite file with overwrite set to False")
                 return False

@@ -79,7 +79,7 @@ class FakeHost(object):
     def run(self, operation, timeout=None):
         return self.runs[hosts.OPERATIONS[operation]]
 
-    def exchange(self, command, data=None, timeout=None):
+    def exchange(self, command, data=None, timeout=None, **history):
         words = shlex.split(command)[3:]
         while words and words[0] == "-d":
             words = words[2:]

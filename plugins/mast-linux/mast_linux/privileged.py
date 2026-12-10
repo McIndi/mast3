@@ -175,6 +175,24 @@ def command(operation, args, deny=()):
     return " ".join(shlex.quote(p) for p in parts)
 
 
+# What the history of a job keeps of an operation of the helper
+# (mast.jobs.transcript): its input is kept only for these
+_SHOWN_INPUT = frozenset(("keys-add",))
+# What is on the input of the others, when they have one
+_INPUT_IS = {"user-password": "the new password",
+             "write-file": "the contents of the file",
+             "restore": "the backup"}
+# The operations whose output is the contents of files: only its size
+_OUTPUT_IS = {name: "the contents of files" for name in (
+    "read-file", "read-dir", "logs", "diag", "backup")}
+
+
+def _history(operation):
+    return {"data_is": _INPUT_IS.get(operation),
+            "show_data": operation in _SHOWN_INPUT,
+            "output_is": _OUTPUT_IS.get(operation)}
+
+
 def call(host, target, operation, *args, data=None, binary=False,
          timeout=None, deny=True):
     """
@@ -192,7 +210,8 @@ def call(host, target, operation, *args, data=None, binary=False,
     if isinstance(data, str):
         data = data.encode("utf-8")
     status, out, err = host.exchange(
-        command(operation, args, patterns), data=data, timeout=timeout)
+        command(operation, args, patterns), data=data, timeout=timeout,
+        **_history(operation))
     if status != 0:
         message = err.decode("utf-8", "replace").strip()
         lines = [line for line in message.splitlines()
@@ -218,7 +237,7 @@ def notes(host, target, operation, *args, data=None, timeout=None):
         data = data.encode("utf-8")
     status, out, err = host.exchange(
         command(operation, args, deny_patterns(target)), data=data,
-        timeout=timeout)
+        timeout=timeout, **_history(operation))
     lines = err.decode("utf-8", "replace").splitlines()
     if status != 0:
         message = [line for line in lines if line.startswith("mast-helper: ")]
@@ -339,7 +358,8 @@ def install(host, user, password=None):
     that logged in is root, or gives `password` to sudo. Returns what the
     install said (lines).
     """
-    status, out, err = host.exchange(_UPLOAD, data=script())
+    status, out, err = host.exchange(_UPLOAD, data=script(),
+                                     data_is="the root helper of MAST")
     if status != 0:
         raise HelperError("{}: could not upload the helper: {}".format(
             host.name, err.decode("utf-8", "replace").strip()[:200]), status)
@@ -356,7 +376,8 @@ def install(host, user, password=None):
                 "sudo)".format(host.name))
         install_cmd = "sudo -S -p '' " + install_cmd
         data = (password + "\n").encode("utf-8")
-    status, out, err = host.exchange(install_cmd, data=data)
+    status, out, err = host.exchange(install_cmd, data=data,
+                                     data_is="the password for sudo")
     text = out.decode("utf-8", "replace")
     if status != 0:
         message = err.decode("utf-8", "replace").strip()
