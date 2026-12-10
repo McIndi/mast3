@@ -309,9 +309,24 @@ after yours.
 
 ### 4.0.0-rc4
 
-* `mast jobs upgrade-db` brings the tables of core to revision `0016`, and
+* `mast jobs upgrade-db` brings the tables of core to revision `0017`, and
 adds the tables of the host index and of the appliance index. Going back
 from `0014` disables the users of single sign-on.
+* **Restore a backup from the page of its target.** The new Backups tab
+of a target lists the backups that MAST took of it, with Download and
+Restore; Restore opens the restore command with the backup chosen on the
+server, and a DataPower backup of one domain fills in its domain. A
+backup job lists its backups on its Files tab, with Restore too.
+Revision `0017` adds the table of the list (`backups`). Backups taken
+before it are not listed. See "Restoring a backup of a target" in the
+Operator's Guide.
+* **Plugins:** a `Task` may have the role `restore`, and a backup
+command calls `mast.backups.record` for each file, so that its target
+lists it. A plugin without them works as before.
+* The help of the options of `datapower restore-normal-backup` that are
+on by default (`overwrite_files`, `overwrite_objects`,
+`rewrite_local_ip`, `import_domain`) said what the `--no-` flag does,
+which read backwards on the form of the web UI.
 * **Group descriptions follow their plugin.** A newer version of a plugin
 brought the description of its permission set up to date, but not the
 description of its group, so `linux-operator` and `linux-reader` showed

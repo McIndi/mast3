@@ -665,7 +665,95 @@ def connectivity():
 
 
 def _upload_path(token):
+    """The path of an upload, or of a backup that MAST keeps
+    (`backup:ID`), which the user must be allowed to see."""
+    from mast import backups
+    if isinstance(token, str) and token.startswith(backups.TOKEN_PREFIX):
+        try:
+            return backups.get(token[len(backups.TOKEN_PREFIX):],
+                               principal().acts_for).path
+        except backups.UnknownBackup:
+            raise LookupError(token) from None
     return uploads.path_for(token, principal().name)
+
+
+def _backup_json(backup, who, restore):
+    """A backup for the web UI, with the values of its Restore if `who`
+    may run the restore task on its target."""
+    from mast import backups, permissions
+    found = backup.json()
+    found["restore"] = None
+    if restore is not None and all(
+            d.allowed for d in permissions.check_command(
+                who, restore.command, [backup.target])):
+        found["restore"] = {"command": restore.command,
+                            "values": backups.restore_values(backup,
+                                                             restore)}
+    return found
+
+
+@blueprint.get("/targets/<name>/backups")
+def target_backups(name):
+    """
+    _function_: `mast.web.api.target_backups(name)`
+
+    The backups that MAST keeps of the target `name`, the newest first:
+    those that the user may see (they may run the command that took it
+    on the target). Each has `restore`: the command and the values of
+    its Restore, or null if the user may not run it. 404 for a target
+    that the user does not see.
+
+    Exposed at: `/api/v1/targets/<name>/backups` via GET
+    """
+    from mast import backups, permissions, registry
+    who = principal().acts_for
+    found = registry.by_name(name)
+    visible = permissions.visible_target_ids(principal())
+    if found is None or (visible is not None and found.id not in visible):
+        return error(404, "There is no target {}.".format(name))
+    restore = backups.restore_task(found.name)
+    return flask.jsonify({
+        "target": found.name,
+        "restore": None if restore is None else restore.command,
+        "backups": [_backup_json(b, who, restore)
+                    for b in backups.list_for(found.name, who)]})
+
+
+@blueprint.get("/backups/<int:backup_id>")
+def backup(backup_id):
+    """
+    _function_: `mast.web.api.backup(backup_id)`
+
+    One backup that MAST keeps, if the user may see it.
+
+    Exposed at: `/api/v1/backups/<id>` via GET
+    """
+    from mast import backups
+    who = principal().acts_for
+    try:
+        found = backups.get(backup_id, who)
+    except backups.UnknownBackup:
+        return error(404, "There is no backup {}.".format(backup_id))
+    return flask.jsonify(_backup_json(found, who,
+                                      backups.restore_task(found.target)))
+
+
+@blueprint.get("/backups/<int:backup_id>/file")
+def backup_file(backup_id):
+    """
+    _function_: `mast.web.api.backup_file(backup_id)`
+
+    The file of a backup that MAST keeps, if the user may see it.
+
+    Exposed at: `/api/v1/backups/<id>/file` via GET
+    """
+    from mast import backups
+    try:
+        found = backups.get(backup_id, principal().acts_for)
+    except backups.UnknownBackup:
+        return error(404, "There is no backup {}.".format(backup_id))
+    return flask.send_file(found.path, as_attachment=True,
+                           download_name=found.name)
 
 
 def _validation_fields(model, exc):
@@ -989,7 +1077,14 @@ def files(job_id):
 
     Exposed at: `/api/v1/jobs/<id>/files` via GET
     """
-    return flask.jsonify({"files": _files(queue.get(job_id, principal()))})
+    from mast import backups
+    info = queue.get(job_id, principal())
+    who = principal().acts_for
+    kept = backups.of_job(info.id, who) if info.finished else []
+    return flask.jsonify({
+        "files": _files(info),
+        "backups": [_backup_json(b, who, backups.restore_task(b.target))
+                    for b in kept]})
 
 
 @blueprint.get("/jobs/<job_id>/files/<name>")

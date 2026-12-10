@@ -37,6 +37,7 @@ import os
 import tarfile
 from datetime import datetime, timezone
 
+from mast import backups as kept
 from mast.cli import Option, say
 from mast_linux import privileged
 from mast_linux.actions import for_each_host
@@ -170,6 +171,9 @@ private keys: keep it as a secret."""
         left = [line.split(" ", 2)[-1] for line in notes
                 if line.startswith(("left out ", "missing "))]
         say("Wrote the backup of {} to {}".format(target.name, name))
+        # The page of the host lists it, with Restore
+        kept.record(target.name, name, "linux.backup",
+                       label=", ".join(paths))
         return [name, len(manifest["files"]), "\n".join(left)]
     return for_each_host(params, "Backing up", save,
                          ("written to", "files", "left out"))

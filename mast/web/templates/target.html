@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_components.html" as ui %}
 {% block title %}{{ name }} · Targets · MAST{% endblock %}
-{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/target-setup.js') }}"></script>{% if status and may_history %}<script type="module" src="{{ url_for('static', filename='js/status-target.js') }}"></script>{% endif %}<script type="module" src="{{ url_for('static', filename='js/views.js') }}"></script>{% if nav_pages|selectattr("name", "equalto", "crypto")|list %}<script type="module" src="{{ url_for('static', filename='js/scope-crypto.js') }}"></script>{% endif %}{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/target-setup.js') }}"></script>{% if status and may_history %}<script type="module" src="{{ url_for('static', filename='js/status-target.js') }}"></script>{% endif %}<script type="module" src="{{ url_for('static', filename='js/views.js') }}"></script>{% if has_backups %}<script type="module" src="{{ url_for('static', filename='js/target-backups.js') }}"></script>{% endif %}{% if nav_pages|selectattr("name", "equalto", "crypto")|list %}<script type="module" src="{{ url_for('static', filename='js/scope-crypto.js') }}"></script>{% endif %}{% endblock %}
 {% block content %}
 {% set plugin_items = plugin_views([name]) %}
 {% set kind = (row.kind if row else status.kind) %}
@@ -45,6 +45,7 @@
 {% if sees_crypto %}{% set _ = views.append(("crypto", "Crypto")) %}{% endif %}
 {% if plugin_items %}{% set _ = views.append(("plugin", plugin_items|map(attribute="plugin")|unique|join(", "))) %}{% endif %}
 {% if status and panel %}{% set _ = views.append(("detail", "Detail")) %}{% endif %}
+{% if has_backups %}{% set _ = views.append(("backups", "Backups")) %}{% endif %}
 {% if sees_jobs %}{% set _ = views.append(("jobs", "Jobs")) %}{% endif %}
 {% set _ = views.append(("permissions", "Permissions")) %}
 {% if views %}
@@ -103,6 +104,14 @@
 {% endif %}
 {% if status and panel %}
 {% call ui.tab_panel("detail", help="What the plugin of this kind of target reports from its last poll: the parts that only it knows, such as the domains of an appliance.") %}{{ panel }}{% endcall %}
+{% endif %}
+{% if has_backups %}
+{% call ui.tab_panel("backups", help="The backups of this target that MAST keeps, the newest first: those that a backup job took since MAST 4.0.0, from a schedule, the command line or Run. You see a backup if you may run the command that took it on this target, as it can hold secrets. Download gets the file. Restore opens the restore command of this kind of target with the backup chosen and its values filled in (the domain of a DataPower backup of one domain); you check them, and can choose a dry run, before it runs. MAST deletes no backup, also when retention deletes its job: delete in var/backups those that you no longer need, as they hold secrets; a deleted file leaves the list.") %}
+<div class="d-flex flex-wrap gap-2 mb-2">
+    {% if may_submit %}{% for task in backup_tasks %}<button class="btn btn-sm btn-outline-secondary" type="button" data-run-command="{{ task.command }}" data-run-targets="{{ name }}" data-run-values="{{ task['values']|tojson|forceescape }}">{{ task.title }} now</button>{% endfor %}{% endif %}
+</div>
+<div data-backups data-name="{{ name }}"><p class="small text-body-secondary mb-0">Loading…</p></div>
+{% endcall %}
 {% endif %}
 {% if sees_jobs %}
 {% call ui.tab_panel("jobs", help="The newest jobs that ran on this target, also those that schedules started. The link below opens all of them on the Jobs page.") %}{{ ui.job_list("target=" ~ name|urlencode) }}{% endcall %}

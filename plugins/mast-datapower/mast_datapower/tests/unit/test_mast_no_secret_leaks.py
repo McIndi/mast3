@@ -389,6 +389,11 @@ class TestNoSecretLeaks(WebCase):
             mast_logging.mast_home, "var", "log", getpass.getuser(),
             mast_logging.t.timestamp[:8])
 
+    def _backup_ids(self):
+        from mast.backups.models import BackupRecord
+        with db.session(write=False) as session:
+            return list(session.scalars(select(BackupRecord.id)))
+
     def _values(self, rule, job_ids):
         """The values to try for each argument of a GET route."""
         from mast import audit
@@ -401,6 +406,8 @@ class TestNoSecretLeaks(WebCase):
             # Each event of the audit trail: none may hold the password
             "event_id": [event.id for event in audit.find(limit=10000)]
             or [1],
+            # Each backup that MAST keeps: its record and its file
+            "backup_id": self._backup_ids() or [1],
             "command_id": ["datapower.list-domains", "credtest.look"],
             "filename": None,  # static files: not searched
             # Autocomplete: every source, each about the leaky targets

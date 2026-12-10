@@ -51,7 +51,7 @@ __all__ = [
 
 CORE = "core"
 # The newest revision of the tables of core, in mast/jobs/migrations
-CORE_HEAD = "0016"
+CORE_HEAD = "0017"
 CORE_LOCATION = "mast.jobs:migrations"
 
 # The tables of core
@@ -70,7 +70,7 @@ CORE_TABLES = frozenset((
     "crypto_assets", "crypto_certificates", "crypto_keys", "crypto_tls",
     "crypto_endpoints", "crypto_relations",
     "monitor_latest", "monitor_samples", "monitor_rollups",
-    "monitor_settings",
+    "monitor_settings", "backups",
     "mast_schema_tables",
 ))
 
@@ -79,7 +79,7 @@ CORE_MODELS = (
     "mast.jobs.models", "mast.auth.models", "mast.registry.models",
     "mast.permissions.models", "mast.audit.models",
     "mast.credentials.models",
-    "mast.crypto.models", "mast.status.models")
+    "mast.crypto.models", "mast.status.models", "mast.backups.models")
 
 # The table that MAST 3.x and the development of 4.0 kept their revision
 # in, and the one revision of it that is taken over

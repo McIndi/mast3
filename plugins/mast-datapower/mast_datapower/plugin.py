@@ -45,10 +45,12 @@ DATAPOWER = Kind(
     # The Test button of the target bar: SOMA and SSH
     connectivity_test="datapower.test-connectivity",
     # What the wizard Add a target schedules: the appliance index, and a
-    # backup of every domain
+    # backup of every domain; and what restores a backup
     tasks=(Task("index", "datapower.collect-index"),
            Task("backup", "datapower.normal-backup",
-                "Back up every domain", (("Domain", ("all-domains",)),))),
+                "Back up every domain", (("Domain", ("all-domains",)),)),
+           # The Restore of a backup on the page of an appliance
+           Task("restore", "datapower.restore-normal-backup")),
     # The scope of an asset of the crypto inventory
     scope="domain",
     attributes=(

@@ -30,7 +30,8 @@ DEVICE = Kind(
     # The commands of the wizard Add a target (mast.onboarding)
     tasks=(Task("setup", "conformance.add-item"),
            Task("index", "conformance.list-items"),
-           Task("backup", "conformance.backup")),
+           Task("backup", "conformance.backup"),
+           Task("restore", "conformance.put-file")),
     scope="partition",
     attributes=(
         Attribute("api_port", "port", default=8443,

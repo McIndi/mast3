@@ -14,6 +14,7 @@ related tasks associated with IBM DataPower appliances.
 import os
 import zipfile
 from typing import Literal
+from mast import backups
 from mast.cli import Cli, Option, say
 from time import time, sleep
 from mast.timestamp import Timestamp
@@ -85,21 +86,25 @@ class RestoreNormalBackup(ApplianceParams):
         "ZIP", short="s", help="The type of backup.")
     overwrite_files: bool = Option(
         True,
-        help="If specified, no files will be overwritten when "
-             "restoring the backup")
+        help="Whether to overwrite the files of the appliance with those "
+             "of the backup (yes by default: --no-overwrite-files keeps "
+             "them)")
     overwrite_objects: bool = Option(
         True,
-        help="If specified, no objects will be overwritten when "
-             "restoring the backup")
+        help="Whether to overwrite the objects of the appliance with those "
+             "of the backup (yes by default: --no-overwrite-objects keeps "
+             "them)")
     rewrite_local_ip: bool = Option(
         True,
-        help="If specified, the local IP addresses will not be "
-             "rewritten")
+        help="Whether to rewrite the local IP addresses of the backup to "
+             "those of this appliance (yes by default: "
+             "--no-rewrite-local-ip keeps them)")
     deployment_policy: str | None = Option(
         None, short="d",
         help="The deployment policy to apply when restoring the backup")
     import_domain: bool = Option(
-        True, help="If specified, the domain will not be imported")
+        True, help="Whether to make the domain if the appliance does not "
+                   "have it (yes by default: --no-import-domain does not)")
     reset_domain: bool = Option(
         False, short="r", help="Whether to reset the domain")
     dry_run: bool = Option(
@@ -244,6 +249,15 @@ def get_normal_backup(params: NormalBackup):
                     "backup for {} in {} domain verified".format(
                         hostname, str(batch)))
                 results[key] = "Verified"
+                # The page of the appliance lists it, with Restore: one
+                # domain is filled in; for more, the user chooses one
+                one = [] if "all-domains" in batch else \
+                    ([batch] if isinstance(batch, str) else list(batch))
+                backups.record(
+                    hostname, filename, "datapower.normal-backup",
+                    label="domains " + ", ".join(
+                        [batch] if isinstance(batch, str) else batch),
+                    values={"Domain": one[0]} if len(one) == 1 else {})
             else:
                 logger.info(
                     "backup for {} in {} domain corrupt".format(

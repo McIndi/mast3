@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 from pydantic import model_validator
 
-from mast import registry
+from mast import backups, registry
 from mast.cli import Cli, Option, Params, Table, Text, checkpoint, say
 
 __all__ = ["cli", "DeviceParams", "CredentialChecks", "PASSWORD",
@@ -264,9 +264,11 @@ def backup(params: Backup):
     for target, password in _devices(params):
         problem = _problem(target, password)
         if not problem:
-            with open(os.path.join(params.out_dir, target.name + ".txt"),
-                      "w") as fout:
+            path = os.path.join(params.out_dir, target.name + ".txt")
+            with open(path, "w") as fout:
                 fout.write("the backup of {}\n".format(target.name))
+            backups.record(target.name, path, "conformance.backup",
+                           label="one line")
         rows.append([target.name, problem])
     return _Rows(("target", "problem"), rows)
 
