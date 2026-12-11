@@ -29,6 +29,7 @@ import base64
 import html
 import json
 import re
+from urllib.parse import quote as _url_quote
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -193,11 +194,28 @@ def _escaped(values):
 
 def _forms(value):
     """The ways in which a secret value appears in text: as it is,
-    base64 encoded, in XML or HTML, and in XML that is shown as HTML
-    (escaped twice)."""
+    base64 encoded, in XML or HTML, in XML that is shown as HTML
+    (escaped twice), in a JSON string and percent-encoded (in a URL)."""
     once = _escaped({value})
-    return {value, base64.b64encode(value.encode()).decode()} \
-        | once | _escaped(once)
+    return {value, base64.b64encode(value.encode()).decode(),
+            json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1],
+            _url_quote(value, safe="")} | once | _escaped(once)
+
+
+# The shortest password of typed credentials that is redacted alone,
+# besides `user:password`: a shorter one would hide common words. 4 is a
+# judgment; the rule that a secret must stand alone limits the damage
+MIN_ALONE = 4
+
+
+def _credential_forms(value):
+    """The forms of `user:password`, and of its password alone when it is
+    at least `MIN_ALONE` characters."""
+    found = _forms(value)
+    password = value.split(":", 1)[1] if ":" in value else ""
+    if len(password) >= MIN_ALONE:
+        found |= _forms(password)
+    return found
 
 
 _TAG = re.compile(r"(<[^>]*>)")
@@ -293,10 +311,12 @@ def redactor(model, values, extra=()):
     A value is found as it was given, base64 encoded, and escaped for
     XML or HTML (once or twice).
 
+    For credentials (`user:password`), the password is also found where
+    it stands alone, if it has at least `MIN_ALONE` (4) characters.
     Credentials can be given xor encoded (the output of `mast datapower
     xor`), and the command decodes them before it uses them. Such a
-    value is decoded here too, and the decoded `user:password` is
-    found in the same forms. It is decoded with the key in `xor.conf`
+    value is decoded here too, and the decoded `user:password` and its
+    password are found in the same forms. It is decoded with the key in `xor.conf`
     of the host that runs the job. That must be the key of the host
     that gave the value, or the job could not use the credentials.
     """
@@ -311,11 +331,14 @@ def redactor(model, values, extra=()):
         for item in value if isinstance(value, list) else [value]:
             if not isinstance(item, str) or not item:
                 continue
-            found.update(_forms(item))
-            if spec.widget == CREDENTIALS_WIDGET and ":" not in item:
+            if spec.widget != CREDENTIALS_WIDGET:
+                found.update(_forms(item))
+                continue
+            found.update(_credential_forms(item))
+            if ":" not in item:
                 decoded = _xor_decoded(item)
                 if decoded:
-                    found.update(_forms(decoded))
+                    found.update(_credential_forms(decoded))
     return Redactor(found)
 
 

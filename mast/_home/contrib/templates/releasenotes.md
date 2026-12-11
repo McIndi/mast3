@@ -312,6 +312,10 @@ after yours.
 
 ### 4.0.0-rc4
 
+* **The password of credentials that you type is now hidden where it
+appears alone** in the output and the history of a job, not only as
+`user:password`. Also in JSON and URL encoding. A password shorter than
+4 characters is hidden only with its user name.
 * **`audit.conf` can no longer be changed in the web UI** (Admin →
 Config). Someone with a stolen session could turn off syslog or send
 the audit trail to their own webhook. Use `mast config set audit ...`.

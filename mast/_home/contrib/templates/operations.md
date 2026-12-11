@@ -279,7 +279,9 @@ crypto inventory, or a terminal session) says so. A part longer than
 64 KB is cut.
 
 Secrets are not kept: the secret parameters of the job and the password
-of its stored credential are `********`; the values of XML elements
+of its stored credential are `********` (for typed credentials
+`user:password`, the password alone too, if it has at least 4
+characters; also in JSON and URL encoding); the values of XML elements
 and attributes and of JSON members whose name says password,
 passphrase, secret, private key, API key or token, Authorization
 headers, the contents of files in SOMA, private keys and password
