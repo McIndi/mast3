@@ -1407,7 +1407,9 @@ need `install-helper`. To update every host of a fleet in one step:
 
 The table shows the version that each host had (`was`) and has now.
 
-**Where the helper acts as root.** The helper acts as root only in a
+#### Where the helper acts as root
+
+The helper acts as root only in a
 directory that only root can change: root owns it and every directory
 above it, and no group and no other user can write them. A link on the
 way is followed only if it is in such a directory. This matters because
@@ -1475,7 +1477,9 @@ to people who may be root on those hosts. The guards of the helper
 stop mistakes and show attempts in the audit trail; they do not stop a
 determined user.
 
-**Privileged accounts.** The helper does not grant access to a
+#### Privileged accounts
+
+The helper does not grant access to a
 privileged account. These operations refuse it: set a password, unlock,
 add an SSH key, set the shell, add to a group, and add a user in a
 privileged primary group. A privileged account is one of these:

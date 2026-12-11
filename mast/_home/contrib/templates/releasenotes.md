@@ -325,20 +325,21 @@ wrote or changed the owner of any file of the host as root (for example
 `/etc/passwd`). Now the helper acts as root only where only root can
 change every directory on the way to the file. Elsewhere it acts as a
 user who may write there, or refuses. Some file jobs that worked
-before are now refused:
+before are now refused (see the table below).
 
-    | Before | Now | What to do |
-    |---|---|---|
-    | Write a file owned by root into a directory that a user owns (under `/home/app`) | Refused | Name that user as the owner, or move the file to a directory that only root can change |
-    | Write into a directory of root that a group can write (`/var/www/html`, `root:www-data 2775`) with no owner | Refused | Add `--owner www-data` (a user who may write there), or `chmod g-w` the directory if only MAST writes to it |
-    | Write a file owned by root into such a directory | Refused | Put it in a directory that only root can change, or let the application user own it |
-    | A deployment or restore with such files | Refused before any file is written | As above, for each file named in the message |
+| Before | Now | What to do |
+|---|---|---|
+| Write a file owned by root into a directory that a user owns (under `/home/app`) | Refused | Name that user as the owner, or move the file to a directory that only root can change |
+| Write into a directory of root that a group can write (`/var/www/html`, `root:www-data 2775`) with no owner | Refused | Add `--owner www-data` (a user who may write there), or `chmod g-w` the directory if only MAST writes to it |
+| Write a file owned by root into such a directory | Refused | Put it in a directory that only root can change, or let the application user own it |
+| A deployment or restore with such files | Refused before any file is written | As above, for each file named in the message |
 
-    Run `mast linux check-paths -a FLEET -p PATH[:OWNER]...` after you
-    install the helper again, and before your next deployment: it says
-    which paths the helper would write as root, as a user, or refuse.
-    In a user's directory, a file that MAST writes now belongs to that
-    user.
+Run `mast linux check-paths -a FLEET -p PATH[:OWNER]...` after you
+install the helper again, and before your next deployment: it says
+which paths the helper would write as root, as a user, or refuse.
+In a user's directory, a file that MAST writes now belongs to that
+user.
+
 * **Security fix: the root helper does not grant access to privileged
 accounts.** Before, a user with the account commands could set the
 password or the SSH key of root, or add the user of MAST to `sudo`,
