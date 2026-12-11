@@ -18,6 +18,8 @@ import time
 import unittest
 from unittest import mock
 
+import flask
+
 from mast.auth import users
 from mast.testsuite.unit.web_helpers import PASSWORD, WebCase, server_conf
 from mast.web import app as web_app
@@ -484,6 +486,22 @@ class TestCacheControl(AdminCase):
         answer = self.client.get("/static/css/mast-web.css")
         self.assertEqual(answer.status_code, 200)
         self.assertNotIn("no-store", answer.headers.get("Cache-Control", ""))
+
+    def test_a_download_is_not_kept(self):
+        # send_file says no-cache: no-store is added to it
+        app = web_app.create_app(server_conf())
+
+        @app.route("/test-download")
+        def download():
+            import io
+            return flask.send_file(io.BytesIO(b"secret"),
+                                   download_name="x.txt")
+        client = app.test_client()
+        self.login("admin", client=client)
+        answer = client.get("/test-download")
+        self.assertEqual(answer.status_code, 200)
+        self.assertIn("no-store", answer.headers["Cache-Control"])
+        self.assertIn("no-cache", answer.headers["Cache-Control"])
 
 
 class TestServerName(unittest.TestCase):

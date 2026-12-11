@@ -137,7 +137,9 @@ def add_security_headers(response, secure, hsts_max_age):
     headers = response.headers
     endpoint = flask.request.endpoint or ""
     if not (endpoint == "static" or endpoint.endswith(".static")):
-        headers.setdefault("Cache-Control", "no-store")
+        # Added to what is there: send_file sets no-cache, which still
+        # lets a cache store a download
+        response.cache_control.no_store = True
     headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
     headers.setdefault("X-Content-Type-Options", "nosniff")
     headers.setdefault("Referrer-Policy", "same-origin")
