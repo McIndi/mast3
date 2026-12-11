@@ -11,14 +11,22 @@ _module_: `mast_linux.files`
 
 The root helper and the files of a Linux host (LX1 and LX3 of
 docs/design/mast-4.x-linux.md): `install-helper`, and the file commands.
-Every file command goes through the helper, as root, on any absolute
-path but those of the deny list (`file_deny`, the helper's own list and
+Every file command goes through the helper, on any absolute path but
+those of the deny list (`file_deny`, the helper's own list and
 /etc/mast-helper.conf). `get-file` and `get-directory` never send a
 file that holds a private key.
+
+The helper acts as root only where root alone can change every
+directory on the way to a file. In a directory that a user or a group
+can change, it acts as a user who may write there (the owner given, else
+the owner of the directory), or refuses. `check-paths` (and
+`who_writes`) says which, and changes nothing.
 """
 import os
 import posixpath
 from datetime import datetime, timezone
+
+import re
 
 from mast.cli import Option, say
 from mast_linux import privileged
@@ -26,7 +34,8 @@ from mast_linux.actions import OUT_DIR, for_each_host
 from mast_linux.commands import LinuxParams, cli
 
 __all__ = ["install_helper", "list_files", "get_file", "get_directory",
-           "set_file", "copy_file", "del_file", "create_dir", "OUT_DIR"]
+           "set_file", "copy_file", "del_file", "create_dir", "check_paths",
+           "who_writes", "OUT_DIR"]
 
 admin = cli.section("helper")
 files = cli.section("files")
@@ -59,9 +68,17 @@ def install_helper(params: InstallHelper):
 it as root, and nothing else. Log in as root, or as a user that sudo lets
 in with its password. The commands that change a host need the helper.
 Installing it again updates it, and keeps its configuration
-(/etc/mast-helper.conf, where the owner of a host can deny more paths)."""
+(/etc/mast-helper.conf, where the owner of a host can deny more paths,
+and allow MAST to grant access to privileged accounts with the line
+allow_privileged_accounts yes; only root on the host can set it). Give a
+fleet to update every host of it; the table shows the version that each
+host had and has now."""
     def install(host, target, login):
         _, password, _ = login
+        # What was there: never through privileged.call, which refuses
+        # an outdated helper (the one that this updates)
+        before = privileged.state(host)
+        was = before.get("raw") or before["version"]
         lines = privileged.install(host, params.user, password)
         version = ""
         notes = []
@@ -70,9 +87,11 @@ Installing it again updates it, and keeps its configuration
                 version = line.split()[1]
             elif line.startswith("warning "):
                 notes.append(line[len("warning "):])
-        return [version, params.user, "; ".join(notes)]
+        return ["" if was is None else was, version, params.user,
+                "; ".join(notes)]
     return for_each_host(params, "Installing the helper on", install,
-                         ("version", "for user", "notes"), change=True)
+                         ("was", "version", "for user", "notes"),
+                         change=True)
 
 
 # Files
@@ -177,7 +196,11 @@ class SetFile(LinuxParams):
                        help="Its mode, in octal (0644). The default is that "
                             "of the file it replaces, else 644.")
     owner: str = Option("", complete="linux.user", help="Its owner. The default is that of the "
-                                 "file it replaces, else root.")
+                                 "file it replaces, else root. In a "
+                                 "directory that a user or a group can "
+                                 "change, the helper writes as this user "
+                                 "(else as the owner of the directory), "
+                                 "or refuses: see check-paths.")
     group: str = Option("", complete="linux.group", help="Its group, as for the owner.")
 
 
@@ -250,3 +273,76 @@ def create_dir(params: CreateDir):
         return rows[0] if rows else []
     return for_each_host(params, "Making {} on".format(path), make,
                          STAT_HEADER, change=True)
+
+
+# Who writes
+# ==========
+
+_ACCOUNT = re.compile(r"[a-z_][a-z0-9._-]{0,31}")
+
+
+def who_writes(host, target, items):
+    """
+    _function_: `mast_linux.files.who_writes(host, target, items)`
+
+    Ask the helper of `host` (it changes nothing) who would write each
+    file of `items`, `(path, owner, group)` tuples (owner and group may
+    be empty), as set-file and deploy do: a list of `(path, verdict)`,
+    where verdict is "as root", "as USER" or "refused: why". The helper
+    acts as root only where root alone can change the way to a file.
+    """
+    lines = []
+    for path, owner, group in items:
+        _absolute(path)
+        for name in (owner, group):
+            if name and not _ACCOUNT.fullmatch(name):
+                raise ValueError("{!r} is not a user or group name".format(
+                    name))
+        lines.append("\t".join((path, owner or "", group or "")))
+    out = privileged.call(host, target, "check-paths",
+                          data="\n".join(lines) + "\n")
+    found = []
+    for line in out.splitlines():
+        path, _, verdict = line.partition("\t")
+        found.append((path, verdict))
+    return found
+
+
+def refused_paths(found):
+    """The `(path, verdict)` of `who_writes` that are refused."""
+    return [(path, verdict) for path, verdict in found
+            if not verdict.startswith("as ")]
+
+
+class CheckPaths(LinuxParams):
+    path: list[str] = Option(
+        short="p", help="The paths to check, absolute: PATH, or PATH:OWNER "
+                        "to check a file of that owner (as --owner of "
+                        "set-file).")
+
+
+def _path_owner(text):
+    path, sep, owner = text.rpartition(":")
+    if sep and _ACCOUNT.fullmatch(owner):
+        return path, owner
+    return text, ""
+
+
+@files.command("check-paths", effect="read", exclusive=False, group="files")
+def check_paths(params: CheckPaths):
+    """Who the root helper would write each path as, on each host, and
+changes nothing: "as root" where root alone can change every directory on
+the way to it, "as USER" (the owner given, or the owner of the directory)
+where a user or a group can change one, or "refused" and why. Run it after
+install-helper, before a deployment, to see which files set-file, copy-file,
+create-dir, deploy and restore would refuse."""
+    items = []
+    for text in params.path:
+        path, owner = _path_owner(text)
+        items.append((_absolute(path), owner, ""))
+
+    def check(host, target, login):
+        return [[path, verdict] for path, verdict in
+                who_writes(host, target, items)]
+    return for_each_host(params, "Checking the paths on", check,
+                         ("path", "written"))

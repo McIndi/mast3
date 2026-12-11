@@ -26,15 +26,23 @@ undoes the change (L4).
 `install(host, username, password)` puts the helper and its sudoers rule
 on a host, as root or with the sudo password of the user that logged
 in.
+
+Two versions: `VERSION` is that of the helper that this MAST ships, and
+`MIN_VERSION` the oldest installed helper that it will use. A host whose
+helper is older than `MIN_VERSION` is refused (`HelperOutdated`), reads
+too, until `mast linux install-helper` updates it; one older than
+`VERSION` works, with a warning.
 """
 import shlex
 from importlib import resources
 
+from mast.cli import say
 from mast_linux.host import HostError
 
-__all__ = ["HELPER", "VERSION", "DEFAULT_DENY", "HelperError", "Denied",
-           "Unsupported", "NotFound", "HelperMissing", "script", "version_of",
-           "deny_patterns", "state", "call", "confirm", "install",
+__all__ = ["HELPER", "VERSION", "MIN_VERSION", "DEFAULT_DENY", "HelperError",
+           "Denied", "Unsupported", "NotFound", "HelperMissing",
+           "HelperOutdated", "script", "version_of", "deny_patterns",
+           "state", "helper_status", "call", "confirm", "install",
            "CONFIRM_SECONDS"]
 
 HELPER = "/usr/local/libexec/mast-helper"
@@ -89,6 +97,11 @@ class HelperMissing(HelperError):
     in."""
 
 
+class HelperOutdated(HelperMissing):
+    """The helper on the host is older than `MIN_VERSION`: MAST does not
+    use it until `mast linux install-helper` updates it."""
+
+
 _ERRORS = {DENIED: Denied, UNSUPPORTED: Unsupported, NOT_FOUND: NotFound}
 
 
@@ -112,6 +125,16 @@ def version_of(text):
 
 
 VERSION = version_of(script().decode("utf-8"))
+
+# The oldest installed helper that this MAST uses. Raise it only when old
+# helpers are unsafe (a security fix) or incompatible (an operation
+# changed its arguments or its output), and then say in the release
+# notes that every host needs `mast linux install-helper` again. See
+# "Changing the root helper" in the Contributor's Guide.
+# 3: the trusted-path rule of the file operations, and the guard of
+# privileged accounts.
+MIN_VERSION = 3
+assert MIN_VERSION <= VERSION, "MIN_VERSION is newer than the helper"
 
 
 def deny_patterns(target):
@@ -138,22 +161,46 @@ def state(host):
     or None, "users": [...]}`."""
     if host.helper_state is None:
         text = host.run("helper")
-        version, users = None, []
+        version, users, raw = None, [], None
         for line in text.splitlines():
             if line.startswith("version "):
+                raw = line[len("version "):].strip()
                 try:
-                    version = int(line.split()[1])
-                except (IndexError, ValueError):
+                    version = int(raw)
+                except ValueError:
                     version = None
             elif line.startswith("user "):
                 users.extend(line.split()[1:2])
         host.helper_state = {"version": version, "users": users}
+        if raw is not None and version is None:
+            # A helper whose version is not a number: outdated
+            host.helper_state["raw"] = raw
     return host.helper_state
+
+
+def helper_status(version):
+    """
+    _function_: `mast_linux.privileged.helper_status(version)`
+
+    What an installed helper of `version` (an int, or anything else read
+    from a host) is to this MAST: "outdated" (older than `MIN_VERSION`,
+    or not a number: refused), "update available" (older than
+    `VERSION`), "newer" (than `VERSION`: used, with a warning) or
+    "current".
+    """
+    if not isinstance(version, int) or isinstance(version, bool) or \
+            version < MIN_VERSION:
+        return "outdated"
+    if version < VERSION:
+        return "update available"
+    if version > VERSION:
+        return "newer"
+    return "current"
 
 
 def _check(host):
     found = state(host)
-    if found["version"] is None:
+    if found["version"] is None and not found.get("raw"):
         raise HelperMissing(
             "{}: the root helper of MAST is not installed (mast linux "
             "install-helper)".format(host.name))
@@ -162,6 +209,21 @@ def _check(host):
             "{}: the root helper is not installed for {} (mast linux "
             "install-helper --user {})".format(
                 host.name, host.username, host.username))
+    version = found["version"]
+    status = helper_status(version)
+    if status == "outdated":
+        raise HelperOutdated(
+            "{}: the root helper is version {}, and this MAST needs "
+            "version {} or later. Run mast linux install-helper -a {} "
+            "again.".format(host.name, version if version is not None
+                            else found.get("raw"), MIN_VERSION, host.name))
+    if status != "current" and not found.get("warned"):
+        found["warned"] = True
+        say("{}: the root helper is version {}; version {} is {} (mast "
+            "linux install-helper)".format(
+                host.name, version, VERSION,
+                "available" if status == "update available" else
+                "the one that this MAST ships"))
 
 
 def command(operation, args, deny=()):
@@ -202,8 +264,9 @@ def call(host, target, operation, *args, data=None, binary=False,
     Run `operation` of the helper on `host` (a `mast_linux.host.Host` of
     `target`) with `args`, and `data` (bytes or text) on its input.
     Returns its output: text, or bytes with `binary`. Raises a
-    `HelperError` (`Denied`, `Unsupported`, `NotFound`, `HelperMissing`)
-    if it refuses or fails; its message is that of the helper.
+    `HelperError` (`Denied`, `Unsupported`, `NotFound`, `HelperMissing`,
+    `HelperOutdated`) if it refuses or fails; its message is that of the
+    helper. A helper older than `MIN_VERSION` is refused before it runs.
     """
     _check(host)
     patterns = deny_patterns(target) if deny else ()

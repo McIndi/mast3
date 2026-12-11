@@ -134,6 +134,10 @@ def collect(host, target, parts=PARTS, job_id=None):
             found[part] = data
         if problem is not None:
             problems.append("{}: {}".format(part, problem))
+    try:
+        found["helper_version"] = privileged.state(host)["version"]
+    except Exception:
+        found["helper_version"] = None
     return _write(target, found, parts, problems, job_id)
 
 
@@ -177,7 +181,8 @@ def _write(target, found, parts, problems, job_id):
             target_id=target.id, collected_at=_now(), job_id=job_id,
             parts=",".join(p for p in parts if p in found),
             partial=bool(problems),
-            problem="\n".join(problems) or None)
+            problem="\n".join(problems) or None,
+            helper_version=found.get("helper_version"))
         if "users" in found:
             snapshot.users = [IndexUser(
                 name=u["name"], uid=u["uid"], gid=u["gid"],
@@ -784,6 +789,10 @@ RULES = {
     "linux.no-firewall": ("medium", "No firewall, or one that accepts "
                                     "incoming traffic"),
     "linux.open-port": ("low", "A port open to anyone"),
+    "linux.helper-outdated": ("high", "A root helper that MAST no longer "
+                                      "uses: run install-helper"),
+    "linux.helper-update": ("low", "A root helper older than the one "
+                                   "that MAST ships"),
 }
 
 
@@ -806,6 +815,17 @@ def findings(target, snapshot, fleet=()):
 
     def add(rule, message):
         out.append((rule, RULES[rule][0], message))
+    version = getattr(snapshot, "helper_version", None)
+    if version is not None:
+        status = privileged.helper_status(version)
+        if status == "outdated":
+            add("linux.helper-outdated", "the root helper is version {}, "
+                "and MAST needs {} or later: run mast linux install-helper "
+                "-a {}".format(version, privileged.MIN_VERSION, target.name))
+        elif status == "update available":
+            add("linux.helper-update", "the root helper is version {}; "
+                "version {} is available (mast linux install-helper)".format(
+                    version, privileged.VERSION))
     allowed = set(_lines(target.attr("admin_groups", "")))
     for u in snapshot.users:
         if u.uid == 0 and u.name != "root":

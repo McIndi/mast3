@@ -12,9 +12,24 @@ _module_: `mast_linux.accounts`
 The users, groups and SSH keys of Linux hosts (LX4 of
 docs/design/mast-4.x-linux.md). The lists read the host now; the host
 index (`mast_linux.index`) reads across hosts. The changes go through
-the root helper, which refuses to delete or lock root (uid 0) or the
-user of MAST, to delete the primary group of a user, and to remove the
-last SSH key of the user of MAST.
+the root helper.
+
+The helper does not grant access to a privileged account: uid 0, the
+user of MAST, a member of a privileged group (root, wheel, sudo, admin,
+adm, shadow, disk, docker, lxd, libvirt, kvm, a group that sudoers
+names, or a `privileged_group` of /etc/mast-helper.conf), or a user that
+sudo lets run commands. So change-password, unlock-user,
+add-authorized-key, set-shell and add-group-member refuse it, as do
+set-user-groups and add-user with a privileged group. Root on the host
+allows it with the line `allow_privileged_accounts yes` in
+/etc/mast-helper.conf; MAST cannot set it. The commands that remove
+access (lock-user, del-user, force-change-password, del-authorized-key,
+del-group-member, set-user-groups leaving a group) work on any account
+but uid 0 and the user of MAST, which they always refuse. A user with
+uid 0 or in a group with gid 0 is never added.
+
+The SSH keys of a user are changed as that user, in its own home,
+unless root alone can change the way to them.
 """
 from mast.cli import Option
 from mast_linux import inventory, privileged
@@ -128,7 +143,9 @@ user of MAST are refused."""
 
 @accounts.command("unlock-user", effect="change", group="users")
 def unlock_user(params: User):
-    """Unlock the password of a user on each host."""
+    """Unlock the password of a user on each host. A privileged account
+is refused unless the host allows it (allow_privileged_accounts yes in
+/etc/mast-helper.conf)."""
     def unlock(host, target, login):
         privileged.call(host, target, "user-unlock", params.user)
         return [params.user, "unlocked"]
@@ -146,7 +163,10 @@ class ChangePassword(User):
 
 @accounts.command("change-password", effect="change", group="users")
 def change_password(params: ChangePassword):
-    """Set the password of a user on each host."""
+    """Set the password of a user on each host. A privileged account (uid
+0, the user of MAST, a member of a privileged group, a user with sudo
+rights) is refused unless the host allows it (allow_privileged_accounts
+yes in /etc/mast-helper.conf)."""
     if not params.password or "\n" in params.password:
         raise ValueError("Give a password of one line.")
 
@@ -229,8 +249,8 @@ class DelKey(User):
 
 @accounts.command("del-authorized-key", effect="change", group="users")
 def del_authorized_key(params: DelKey):
-    """Remove an SSH key of a user, on each host. The last key of the
-user of MAST is refused."""
+    """Remove an SSH key of a user, on each host. Root (uid 0) and the
+user of MAST are refused."""
     def remove(host, target, login):
         privileged.call(host, target, "keys-del", params.user, params.key)
         return [params.user, params.key]

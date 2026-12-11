@@ -345,6 +345,31 @@ cancels them. A stored credential goes to a child by its name
 (`mast.cli.results.stored_credential_name()`): the parent's own
 parameters only have the password that the worker decrypted.
 
+## Changing the root helper
+
+The root helper of the Linux plugin
+(`plugins/mast-linux/mast_linux/helper/mast-helper`) runs as root on
+every Linux host. Each host keeps the copy that it got at install time,
+so a change to the script reaches a host only when an operator runs
+`mast linux install-helper` again. When you change the script:
+
+1. Bump `VERSION=` at the top of the script.
+2. Decide whether a host that still has the old version can be used
+safely and with the same arguments. If it cannot (a security fix, or an
+operation whose arguments or output changed), set `MIN_VERSION` in
+`mast_linux/privileged.py` to the new `VERSION`. MAST then refuses older
+helpers until they are installed again. Raise it only for these
+reasons: each raise makes every operator reinstall on every host.
+3. Add a release note. If `MIN_VERSION` changed, it goes in "Changes
+that need your attention": "Run mast linux install-helper again on
+every Linux host."
+4. Add the new `VERSION` and the SHA-256 of the script to `KNOWN` in
+`mast_linux/tests/unit/test_mast_linux_helper_version.py`. Keep the
+lines of the older versions.
+
+That test fails on purpose when the script changes and step 4 is not
+done. Its message has the four steps and the new SHA-256.
+
 # Adding a page to the web UI
 
 A page of the web UI is a `mast.web.page.Page`. The pages of core are

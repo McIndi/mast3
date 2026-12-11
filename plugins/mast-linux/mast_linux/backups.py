@@ -270,7 +270,26 @@ def _predeploy(host, target, bundle, out_dir, stamp):
     return name, len(manifest["files"])
 
 
+def _check_files(host, target, bundle):
+    """Refuse the whole deployment, before anything is written, if the
+    helper would refuse a file of it: every refused file, in one
+    message."""
+    from mast_linux.files import refused_paths, who_writes
+    items = [(item["path"], item.get("owner", "") or "",
+              item.get("group", "") or "")
+             for item in bundle.get("files", [])]
+    if not items:
+        return
+    refused = refused_paths(who_writes(host, target, items))
+    if refused:
+        raise privileged.Denied("{}: nothing was written: {}".format(
+            target.name, "; ".join("{}: {}".format(path, verdict)
+                                   for path, verdict in refused)),
+            privileged.DENIED)
+
+
 def _deploy(host, target, bundle, contents):
+    _check_files(host, target, bundle)
     names = bundle.get("packages", [])
     if names:
         privileged.call(host, target, "package", "install", *names,

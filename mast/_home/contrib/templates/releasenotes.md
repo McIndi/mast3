@@ -166,7 +166,10 @@ and its rebuilds.
 * **The root helper.** MAST never runs a shell command as root. `mast linux
 install-helper` puts one script on a host, with a fixed list of
 operations. A deny list keeps the password hashes, the private keys and
-similar files out of reach.
+similar files out of reach. The helper acts as root only in directories
+that only root can change, and it does not grant access to privileged
+accounts unless root on the host allows it. See [The root
+helper](./operations.html#the-root-helper).
 * **Network changes undo themselves.** A change that could cut MAST off is
 undone unless MAST can log in again over a new connection.
 * **The host index** keeps the users, groups, packages, services, firewall
@@ -308,6 +311,46 @@ Upgrade as from one 4.x version to the next: take a backup, then follow
 after yours.
 
 ### 4.0.0-rc4
+
+* **Needs your attention: run `mast linux install-helper` again on every
+Linux host.** This MAST refuses a root helper older than version 3: every
+command that needs the helper fails on that host until you do. One
+command updates a fleet: `mast linux install-helper -a FLEET -c
+admin:PASSWORD --user USER`. `check-credentials` says `outdated`, and the
+new index rule `linux.helper-outdated` lists the hosts on the Overview.
+* **Security fix: the root helper no longer follows a link of a local
+user as root.** Before, a local user could put a link in a directory
+that they own, and a file command or `add-authorized-key` of MAST then
+wrote or changed the owner of any file of the host as root (for example
+`/etc/passwd`). Now the helper acts as root only where only root can
+change every directory on the way to the file. Elsewhere it acts as a
+user who may write there, or refuses. Some file jobs that worked
+before are now refused:
+
+    | Before | Now | What to do |
+    |---|---|---|
+    | Write a file owned by root into a directory that a user owns (under `/home/app`) | Refused | Name that user as the owner, or move the file to a directory that only root can change |
+    | Write into a directory of root that a group can write (`/var/www/html`, `root:www-data 2775`) with no owner | Refused | Add `--owner www-data` (a user who may write there), or `chmod g-w` the directory if only MAST writes to it |
+    | Write a file owned by root into such a directory | Refused | Put it in a directory that only root can change, or let the application user own it |
+    | A deployment or restore with such files | Refused before any file is written | As above, for each file named in the message |
+
+    Run `mast linux check-paths -a FLEET -p PATH[:OWNER]...` after you
+    install the helper again, and before your next deployment: it says
+    which paths the helper would write as root, as a user, or refuse.
+    In a user's directory, a file that MAST writes now belongs to that
+    user.
+* **Security fix: the root helper does not grant access to privileged
+accounts.** Before, a user with the account commands could set the
+password or the SSH key of root, or add the user of MAST to `sudo`,
+even with `/root` on the deny list. Now setting a password, unlocking,
+adding a key, setting a shell and adding to a group are refused for uid
+0, the user of MAST, members of privileged groups and users with sudo
+rights. Root on a host can allow it with `allow_privileged_accounts yes`
+in `/etc/mast-helper.conf`. Removing access (lock, delete, expire,
+remove a key or a group) still works, except from uid 0 and the user of
+MAST, which is now refused for every such operation.
+* `check-credentials` says `installed (N)`, `update available (N < M)` or
+`outdated (N, needs M)` in its helper column.
 
 * `mast jobs upgrade-db` brings the tables of core to revision `0017`, and
 adds the tables of the host index and of the appliance index. Going back
