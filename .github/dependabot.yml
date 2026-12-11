@@ -1,6 +1,12 @@
 # Proposes updates of what the repository pins by digest or version
 version: 2
 updates:
+  # The actions of .github/workflows, pinned by commit SHA (the tag is in a
+  # comment, which Dependabot keeps up to date)
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
   # The base image of files/container/Containerfile, pinned by digest
   - package-ecosystem: docker
     directory: /files/container
