@@ -312,6 +312,16 @@ after yours.
 
 ### 4.0.0-rc4
 
+* **Needs your attention if you have an endpoint target on loopback**
+(127.0.0.1, ::1), a link-local address (169.254.x.x) or a multicast
+address: it is refused when it is added or changed, and its collection
+fails, until `[probe] allow` of `crypto.conf` names it, for example
+`mast config set -f crypto -s probe -o allow -v 127.0.0.1:8443`.
+Endpoint targets
+on any other address are unchanged.
+* `mast crypto probe -t host:port` connects to the address that it
+checked against `[probe] allow`, and does not resolve the name again
+(DNS rebinding).
 * A schedule that skips a run, is paused, or misses runs because no
 worker was up now says so in the audit trail: `core.schedule.skip` (at
 most one an hour), `core.schedule.pause` and `core.schedule.missed`,

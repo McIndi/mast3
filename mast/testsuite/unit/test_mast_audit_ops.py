@@ -42,9 +42,10 @@ class Case(SqliteCase):
 class TestRegistry(Case):
     def test_targets_and_fleets(self):
         with audit.acting("alice", source="web"):
-            registry.add("t1", "endpoint", "127.0.0.1",
+            # Not loopback: an endpoint target there needs [probe] allow
+            registry.add("t1", "endpoint", "10.0.0.1",
                          attributes={"port": 1})
-            registry.update("t1", address="127.0.0.2")
+            registry.update("t1", address="10.0.0.2")
             registry.rename("t1", "t2")
             registry.fleet_add("f", "endpoint", members=["t2"])
             registry.fleet_update("f", production=True)
@@ -66,7 +67,7 @@ class TestRegistry(Case):
         self.assertEqual(members[4], {"before": ["t2"], "members": []})
 
     def test_trust(self):
-        registry.add("t1", "endpoint", "127.0.0.1", attributes={"port": 1})
+        registry.add("t1", "endpoint", "10.0.0.1", attributes={"port": 1})
         endpoint = registry.get("t1").trust[0].endpoint
         registry.pin("t1", endpoint, "a" * 64, "alice")
         registry.flag_mismatch("t1", endpoint, "b" * 64)

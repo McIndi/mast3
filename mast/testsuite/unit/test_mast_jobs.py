@@ -250,11 +250,19 @@ def make_cli():
 def known(*names, kind="endpoint"):
     """Register each name as a target of `kind` (the endpoint of core by
     default): jobs run only on registered targets."""
+    import ipaddress
+    from unittest import mock
     from mast import registry as targets
-    for name in names:
-        if targets.by_name(name) is None and not targets.is_fleet(name):
-            targets.add(name, kind, "127.0.0.1",
-                        attributes={"port": 1} if kind == "endpoint" else {})
+    # 127.0.0.1:1 refuses at once. An endpoint target on loopback needs
+    # [probe] allow of crypto.conf to name it
+    loopback = [(ipaddress.ip_network("127.0.0.0/8"), None)]
+    with mock.patch("mast.crypto.probe.allowed_networks",
+                    return_value=loopback):
+        for name in names:
+            if targets.by_name(name) is None and not targets.is_fleet(name):
+                targets.add(name, kind, "127.0.0.1",
+                            attributes={"port": 1} if kind == "endpoint"
+                            else {})
 
 
 def submit(*appliances, **params):

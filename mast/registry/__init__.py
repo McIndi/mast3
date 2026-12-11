@@ -520,6 +520,7 @@ def add(name, kind, address=None, attributes=None, notes="",
     values = check_attributes(kind, attributes)
     credential_types = _check_credential_types([kind], credential_types)
     address = _check_address(address or name)
+    _check_endpoint(kind, address, values)
     now = _now()
     with db.session() as session:
         if _target(session, name) or _fleet(session, name):
@@ -540,6 +541,24 @@ def add(name, kind, address=None, attributes=None, notes="",
 
 
 _ALL = object()
+
+
+def _check_endpoint(kind, address, values):
+    """An `endpoint` target may not be on a loopback, link-local,
+    multicast or unspecified address that `[probe] allow` of crypto.conf
+    does not name (`mast.crypto.probe.check_endpoint`). A name that
+    does not resolve now is checked when it is collected."""
+    if kind != "endpoint":
+        return
+    from mast.crypto.probe import check_endpoint
+    try:
+        port = int((values or {}).get("port"))
+    except (TypeError, ValueError):
+        return
+    try:
+        check_endpoint(address, port, unresolved_ok=True)
+    except ValueError as exc:
+        raise InvalidValue(str(exc)) from None
 
 
 def update(name, address=None, attributes=None, notes=None,
@@ -574,6 +593,12 @@ def update(name, address=None, attributes=None, notes=None,
             record.schema_version = plugins.schema_version(record.kind)
         if address is not None:
             address = _check_address(address)
+        if record.kind == "endpoint" and (
+                (address is not None and address != record.address)
+                or (attributes and "port" in attributes)):
+            _check_endpoint(record.kind, address or record.address,
+                            record.attributes)
+        if address is not None:
             if address != record.address:
                 _ask_review(session, record, None, None,
                             "the address changed from {} to {}".format(
