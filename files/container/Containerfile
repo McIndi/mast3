@@ -11,7 +11,9 @@
 # volume at /mast/home. See "Installing in
 # containers" in the Installation Guide.
 
-FROM docker.io/library/python:3.15-slim AS build
+# python:3.15-slim, pinned by digest (Dependabot proposes new ones; see
+# README.md)
+FROM docker.io/library/python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS build
 ARG PLUGINS=all
 RUN pip install --no-cache-dir uv==0.13.9
 WORKDIR /src
@@ -32,12 +34,16 @@ RUN case "$PLUGINS" in \
     && uv export --frozen --no-dev $packages --no-emit-workspace \
        --format requirements-txt --output-file /wheels/requirements.txt
 
-FROM docker.io/library/python:3.15-slim
+# python:3.15-slim, pinned by digest, as above
+FROM docker.io/library/python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 COPY --from=build /wheels /tmp/wheels
 RUN pip install --no-cache-dir --require-hashes \
         -r /tmp/wheels/requirements.txt \
     && pip install --no-cache-dir --no-deps /tmp/wheels/*.whl \
     && rm -rf /tmp/wheels \
+    # MAST does not use pip when it runs. Without it, the image has no tool
+    # that installs code, and no findings for what pip vendors
+    && python -m pip uninstall --yes pip \
     && useradd --uid 10001 --user-group --no-create-home --home-dir /mast mast \
     && mkdir -p /mast/home && chown mast:mast /mast/home
 COPY files/container/mast-container /usr/local/bin/mast-container

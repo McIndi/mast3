@@ -310,6 +310,8 @@ jobs:
           docker run --rm --read-only --tmpfs /tmp \
             -v home:/mast/home "$image:$tag" version \
             | grep -F "Version $package"
+          # A finding of HIGH or CRITICAL with a fix stops the release
+          files/container/scan-image.sh "$image:$tag" image-scan
           docker push "$image:$tag"
           case "$GITHUB_REF_NAME" in *-*) LATEST=false ;; esac
           if [ "$PLUGINS" = "all" ] && [ "$LATEST" = "true" ]; then
@@ -319,6 +321,12 @@ jobs:
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$tag")
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "digest=${digest#*@}" >> "$GITHUB_OUTPUT"
+      - name: Keep the scan and the SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-scan-${{ matrix.plugins }}
+          path: image-scan
       - name: Attest the image
         uses: actions/attest@v4
         with:

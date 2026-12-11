@@ -8,3 +8,10 @@ build-cache
 dist
 **/*.egg-info
 **/__pycache__
+# Not **/build: mast/setup/build is source code. A stale build/lib of a
+# plugin would put deleted modules in the wheel
+plugins/*/build
+.ruff_cache
+.pytest_cache
+.trailhead
+.claude

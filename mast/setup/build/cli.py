@@ -126,6 +126,22 @@ def resolve_tag(tag):
     return tag
 
 
+def pins(args, tag):
+    """The pinned SHA-256 of the archives (`[tool.mast-setup.sha256]`),
+    or None with `--python-build-standalone latest`, which prints the
+    lines to pin instead."""
+    if args.python_build_standalone == "latest":
+        log.warning("--python-build-standalone latest: the archive is "
+                    "checked only against the SHA256SUMS of the release. To "
+                    "pin release %s, set python-build-standalone = \"%s\" "
+                    "and these lines in [tool.mast-setup.sha256] of "
+                    "pyproject.toml:\n%s", tag, tag, "\n".join(
+                        python_dist.pin_lines(tag, args.python_version,
+                                              args.cache_directory)))
+        return None
+    return read_settings().get("sha256", {})
+
+
 def build(args, platform, machine):
     """Build the installer and return the path of the zip."""
     build_directory = args.build_directory
@@ -138,7 +154,8 @@ def build(args, platform, machine):
 
     tag = resolve_tag(args.python_build_standalone)
     archive, version = python_dist.fetch_python(
-        tag, args.python_version, args.cache_directory, platform, machine)
+        tag, args.python_version, args.cache_directory, platform, machine,
+        pinned=pins(args, tag))
     python = assemble.unpack_python(archive, home, version, platform)
     assemble.upgrade_pip(python)
     requirements = assemble.export_requirements(
@@ -172,7 +189,8 @@ def development(args, platform, machine):
         nonlocal tag
         tag = resolve_tag(args.python_build_standalone)
         archive, version = python_dist.fetch_python(
-            tag, args.python_version, args.cache_directory, platform, machine)
+            tag, args.python_version, args.cache_directory, platform, machine,
+            pinned=pins(args, tag))
         python = assemble.python_executable(home, version, platform)
         if not python.exists():
             python = assemble.unpack_python(archive, home, version, platform)
