@@ -1793,6 +1793,9 @@ def fleets():
     targets = permissions.visible_target_ids(who)
     names = None if targets is None else {
         t.name for t in registry.list_targets() if t.id in targets}
+    # The rules once for the request, and each fleet by its id: not
+    # registry_auth.may_change per fleet, which reads the registry again
+    rules = None if who.system else permissions.rules_of(who.acts_for)
     found = []
     for fleet in registry.fleet_list():
         if fleets is not None and fleet.id not in fleets:
@@ -1800,8 +1803,8 @@ def fleets():
         item = fleet.model_dump(mode="json")
         if names is not None:
             item["members"] = [m for m in item["members"] if m in names]
-        item["may_change"] = registry_auth.may_change(who,
-                                                      fleets=[fleet.name])
+        item["may_change"] = rules is None or permissions.decide_resource(
+            who.acts_for, "w", "fleets", fleet.name, fleet.id, rules).allowed
         found.append(item)
     return flask.jsonify({"fleets": found})
 

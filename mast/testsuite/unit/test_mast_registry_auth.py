@@ -185,6 +185,28 @@ class TestWeb(Carol, WebCase):
         self.assertEqual(answer.status_code, 200, answer.get_data())
         self.assertEqual(registry.fleet_get("mine").members, [])
 
+    def test_the_fleets_say_which_one_may_change(self):
+        self.make_carol({"path": "mast/fleets/mine", "allow": ["w"]},
+                        {"path": "mast/core/list-fleets", "allow": ["x"],
+                         "scope": {"all": True}})
+        registry.fleet_add("other", "device")
+        self.login("carol")
+
+        def calls():
+            with mock.patch.object(permissions, "rules_of",
+                                   wraps=permissions.rules_of) as rules_of:
+                found = self.client.get("/api/v1/fleets").get_json()
+            return found["fleets"], rules_of.call_count
+        found, before = calls()
+        self.assertEqual({f["name"]: f["may_change"] for f in found},
+                         {"mine": True, "other": False})
+        # The rules are read once for the list, not once for each fleet
+        for n in range(5):
+            registry.fleet_add("more{}".format(n), "device")
+        found, after = calls()
+        self.assertEqual(len(found), 7)
+        self.assertEqual(after, before)
+
     def test_an_admin_changes_everything(self):
         registry.add("dp1", "device", "10.0.0.1")
         self.login("admin")
