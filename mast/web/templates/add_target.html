@@ -76,7 +76,11 @@
             <div class="col-12 col-sm-6 col-lg-4">
                 <label class="form-label small" for="w-credential">A stored credential</label>
                 <select class="form-select form-select-sm" id="w-credential" name="credential"></select>
-                <div class="form-text">It is bound to the target too.</div>
+                <div class="form-text">It is bound to the target too. Listed: those used on targets of its kind, and those not bound to any target yet.</div>
+                <div class="form-check small mt-1" data-all hidden>
+                    <input class="form-check-input" type="checkbox" id="w-credential-all" name="all">
+                    <label class="form-check-label" for="w-credential-all">Also those used only on targets of other kinds (<span data-all-count></span>)</label>
+                </div>
             </div>
             <div class="col-12 col-sm-6 col-lg-4 align-self-end"><button class="btn btn-sm btn-primary" type="submit">Use this one</button></div>
         </form>

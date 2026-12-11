@@ -311,10 +311,21 @@ function showCredential() {
              ...bound.flatMap((c, i) => [i ? ", " : "", ref("credential", c.name), " (" + c.username + ", " + c.purpose + ")"]))
         : el("p", {className: "small"}, "No stored credential is bound to it yet."));
     const takes = target.takes || [];
-    const others = credentials.filter((c) => !c.usable && takes.includes(c.type));
+    // Those used on targets of its kind, and those not bound yet; those
+    // only of other kinds (a DataPower login for a Linux host) on request
+    const family = lineage(target.kind).concat(target.kinds);
+    const fits = (c) => !c.bindings.length || c.bindings.some((b) => family.includes(b.target_kind));
+    const unbound = credentials.filter((c) => !c.usable && takes.includes(c.type));
+    const showAll = bindForm.elements.all;
+    const others = unbound.filter((c) => showAll.checked || fits(c));
+    const hidden = unbound.length - unbound.filter(fits).length;
+    showAll.closest("[data-all]").hidden = !hidden;
+    bindForm.querySelector("[data-all-count]").textContent = hidden;
     bindForm.elements.credential.replaceChildren(...others.map((c) =>
-        el("option", {value: c.name}, c.name + " (" + c.username + ", " + c.type + ", " + c.purpose + ")")));
-    bindForm.hidden = bindForm.hidden || !others.length;
+        el("option", {value: c.name}, c.name + " (" + c.username + ", " + c.type + ", " + c.purpose +
+           (c.bindings.length ? ", used on " + c.bindings.map((b) => b.name).join(", ") : ", not bound yet") + ")")));
+    bindForm.querySelector("[type=submit]").disabled = !others.length;
+    bindForm.hidden = bindForm.hidden || !unbound.length;
     const typeSelect = box.querySelector("[data-credential-form]").elements.type;
     for (const option of typeSelect.options) option.disabled = !takes.includes(option.value);
     if (typeSelect.selectedOptions[0] && typeSelect.selectedOptions[0].disabled) {
@@ -324,6 +335,7 @@ function showCredential() {
 }
 
 const bindForm = section("credential").querySelector("[data-bind-form]");
+bindForm.elements.all.addEventListener("change", showCredential);
 bindForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const chosen = credentials.find((c) => c.name === bindForm.elements.credential.value);
