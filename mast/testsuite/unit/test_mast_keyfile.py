@@ -16,6 +16,7 @@ import stat
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -79,6 +80,39 @@ class TestReadOrCreate(unittest.TestCase):
             thread.join()
         self.assertEqual(len(keys), 8)
         self.assertEqual(len(set(keys)), 1)
+
+
+class TestRotation(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="mast-keyfile-")
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.path = os.path.join(self.tmp, "etc", "local", "test.key")
+
+    def test_rotations_at_the_same_time_keep_every_key(self):
+        keyfile.read_or_create(self.path)
+        made = []
+        read = keyfile.read_keys
+
+        def slow_read(path):
+            # Widen the window between the read and the write
+            found = read(path)
+            time.sleep(0.002)
+            return found
+
+        def rotate():
+            for _ in range(20):
+                made.append(keyfile.add_key(self.path)[0])
+        with mock.patch.object(keyfile, "read_keys", slow_read):
+            threads = [threading.Thread(target=rotate) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        keys = keyfile.read_keys(self.path)
+        self.assertEqual(len(keys), 41)
+        self.assertTrue(set(made) <= set(keys))
+        self.assertEqual(len(keyfile.keep_keys(self.path, 3)), 3)
 
 
 class TestWebSecretKey(unittest.TestCase):

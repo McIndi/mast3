@@ -560,6 +560,14 @@ logger.addHandler(logging.NullHandler())
 
 global_config = get_config("appliances.conf")
 
+
+def _masked(text, password):
+    """`text` with `password` replaced by ********. An empty password
+    changes nothing: str.replace("", x) would put x between every
+    character."""
+    password = _s(password) if password else ""
+    return text.replace(password, "********") if password else text
+
 class DataPower(object):
     """
     _class_: `mast_datapower.datapower.DataPower(object)`
@@ -1059,13 +1067,12 @@ class DataPower(object):
         logger = make_logger("audit")
         logger.info(
             "Attempting to execute ssh_issue_command('{}', '{}')".format(
-                str(self), shown.replace(_s(password), "********").strip()
+                str(self), _masked(shown, password).strip()
             ))
         if not self.ssh_is_connected():
             self.log_error(
                 'attempted command on a non-existant '
-                'ssh connection: {}'.format(shown.replace(_s(password),
-                                                          "********")))
+                'ssh connection: {}'.format(_masked(shown, password)))
             return None
         # I need resp.splitlines() to succeed
         resp = '\n'
@@ -1076,7 +1083,7 @@ class DataPower(object):
 
         self.log_info(
             "Attempting to send SSH command: "
-            "{}".format(shown.strip().replace(_s(password), "********")))
+            "{}".format(_masked(shown.strip(), password)))
         checkpoint()
         self._ssh_conn.sendall(command)
 
@@ -1108,16 +1115,16 @@ class DataPower(object):
         resp = resp.strip()
         resp = resp.replace('\r', '')
         # if not resp.startswith(command):
-        #     resp = ' {}\n{}'.format(command.replace(password, "********"), resp)
+        #     resp = ' {}\n{}'.format(_masked(command, password), resp)
         logger.info(
             "Finished execution of ssh_issue_command('{}', '{}'). Result: {}".format(
-                str(self), shown.replace(password, "********").strip(), resp
+                str(self), _masked(shown, password).strip(), resp
             ))
         # The history of the job: a password typed at a prompt is not kept
-        typed = shown.replace(_s(password), "********").strip()
+        typed = _masked(shown, password).strip()
         transcript.add(self.hostname, "SSH", typed,
                        [("command", typed),
-                        ("response", resp.replace(_s(password), "********"))])
+                        ("response", _masked(resp, password))])
         return resp
 
     @correlate
@@ -1319,7 +1326,7 @@ class DataPower(object):
         msg.append('"message": "{}"'.format(message))
         msg = ''.join(msg)
         username, password = _s(self.credentials).split(_s(':'), 1)
-        msg = msg.replace(_s(password), "********")
+        msg = _masked(msg, password)
         logger.debug(msg)
 
     def log_info(self, message):
@@ -1349,7 +1356,7 @@ class DataPower(object):
         msg.append('"message": "{}"'.format(message))
         msg = ''.join(msg)
         username, password = _s(self.credentials).split(_s(':'), 1)
-        msg = msg.replace(_s(password), "********")
+        msg = _masked(msg, password)
         logger.info(msg)
 
     def log_warn(self, message):
@@ -1379,7 +1386,7 @@ class DataPower(object):
         msg.append('"message": "{}"'.format(message))
         msg = ''.join(msg)
         username, password = _s(self.credentials).split(_s(':'), 1)
-        msg = msg.replace(_s(password), "********")
+        msg = _masked(msg, password)
         logger.warning(msg)
 
     def log_error(self, message, get_logs=False):
@@ -1411,7 +1418,7 @@ class DataPower(object):
         msg.append('"message": "{}"'.format(message))
         msg = ''.join(msg)
         username, password = _s(self.credentials).split(_s(':'), 1)
-        msg = msg.replace(_s(password), "********")
+        msg = _masked(msg, password)
         logger.error(msg)
 
         self.log_debug("Request/Response History: {}".format(self.history))
@@ -1448,7 +1455,7 @@ class DataPower(object):
         _msg.append('"message": "{}"'.format(msg))
         msg = ''.join(_msg)
         username, password = _s(self.credentials).split(_s(':'), 1)
-        msg = msg.replace(_s(password), "********")
+        msg = _masked(msg, password)
         logger.critical(msg)
         self.log_debug("Request/Response History: {}".format(self.history))
         if get_logs:
