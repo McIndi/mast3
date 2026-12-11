@@ -200,6 +200,24 @@ def check_packages():
         raise StartupError(str(exc))
 
 
+
+# The Server header of every answer. cheroot would say the address that
+# the server listens on
+SERVER_NAME = "MAST"
+
+
+def _name_server(adapter):
+    """
+    _function_: `mast.web.server._name_server(adapter)`
+
+    Make the HTTP server of the cherrypy server `adapter` now, before
+    the engine starts it, with the name `SERVER_NAME`.
+    """
+    if not adapter.httpserver:
+        adapter.httpserver, _ = adapter.httpserver_from_self()
+    adapter.httpserver.server_name = SERVER_NAME
+    return adapter.httpserver
+
 def main():
     """
     _function_: `mast.web.server.main()`
@@ -237,6 +255,7 @@ def main():
         WSGIServer.ssl_adapter = BuiltinSSLAdapter(
             _in_home(server["cert"]), _in_home(server["key"]),
             _in_home(cacert) if cacert else None)
+    _name_server(cherrypy.server)
     engine = cherrypy.engine
     signals = engine.signal_handler = _SignalHandler(engine)
     try:

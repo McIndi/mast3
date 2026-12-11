@@ -130,9 +130,14 @@ def add_security_headers(response, secure, hsts_max_age):
 
     Add the headers with which the browser defends the web UI: the
     Content Security Policy, no guessing of content types, no referrer
-    to other sites, and HSTS when the web UI uses TLS (`secure`).
+    to other sites, and HSTS when the web UI uses TLS (`secure`). An
+    answer that is not a static file is not kept in a cache
+    (`Cache-Control: no-store`): pages and the API can show secrets.
     """
     headers = response.headers
+    endpoint = flask.request.endpoint or ""
+    if not (endpoint == "static" or endpoint.endswith(".static")):
+        headers.setdefault("Cache-Control", "no-store")
     headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
     headers.setdefault("X-Content-Type-Options", "nosniff")
     headers.setdefault("Referrer-Policy", "same-origin")

@@ -312,6 +312,12 @@ after yours.
 
 ### 4.0.0-rc4
 
+* **`audit.conf` can no longer be changed in the web UI** (Admin →
+Config). Someone with a stolen session could turn off syslog or send
+the audit trail to their own webhook. Use `mast config set audit ...`.
+* Pages and answers of the API now have `Cache-Control: no-store`, so a
+browser or a proxy does not keep them. The `Server` header says `MAST`,
+not the address that the server listens on.
 * **Failed logins no longer stop the other work of MAST on SQLite.**
 The password is now checked outside of the write lock of the database:
 before, a burst of failed logins made jobs and other writes wait for

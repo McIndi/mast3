@@ -474,6 +474,29 @@ class TestContentSecurityPolicy(AdminCase):
             self.assertEqual(headers["Referrer-Policy"], "same-origin")
 
 
+class TestCacheControl(AdminCase):
+
+    def test_pages_and_the_api_are_not_kept(self):
+        for path in ("/login", "/", "/api/v1/me"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).headers.get(
+                    "Cache-Control"), "no-store")
+        answer = self.client.get("/static/css/mast-web.css")
+        self.assertEqual(answer.status_code, 200)
+        self.assertNotIn("no-store", answer.headers.get("Cache-Control", ""))
+
+
+class TestServerName(unittest.TestCase):
+
+    def test_the_server_header_says_mast(self):
+        import cherrypy
+        adapter = cherrypy._cpserver.Server()
+        adapter.socket_host, adapter.socket_port = "127.0.0.1", 0
+        found = server._name_server(adapter)
+        self.assertEqual(found.server_name, "MAST")
+        self.assertIs(server._name_server(adapter), found)
+
+
 class TestHsts(AdminCase):
 
     def test_no_hsts_without_tls(self):
