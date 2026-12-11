@@ -312,6 +312,10 @@ after yours.
 
 ### 4.0.0-rc4
 
+* The quick start of the README and the Getting Started guide use a
+stored credential (`mast credentials add`, which asks for the password)
+instead of `-c username:password`, which leaves the password in the
+history of the shell and in the list of processes.
 * **Needs your attention if you have an endpoint target on loopback**
 (127.0.0.1, ::1), a link-local address (169.254.x.x) or a multicast
 address: it is refused when it is added or changed, and its collection
