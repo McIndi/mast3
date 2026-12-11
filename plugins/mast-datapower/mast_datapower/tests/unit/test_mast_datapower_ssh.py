@@ -137,6 +137,37 @@ class TestMastSsh(WebCase):
             answer = appliance.ssh_issue_command("show clock")
         self.assertNotIn("********", answer)
 
+    def test_rbm_fallback_names_are_checked_before_ssh(self):
+        from mast_datapower.datapower import DataPower
+        appliance = DataPower("dp1", "admin:" + PASSWORD)
+        for method in (appliance.ssh_add_rbm_fallback,
+                       appliance.ssh_del_rbm_fallback):
+            for bad in ("bob\nwrite mem", "bob; x", "", "a" * 129,
+                        ["ok", "bad\x1b"]):
+                with self.subTest(method=method.__name__, bad=bad), \
+                        mock.patch.object(DataPower, "ssh_connect") as connect, \
+                        mock.patch.object(DataPower,
+                                          "ssh_issue_command") as issue:
+                    with self.assertRaises(ValueError):
+                        method(bad)
+                    connect.assert_not_called()
+                    issue.assert_not_called()
+        with mock.patch.object(DataPower, "ssh_connect"), \
+                mock.patch.object(DataPower, "ssh_disconnect"), \
+                mock.patch.object(DataPower, "ssh_issue_command",
+                                  return_value="") as issue:
+            appliance.ssh_add_rbm_fallback(["bob.smith@corp", "al-1_x"])
+        self.assertIn(mock.call("fallback-user bob.smith@corp"),
+                      issue.call_args_list)
+
+    def test_a_domain_with_a_control_character_is_refused(self):
+        from mast_datapower.datapower import DataPower
+        appliance = DataPower("dp1", "admin:" + PASSWORD)
+        with mock.patch("paramiko.SSHClient") as client:
+            with self.assertRaisesRegex(ValueError, "control character"):
+                appliance.ssh_connect(domain="dom\x1b[2J")
+        client.return_value.connect.assert_not_called()
+
     def test_a_login_prompt_that_comes_late(self):
         # The banner comes first and "login:" 0.3 s later. The username
         # is sent only after the prompt, so each answer of the login is

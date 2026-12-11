@@ -561,6 +561,25 @@ logger.addHandler(logging.NullHandler())
 global_config = get_config("appliances.conf")
 
 
+
+# A character that is no part of a name typed at the CLI
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+# A user name of the RBM fallback, which the CLI line takes as it is
+_FALLBACK_USER = re.compile(r"[A-Za-z0-9._@-]{1,128}")
+
+
+def _fallback_users(usernames):
+    """`usernames` as a list, each a name that the CLI line of the RBM
+    fallback may take: else `ValueError`, before anything is sent."""
+    if isinstance(usernames, str):
+        usernames = [usernames]
+    for name in usernames:
+        if not isinstance(name, str) or not _FALLBACK_USER.fullmatch(name):
+            raise ValueError("{!r} is not a user name for the RBM fallback: "
+                             "letters, digits, '.', '_', '@' and '-' "
+                             "only".format(name)[:200])
+    return list(usernames)
+
 def _masked(text, password):
     """`text` with `password` replaced by ********. An empty password
     changes nothing: str.replace("", x) would put x between every
@@ -843,11 +862,16 @@ class DataPower(object):
             self._ssh = paramiko.SSHClient()
             username, password = _s(self.credentials).split(':', 1)
             # Each is typed at a prompt of the CLI: a line break in one
-            # would type the rest as commands
+            # would type the rest as commands, and another control
+            # character (an escape, a NUL) is no part of a domain or a
+            # user name
             for what, value in (("domain", domain), ("user name", username),
                                 ("password", password)):
                 if any(c in _s(value) for c in "\r\n"):
                     raise ValueError("the {} has a line break".format(what))
+                if what != "password" and _CONTROL.search(_s(value)):
+                    raise ValueError("the {} has a control character".format(
+                        what))
 
             # The host key is checked after the key exchange and before
             # the login, see mast.trust.host_key_policy
@@ -2219,8 +2243,7 @@ class DataPower(object):
 
         * `usernames`: A list of usernames to remove as rbm fallback users
         """
-        if isinstance(usernames, str):
-            usernames = [usernames]
+        usernames = _fallback_users(usernames)
         self.ssh_connect()
         session = ''
         session += self.ssh_issue_command("co")
@@ -2252,8 +2275,7 @@ class DataPower(object):
 
         * `usernames`: A list of users to add as rbm fallback users
         """
-        if isinstance(usernames, str):
-            usernames = [usernames]
+        usernames = _fallback_users(usernames)
         self.ssh_connect()
         session = ''
         session += self.ssh_issue_command("co")

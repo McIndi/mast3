@@ -36,8 +36,8 @@ class OptionSpec(object):
     * `default`: The default value. `None` if the parameter is required.
     * `required`: True if the parameter has no default.
     * `choices`: The permitted values, or `None` if any value is permitted.
-    * `help`, `short`, `widget`, `secret`, `target`, `complete`: As
-    given to `Option`.
+    * `help`, `short`, `widget`, `secret`, `target`, `complete`,
+    `single_line`: As given to `Option`.
     """
     name: str
     kind: str
@@ -51,6 +51,7 @@ class OptionSpec(object):
     secret: bool
     target: bool = False
     complete: typing.Optional[str] = None
+    single_line: bool = False
 
     @property
     def long(self):

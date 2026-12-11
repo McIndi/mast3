@@ -58,7 +58,7 @@ class Import(ApplianceParams):
     Domain: list[str] = Option(complete="datapower.domain",
         default_factory=list, short="D", widget=configured("Domain"),
         help="The domain into which the configuration will be imported. "
-             "Use `all-domains` for every domain on the appliance.")
+             "Use `all-domains` for every domain on the appliance.", single_line=True)
     file_in: str = Option(
         short="f", widget=UPLOAD,
         help="The file to import into the specified domain. This "
@@ -147,7 +147,7 @@ def _import(params: Import):
 class Export(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain from which to export service/object")
+        help="The domain from which to export service/object", single_line=True)
     object_name: str = Option(
         short="o", help="The name of the object to export")
     object_class: str = Option(
@@ -227,7 +227,7 @@ class ListProbes(ApplianceParams):
     Domain: list[str] = Option(complete="datapower.domain",
         default_factory=list, short="D", widget=configured("Domain"),
         help="One or more domains to inspect. Use `all-domains` for "
-             "every domain on the appliance.")
+             "every domain on the appliance.", single_line=True)
 
 
 @logged("mast_datapower.developer")

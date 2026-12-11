@@ -307,7 +307,7 @@ the host aliases common to all specified appliances."""
 
 
 class AddHostAlias(SaveConfigParams):
-    name: str = Option(short="N", help="The name of the host alias")
+    name: str = Option(short="N", help="The name of the host alias", single_line=True)
     ip: str = Option(short="i", help="The IP address for the host alias")
     admin_state: Literal["enabled", "disabled"] = Option(
         "enabled", short="A", help="The admin state for the host alias")

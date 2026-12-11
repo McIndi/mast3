@@ -47,7 +47,7 @@ appliances."""
 
 
 class AddGroup(SaveConfigParams):
-    name: str = Option(short="N", help="The name of the group to add")
+    name: str = Option(short="N", help="The name of the group to add", single_line=True)
     access_policies: list[str] = Option(
         default_factory=list, short="A",
         help="An access policy of the group, in the form "
@@ -81,7 +81,7 @@ def add_group(params: AddGroup):
 class DelGroup(SaveConfigParams):
     UserGroup: str = Option(
         "", short="U", widget=configured("UserGroup"),
-        help="The name of the group to remove")
+        help="The name of the group to remove", single_line=True)
 
 
 @logged("mast_datapower.accounts")
@@ -128,7 +128,7 @@ of users common to all appliances."""
 
 
 class AddUser(SaveConfigParams):
-    username: str = Option(short="u", help="The name of the user to add")
+    username: str = Option(short="u", help="The name of the user to add", single_line=True)
     password: str = Option(
         "", short="p", secret=True,
         help="The initial password for the user")
@@ -176,7 +176,7 @@ class UserParams(SaveConfigParams):
     """The parameters of a command that changes one existing user."""
     User: str = Option(
         "", short="U", widget=configured("User"),
-        help="The name of the user")
+        help="The name of the user", single_line=True)
 
 
 @logged("mast_datapower.accounts")
