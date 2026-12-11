@@ -806,6 +806,25 @@ class TestLargeBackups(LinuxCase):
         self.assertEqual(os.listdir(out), [])
         self.assertEqual(sorted(os.listdir(tmp)), before)
 
+    def test_a_backup_that_was_made_can_be_restored(self):
+        # From the Codex review: a manifest over a fixed cap of 16 MiB
+        # made a backup that could not be restored. The manifest counts
+        # against max_backup_bytes on both sides now
+        from mast_linux import backups
+        data = _tar(*[("etc/{}/f{}".format("d" * 100, n), b"")
+                      for n in range(300)])
+        archive, manifest = backups.with_manifest(data, "web1", ["/etc"])
+        size = len(json.dumps(manifest, indent=1, sort_keys=True))
+        with mock.patch.object(backups, "CHUNK", 1024):
+            self.assertGreater(size, 16 * 1024)
+            found, _ = backups.check_backup(archive)
+        self.assertEqual(found["files"], manifest["files"])
+        # Past the limit, both refuse it
+        with self.assertRaises(backups.TooLarge):
+            backups.with_manifest(data, "web1", ["/etc"], limit=size - 1)
+        with self.assertRaises(backups.TooLarge):
+            backups.check_backup(archive, limit=size - 1)
+
     def test_the_limit_is_in_linux_conf(self):
         from mast_linux import backups
         self.assertEqual(backups.max_backup_bytes(), 10 * 1024 ** 3)

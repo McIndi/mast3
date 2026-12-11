@@ -179,6 +179,9 @@ def with_manifest(data, host_name, paths, out=None, limit=None):
     with tarfile.open(fileobj=source, mode="r:gz") as tin, \
             tarfile.open(fileobj=target, mode="w:gz") as tout:
         text = json.dumps(manifest, indent=1, sort_keys=True).encode()
+        # The manifest counts against the limit too, as check_backup
+        # counts it: what is made can be restored
+        budget.take(len(text))
         info = tarfile.TarInfo(MANIFEST)
         info.size = len(text)
         info.mode = 0o600
@@ -212,8 +215,9 @@ def check_backup(data, out=None, limit=None):
     with tin, tarfile.open(fileobj=target, mode="w:gz") as tout:
         for member in tin:
             if member.name == MANIFEST:
-                if member.size > 16 * CHUNK:
-                    raise ValueError("the manifest is too large")
+                # It is read whole: it counts against the limit, as when
+                # the backup was made (with_manifest)
+                budget.take(member.size)
                 manifest = json.loads(tin.extractfile(member).read())
                 continue
             name = member.name.lstrip("./")
