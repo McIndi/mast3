@@ -35,6 +35,7 @@ import io
 import json
 import os
 import tarfile
+import tempfile
 from datetime import datetime, timezone
 
 from mast import backups as kept
@@ -72,49 +73,147 @@ def _paths(target, given=()):
     return paths
 
 
-def with_manifest(data, host_name, paths):
-    """A gzip tar (bytes): `data` (a gzip tar from the helper) with
-    `MAST-MANIFEST.json` first. Returns `(bytes, manifest)`."""
+# Read and write the files of a backup in parts of this size
+CHUNK = 1 << 20
+DEFAULT_MAX_BYTES = 10 * 1024 ** 3
+
+
+class TooLarge(ValueError):
+    """A backup that unpacks to more than `max_backup_bytes`."""
+
+
+def max_backup_bytes():
+    """
+    _function_: `mast_linux.backups.max_backup_bytes()`
+
+    The largest backup of one host, in bytes once unpacked:
+    `max_backup_bytes` of `[backups]` in `linux.conf` (10 GiB).
+    """
+    from mast.config import get_config
+    try:
+        value = get_config("linux.conf").getint(
+            "backups", "max_backup_bytes", fallback=DEFAULT_MAX_BYTES)
+    except ValueError:
+        return DEFAULT_MAX_BYTES
+    return value if value > 0 else DEFAULT_MAX_BYTES
+
+
+def temporary_file():
+    """A file in MAST_HOME/tmp that is removed when it is closed, for
+    a backup on its way: it is a secret, so it is not in the /tmp of
+    the system."""
+    from mast.config import MAST_HOME
+    directory = os.path.join(MAST_HOME, "tmp")
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    return tempfile.TemporaryFile(dir=directory)
+
+
+class _Budget(object):
+    """The bytes that a backup may still unpack to."""
+
+    def __init__(self, limit):
+        self.limit = max_backup_bytes() if limit is None else limit
+        self.left = self.limit
+
+    def take(self, size):
+        self.left -= size
+        if self.left < 0:
+            raise TooLarge("the backup unpacks to more than {} bytes "
+                           "(max_backup_bytes of linux.conf)".format(
+                               self.limit))
+
+
+class _Reader(object):
+    """A member of a tar as it is read: its SHA-256, and the budget."""
+
+    def __init__(self, handle, budget):
+        self.handle = handle
+        self.budget = budget
+        self.sha = hashlib.sha256()
+
+    def read(self, size=-1):
+        # As much as asked: tarfile copies a member in reads of a fixed
+        # size, and takes a shorter one for the end of the data
+        chunk = self.handle.read(CHUNK if size is None or size < 0
+                                 else size)
+        self.budget.take(len(chunk))
+        self.sha.update(chunk)
+        return chunk
+
+
+def _source(data):
+    return io.BytesIO(data) if isinstance(data, (bytes, bytearray)) \
+        else data
+
+
+def with_manifest(data, host_name, paths, out=None, limit=None):
+    """
+    _function_: `mast_linux.backups.with_manifest(data, host_name, paths,
+    out=None, limit=None)`
+
+    A gzip tar: `data` (a gzip tar from the helper, bytes or a binary
+    file that can seek) with `MAST-MANIFEST.json` first. It is written
+    to `out` (a binary file), or returned as bytes. Returns `(bytes or
+    out, manifest)`. The files are read in parts, twice (the manifest
+    comes first). Raises `TooLarge` past `limit` bytes unpacked (the
+    default is `max_backup_bytes()`).
+    """
+    source = _source(data)
+    budget = _Budget(limit)
     files = {}
-    members = []
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tin:
-        for member in tin.getmembers():
-            content = None
+    with tarfile.open(fileobj=source, mode="r:gz") as tin:
+        for member in tin:
             if member.isfile():
-                content = tin.extractfile(member).read()
+                if member.size > budget.left:
+                    # Too large by its header already: not read
+                    budget.take(member.size)
+                reader = _Reader(tin.extractfile(member), budget)
+                while reader.read(CHUNK):
+                    pass
                 files["/" + member.name.lstrip("./")] = \
-                    hashlib.sha256(content).hexdigest()
-            members.append((member, content))
+                    reader.sha.hexdigest()
     manifest = {"host": host_name, "made": datetime.now(
         timezone.utc).isoformat(), "paths": list(paths), "files": files}
-    out = io.BytesIO()
-    with tarfile.open(fileobj=out, mode="w:gz") as tout:
+    target = io.BytesIO() if out is None else out
+    source.seek(0)
+    with tarfile.open(fileobj=source, mode="r:gz") as tin, \
+            tarfile.open(fileobj=target, mode="w:gz") as tout:
         text = json.dumps(manifest, indent=1, sort_keys=True).encode()
         info = tarfile.TarInfo(MANIFEST)
         info.size = len(text)
         info.mode = 0o600
         info.mtime = int(datetime.now(timezone.utc).timestamp())
         tout.addfile(info, io.BytesIO(text))
-        for member, content in members:
-            tout.addfile(member, io.BytesIO(content) if content is not None
-                         else None)
-    return out.getvalue(), manifest
+        for member in tin:
+            tout.addfile(member, tin.extractfile(member)
+                         if member.isfile() else None)
+    return (target.getvalue() if out is None else out), manifest
 
 
-def check_backup(data):
-    """Check a backup (bytes): its manifest, and the SHA-256 of each
-    file. Returns `(manifest, archive)`: the archive without the
-    manifest, as the helper restores it. Raises `ValueError`."""
+def check_backup(data, out=None, limit=None):
+    """
+    _function_: `mast_linux.backups.check_backup(data, out=None,
+    limit=None)`
+
+    Check a backup (bytes or a binary file): its manifest, and the
+    SHA-256 of each file. Returns `(manifest, archive)`: the archive
+    without the manifest, as the helper restores it, as bytes or written
+    to `out` (a binary file). Raises `ValueError` (`TooLarge` past
+    `limit` bytes unpacked, `max_backup_bytes()` by default).
+    """
+    budget = _Budget(limit)
     try:
-        tin = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
+        tin = tarfile.open(fileobj=_source(data), mode="r:gz")
     except tarfile.TarError as exc:
         raise ValueError("not a gzip tar: {}".format(exc)) from None
     manifest = None
-    out = io.BytesIO()
+    target = io.BytesIO() if out is None else out
     seen = {}
-    with tin, tarfile.open(fileobj=out, mode="w:gz") as tout:
-        for member in tin.getmembers():
+    with tin, tarfile.open(fileobj=target, mode="w:gz") as tout:
+        for member in tin:
             if member.name == MANIFEST:
+                if member.size > 16 * CHUNK:
+                    raise ValueError("the manifest is too large")
                 manifest = json.loads(tin.extractfile(member).read())
                 continue
             name = member.name.lstrip("./")
@@ -122,12 +221,14 @@ def check_backup(data):
                 raise ValueError("a member leaves /: {}".format(member.name))
             if member.issym() or member.islnk():
                 raise ValueError("a member is a link: {}".format(member.name))
-            content = None
             if member.isfile():
-                content = tin.extractfile(member).read()
-                seen["/" + name] = hashlib.sha256(content).hexdigest()
-            tout.addfile(member, io.BytesIO(content) if content is not None
-                         else None)
+                if member.size > budget.left:
+                    budget.take(member.size)
+                reader = _Reader(tin.extractfile(member), budget)
+                tout.addfile(member, reader)
+                seen["/" + name] = reader.sha.hexdigest()
+            else:
+                tout.addfile(member)
     if manifest is None:
         raise ValueError("not a backup of MAST: it has no {}".format(
             MANIFEST))
@@ -137,7 +238,28 @@ def check_backup(data):
             p for p in set(seen) & set(wanted) if seen[p] != wanted[p])
         raise ValueError("the files are not those of the manifest: {}".format(
             ", ".join(changed[:5])))
-    return manifest, out.getvalue()
+    return manifest, (target.getvalue() if out is None else out)
+
+
+def _write_backup(host, target, paths, name):
+    """Back up `paths` of the host to the file `name` (mode 0600), with
+    its manifest, in parts: no part of it is kept in memory whole.
+    Returns `(manifest, notes)`. On an error, `name` is not left."""
+    with temporary_file() as raw:
+        data, notes = privileged.notes(host, target, "backup", *paths,
+                                       timeout=1800, out_file=raw)
+        if data:
+            raw.write(data)
+        raw.seek(0)
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                _, manifest = with_manifest(raw, target.name, paths,
+                                            out=handle)
+        except BaseException:
+            os.remove(name)
+            raise
+    return manifest, notes
 
 
 class Backup(LinuxParams):
@@ -160,14 +282,9 @@ private keys: keep it as a secret."""
 
     def save(host, target, login):
         paths = _paths(target, params.path)
-        data, notes = privileged.notes(host, target, "backup", *paths,
-                                       timeout=1800)
-        archive, manifest = with_manifest(data, target.name, paths)
         name = os.path.join(params.out_dir, "{}-{}.tar.gz".format(
             target.name, stamp))
-        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(archive)
+        manifest, notes = _write_backup(host, target, paths, name)
         left = [line.split(" ", 2)[-1] for line in notes
                 if line.startswith(("left out ", "missing "))]
         say("Wrote the backup of {} to {}".format(target.name, name))
@@ -191,8 +308,13 @@ def restore(params: Restore):
 SHA-256 of each file, no link, nothing outside /), then its files are
 written over those of the host, as root. A path of the deny list is
 refused. A backup of another host needs --force."""
-    with open(params.file_in, "rb") as handle:
-        manifest, archive = check_backup(handle.read())
+    archive = temporary_file()
+    try:
+        with open(params.file_in, "rb") as handle:
+            manifest, _ = check_backup(handle, out=archive)
+    except BaseException:
+        archive.close()
+        raise
 
     def put(host, target, login):
         if manifest.get("host") != target.name and not params.force:
@@ -202,9 +324,11 @@ refused. A backup of another host needs --force."""
                               timeout=1800)
         return [manifest.get("host"), manifest.get("made"),
                 len([line for line in out.splitlines() if line.strip()])]
-    return for_each_host(params, "Restoring on", put,
-                         ("backup of", "made", "files"), change=True,
-                         refresh=("users", "groups", "services"))
+    # The archive is sent from the file to each host, in parts
+    with archive:
+        return for_each_host(params, "Restoring on", put,
+                             ("backup of", "made", "files"), change=True,
+                             refresh=("users", "groups", "services"))
 
 
 # Deployment
@@ -256,17 +380,12 @@ class Bundle(LinuxParams):
 
 def _predeploy(host, target, bundle, out_dir, stamp):
     paths = [item["path"] for item in bundle.get("files", [])]
-    try:
-        data, notes = privileged.notes(host, target, "backup", *paths,
-                                       timeout=1800)
-    except privileged.NotFound:
-        return "", 0
-    archive, manifest = with_manifest(data, target.name, paths)
     name = os.path.join(out_dir, "{}-{}-predeploy.tar.gz".format(
         target.name, stamp))
-    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "wb") as handle:
-        handle.write(archive)
+    try:
+        manifest, _ = _write_backup(host, target, paths, name)
+    except privileged.NotFound:
+        return "", 0
     return name, len(manifest["files"])
 
 
