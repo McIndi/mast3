@@ -312,6 +312,13 @@ after yours.
 
 ### 4.0.0-rc4
 
+* **A backup that MAST keeps is restored only to its own target.**
+Before, the API restored a backup to any targets of the job: a backup
+of `all-domains`, which includes `default`, could change the users and
+the network of a whole fleet. Now MAST refuses other targets unless you
+tick "Restore this backup to other targets" (`"restore_elsewhere":
+true` in the API), and the audit trail records it. A DataPower restore
+that includes `default` now says so in the job.
 * **Needs your attention if you made permission sets that change
 targets, fleets or credentials.** A change now needs `w` on the path of
 each target, fleet or credential that it touches, as well as the

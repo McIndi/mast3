@@ -670,17 +670,27 @@ def connectivity():
     return flask.jsonify({"job_ids": job_ids, "rows": rows})
 
 
-def _upload_path(token):
+def _upload_path(token, used=None):
     """The path of an upload, or of a backup that MAST keeps
-    (`backup:ID`), which the user must be allowed to see."""
+    (`backup:ID`), which the user must be allowed to see. Each backup
+    is added to the list `used`, if given."""
     from mast import backups
     if isinstance(token, str) and token.startswith(backups.TOKEN_PREFIX):
         try:
-            return backups.get(token[len(backups.TOKEN_PREFIX):],
-                               principal().acts_for).path
+            backup = backups.get(token[len(backups.TOKEN_PREFIX):],
+                                 principal().acts_for)
         except backups.UnknownBackup:
             raise LookupError(token) from None
+        if used is not None:
+            used.append(backup)
+        return backup.path
     return uploads.path_for(token, principal().name)
+
+
+def _elsewhere(used, targets):
+    """The backups of `used` that are not of exactly `targets`: restoring
+    one to other targets needs `restore_elsewhere`."""
+    return [b for b in used if targets != [b.target]]
 
 
 def _backup_json(backup, who, restore):
@@ -782,6 +792,12 @@ def submit():
     Run a command. The body is `{"command": "<id>", "params": {...}}`,
     and may have `"ref"`: what the job is for, such as the commit that a
     pipeline deploys. It is kept with the job and in the audit trail.
+
+    A backup that MAST keeps (`backup:ID`) is restored only to its own
+    target: with other targets, or more than it, the answer is 422 with
+    `"restore_elsewhere": true` in the body. Send the body again with
+    `"restore_elsewhere": true` to restore it there; the audit trail
+    records that.
     The parameters are checked with the model of the command, as the
     command line checks them: on a problem the
     answer is 422, with a message for each field, and nothing is
@@ -802,8 +818,10 @@ def submit():
     except queue.BadRef as exc:
         return error(422, str(exc), {"ref": str(exc)})
     job_id = jobs.new_job_id()
+    used = []
     values, problems = catalog.job_values(
-        found, body.get("params"), job_id, _upload_path)
+        found, body.get("params"), job_id,
+        lambda token: _upload_path(token, used))
     if problems:
         return error(422, "Some parameters are not valid.", problems)
     try:
@@ -829,8 +847,22 @@ def submit():
     if targets is not None:
         jobs_auth.authorize(who, "submit", command=command_id,
                             targets=targets)
+    elsewhere = _elsewhere(used, targets)
+    detail = None
+    if elsewhere:
+        if body.get("restore_elsewhere") is not True:
+            backup = elsewhere[0]
+            message = ("The backup {} is of {}. Restore it to {}, or set "
+                       "restore_elsewhere to restore it to other "
+                       "targets.".format(backup.name, backup.target,
+                                         backup.target))
+            return flask.jsonify({"error": message,
+                                  "fields": {"appliances": message},
+                                  "restore_elsewhere": True}), 422
+        detail = {"restore_elsewhere": True, "backups": [
+            {"id": b.id, "target": b.target} for b in elsewhere]}
     jobs_client.start(command_id, params, principal=who, job_id=job_id,
-                      ref=ref)
+                      ref=ref, **({"audit_detail": detail} if detail else {}))
     make_logger("mast.web.access").info(
         "{} submitted the job {} ({})".format(who.name, job_id, command_id))
     return flask.jsonify({"job_id": job_id}), 201
