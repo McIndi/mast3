@@ -2319,6 +2319,42 @@ commands on targets needs a scope, `--all-targets`, `-t TARGET` or
 `--fleet FLEET`: without one it grants no target (a denial without one
 applies to all). A renamed target or fleet stays in scope.
 
+**Changing targets, fleets and credentials.** A change needs the
+command (`x` and `w` on `mast/core/update-fleet`, for example) *and*
+`w` on the path of each target, fleet or credential that it touches.
+Both must allow it. This is so for the command line, the web UI and
+the API:
+
+| Change | Needs `w` on |
+|---|---|
+| Add a target T (in fleets F) | `mast/targets/T` |
+| Change, rename, extend, trust, pin or remove T | `mast/targets/T` (and the new name, for a rename) |
+| Add a fleet F with members M | `mast/fleets/F` and each `mast/targets/M` |
+| Change or remove F | `mast/fleets/F` |
+| Add targets to F, or take them out | `mast/fleets/F` and each target that joins or leaves |
+| Add, change, replace or remove a credential C | `mast/credentials/C` |
+| Bind C to more targets or fleets | `mast/credentials/C` and each target or fleet newly bound |
+| `mast targets import` | each target and fleet that it adds: all or nothing |
+
+Adding a target to a fleet changes who may run commands on it, so it
+needs `w` on the target too. A rule on these paths without a scope
+applies by its path. A rule with `--fleet` applies to the targets in
+that fleet (a new target, to the fleets that it joins), and to that
+fleet itself. On `mast/targets/NAME` and `mast/fleets/NAME` only `w` is
+checked: `add-rule` warns about `r` and `x` there. A refusal names each
+path; `mast permissions check -u USER -p mast/targets/T -c w` explains
+it. The set `admin` has all of these.
+
+    :::bash
+    # Team A may change its own targets and its fleet, and no others
+    ./mast permissions add-rule -n team-a -p mast/core/update-fleet --allow wx
+    ./mast permissions add-rule -n team-a -p mast/core/set-fleet-members --allow wx
+    ./mast permissions add-rule -n team-a -p mast/fleets/team-a --allow w
+    ./mast permissions add-rule -n team-a -p 'mast/targets/*' --allow w \
+        --fleet team-a
+    ./mast permissions add-rule -n team-a -p 'mast/credentials/team-a-*' \
+        --allow wx
+
 **Who sees what.** A user sees a target in the lists (the Targets,
 Fleets and Overview pages, the target bar, `mast targets list` and
 `show`, `GET /api/v1/targets`) when a rule on `mast/core/list-targets`

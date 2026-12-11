@@ -130,7 +130,7 @@ function drawMenus() {
     if (addMenu) {
         const items = fitting(rows).map((fleet) => {
             const missing = names.filter((n) => !fleet.members.includes(n));
-            const button = el("button", {type: "button", className: "dropdown-item", disabled: !missing.length || !may.update},
+            const button = el("button", {type: "button", className: "dropdown-item", disabled: !missing.length || !may.update || fleet.may_change === false},
                 fleet.name, el("span", {className: "text-body-secondary small ms-2"},
                     missing.length ? "+" + missing.length : "all in it"));
             button.addEventListener("click", () => act(
@@ -151,7 +151,7 @@ function drawMenus() {
     if (removeMenu) {
         const items = fleets.filter((fleet) => names.some((n) => fleet.members.includes(n))).map((fleet) => {
             const leaving = names.filter((n) => fleet.members.includes(n));
-            const button = el("button", {type: "button", className: "dropdown-item"},
+            const button = el("button", {type: "button", className: "dropdown-item", disabled: !may.update || fleet.may_change === false},
                 fleet.name, el("span", {className: "text-body-secondary small ms-2"}, "−" + leaving.length));
             button.addEventListener("click", () => act(
                 api.patch("/fleets/" + encodeURIComponent(fleet.name), {remove_members: leaving}),
@@ -185,7 +185,8 @@ function fleetCard(fleet) {
     const id = "fe-" + fleet.name;
     const actions = el("div", {className: "d-flex gap-1 ms-auto"});
     let editor = null;
-    if (may.update) {
+    // may_change: w on mast/fleets/NAME; the server checks it again
+    if (may.update && fleet.may_change !== false) {
         const description = el("input", {className: "form-control form-control-sm", id: id + "-d", value: fleet.description || "",
                                           placeholder: "What the fleet is for"});
         const production = el("input", {className: "form-check-input", type: "checkbox", checked: fleet.production, id: id + "-p"});
@@ -215,7 +216,7 @@ function fleetCard(fleet) {
         });
         actions.append(edit);
     }
-    if (may.remove) {
+    if (may.remove && fleet.may_change !== false) {
         const remove = el("button", {type: "button", className: "btn btn-sm btn-outline-danger"}, "Remove");
         remove.addEventListener("click", () => {
             if (window.confirm("Remove the fleet " + fleet.name + "? Its targets stay.")) {

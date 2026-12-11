@@ -109,10 +109,11 @@ def plan(hosts=None, environments=None, appliances=None):
 
 
 def import_files(hosts=None, environments=None, appliances=None,
-                 dry_run=False, rename=True):
+                 dry_run=False, rename=True, principal=None):
     """
     _function_: `mast.registry.files.import_files(hosts=None,
-    environments=None, appliances=None, dry_run=False, rename=True)`
+    environments=None, appliances=None, dry_run=False, rename=True,
+    principal=None)`
 
     Put the appliances and the environments of the three files in the
     registry, and return a list of lines that say what was done. An
@@ -128,11 +129,25 @@ def import_files(hosts=None, environments=None, appliances=None,
 
     * `hosts`, `environments`, `appliances`: The paths of the files.
     The defaults are the files in `etc/local`.
+    * `principal`: Who imports. Before anything changes, they must have
+    `w` on every target and fleet that the import adds, and on every
+    registered target that a new fleet takes in (`mast.registry.auth`):
+    all or nothing.
     """
     hosts = hosts or _local("hosts.conf")
     environments = environments or _local("environments.conf")
     appliances = appliances or _local("appliances.conf")
     found, envs = plan(hosts, environments, appliances)
+    if principal is not None:
+        from mast.registry import auth
+        auth.authorize_resources(
+            principal,
+            new_targets=[n for n in found if registry.by_name(n) is None],
+            new_fleets=[n for n in envs
+                        if registry.fleet_by_name(n) is None],
+            targets=[m for n, members in envs.items()
+                     if registry.fleet_by_name(n) is None
+                     for m in members if registry.by_name(m) is not None])
     lines = []
     verb = "Would add" if dry_run else "Added"
     for name, entry in found.items():

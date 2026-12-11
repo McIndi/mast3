@@ -22,6 +22,16 @@ segments:
 | `mast/credentials/NAME` | A stored credential |
 | `mast/targets/NAME`, `mast/fleets/NAME` | A target, a fleet |
 
+**Resources.** A change to a target, a fleet or a credential needs two
+permissions, and both must allow it: the command (`x` and `w` on
+`mast/core/update-fleet`), and `w` on the path of each resource that
+the change touches (`decide_resource`, `mast.registry.auth`). Adding a
+target to a fleet, or taking it out, touches the target and the fleet.
+On `mast/targets/NAME` and `mast/fleets/NAME` only `w` is checked; `r`
+and `x` have no effect there (who sees a target is decided by
+`mast/core/list-targets`). On `mast/credentials/NAME`, `x` is "use" and
+`w` is "change".
+
 A path in a rule is exact, or ends in one `*`, which matches the rest of
 the last segment: `mast/datapower/list-*` matches every command of
 `mast datapower` whose name starts with `list-`, and `mast/datapower/*`
@@ -40,8 +50,16 @@ allows it and matches the path, and an explicit denial that applies
 wins for the capability that it denies. A rule that concerns targets
 has a scope: `{"all": true}`, `{"targets": [...]}` or `{"fleets":
 [...]}`; names are resolved to ids when the set is saved, so a renamed
-target stays in scope. A rule without a scope grants no target
-access, and a denial without a scope applies to every target.
+target stays in scope. A rule of a command without a scope grants no
+target access, and a denial without a scope applies to every target.
+
+A rule of a resource path is different: its path already names the
+resource, so without a scope it applies by its path alone. With a scope,
+it applies only to the resources that the scope covers: a target by its
+id or its current fleets (a new target by the fleets that it joins), a
+fleet by its id. `{"path": "mast/targets/*", "allow": ["w"], "scope":
+{"fleets": ["team-a"]}}` lets a team change the targets of its fleet. A
+scope on a rule of a credential is ignored.
 
 **Groups.** Users belong to groups, and groups have permission sets.
 What a user may do is the union of the rules of the sets of all their
@@ -80,7 +98,9 @@ __all__ = [
     "set_groups", "check_members", "LIST_TARGETS", "LIST_FLEETS", "visible_targets",
     "visible_fleets", "visible_target_ids", "visible_fleet_ids",
     "unscoped_listing", "command_groups", "allowed_targets",
-    "allowed_target_ids",
+    "allowed_target_ids", "decide_resource", "resource_of",
+    "unused_capabilities", "TARGET_PATH",
+    "FLEET_PATH", "CREDENTIAL_PATH", "RESOURCE_PATHS",
 ]
 
 # The paths whose rules say which targets and which fleets a user sees in
@@ -108,6 +128,13 @@ CORE_ACTIONS = {
 # The roots of the paths that are resources, not commands. x on
 # mast/users/NAME lets one schedule work that runs as the user NAME
 RESOURCE_ROOTS = ("credentials", "targets", "fleets", "users")
+
+# The paths of the resources that a change needs w on (decide_resource)
+TARGET_PATH = "mast/targets/{}"
+FLEET_PATH = "mast/fleets/{}"
+CREDENTIAL_PATH = "mast/credentials/{}"
+RESOURCE_PATHS = {"targets": TARGET_PATH, "fleets": FLEET_PATH,
+                  "credentials": CREDENTIAL_PATH}
 
 _NAME = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 _SEGMENT = re.compile(r"^[A-Za-z0-9_.:@\[\]-]+$")
@@ -1085,15 +1112,28 @@ def decide(user, capability, path, target=None, rules=None):
     return decide_at(user, capability, path, where, rules, target)
 
 
-def decide_at(user, capability, path, where, rules, label=None):
+def _covers_resource(kind, scope, where):
+    """True if a rule of a resource path with `scope` covers the resource
+    `where` of `kind` (see `decide_resource`)."""
+    if scope is None or kind == "credentials":
+        return True
+    if kind == "fleets":
+        return _covers_fleet(scope, where)
+    return _covers(scope, where if where is not None else (None, ()))
+
+
+def decide_at(user, capability, path, where, rules, label=None,
+              resource=None):
     """
     _function_: `mast.permissions.decide_at(user, capability, path,
-    where, rules, label=None)`
+    where, rules, label=None, resource=None)`
 
     `decide` for a target given as `(id, fleet ids)` (or None for no
     target), without asking the registry: for a target that a job
     recorded, which may be gone. `label` is the name of the target in
-    the `Decision`.
+    the `Decision`. With `resource` (`targets`, `fleets` or
+    `credentials`), `path` is the path of that resource and `where` is
+    what `decide_resource` says: a rule with no scope applies by its path.
     """
     if capability not in CAPABILITIES:
         raise InvalidRule("A capability is r, w or x, not {!r}".format(
@@ -1106,17 +1146,57 @@ def decide_at(user, capability, path, where, rules, label=None):
         rule = match.rule
         if not path_matches(rule.path, path):
             continue
+        if resource is not None:
+            covers = _covers_resource(resource, rule.scope, where)
+            if capability in rule.deny and covers:
+                denied.append(match)
+            if capability in rule.allow and covers:
+                allowed.append(match)
+            continue
         if capability in rule.deny and (
                 where is None or rule.scope is None
                 or _covers(rule.scope, where)):
             denied.append(match)
         if capability in rule.allow and _covers(rule.scope, where):
             allowed.append(match)
-    if label is None and where is not None:
+    if label is None and where is not None and resource is None:
         label = "target {}".format(where[0])
     return Decision(user=user, capability=capability, path=path,
                     target=label, allowed=bool(allowed) and not denied,
                     allowed_by=tuple(allowed), denied_by=tuple(denied))
+
+
+def decide_resource(user, capability, kind, name, where=None,
+                    rules=None):
+    """
+    _function_: `mast.permissions.decide_resource(user, capability, kind,
+    name, where=None, rules=None)`
+
+    The `Decision` whether `user` may use `capability` on the resource
+    `name` of `kind` (`targets`, `fleets` or `credentials`), at
+    `mast/KIND/NAME`. A rule with no scope applies by its path alone. A
+    rule with a scope applies if it covers `where`: for a target, `(id,
+    fleet ids)` of its fleets now (`(None, fleet ids)` for a new target,
+    by the fleets that it joins); for a fleet, its id (None for a new
+    fleet: only a scope of all covers it). A scope on a rule of a
+    credential is ignored.
+    """
+    if kind not in RESOURCE_PATHS:
+        raise ValueError("A resource is targets, fleets or credentials, "
+                         "not {!r}".format(kind))
+    rules = rules_of(user) if rules is None else rules
+    return decide_at(user, capability, RESOURCE_PATHS[kind].format(name),
+                     where, rules, label=None, resource=kind)
+
+
+def resource_of(path):
+    """`(kind, name)` if `path` is the path of one target, fleet or
+    credential (`mast/targets/dp1`), else None."""
+    parts = path.split("/")
+    if len(parts) == 3 and parts[0] == "mast" and \
+            parts[1] in RESOURCE_PATHS and "*" not in parts[2]:
+        return parts[1], parts[2]
+    return None
 
 
 def allowed_targets(user, capability, path, rules=None):
@@ -1232,6 +1312,24 @@ def visible_fleet_ids(principal):
     fleet) for MAST itself.
     """
     return _principal_ids(principal, visible_fleets)
+
+
+def unused_capabilities(rule):
+    """
+    _function_: `mast.permissions.unused_capabilities(rule)`
+
+    The capabilities that `rule` (a dict or a `Rule`) allows on
+    `mast/targets/...` or `mast/fleets/...` and that MAST never checks
+    there: `r` and `x` (only `w` is checked on those paths). For a
+    warning, not an error.
+    """
+    path = rule.get("path", "") if isinstance(rule, dict) else rule.path
+    allow = rule.get("allow", "") if isinstance(rule, dict) else rule.allow
+    parts = str(path).split("/")
+    if len(parts) != 3 or parts[0] != "mast" or \
+            parts[1] not in ("targets", "fleets"):
+        return []
+    return [c for c in ("r", "x") if c in (allow or ())]
 
 
 def unscoped_listing(rule):
