@@ -276,6 +276,21 @@ class TestBackupsCommands(PluginCase):
         self.assertEqual(["app", "default"],
                          result.env.actions[-1][1]["domain"])
 
+    def test_restores_in_the_same_second_keep_their_results(self):
+        path = self.backup_of("default", "app")
+        with mock.patch.object(backups.Timestamp, "timestamp",
+                               "20261211120000"):
+            # all-domains is default and app, as the first one named them
+            for wanted in (["default", "app"], ["all-domains"], ["app"]):
+                self.call(backups.restore_normal_backup, file_in=path,
+                          Domain=wanted, out_dir=self.out_dir)
+        found = sorted(os.path.basename(f) for f in glob.glob(os.path.join(
+            self.out_dir, "restore_normal_backup", "20261211120000", "*")))
+        self.assertEqual(found, [
+            "20261211120000-dp1-app-results.xml",
+            "20261211120000-dp1-default_app-results-2.xml",
+            "20261211120000-dp1-default_app-results.xml"])
+
     def test_a_backup_without_its_domains_is_not_restored(self):
         path = self.backup_of()
         for broken in (path, os.path.join(self.out_dir, "none.zip")):

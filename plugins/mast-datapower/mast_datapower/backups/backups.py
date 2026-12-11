@@ -102,6 +102,23 @@ def domains_in_backup(path, source_type="ZIP"):
     return found
 
 
+def _new_file(directory, stem, suffix, data):
+    """Write `data` to a file of `directory` that no other has: `stem`
+    and `suffix`, with -2, -3... before `suffix` if that one is taken
+    (two restores in the same second have the same folder). Return its
+    path."""
+    number = 1
+    while True:
+        path = os.path.join(directory, stem + (
+            "-{}".format(number) if number > 1 else "") + suffix)
+        try:
+            with open(path, "xb") as fout:
+                fout.write(data)
+            return path
+        except FileExistsError:
+            number += 1
+
+
 def _restored_domains(path, source_type, wanted):
     """The domains to restore: `wanted`, with all-domains as every domain
     of the backup, each once."""
@@ -191,13 +208,13 @@ def restore_normal_backup(params: RestoreNormalBackup):
     # Two restores in the same second write to the same folder
     os.makedirs(out_dir, exist_ok=True)
 
+    # The domains in the name of the file, as normal-backup names them
+    named = "_".join(domains)
+    if len(named) > 100:
+        named = "{}-domains".format(len(domains))
     for host, r in list(resp.items()):
-        filename = os.path.join(out_dir, "{}-{}-{}-results.xml".format(
-            t.timestamp,
-            host,
-            "all-domains" if len(domains) > 1 else domains[0]))
-        with open(filename, 'wb') as fout:
-            fout.write(r.pretty)
+        filename = _new_file(out_dir, "{}-{}-{}-results".format(
+            t.timestamp, host, named), ".xml", r.pretty)
         say("Wrote the results for {} to {}".format(host, filename))
     return SeeDownload(resp, env)
 
