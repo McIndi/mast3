@@ -441,13 +441,25 @@ submitted; its "Submitted by" list shows the jobs of every schedule, or
 of one.
 * If the job of the last run still waits or runs when the schedule is
 due again, that run is skipped, and `mast schedules list` says why.
+The audit trail gets `core.schedule.skip`, at most once an hour for a
+schedule.
 * If the user that it runs as is removed, disabled or may no longer
-run it, the schedule is paused, with the reason. Enable it again once
-that is fixed, or make it run as another user (`mast schedules update
--n NAME --run-as USER`).
+run it, the schedule is paused, with the reason, and the audit trail
+gets `core.schedule.pause`. Enable it again once that is fixed, or make
+it run as another user (`mast schedules update -n NAME --run-as
+USER`).
 * If no worker was running, the runs that were missed are not made up,
 except that after a short gap (up to an hour) a schedule that was due
 runs once. Several workers on one database do not queue a run twice.
+When a worker starts, or after a gap of more than an hour, the audit
+trail gets one `core.schedule.missed` event for each schedule that
+missed runs in the last 24 hours, with the first and the last missed
+minute and how many. The event is recorded once, whatever the number
+of workers.
+* The Overview page lists the paused schedules, the schedules whose
+last run was skipped and those that missed runs in the last day.
+Send the audit trail to syslog or a webhook ("Sending the audit trail")
+to know when a nightly backup stops.
 
 ## Old jobs
 
@@ -2645,7 +2657,7 @@ events are in the job database, in the table `audit_events`.
 | Permissions | Permission sets, their rules, groups, grants, revokes and members, and the groups that a plugin brings |
 | Targets and fleets | A target added, changed, renamed or removed; extensions; trust, pin, unpin and review; a pin that did not match (once for each new identity); fleets and their members |
 | Credentials | Each change to the credential store, and each test of a credential |
-| Schedules and settings | A schedule added, changed, enabled, disabled, removed or run now; `mast config set` and `unset`; the polling of a fleet |
+| Schedules and settings | A schedule added, changed, enabled, disabled, removed or run now; a run that was skipped (`core.schedule.skip`, at most one an hour for a schedule), a schedule that was paused (`core.schedule.pause`) and runs that no worker made (`core.schedule.missed`), all with the outcome `failed`; `mast config set` and `unset`; the polling of a fleet |
 | Jobs | A job submitted, cancelled and ended: every job that changes, and every job that a person or a token submits |
 | Other | A support bundle; an export of the audit trail; a prune of the audit trail |
 | Denials | A change that the permissions refused (`core.permission.deny`) |

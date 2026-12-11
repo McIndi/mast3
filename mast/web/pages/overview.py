@@ -19,6 +19,8 @@ that health (the status of the targets: `mast.web.pages.targets.rows`).
 the user may read).
 * The certificates that expire within `EXPIRY_DAYS` days (the crypto
 posture of the targets whose crypto inventory the user may read).
+* The schedules that are paused, whose last run was skipped, or that
+missed runs in the last day (to a user who may list the schedules).
 
 * `GET /overview`: the page.
 """
@@ -61,6 +63,29 @@ def _expiring(rows, now):
     return found[:LIMIT]
 
 
+def _schedules(who, now):
+    """The schedules that need a look: paused, skipped at their last
+    run, or with runs that no worker made in the last day (the
+    `core.schedule.missed` events), as `(name, why)`."""
+    from mast import audit
+    from mast.jobs import schedules
+    try:
+        mine = schedules.list_schedules(who)
+        found = {info.name: info.last_skip_reason for info in mine
+                 if info.last_skip_reason}
+        names = {info.name for info in mine}
+        for event in audit.find(action="core.schedule.missed",
+                                since=now - timedelta(days=1), limit=LIMIT):
+            name = event.object.split(":", 1)[1]
+            if name in names and name not in found:
+                found[name] = "{} runs were missed, from {} to {}.".format(
+                    event.detail.get("count"), event.detail.get("first"),
+                    event.detail.get("last"))
+    except Exception:
+        return []
+    return sorted(found.items())[:LIMIT]
+
+
 @blueprint.get("/overview")
 def overview_page():
     """
@@ -93,6 +118,8 @@ def overview_page():
                 status=["failed", "partial", "lost"], limit=LIMIT,
                 principal=who, scheduled=False)],
         }
+    schedules = _schedules(who, now) \
+        if _may(who, "core.list-schedules") else []
     audit_behind = []
     if _may(who, "core.read-audit"):
         from mast.audit import sinks
@@ -103,7 +130,7 @@ def overview_page():
             audit_behind = []
     return flask.render_template(
         "overview.html", sees_targets=sees_targets, total=len(rows),
-        audit_behind=audit_behind,
+        audit_behind=audit_behind, schedules=schedules,
         counts=counts, healths=targets.HEALTH_ORDER,
         has_status=any(row["health"] for row in rows),
         attention=attention[:LIMIT], more_attention=len(attention) > LIMIT,
