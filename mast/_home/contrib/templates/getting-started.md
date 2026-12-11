@@ -128,10 +128,18 @@ list of processes, as it would be with `-c username:password`:
     :::bash
     $ ./mast credentials add -n dev-admin -u USER -p change -b dev
 
-NOTE: Although we will not include it in the commands, if you have not
-replaced the key pair for the xml management interface, or the key-pair
-is not in your system's trust-store, you will need to add a "-n" to each
-of these commands to disable hostname verification.
+NOTE: If the XML management interface of an appliance has a
+self-signed certificate, or one that is not in the trust store of your
+system, pin it once before you run these commands. `targets pin` shows
+the certificate and asks you to confirm it:
+
+    :::bash
+    $ ./mast targets pin -n dev_dp_1
+    $ ./mast targets pin -n dev_dp_2
+
+A stored credential is sent only to an appliance whose certificate is
+trusted or pinned. `-n` (no check of the host name) does not work with
+`--credential`.
 
 This documentation is also in the web UI: **Docs**, in the top bar.
 
