@@ -506,8 +506,13 @@ op_read_file() {
     exec 3<"$REAL" || die 6 "no such file: $1"
     _opened=$(readlink "/proc/$$/fd/3" 2>/dev/null) || _opened=$REAL
     denied "$_opened" && die 3 "denied: $1 (it is $_opened)"
-    [ "$(stat -L -c %F "/proc/$$/fd/3" 2>/dev/null || stat -c %F "$_opened")" = "regular file" ] ||
-        die 2 "not a regular file: $1"
+    # test -f, not stat %F: GNU stat says "regular empty file" for an
+    # empty one
+    if [ -e "/proc/$$/fd/3" ]; then
+        [ -f "/proc/$$/fd/3" ]
+    else
+        [ -f "$_opened" ]
+    fi || die 2 "not a regular file: $1"
     _tmp=$(mktemp) || die 5 "mktemp"
     trap 'rm -f "$_tmp"' EXIT
     cat <&3 >"$_tmp" || die 5 "read $1"

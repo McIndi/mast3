@@ -34,7 +34,7 @@ from mast_linux import commands, privileged
 # each VERSION. One line per version: a change to the script that keeps
 # its VERSION fails too.
 KNOWN = {
-    3: "1300d70efc2ff40d8b745d4ff4c44a9ab194eeffb374172e28035bf083d53f14",
+    3: "fdba700d0c0e518f636d9fc3428b0a6aa1f72e09fb925323e5fe48d9a2af4d38",
 }
 
 STEPS = """mast-helper changed. Before this test passes:

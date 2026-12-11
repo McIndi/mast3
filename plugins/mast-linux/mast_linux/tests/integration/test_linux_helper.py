@@ -364,6 +364,13 @@ class TestHelperAgainstALocalUser(HelperCase):
     def owner(self, path):
         return self.host.root("stat -c '%U:%G %a' " + path).strip()
 
+    def test_an_empty_file_is_read(self):
+        # GNU stat says "regular empty file" for it: the helper must not
+        # take that for another kind of file
+        self.host.root("rm -f /etc/mast-empty; : > /etc/mast-empty")
+        status, output, error = self.helper("read-file", "/etc/mast-empty")
+        self.assertEqual((status, output), (0, b""), error)
+
     # W1: links that bob plants
 
     def test_add_key_through_a_link_reaches_only_bob(self):
