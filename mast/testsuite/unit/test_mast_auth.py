@@ -16,6 +16,8 @@ MAST_TEST_JOBS_DB_URL is set (see test_mast_jobs).
 """
 import contextlib
 import io
+import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
@@ -397,6 +399,46 @@ class TestUsers(SqliteCase):
         self.assertTrue(stored.startswith("scrypt$2048$"))
         users.authenticate("alice", GOOD)
 
+    def test_the_password_is_checked_outside_of_a_write(self):
+        users.add("alice", GOOD, as_role("viewer"))
+        verify = passwords.verify_password
+        done = []
+
+        def write():
+            with db.session() as session:
+                session.execute(text("SELECT 1"))
+            done.append(True)
+
+        def slow_verify(password, stored):
+            # A write of another thread does not wait for the login
+            other = threading.Thread(target=write, daemon=True)
+            other.start()
+            other.join(2)
+            return verify(password, stored)
+        with mock.patch.object(passwords, "verify_password", slow_verify):
+            users.authenticate("alice", GOOD)
+            with self.assertRaises(users.LoginFailed):
+                users.authenticate("alice", OTHER)
+            with self.assertRaises(users.LoginFailed):
+                users.authenticate("nobody", GOOD)
+        self.assertEqual(done, [True] * 3)
+
+    def test_a_password_changed_during_the_check_does_not_log_in(self):
+        users.add("alice", GOOD, as_role("viewer"))
+        verify = passwords.verify_password
+
+        def change(password, stored):
+            users.set_password("alice", OTHER)
+            return verify(password, stored)
+        with mock.patch.object(passwords, "verify_password", change), \
+                mock.patch.object(passwords, "N", 2 ** 11):
+            with self.assertRaises(users.LoginFailed) as caught:
+                users.authenticate("alice", GOOD)
+        self.assertEqual(caught.exception.reason, "password")
+        # Not counted, and the new password is kept (no rehash of the old)
+        self.assertEqual(users.get("alice").failed_logins, 0)
+        users.authenticate("alice", OTHER)
+
     def test_changes_give_a_new_epoch(self):
         epoch = users.add("alice", GOOD, as_role("viewer")).session_epoch
         for change in (lambda: users.set_password("alice", OTHER),
@@ -435,6 +477,35 @@ class TestUsers(SqliteCase):
             users.delete("alice")
         with self.assertRaises(users.UserNotFound):
             users.disable("alice")
+
+
+class TestLoginsDoNotHoldTheLock(SqliteCase):
+    """Failed logins with the real cost of scrypt, from several threads:
+    a write of another thread does not wait for them (SQLite)."""
+
+    def test_writes_go_on(self):
+        stop = time.monotonic() + 3
+
+        def spam():
+            while time.monotonic() < stop:
+                try:
+                    users.authenticate("nobody", "wrong password")
+                except users.LoginFailed:
+                    pass
+        threads = [threading.Thread(target=spam) for _ in range(6)]
+        for thread in threads:
+            thread.start()
+        time.sleep(0.3)
+        worst = 0.0
+        while time.monotonic() < stop:
+            start = time.perf_counter()
+            with db.session() as session:
+                session.execute(text("SELECT 1"))
+            worst = max(worst, time.perf_counter() - start)
+        for thread in threads:
+            thread.join()
+        # Before, one write waited for seconds
+        self.assertLess(worst, 1.0)
 
 
 class TestUsersPostgres(PostgresMixin, TestUsers):
