@@ -100,6 +100,17 @@ class FailureLimit(object):
         self.lock = threading.Lock()
         self.failures = {}
         self.warned = {}
+        self.swept = clock()
+
+    def _sweep(self, now):
+        """Forget every address whose failures are all older than the
+        window, once a window: the memory follows the addresses that
+        failed lately, not all that ever failed."""
+        if now - self.swept < self.window:
+            return
+        self.swept = now
+        for address in list(self.failures):
+            self._recent(address, now)
 
     def _recent(self, address, now):
         found = self.failures.get(address)
@@ -134,6 +145,7 @@ class FailureLimit(object):
         """
         with self.lock:
             now = self.clock()
+            self._sweep(now)
             found = self._recent(address, now)
             if found is None:
                 found = self.failures[address] = collections.deque()

@@ -223,6 +223,21 @@ class TestLogin(WebCase):
         self.assertEqual(limit.wait("a"), 0)
         self.assertEqual(limit.failures, {})
 
+    def test_addresses_that_do_not_come_back_are_forgotten(self):
+        now = [1000.0]
+        limit = web_auth.FailureLimit(3, 60, clock=lambda: now[0])
+        for n in range(100):
+            limit.failed("10.0.0.{}".format(n))
+        limit.failed("10.0.0.1")
+        self.assertTrue(limit.failed("10.0.0.1"))
+        self.assertEqual(len(limit.failures), 100)
+        self.assertEqual(limit.warned, {"10.0.0.1": True})
+        # A window later, the next failure sweeps the old ones
+        now[0] += 61
+        limit.failed("192.0.2.1")
+        self.assertEqual(list(limit.failures), ["192.0.2.1"])
+        self.assertEqual(limit.warned, {})
+
     def test_the_limit_is_set_in_server_conf(self):
         conf = server_conf()
         conf.setdefault("auth", {}).update(
