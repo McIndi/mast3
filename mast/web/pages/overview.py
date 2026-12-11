@@ -73,6 +73,11 @@ def _schedules(who, now):
         mine = schedules.list_schedules(who)
         found = {info.name: info.last_skip_reason for info in mine
                  if info.last_skip_reason}
+        # Paused by a person: no reason was kept
+        for info in mine:
+            if not info.enabled and info.name not in found:
+                found[info.name] = "Paused{}.".format(
+                    " by " + info.updated_by if info.updated_by else "")
         names = {info.name for info in mine}
         for event in audit.find(action="core.schedule.missed",
                                 since=now - timedelta(days=1), limit=LIMIT):

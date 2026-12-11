@@ -652,6 +652,25 @@ def _due_between(expression, start, end):
             if when < end]
 
 
+def _resumed_at(session, name):
+    """When the schedule `name` was last enabled, or its cron expression
+    changed (audit events of `update`): the runs before it were not
+    missed. Another change (its description) is not such a time."""
+    from mast.audit.models import AuditEvent
+    rows = session.scalars(
+        select(AuditEvent).where(
+            AuditEvent.object == "schedule:" + name,
+            AuditEvent.action.in_(("core.schedule.enable",
+                                   "core.schedule.update")))
+        .order_by(AuditEvent.id.desc()).limit(100))
+    for row in rows:
+        detail = row.detail or {}
+        if row.action == "core.schedule.enable" or \
+                detail.get("enabled") is True or "cron" in detail:
+            return row.at
+    return None
+
+
 def report_missed(until, since=None):
     """
     _function_: `mast.jobs.schedules.report_missed(until, since=None)`
@@ -666,7 +685,9 @@ def report_missed(until, since=None):
 
     Each worker calls it, so it holds the lock of the queue, and a run
     that an event already names is not named again: one event for all
-    the workers. Return `{name: [first, last]}` of the new events.
+    the workers. The runs before the schedule was last enabled, or its
+    cron expression changed, are not missed (a change of its description
+    does not count). Return `{name: [first, last]}` of the new events.
     """
     from mast import audit as trail
     from mast.audit.models import AuditEvent
@@ -682,9 +703,9 @@ def report_missed(until, since=None):
                 expression = cron.parse_schedule(row.cron)
             except ValueError:
                 continue
-            start = max(when for when in (since, row.last_fired_at,
-                                          row.updated_at, row.created_at)
-                        if when is not None)
+            start = max(when for when in (
+                since, row.last_fired_at, row.created_at,
+                _resumed_at(session, row.name)) if when is not None)
             previous = session.scalars(
                 select(AuditEvent).where(
                     AuditEvent.action == "core.schedule.missed",

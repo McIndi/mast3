@@ -306,6 +306,15 @@ def trail(action):
     return list(reversed(audit.find(action=action)))
 
 
+@contextlib.contextmanager
+def _both_clocks(when):
+    """The time of the schedules and of the audit trail is `when`."""
+    from mast import audit
+    with mock.patch.object(schedules, "_now", return_value=when), \
+            mock.patch.object(audit, "_now", return_value=when):
+        yield
+
+
 class TestSignals(ScheduleCase):
     """A run that is skipped, a schedule that is paused and runs that no
     worker made are events of the audit trail, so that syslog or a
@@ -411,11 +420,34 @@ class TestSignals(ScheduleCase):
         self.made_at(T0 - timedelta(hours=5), cron_text="0 * * * *")
         schedules.fire_due([T0 - timedelta(hours=4)])
         jobs.run_next("w1")
-        with mock.patch.object(schedules, "_now", return_value=T0):
+        with _both_clocks(T0 - timedelta(hours=3)):
             schedules.update("look", ADMIN, enabled=False)
+        with _both_clocks(T0):
             schedules.update("look", ADMIN, enabled=True)
         schedules.QueueScheduler().check(T0 + timedelta(minutes=30))
         self.assertEqual(trail("core.schedule.missed"), [])
+
+    def test_a_change_of_the_description_does_not_hide_missed_runs(self):
+        # From the Codex review: any edit moved the start of the window
+        self.made_at(T0 - timedelta(hours=5), cron_text="0 * * * *")
+        schedules.fire_due([T0 - timedelta(hours=4)])
+        jobs.run_next("w1")
+        with _both_clocks(T0 - timedelta(minutes=30)):
+            schedules.update("look", ADMIN, description="nightly copy")
+        schedules.QueueScheduler().check(T0 + timedelta(minutes=30))
+        found = trail("core.schedule.missed")
+        self.assertEqual([e.detail for e in found], [{
+            "first": (T0 - timedelta(hours=3)).isoformat(),
+            "last": T0.isoformat(), "count": 4}])
+
+    def test_a_new_cron_expression_starts_again(self):
+        self.made_at(T0 - timedelta(hours=5), cron_text="0 * * * *")
+        with _both_clocks(T0 - timedelta(minutes=30)):
+            schedules.update("look", ADMIN, cron_text="*/10 * * * *")
+        schedules.QueueScheduler().check(T0 + timedelta(minutes=5))
+        self.assertEqual([e.detail for e in trail("core.schedule.missed")], [{
+            "first": (T0 - timedelta(minutes=20)).isoformat(),
+            "last": T0.isoformat(), "count": 3}])
 
     def test_the_overview_lists_them(self):
         self.schedule(name="busy", cron_text="* * * * *")
@@ -424,13 +456,19 @@ class TestSignals(ScheduleCase):
         self.made_at(T0 - timedelta(minutes=5), name="late",
                      cron_text="*/10 * * * *")
         schedules.report_missed(T0 + timedelta(minutes=25))
+        # Paused by a person (from the Codex review): no reason is kept
+        self.schedule(name="calm")
+        self.schedule(name="held")
+        schedules.update("held", ADMIN, enabled=False)
         from mast.web.pages import overview
         with mock.patch.object(overview, "_may", return_value=True):
             found = dict(overview._schedules(ADMIN, datetime.now(UTC)))
         self.assertIn("still queued", found["busy"])
+        self.assertNotIn("calm", found)
         self.assertEqual(found["late"], "3 runs were missed, from {} to {}."
                          .format(T0.isoformat(),
                                  (T0 + timedelta(minutes=20)).isoformat()))
+        self.assertEqual(found["held"], "Paused by alice.")
 
 
 class TestQueueScheduler(ScheduleCase):
