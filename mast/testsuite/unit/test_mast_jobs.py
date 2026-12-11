@@ -219,6 +219,24 @@ def make_cli():
         say("\x1b[34m<dp:response>\x1b[39;49;00m")
         return Text("\x1b[1;32mgreen\x1b[0m & plain")
 
+    @cli.command("talk", effect="change")
+    def talk(params: Work):
+        """Keep exchanges with the appliances in the history of the job
+        (mast.jobs.transcript), with secrets in them."""
+        from mast.jobs import transcript
+        for name in params.appliances:
+            transcript.add(name, "SOMA", "do-action ChangePassword", [
+                ("request", "<man:request><Password>pw-of-{}</Password>"
+                            "</man:request>".format(name)),
+                ("response", "logged in with " + ",".join(
+                    params.credentials))])
+            transcript.add(name, "SSH", "chpasswd", [
+                ("stdin", transcript.hidden(b"secret", "the new password")),
+                ("stdout", b"\xff\xfe binary"), ("exit status", 0)])
+        if params.fail:
+            raise RuntimeError("the appliance said no")
+        return Text("talked", history="the old history of the requests")
+
     @cli.command("encode", queued=False, effect="change")
     def encode(params: Work):
         """A utility that must not be stored."""
@@ -240,9 +258,10 @@ def known(*names, kind="endpoint"):
 
 def submit(*appliances, **params):
     exclusive = params.pop("exclusive", None)
+    command = params.pop("command", "test.work")
     known(*appliances)
     return jobs.submit(
-        "test.work", dict(appliances=list(appliances), **params),
+        command, dict(appliances=list(appliances), **params),
         exclusive=exclusive)
 
 
@@ -865,6 +884,39 @@ class TestRunner(JobsCase):
              ("say", "working on dp1"), ("state", "succeeded")])
         self.assertEqual(jobs.events(job_id, after=events[1].id), events[2:])
 
+    def test_the_history_is_what_the_job_sent_redacted(self):
+        job_id = submit("dp1", credentials=["admin:hunter2"],
+                        command="test.talk")
+        jobs.run_next("w1")
+        history = jobs.result(job_id).history
+        self.assertIn("dp1 SOMA (do-action ChangePassword)", history)
+        self.assertIn("<Password>(redacted)</Password>", history)
+        self.assertIn("logged in with ********", history)
+        self.assertIn("(6 bytes: the new password, not kept)", history)
+        self.assertIn("(9 bytes of binary data, not kept)", history)
+        for secret in ("pw-of-dp1", "hunter2"):
+            self.assertNotIn(secret, history)
+        # The exchanges, not the history that the result gives of them
+        self.assertNotIn("the old history", history)
+
+    def test_a_failed_job_has_its_exchanges_and_its_error(self):
+        job_id = submit("dp1", command="test.talk", fail=True)
+        jobs.run_next("w1")
+        history = jobs.result(job_id).history
+        self.assertIn("dp1 SOMA", history)
+        self.assertIn("The error that ended the job:\nTraceback", history)
+
+    def test_a_job_that_sent_nothing_says_so(self):
+        from mast.jobs import transcript
+        job_id = jobs.submit("test.colors", {})
+        jobs.run_next("w1")
+        self.assertEqual(jobs.result(job_id).history, transcript.NOTHING)
+        job_id = submit("dp1", fail=True)
+        jobs.run_next("w1")
+        history = jobs.result(job_id).history
+        self.assertTrue(history.startswith(transcript.NOTHING))
+        self.assertIn("RuntimeError: the appliance said no", history)
+
     def test_a_job_keeps_no_terminal_colors(self):
         job_id = jobs.submit("test.colors", {})
         jobs.run_next("w1")
@@ -1283,8 +1335,10 @@ class TestRunner(JobsCase):
                         "RuntimeError: failed with ******** ******** "
                         "********")
                 else:
+                    # A password element is redacted in any job
+                    # (secrets.scrub_text), before the job's own secrets
                     self.assertEqual(
-                        result.history, "<Password>********</Password>")
+                        result.history, "<Password>(redacted)</Password>")
 
     def test_a_running_job_is_cancelled_at_its_next_step(self):
         job_id = jobs.submit("test.steps", {"steps": 200})

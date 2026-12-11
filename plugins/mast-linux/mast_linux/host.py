@@ -27,6 +27,7 @@ import posixpath
 import shlex
 
 from mast.cli import checkpoint
+from mast.jobs import transcript
 
 __all__ = ["OPERATIONS", "PATH_OPERATIONS", "BATCH_OPERATIONS", "TESTS", "Host",
            "connect", "load_key",
@@ -263,11 +264,13 @@ class Host(object):
         try:
             out = stdout.read().decode("utf-8", "replace")
             status = stdout.channel.recv_exit_status()
+            err = stderr.read().decode("utf-8", "replace").strip()
         except OSError as exc:
+            self.keep(command, None, None, str(exc), None)
             raise HostError("{}: {} did not end: {}".format(
                 self.name, operation, exc)) from None
+        self.keep(command, None, out, err, status)
         if status != 0:
-            err = stderr.read().decode("utf-8", "replace").strip()
             raise HostError("{}: {} failed with status {}{}".format(
                 self.name, operation, status,
                 ": " + err.splitlines()[0][:200] if err else ""))
@@ -290,11 +293,13 @@ class Host(object):
         try:
             out = stdout.read().decode("utf-8", "replace")
             status = stdout.channel.recv_exit_status()
+            err = stderr.read().decode("utf-8", "replace").strip()
         except OSError as exc:
+            self.keep(command, None, None, str(exc), None)
             raise HostError("{}: {} did not end: {}".format(
                 self.name, operation, exc)) from None
+        self.keep(command, None, out, err, status)
         if check and status != 0:
-            err = stderr.read().decode("utf-8", "replace").strip()
             raise HostError("{}: {} {} failed with status {}{}".format(
                 self.name, operation, path, status,
                 ": " + err.splitlines()[0][:200] if err else ""))
@@ -313,13 +318,17 @@ class Host(object):
             shlex.quote(BATCH_OPERATIONS[operation]),
             " ".join(shlex.quote(p) for p in paths))
         checkpoint()
-        _, stdout, _ = self.client.exec_command(command, timeout=self.timeout)
+        _, stdout, stderr = self.client.exec_command(command,
+                                                     timeout=self.timeout)
         try:
             out = stdout.read().decode("utf-8", "replace")
             status = stdout.channel.recv_exit_status()
+            err = stderr.read().decode("utf-8", "replace")
         except OSError as exc:
+            self.keep(command, None, None, str(exc), None)
             raise HostError("{}: {} did not end: {}".format(
                 self.name, operation, exc)) from None
+        self.keep(command, None, out, err, status)
         return status, out
 
     def run_test(self, test, remote, number, seconds):
@@ -338,19 +347,30 @@ class Host(object):
                                          timeout=max(30, int(seconds) + 20))
         return status, (out + err).decode("utf-8", "replace")
 
-    def exchange(self, command, data=None, timeout=None):
+    def exchange(self, command, data=None, timeout=None, data_is=None,
+                 show_data=False, output_is=None):
         """
         _method_: `mast_linux.host.Host.exchange(self, command,
-        data=None, timeout=None)`
+        data=None, timeout=None, data_is=None, show_data=False,
+        output_is=None)`
 
         Run `command`, which a module of the plugin made from a fixed
         script and quoted arguments (`mast_linux.privileged`), with
         `data` (bytes) on its input. Returns `(status, stdout, stderr)`,
         all output as bytes.
+
+        The history of the job keeps the command, its input, its output
+        and its status (`mast.jobs.transcript`). The input can hold a
+        password or the contents of a file: it is kept only with
+        `show_data`, else only its size and what it is (`data_is`). With
+        `output_is` (the contents of files), only the size of the output
+        is kept.
         """
         checkpoint()
         stdin, stdout, stderr = self.client.exec_command(
             command, timeout=timeout or self.timeout)
+        given = None if data is None else data if show_data else \
+            transcript.hidden(data, data_is or "the input of the command")
         try:
             if data is not None:
                 stdin.write(data)
@@ -359,9 +379,26 @@ class Host(object):
             err = stderr.read()
             status = stdout.channel.recv_exit_status()
         except OSError as exc:
+            self.keep(command, given, None, str(exc), None)
             raise HostError("{}: did not end: {}".format(
                 self.name, exc)) from None
+        self.keep(command, given,
+                  transcript.hidden(out, output_is) if output_is else out,
+                  err, status)
         return status, out, err
+
+    def keep(self, command, stdin, stdout, stderr, status):
+        """
+        _method_: `mast_linux.host.Host.keep(self, command, stdin,
+        stdout, stderr, status)`
+
+        Keep a command that ran on the host in the history of the job
+        (`mast.jobs.transcript`). `status` None: it did not end.
+        """
+        transcript.add(self.name, "SSH", command, [
+            ("command", command), ("stdin", stdin), ("stdout", stdout),
+            ("stderr", stderr),
+            ("exit status", "did not end" if status is None else status)])
 
     def close(self):
         self.client.close()

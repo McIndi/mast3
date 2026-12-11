@@ -312,6 +312,14 @@ after yours.
 * `mast jobs upgrade-db` brings the tables of core to revision `0017`, and
 adds the tables of the host index and of the appliance index. Going back
 from `0014` disables the users of single sign-on.
+* **The history of a job is what it sent its targets.** History of the
+result on the page of a job (and `mast jobs show -H`) now has every SOMA
+request and response of a DataPower job, every command of a Linux job
+with its input, output and exit status, and the error of a failed job
+after them. Before, only some DataPower commands had it, and a Linux job
+had none. A job that exchanged nothing with a target says so, instead of
+an empty file. Passwords, private keys, password hashes and the contents
+of files are redacted. Plugins add to it with `mast.jobs.transcript`.
 * **linux-reader no longer takes the file reads from other groups.** It
 denied `get-file`, `get-directory`, `fetch-logs`, `backup` and
 `get-diag-info`, and a denial wins over every allow: a user of

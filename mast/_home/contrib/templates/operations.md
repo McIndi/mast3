@@ -255,12 +255,45 @@ progress. `--local` makes the command do its own job all the same.
 | Command | What it shows or does |
 |---|---|
 | `mast jobs list` | The newest jobs. `-s failed` shows only failed jobs, `-n 50` shows more. |
-| `mast jobs show -j <id>` | One job: its parameters, its progress and its result. `-H` adds the requests and responses. |
+| `mast jobs show -j <id>` | One job: its parameters, its progress and its result. `-H` adds its history (see "The history of a job"). |
 | `mast jobs follow -j <id>` | A job until it ends. |
 | `mast jobs cancel -j <id>` | Cancel a job. |
 | `mast jobs workers` | The workers that are alive. |
 | `mast schedules list` | The scheduled jobs (see "Scheduled jobs"). |
 | `mast jobs prune` | Delete old jobs and files now (see "Old jobs"). |
+
+### The history of a job
+
+The history of a job (History of the result on its page, `mast jobs
+show -j ID -H`) is what it sent its targets and what came back, in
+order, each exchange with the time, the target and what it was:
+
+* For a DataPower appliance, each SOMA request and its response, and
+each command of the CLI over SSH.
+* For a Linux host, each command that ran over SSH, with its input
+(stdin), its output (stdout and stderr) and its exit status.
+* For a failed job, the error that ended it, after its exchanges.
+
+A job that exchanged nothing with a target (a job of core, such as the
+crypto inventory, or a terminal session) says so. A part longer than
+64 KB is cut.
+
+Secrets are not kept: the secret parameters of the job and the password
+of its stored credential are `********`; the values of XML elements
+and attributes and of JSON members whose name says password,
+passphrase, secret, private key, API key or token, Authorization
+headers, the contents of files in SOMA, private keys and password
+hashes are `(redacted)`; a
+password on the input of a command (a new password, the password for
+sudo), the contents of files that a command reads or writes (get-file,
+backup, restore, deploy) and binary output are kept only as their size.
+Jobs from before MAST 4.0.0 keep the history that they had.
+
+Other than the secrets of the job, redaction finds a secret by its
+name, so a secret under another name (a custom field of a
+configuration, for example) can stay in the history. Whoever may read
+the job may download it: check a history before you share it outside
+MAST.
 
 The first characters of an id are enough, as long as they are unique.
 
@@ -1655,7 +1688,8 @@ mine, command, appliance), and the workers. A job shows its
 parameters (secrets as `********`), its progress as it runs, its
 result as a table that can be sorted and filtered, its child jobs,
 and its downloads. An operator can cancel their own jobs, an admin
-any job.
+any job. **History of the result** downloads what the job sent its
+targets and got back (see "The history of a job").
 * **Run a command** (operator), on the Targets page (for the targets
 that are selected), the page of a target, the Crypto page and a job
 (**Edit and run again**): a dialog that finds a command by its name or

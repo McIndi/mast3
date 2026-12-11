@@ -12,6 +12,7 @@ and the SSH login of `DataPower`.
 import os
 import tempfile
 import time
+import unittest
 from unittest import mock
 
 from mast import jobs, registry
@@ -263,3 +264,42 @@ class TestTerminalShell(WebCase):
         from mast_datapower.ssh.terminal import terminal
         with self.assertRaises(RuntimeError):
             terminal(appliances=["dp1"])
+
+
+class TestHistoryOfTheJob(unittest.TestCase):
+    """Each SOMA request and its response go in the history of the job
+    (mast.jobs.transcript), with the contents of files and passwords
+    redacted."""
+
+    def test_soma_requests_are_kept(self):
+        import types
+        from mast.jobs import transcript
+        from mast_datapower.datapower.DataPower import DataPower
+        appliance = types.SimpleNamespace(hostname="dp1", _history=[])
+        envelope = ('<soapenv:Envelope><soapenv:Body>'
+                    '<man:request domain="default">{}</man:request>'
+                    '</soapenv:Body></soapenv:Envelope>')
+        with transcript.collecting() as kept:
+            DataPower._remember(appliance, {
+                "request": envelope.format(
+                    '<man:get-status class="FirmwareVersion3"/>'),
+                "response": "<dp:status>7.0</dp:status>"})
+            DataPower._remember(appliance, {
+                "request": envelope.format(
+                    '<man:set-file name="local:///a.pem">QUJD</man:set-file>'),
+                "response": "<dp:result>OK</dp:result>"})
+            DataPower._remember(appliance, {
+                "request": envelope.format(
+                    '<man:do-action><ChangePassword><OldPassword>old1'
+                    '</OldPassword><Password>new2</Password>'
+                    '</ChangePassword></man:do-action>'),
+                "response": "<dp:result>OK</dp:result>"})
+        self.assertEqual(len(appliance._history), 3)
+        self.assertIn("dp1 SOMA (get-status FirmwareVersion3)", kept[0])
+        self.assertIn("<dp:status>7.0</dp:status>", kept[0])
+        self.assertIn("dp1 SOMA (set-file local:///a.pem)", kept[1])
+        self.assertIn("(the contents of a file, not kept)", kept[1])
+        self.assertNotIn("QUJD", kept[1])
+        self.assertIn("dp1 SOMA (do-action)", kept[2])
+        for secret in ("old1", "new2"):
+            self.assertNotIn(secret, kept[2])

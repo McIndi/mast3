@@ -261,6 +261,26 @@ with a stored credential (`mast schedules add` checks the same). A
 `restore` command takes the backup in an option with
 `widget="upload"`.
 
+## The history of a job
+
+The History of a job is what it sent its targets and what came back.
+Call `mast.jobs.transcript.add` for each exchange with a target:
+
+    :::python
+    from mast.jobs import transcript
+
+    transcript.add(target.name, "HTTP", "GET /status",
+                   [("request", request_text),
+                    ("response", response_bytes),
+                    ("token", transcript.hidden(token, "the API token"))])
+
+A value is text, bytes (kept if they are text) or `hidden(data, what)`,
+which keeps only its size and what it is: give that for a password or
+the contents of a file. Core redacts what looks like a secret (password
+elements and attributes, private keys, password hashes) and the secrets
+of the job, and cuts a part at 64 KB. Outside a job, `add` does nothing.
+A job without an exchange says so in its history.
+
 ## Backups of a target
 
 A backup command calls `mast.backups.record` for each file that it
