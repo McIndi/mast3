@@ -14,6 +14,7 @@ related tasks associated with IBM DataPower appliances.
 import os
 import zipfile
 from typing import Literal
+from lxml import etree
 from mast import backups
 from mast.cli import Cli, Option, say
 from time import time, sleep
@@ -74,14 +75,72 @@ def _create_dir(base_dir, hostname, timestamp):
 #                  given appliances
 
 
+def domains_in_backup(path, source_type="ZIP"):
+    """The domains that the normal backup at `path` has, in its order:
+    those of `<domains>` of its export.xml (in the zip, or the file
+    itself for XML). Raises ValueError if it has no list of them."""
+    try:
+        if source_type == "ZIP":
+            with zipfile.ZipFile(path) as archive:
+                text = archive.read("export.xml")
+        else:
+            with open(path, "rb") as fin:
+                text = fin.read()
+        tree = etree.fromstring(text, etree.XMLParser(
+            resolve_entities=False, no_network=True, huge_tree=True))
+    except (OSError, KeyError, zipfile.BadZipFile, etree.XMLSyntaxError) \
+            as exc:
+        raise ValueError("Cannot read the domains of the backup {}: "
+                         "{}".format(path, exc)) from exc
+    found = [node.get("name") for node in tree.xpath(
+        "/*[local-name()='datapower-configuration']"
+        "/*[local-name()='domains']/*[local-name()='domain']")
+        if node.get("name")]
+    if not found:
+        raise ValueError("The backup {} lists no domain: name the "
+                         "domains to restore".format(path))
+    return found
+
+
+def _new_file(directory, stem, suffix, data):
+    """Write `data` to a file of `directory` that no other has: `stem`
+    and `suffix`, with -2, -3... before `suffix` if that one is taken
+    (two restores in the same second have the same folder). Return its
+    path."""
+    number = 1
+    while True:
+        path = os.path.join(directory, stem + (
+            "-{}".format(number) if number > 1 else "") + suffix)
+        try:
+            with open(path, "xb") as fout:
+                fout.write(data)
+            return path
+        except FileExistsError:
+            number += 1
+
+
+def _restored_domains(path, source_type, wanted):
+    """The domains to restore: `wanted`, with all-domains as every domain
+    of the backup, each once."""
+    domains = []
+    for name in wanted:
+        more = domains_in_backup(path, source_type) \
+            if name == "all-domains" else [name]
+        domains.extend(d for d in more if d not in domains)
+    if not domains:
+        raise ValueError("Name a domain to restore, or all-domains")
+    return domains
+
+
 class RestoreNormalBackup(ApplianceParams):
     file_in: str = Option(
         short="f", widget=UPLOAD,
         help="The backup file which will be restored. This must be in "
              "the format specified in source_type")
-    Domain: str = Option(
+    Domain: list[str] = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain to which to restore the backup")
+        help="The domains of the backup to restore, all in one request "
+             "(all-domains restores every domain that the backup has)")
     source_type: Literal["ZIP", "XML"] = Option(
         "ZIP", short="s", help="The type of backup.")
     overwrite_files: bool = Option(
@@ -123,13 +182,16 @@ def restore_normal_backup(params: RestoreNormalBackup):
     t = Timestamp()
     env = params.environment()
     logger.info(
-        "Attempting to restore normal backup on {} in {} domain".format(
+        "Attempting to restore normal backup on {} in {} domains".format(
             str(env.appliances), params.Domain))
 
+    domains = _restored_domains(params.file_in, params.source_type,
+                                params.Domain)
+    say("Restoring the domains {}".format(", ".join(domains)))
     kwargs = {
         "file_in": params.file_in,
         "source_type": params.source_type,
-        "domain": params.Domain,
+        "domain": domains,
         "overwrite_files": params.overwrite_files,
         "overwrite_objects": params.overwrite_objects,
         "rewrite_local_ip": params.rewrite_local_ip,
@@ -143,15 +205,16 @@ def restore_normal_backup(params: RestoreNormalBackup):
 
     out_dir = os.path.join(
         params.out_dir, "restore_normal_backup", t.timestamp)
-    os.makedirs(out_dir)
+    # Two restores in the same second write to the same folder
+    os.makedirs(out_dir, exist_ok=True)
 
+    # The domains in the name of the file, as normal-backup names them
+    named = "_".join(domains)
+    if len(named) > 100:
+        named = "{}-domains".format(len(domains))
     for host, r in list(resp.items()):
-        filename = os.path.join(out_dir, "{}-{}-{}-results.xml".format(
-            t.timestamp,
-            host,
-            params.Domain))
-        with open(filename, 'wb') as fout:
-            fout.write(r.pretty)
+        filename = _new_file(out_dir, "{}-{}-{}-results".format(
+            t.timestamp, host, named), ".xml", r.pretty)
         say("Wrote the results for {} to {}".format(host, filename))
     return SeeDownload(resp, env)
 
@@ -249,15 +312,14 @@ def get_normal_backup(params: NormalBackup):
                     "backup for {} in {} domain verified".format(
                         hostname, str(batch)))
                 results[key] = "Verified"
-                # The page of the appliance lists it, with Restore: one
-                # domain is filled in; for more, the user chooses one
-                one = [] if "all-domains" in batch else \
-                    ([batch] if isinstance(batch, str) else list(batch))
+                # The page of the appliance lists it, with Restore,
+                # which restores the domains that it has
+                taken = [batch] if isinstance(batch, str) else list(batch)
                 backups.record(
                     hostname, filename, "datapower.normal-backup",
-                    label="domains " + ", ".join(
-                        [batch] if isinstance(batch, str) else batch),
-                    values={"Domain": one[0]} if len(one) == 1 else {})
+                    label="domains " + ", ".join(taken),
+                    values={"Domain": ["all-domains"]
+                            if "all-domains" in taken else taken})
             else:
                 logger.info(
                     "backup for {} in {} domain corrupt".format(

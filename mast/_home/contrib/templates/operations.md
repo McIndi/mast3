@@ -1109,11 +1109,12 @@ of a DataPower backup, the paths of a Linux one), its size and its job.
 * **Restore** opens Run with the restore command of the kind
 (`datapower.restore-normal-backup`, `linux.restore`), the target, and
 the backup chosen on the server: nothing to download and upload again.
-Check the values before it runs. A DataPower backup of one domain fills
-in that domain; for a backup of several domains (the wizard backs up
-`all-domains`), choose the domain to restore, and restore the others one
-after the other. `--dry-run` shows what a DataPower restore would change
-without changing it. "Upload a file instead" restores another file.
+Check the values before it runs. A DataPower backup fills in its
+domains, and they are restored in one request: a backup of
+`all-domains` (as the wizard takes) restores every domain that the
+backup has, which MAST reads from the backup (its `export.xml`). Remove
+domains from the list to restore only some. `--dry-run` shows what a
+DataPower restore would change without changing it. "Upload a file instead" restores another file.
 * **Back up now** runs the backup task of the kind on this target.
 
 A finished backup job lists its backups on its Files tab, with Restore

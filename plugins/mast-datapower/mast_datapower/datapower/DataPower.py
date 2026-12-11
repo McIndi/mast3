@@ -3664,7 +3664,8 @@ class DataPower(object):
                               deployment_policy=None, import_domain=True,
                               reset_domain=True, dry_run=False):
         """
-        Restores a normal backup to the appliance.
+        Restores a normal backup to the appliance: `domain` is the name of
+        a domain of it, or a list of them, restored in one request.
         """
 
         file_in = self._get_local_file(file_in)
@@ -3682,10 +3683,12 @@ class DataPower(object):
 
         input_file_node = etree.SubElement(do_restore, f'{{{MGMT_NAMESPACE}}}input-file')
         input_file_node.text = file_in
-        dmn = etree.SubElement(do_restore, f'{{{MGMT_NAMESPACE}}}domain')
-        dmn.set('name', domain)
-        dmn.set('import-domain', str(import_domain).lower())
-        dmn.set('reset-domain', str(reset_domain).lower())
+        for name in [domain] if isinstance(domain, str) else domain:
+            dmn = etree.SubElement(do_restore,
+                                   f'{{{MGMT_NAMESPACE}}}domain')
+            dmn.set('name', name)
+            dmn.set('import-domain', str(import_domain).lower())
+            dmn.set('reset-domain', str(reset_domain).lower())
         return self.send_request()
 
     @correlate

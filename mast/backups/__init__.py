@@ -250,8 +250,18 @@ def restore_values(backup, task):
     names = {spec.name: spec for spec in cli_params.options(command.model)}
     values = {name: value for name, value in task.values().items()
               if name in names}
-    values.update({name: value for name, value in backup.values.items()
-                   if name in names})
+    for name, value in backup.values.items():
+        if name not in names:
+            continue
+        # A backup kept when the option took one value (a domain) fills
+        # in the list that it takes now, and the other way around
+        if names[name].kind == "list" and not isinstance(value, list):
+            value = [value]
+        elif names[name].kind != "list" and isinstance(value, list):
+            if len(value) != 1:
+                continue
+            value = value[0]
+        values[name] = value
     for name, spec in names.items():
         if spec.widget == UPLOAD:
             values[name] = TOKEN_PREFIX + str(backup.id)

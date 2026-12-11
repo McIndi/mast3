@@ -161,6 +161,24 @@ class TestRestore(BackupsCase):
         self.assertEqual(values, {"timeout": 30,
                                   "file_in": "backup:{}".format(kept)})
 
+    def test_a_value_fits_the_option_as_it_is_now(self):
+        # A list option (appliances) gets a list, a one-value option
+        # (timeout) one value; a list of more than one for it is left out
+        task = backups.restore_task("dp1")
+        for kept_values, expected in (
+                ({"appliances": "dp1", "timeout": [30]},
+                 {"appliances": ["dp1"], "timeout": 30}),
+                ({"timeout": [30, 40]}, {})):
+            with self.subTest(values=kept_values):
+                kept = backups.record(
+                    "dp1", _file(self.dir, "b.txt"), "conformance.backup",
+                    values=kept_values)
+                values = backups.restore_values(backups.get(kept), task)
+                values.pop("file_in")
+                self.assertEqual(
+                    {k: v for k, v in values.items() if k in kept_values},
+                    expected)
+
     def test_the_conformance_backup_records_each_file(self):
         from mast.testsuite.conformance import commands
         from mast.testsuite.conformance.commands import PASSWORD as DEVICE
