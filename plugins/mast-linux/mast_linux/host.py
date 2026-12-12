@@ -200,6 +200,11 @@ class HostError(RuntimeError):
     than 0, or did not end in time."""
 
 
+class OutputTooLarge(HostError):
+    """A command wrote more than the `out_limit` of `Host.exchange`: it
+    was stopped."""
+
+
 def load_key(identity):
     """
     _function_: `mast_linux.host.load_key(identity)`
@@ -349,11 +354,12 @@ class Host(object):
         return status, (out + err).decode("utf-8", "replace")
 
     def exchange(self, command, data=None, timeout=None, data_is=None,
-                 show_data=False, output_is=None, out_file=None):
+                 show_data=False, output_is=None, out_file=None,
+                 out_limit=None):
         """
         _method_: `mast_linux.host.Host.exchange(self, command,
         data=None, timeout=None, data_is=None, show_data=False,
-        output_is=None, out_file=None)`
+        output_is=None, out_file=None, out_limit=None)`
 
         Run `command`, which a module of the plugin made from a fixed
         script and quoted arguments (`mast_linux.privileged`), with
@@ -362,6 +368,10 @@ class Host(object):
         is written to it in parts as it comes, not kept in memory, and
         `stdout` is `b""`. `data` can be a binary file too: it is sent
         from its start, in parts.
+
+        With `out_file`, `out_limit` is the most bytes that the command
+        may write: past it, the command is stopped (its channel closed)
+        and `OutputTooLarge` is raised. What it wrote stays in `out_file`.
 
         The history of the job keeps the command, its input, its output
         and its status (`mast.jobs.transcript`). The input can hold a
@@ -403,8 +413,18 @@ class Host(object):
                     chunk = stdout.read(1 << 20)
                     if not chunk:
                         break
-                    out_file.write(chunk)
                     size += len(chunk)
+                    if out_limit is not None and size > out_limit:
+                        # The host is not waited for: it would write on
+                        stdout.channel.close()
+                        self.keep(command, given, transcript.hidden(
+                            None, output_is or "the output", size=size),
+                            "stopped: more than {} bytes".format(out_limit),
+                            None)
+                        raise OutputTooLarge(
+                            "{}: the command wrote more than {} bytes; it "
+                            "was stopped".format(self.name, out_limit))
+                    out_file.write(chunk)
             err = stderr.read()
             status = stdout.channel.recv_exit_status()
         except OSError as exc:

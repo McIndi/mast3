@@ -293,15 +293,18 @@ def call(host, target, operation, *args, data=None, binary=False,
 
 
 def notes(host, target, operation, *args, data=None, timeout=None,
-          out_file=None):
+          out_file=None, out_limit=None):
     """`call`, and also what the helper wrote on its error output (the
     files that it left out): `(output, [lines])`. With `out_file`, the
     output goes to that binary file as it comes (`Host.exchange`), and
-    `output` is `b""`."""
+    `output` is `b""`; `out_limit` stops it past that many bytes
+    (`mast_linux.host.OutputTooLarge`)."""
     _check(host)
     if isinstance(data, str):
         data = data.encode("utf-8")
     extra = {"out_file": out_file} if out_file is not None else {}
+    if out_limit is not None:
+        extra["out_limit"] = out_limit
     status, out, err = host.exchange(
         command(operation, args, deny_patterns(target)), data=data,
         timeout=timeout, **_history(operation), **extra)

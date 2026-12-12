@@ -245,13 +245,35 @@ def check_backup(data, out=None, limit=None):
     return manifest, (target.getvalue() if out is None else out)
 
 
+def raw_limit(limit):
+    """
+    _function_: `mast_linux.backups.raw_limit(limit)`
+
+    The most bytes of the gzip tar that the helper may send for a backup
+    that may unpack to `limit` bytes. The tar has a header of 512 bytes
+    for each file, which `limit` does not count, and gzip cannot shrink
+    every file: a tenth more, and 64 MiB.
+    """
+    return limit + limit // 10 + 64 * CHUNK
+
+
 def _write_backup(host, target, paths, name):
     """Back up `paths` of the host to the file `name` (mode 0600), with
     its manifest, in parts: no part of it is kept in memory whole.
+    The helper may send at most `raw_limit(max_backup_bytes())` bytes,
+    so that a large or hostile host cannot fill the disk of MAST.
     Returns `(manifest, notes)`. On an error, `name` is not left."""
+    from mast_linux.host import OutputTooLarge
+    limit = max_backup_bytes()
     with temporary_file() as raw:
-        data, notes = privileged.notes(host, target, "backup", *paths,
-                                       timeout=1800, out_file=raw)
+        try:
+            data, notes = privileged.notes(
+                host, target, "backup", *paths, timeout=1800, out_file=raw,
+                out_limit=raw_limit(limit))
+        except OutputTooLarge:
+            raise TooLarge("the backup of {} is larger than {} bytes "
+                           "(max_backup_bytes of linux.conf)".format(
+                               target.name, limit)) from None
         if data:
             raw.write(data)
         raw.seek(0)
@@ -259,7 +281,7 @@ def _write_backup(host, target, paths, name):
         try:
             with os.fdopen(fd, "wb") as handle:
                 _, manifest = with_manifest(raw, target.name, paths,
-                                            out=handle)
+                                            out=handle, limit=limit)
         except BaseException:
             os.remove(name)
             raise

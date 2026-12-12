@@ -315,7 +315,9 @@ after yours.
 * **Linux backups no longer go through memory whole.** `mast linux
 backup`, `restore` and `predeploy` stream the files through a temporary
 file in `tmp` of the MAST home. A backup that unpacks to more than
-`max_backup_bytes` (new file `linux.conf`, 10 GiB) stops with an error.
+`max_backup_bytes` (new file `linux.conf`, 10 GiB) stops with an error,
+and so does a host that sends more than that limit plus a tenth and
+64 MiB.
 Run `mast setup` (or install the new version) to get `linux.conf`;
 without it the limit is 10 GiB.
 * **A text option no longer takes control characters** (NUL, escape and
