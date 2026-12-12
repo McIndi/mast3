@@ -674,3 +674,188 @@ class TestHelperAgainstALocalUserUbuntu(TestHelperAgainstALocalUser):
 
 class TestHelperAgainstALocalUserRocky(TestHelperAgainstALocalUser):
     family = "rocky"
+
+
+class TestLoginKeyRotation(HelperCase):
+    """The user of MAST gets a new login key (rotate-login-key): through
+    the root helper only, never without the key that MAST logs in with."""
+
+    def setUp(self):
+        super().setUp()
+        from unittest import mock
+        patcher = mock.patch("mast.jobs.config.credentials_key_file",
+                             return_value=os.path.join(self.workdir, "c.key"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        home = self.host.root("getent passwd {} | cut -d: -f6".format(
+            USERNAME)).strip()
+        self.keys = home + "/.ssh/authorized_keys"
+        self.host.root(
+            "mkdir -p {0}/.ssh && chmod 700 {0}/.ssh && (cp -p {1} "
+            "/root/mast-keys.saved 2>/dev/null || :) && : > {1} && chmod "
+            "600 {1} && chown -R {2} {0}/.ssh".format(home, self.keys,
+                                                     USERNAME))
+        self.addCleanup(self.host.root,
+                        "if [ -f /root/mast-keys.saved ]; then mv "
+                        "/root/mast-keys.saved {0}; else rm -f {0}; fi"
+                        .format(self.keys))
+
+    def public(self, private):
+        import io
+        import paramiko
+        key = paramiko.Ed25519Key.from_private_key(io.StringIO(private))
+        return "{} {}".format(key.get_name(), key.get_base64())
+
+    def fingerprint(self, line):
+        import base64
+        from mast_linux import accounts
+        return accounts._fingerprint(base64.b64decode(line.split()[1]))
+
+    def stored(self, bindings=("web1",)):
+        from mast.credentials import store
+        from mast.testing import ssh_key
+        private = ssh_key()
+        line = self.public(private)
+        self.host.root("echo '{} old' >> {}".format(line, self.keys))
+        store.create("mast-key", USERNAME, type=store.SSH_KEY,
+                     private_key=private, bindings=list(bindings))
+        return private, line
+
+    def rotate(self, targets=("web1",), **params):
+        from mast import jobs
+        from mast.jobs.auth import SYSTEM
+        job_id = jobs.submit("linux.rotate-login-key", dict(
+            targets=list(targets), credential="mast-key", **params),
+            principal=SYSTEM)
+        self.assertEqual(jobs.claim("w1", job_id=job_id), job_id)
+        jobs.run_job(job_id, "w1")
+        return jobs.get(job_id), jobs.result(job_id)
+
+    def logs_in(self, private):
+        from mast import registry
+        from mast.cli.results import SSHIdentity
+        from mast_linux import host as hosts
+        try:
+            with hosts.connect(registry.by_name("web1"), USERNAME, None,
+                               SSHIdentity(USERNAME, private)) as host:
+                return host.run("kernel") is not None
+        except Exception:
+            return False
+
+    def secret(self):
+        from mast.credentials import store
+        return store.open_secret("mast-key", "web1", "test", "test")[2][
+            "private_key"]
+
+    def test_the_helper_never_removes_the_key_that_mast_logs_in_with(self):
+        from mast.testing import ssh_key
+        mine, other = (self.public(ssh_key()) for _ in range(2))
+        status, _, err = self.helper("self-keys-add",
+                                     data=(mine + " mine\n").encode())
+        self.assertEqual(status, 0, err)
+        self.host.root("echo '{} other' >> {}".format(other, self.keys))
+        kept, gone = self.fingerprint(mine), self.fingerprint(other)
+        for args, word in (((kept, kept), b"logs in with"),
+                           ((gone, "SHA256:NotThere"), b"not in"),
+                           (("1", kept), b"fingerprint")):
+            with self.subTest(args=args):
+                status, _, err = self.helper("self-keys-del", *args)
+                self.assertIn(status, (2, 3), err)
+                self.assertIn(word, err)
+        self.assertEqual(self.host.root("grep -c . " + self.keys).strip(),
+                         "2")
+        status, _, err = self.helper("self-keys-del", gone, kept)
+        self.assertEqual(status, 0, err)
+        self.assertNotIn("other", self.host.root("cat " + self.keys))
+        # The other operations still deny the keys of the user of MAST
+        status, _, err = self.helper("keys-del", USERNAME, kept)
+        self.assertEqual(status, 3, err)
+        status, _, err = self.helper("keys-add", USERNAME,
+                                     data=(other + "\n").encode())
+        self.assertEqual(status, 3, err)
+
+    def test_root_on_the_host_can_deny_it(self):
+        self.host.root("cp /etc/mast-helper.conf /tmp/conf.bak; echo "
+                       "'deny {}' >>/etc/mast-helper.conf".format(self.keys))
+        self.addCleanup(self.host.root,
+                        "cp /tmp/conf.bak /etc/mast-helper.conf")
+        status, _, err = self.helper("self-keys-add", data=(KEY + "\n")
+                                     .encode())
+        self.assertEqual(status, 3, err)
+        self.assertIn(b"denied", err)
+
+    def test_a_rotation(self):
+        from mast import jobs
+        old, line = self.stored()
+        info, result = self.rotate()
+        self.assertEqual(info.status, jobs.SUCCEEDED,
+                         (info.error, result and result.data))
+        new = self.secret()
+        self.assertNotEqual(new, old)
+        self.assertTrue(self.logs_in(new))
+        self.assertFalse(self.logs_in(old))
+        keys = self.host.root("cat " + self.keys)
+        self.assertNotIn(line.split()[1], keys)
+        self.assertIn("mast-login-key:mast-key", keys)
+        self.assertEqual(result.data["rows"][0][2], "removed")
+        # The new key is in the store only: not in the job
+        import json
+        from mast.jobs import db
+        from mast.jobs.models import Job, JobEvent, JobResult
+        with db.session() as session:
+            kept = json.dumps([
+                [j.params for j in session.query(Job)],
+                [e.message for e in session.query(JobEvent)],
+                [(r.text, r.html, r.history, r.data)
+                 for r in session.query(JobResult)]], default=str)
+        for part in new.splitlines():
+            if "PRIVATE KEY" not in part:
+                self.assertNotIn(part, kept)
+        # A second rotation leaves one key of the credential
+        info, result = self.rotate()
+        self.assertEqual(info.status, jobs.SUCCEEDED, info.error)
+        self.assertEqual(self.host.root("grep -c . " + self.keys).strip(),
+                         "1")
+        self.assertTrue(self.logs_in(self.secret()))
+        self.assertFalse(self.logs_in(new))
+
+    def test_keep_the_old_key(self):
+        from mast import jobs
+        old, line = self.stored()
+        info, _ = self.rotate(keep_old_key=True)
+        self.assertEqual(info.status, jobs.SUCCEEDED, info.error)
+        self.assertTrue(self.logs_in(old))
+        self.assertTrue(self.logs_in(self.secret()))
+
+    def test_a_host_that_fails_undoes_the_others(self):
+        from mast import jobs, registry
+        # web2 is a host whose key is not pinned: no stored credential
+        # goes to it
+        registry.add("web2", "linux", "127.0.0.2", attributes={
+            "ssh_port": self.host.ssh_port, "connect_timeout": 5})
+        old, line = self.stored(bindings=("web1", "web2"))
+        before = self.host.root("cat " + self.keys)
+        info, result = self.rotate(targets=("web1", "web2"))
+        self.assertEqual(info.status, jobs.FAILED)
+        self.assertEqual(self.secret(), old)
+        self.assertEqual(self.host.root("cat " + self.keys), before)
+        rows = result.data["rows"]
+        self.assertTrue(rows[0][-1].startswith("undone: web2 failed"), rows)
+
+    def test_every_host_of_the_credential(self):
+        from mast import jobs, registry
+        registry.add("web2", "linux", "127.0.0.2", attributes={
+            "ssh_port": self.host.ssh_port})
+        old, _ = self.stored(bindings=("web1", "web2"))
+        info, _ = self.rotate(targets=("web1",))
+        self.assertEqual(info.status, jobs.FAILED)
+        self.assertIn("also bound to web2", info.error)
+        self.assertEqual(self.secret(), old)
+
+
+class TestLoginKeyRotationUbuntu(TestLoginKeyRotation):
+    family = "ubuntu"
+
+
+class TestLoginKeyRotationRocky(TestLoginKeyRotation):
+    family = "rocky"

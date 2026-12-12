@@ -39,6 +39,13 @@
 # from uid 0 or the user of MAST, except that a key can come off root
 # (the keys of the user of MAST are denied).
 #
+# The login keys of the user of MAST (see op_self_keys_add): the other
+# operations do not touch them, but self-keys-add and self-keys-del let
+# MAST change its own key. They act only on the user that ran sudo, and
+# self-keys-del never removes the key that MAST says it logs in with, so
+# MAST does not lock itself out. A deny line of the configuration on
+# that file refuses them too.
+#
 # When you change this file, bump VERSION (see "Changing the root
 # helper" in the Contributor's Guide; a unit test fails until you do).
 #
@@ -104,6 +111,8 @@ if [ -r "$CONF" ]; then
 fi
 
 GIVEN_DENY=
+# Set by the self-keys operations: the keys of the user of MAST
+SELF_KEYS=
 # --as-user: the helper runs again as a user that is not root (run_as),
 # to do the file work of an operation in a directory that a user can
 # change. It then checks nothing that only root may skip.
@@ -202,6 +211,17 @@ denied() {
     done
     IFS=$_old_ifs
     return 1
+}
+
+# True if $1 is denied by the deny lines of $CONF or the -d patterns,
+# the built-in list aside
+denied_by_admin() {
+    _dba=$BUILTIN_DENY
+    BUILTIN_DENY=
+    denied "$1"
+    _dba_rc=$?
+    BUILTIN_DENY=$_dba
+    return $_dba_rc
 }
 
 # The real path of $1: of the file, or of its directory and its name
@@ -1122,8 +1142,10 @@ op_keys_add() {
     _dir=$(dirname "$KEYS")
     if [ -z "$AS_USER" ]; then
         getent passwd "$1" >/dev/null || die 6 "no such user: $1"
-        denied "$KEYS" && die 3 "denied: $KEYS"
-        guard_grant "$1"
+        if [ -z "$SELF_KEYS" ]; then
+            denied "$KEYS" && die 3 "denied: $KEYS"
+            guard_grant "$1"
+        fi
         if [ ! -e "$_dir" ] && [ ! -L "$_dir" ] && trusted_path "$_dir"; then
             # Made by root where only root can write, then given away
             mkdir -p "$_dir" && chmod 700 "$_dir" &&
@@ -1152,25 +1174,42 @@ op_keys_add() {
     trap - EXIT
 }
 
-# Remove the keys of a user whose fingerprint or line number is given
+# Remove the keys of a user whose fingerprint or line number is given.
+# A third argument (self-keys-del only) is the fingerprint of a key that
+# must stay: nothing is removed unless it is there and stays.
 op_keys_del() {
-    need $# 2
+    if [ $# -ne 2 ]; then
+        [ $# -eq 3 ] && [ -n "$AS_USER$SELF_KEYS" ] ||
+            die 2 "$OP takes 2 arguments, not $#"
+    fi
+    _keep=${3:-}
     check_account "$1"
     check_line "$2"
+    check_line "$_keep"
+    if [ -n "$_keep" ]; then
+        have ssh-keygen || die 4 "no ssh-keygen to read the fingerprints"
+    fi
     keys_file "$1"
     if [ -z "$AS_USER" ]; then
         # Removing a key is offboarding: allowed on root too (the key of
         # an admin who left). The keys of the user of MAST, which it logs
-        # in with, are in BUILTIN_DENY
-        denied "$KEYS" && die 3 "denied: $KEYS"
+        # in with, are in BUILTIN_DENY: only self-keys-del removes them
+        if [ -z "$SELF_KEYS" ]; then
+            denied "$KEYS" && die 3 "denied: $KEYS"
+        fi
         keys_actor "$1"
-        hand_over "$KEYS_ACTOR" keys-del "$1" "$2"
+        if [ -n "$_keep" ]; then
+            hand_over "$KEYS_ACTOR" keys-del "$1" "$2" "$_keep"
+        else
+            hand_over "$KEYS_ACTOR" keys-del "$1" "$2"
+        fi
     fi
     [ -f "$KEYS" ] || die 6 "$1 has no authorized keys"
     _tmp=$(mktemp "$(dirname "$KEYS")/.mast-helper.XXXXXX") || die 5 "mktemp"
     trap 'rm -f "$_tmp"' EXIT
     _n=0
     _gone=0
+    _kept=0
     while IFS= read -r _line || [ -n "$_line" ]; do
         _n=$((_n + 1))
         _fp=
@@ -1179,16 +1218,60 @@ op_keys_del() {
             *) have ssh-keygen && _fp=$(printf '%s\n' "$_line" | ssh-keygen -lf - 2>/dev/null | awk '{ print $2 }') ;;
         esac
         if [ "$2" = "$_n" ] || { [ -n "$_fp" ] && [ "$2" = "$_fp" ]; }; then
+            if [ -n "$_keep" ] && [ "$_fp" = "$_keep" ]; then
+                die 3 "refused: $2 is the key that MAST logs in with"
+            fi
             _gone=$((_gone + 1))
         else
+            if [ -n "$_keep" ] && [ "$_fp" = "$_keep" ]; then
+                _kept=$((_kept + 1))
+            fi
             printf '%s\n' "$_line"
         fi
     done <"$KEYS" >"$_tmp"
     [ "$_gone" != 0 ] || die 6 "no key $2"
+    if [ -n "$_keep" ] && [ "$_kept" = 0 ]; then
+        die 3 "refused: the key that MAST logs in with ($_keep) is not in $KEYS"
+    fi
     chmod 600 "$_tmp"
     [ -n "$AS_USER" ] || chown -h "$(stat -c %u:%g "$KEYS")" "$_tmp"
     mv -f "$_tmp" "$KEYS" || die 5 "mv $KEYS"
     trap - EXIT
+}
+
+# The keys of the user of MAST: the user that ran sudo. Sets KEYS and
+# SELF_KEYS (the built-in deny list and the guard of privileged accounts
+# do not apply: MAST has the account already)
+self_keys() {
+    [ -n "$MAST_USER" ] || die 3 "refused: sudo did not say which user runs MAST"
+    check_account "$MAST_USER"
+    [ "$(id -u "$MAST_USER" 2>/dev/null)" != 0 ] ||
+        die 3 "refused: MAST runs as uid 0"
+    keys_file "$MAST_USER"
+    denied_by_admin "$KEYS" && die 3 "denied: $KEYS"
+    SELF_KEYS=1
+}
+
+# Add a key (the first line of the input) to the user of MAST
+op_self_keys_add() {
+    need $# 0
+    self_keys
+    op_keys_add "$MAST_USER"
+}
+
+# Remove the key with the fingerprint $1 from the user of MAST, while
+# the key with the fingerprint $2, that MAST logs in with, stays
+op_self_keys_del() {
+    need $# 2
+    for _f in "$1" "$2"; do
+        case $_f in
+            SHA256:?*) ;;
+            *) die 2 "not a SHA256 fingerprint: $_f" ;;
+        esac
+    done
+    [ "$1" != "$2" ] || die 3 "refused: $1 is the key that MAST logs in with"
+    self_keys
+    op_keys_del "$MAST_USER" "$1" "$2"
 }
 
 # Services and power
@@ -2521,6 +2604,8 @@ case $OP in
     keys-list) op_keys_list "$@" ;;
     keys-add) op_keys_add "$@" ;;
     keys-del) op_keys_del "$@" ;;
+    self-keys-add) op_self_keys_add "$@" ;;
+    self-keys-del) op_self_keys_del "$@" ;;
     services) op_services "$@" ;;
     service) op_service "$@" ;;
     power) op_power "$@" ;;

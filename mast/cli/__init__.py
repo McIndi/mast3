@@ -153,12 +153,17 @@ class Command(object):
     submitted through the web API or scheduled.
     * `interactive`: True for a command that needs a terminal (`mast
     datapower ssh`). It runs only on the command line.
+    * `own_login`: True for a command that changes nothing but the login
+    of its stored credential on its targets (`mast linux
+    rotate-login-key`). A credential for collecting may run it (see
+    `mast.credentials.store.check_use`). Only with `effect="change"`.
     """
     def __init__(self, name, fn, category, model, parser, exclusive=True,
                  locks=None, queued=True, passive=False, internal=False,
                  group=None, provider=None, id_name=None, interactive=False,
-                 effect=None, targets=(), needs=()):
-        _check_declarations(name, exclusive, passive, effect, targets, needs)
+                 effect=None, targets=(), needs=(), own_login=False):
+        _check_declarations(name, exclusive, passive, effect, targets, needs,
+                            own_login)
         self.name = name
         self.key = fn.__name__
         self.category = category
@@ -175,6 +180,7 @@ class Command(object):
         self.internal = internal
         self.group = group
         self.interactive = interactive
+        self.own_login = bool(own_login)
         self.provider = provider
         self.id_name = id_name or name
 
@@ -258,9 +264,14 @@ class Command(object):
         return _params.describe(self.model, self.fn.__doc__)
 
 
-def _check_declarations(name, exclusive, passive, effect, targets, needs):
+def _check_declarations(name, exclusive, passive, effect, targets, needs,
+                        own_login=False):
     """Raise `ValueError` for declarations of a command that can never
     be right."""
+    if own_login and effect != CHANGE:
+        raise ValueError(
+            "{}: a command with own_login changes its targets "
+            "(effect=\"change\")".format(name))
     if passive and exclusive:
         raise ValueError(
             "{}: a passive command shares its targets "
@@ -446,7 +457,7 @@ class Cli(object):
                          exclusive=True, locks=None, queued=None,
                          passive=False, internal=False, group=None, id=None,
                          interactive=False, effect=None, targets=None,
-                         needs=()):
+                         needs=(), own_login=False):
         """
         _method_: `mast.cli.Cli.create_subparser(self, fn)`
 
@@ -466,7 +477,7 @@ class Cli(object):
         * `id`: The canonical name of the command, if it is not `name`.
         Only core gives one (see `Command.id_name`).
         * `exclusive`, `locks`, `queued`, `passive`, `internal`,
-        `effect`, `targets`, `needs`: See `Command`.
+        `effect`, `targets`, `needs`, `own_login`: See `Command`.
         """
         if not name:
             name = fn.__name__
@@ -478,7 +489,8 @@ class Cli(object):
         if name in self.commands:
             raise ValueError("the command {} is already defined".format(name))
         # Before the parser is made: a refused command leaves nothing
-        _check_declarations(name, exclusive, passive, effect, targets, needs)
+        _check_declarations(name, exclusive, passive, effect, targets, needs,
+                            own_login)
         if id is not None and self.provider is None:
             raise ValueError("{}: only a Cli with a provider gives ids".format(
                 name))
@@ -505,7 +517,7 @@ class Cli(object):
                           locks, queued, passive, internal, group=group,
                           provider=self.provider, id_name=id,
                           interactive=interactive, effect=effect,
-                          targets=targets, needs=needs)
+                          targets=targets, needs=needs, own_login=own_login)
         if self.main is None:
             _parser.describe = command.describe
         self.commands[name] = command
@@ -530,7 +542,7 @@ class Cli(object):
     def command(self, name=None, category=None, exclusive=True,
                 locks=None, queued=None, passive=False, internal=False,
                 group=None, id=None, interactive=False, effect=None,
-                targets=None, needs=()):
+                targets=None, needs=(), own_login=False):
         """
         _method_: `mast.cli.Cli.command(self)`
 
@@ -565,6 +577,8 @@ class Cli(object):
         makes and runs itself. See `Command`.
         * `interactive`: Give True for a command that needs a terminal.
         See `Command`.
+        * `own_login`: Give True for a command that changes only the
+        login of its stored credential. See `Command`.
         """
         def inner(fn):
             if self.main is not None:
@@ -572,7 +586,8 @@ class Cli(object):
                 sys.exit(-1)
             return self.create_subparser(
                 fn, name, category, exclusive, locks, queued, passive,
-                internal, group, id, interactive, effect, targets, needs)
+                internal, group, id, interactive, effect, targets, needs,
+                own_login)
         return inner
 
     def run(self, argv=None):

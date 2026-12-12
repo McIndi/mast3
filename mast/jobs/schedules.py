@@ -273,7 +273,8 @@ def _check(command, params, principal, name, rights=True, targets=True):
             from mast.credentials import store
             store.check_use(credential, queue.appliance_names(cmd.model, model),
                             as_schedule, command=command,
-                            effect=getattr(cmd, "effect", None))
+                            effect=getattr(cmd, "effect", None),
+                            own_login=getattr(cmd, "own_login", False))
     except Forbidden as exc:
         raise ScheduleError(str(exc))
     return _stored(cmd, model, params)
