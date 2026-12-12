@@ -118,8 +118,24 @@ def _context(version=None, groups=None):
     return context
 
 
-def _handshake(context, host, port, timeout, server_name):
-    with socket.create_connection((host, port), timeout=timeout) as raw:
+def _connect(host, port, timeout, address):
+    """A TCP connection to `host:port`, or to the first of the
+    addresses `address` (a list, as checked) that answers: the name is
+    not resolved again, so that it cannot answer another address the
+    second time (DNS rebinding)."""
+    if not address:
+        return socket.create_connection((host, port), timeout=timeout)
+    error = None
+    for one in address:
+        try:
+            return socket.create_connection((str(one), port), timeout=timeout)
+        except OSError as exc:
+            error = exc
+    raise error
+
+
+def _handshake(context, host, port, timeout, server_name, address=None):
+    with _connect(host, port, timeout, address) as raw:
         with context.wrap_socket(raw, server_hostname=server_name) as tls:
             group = tls.group() if hasattr(tls, "group") else None
             chain = []
@@ -163,28 +179,32 @@ def _server_name(host):
         return host
 
 
-def handshake(host, port, server_name=None, timeout=10):
+def handshake(host, port, server_name=None, timeout=10, address=None):
     """
     _function_: `mast.crypto.probe.handshake(host, port,
-    server_name=None, timeout=10)`
+    server_name=None, timeout=10, address=None)`
 
     One TLS handshake of a default client that checks nothing, with the
     SNI `server_name` (default: `host` if it is not an IP address).
+    `address` is a list of the addresses of `host` that were checked
+    (`check_extra`, `check_endpoint`): the connection goes to one of
+    them, and the name is not resolved again.
     Returns `{protocol, cipher, group, chain}`, where `chain` is the DER
     of each certificate that the server sent. Raises `OSError` or
     `ssl.SSLError`.
     """
     return _handshake(_context(), host, port, timeout,
-                      server_name or _server_name(host))
+                      server_name or _server_name(host), address)
 
 
-def probe_port(host, port, timeout=10, server_name=None):
+def probe_port(host, port, timeout=10, server_name=None, address=None):
     """
     _function_: `mast.crypto.probe.probe_port(host, port,
-    timeout=10, server_name=None)`
+    timeout=10, server_name=None, address=None)`
 
     Probe one port, with the SNI `server_name` (default: `host` if it
-    is not an IP address). Returns a dict:
+    is not an IP address), at one of the checked addresses `address`
+    (as `handshake`). Returns a dict:
 
     * `ok`: a default client could connect; else `error` says why.
     * `protocol`, `cipher`, `group` (None on a Python without
@@ -199,7 +219,7 @@ def probe_port(host, port, timeout=10, server_name=None):
              "python": "{}.{}.{}".format(*sys.version_info[:3]),
              "openssl": ssl.OPENSSL_VERSION}
     try:
-        first = _handshake(_context(), host, port, timeout, name)
+        first = _handshake(_context(), host, port, timeout, name, address)
     except ssl.SSLError as exc:
         # TLS, but not what a default client offers (TLS 1.0 only, for
         # example): the offers say more
@@ -221,7 +241,7 @@ def probe_port(host, port, timeout=10, server_name=None):
             found["notes"][offer] = str(exc)
             continue
         try:
-            _handshake(context, host, port, timeout, name)
+            _handshake(context, host, port, timeout, name, address)
             found["offers"][offer] = True
         except socket.timeout as exc:
             found["offers"][offer] = None
@@ -396,6 +416,45 @@ def _addresses(host):
                    for i in infos}, key=str)
 
 
+def _special(address):
+    return (address.is_loopback or address.is_link_local
+            or address.is_multicast or address.is_unspecified)
+
+
+def _listed(networks, address, port):
+    return any(address in network and (only is None or only == port)
+               for network, only in networks)
+
+
+def check_endpoint(host, port, networks=None, unresolved_ok=False):
+    """
+    _function_: `mast.crypto.probe.check_endpoint(host, port,
+    networks=None, unresolved_ok=False)`
+
+    Return the addresses of `host` for an `endpoint` target on `port`.
+    Raises `ValueError` if one is a loopback, link-local, multicast or
+    unspecified address that `[probe] allow` of crypto.conf does not
+    name: an endpoint target may not reach the MAST host itself or the
+    metadata service of a cloud. Any other address is allowed. A name
+    that cannot be resolved raises `ValueError`, or with `unresolved_ok`
+    returns `[]` (it is checked again when it is collected).
+    """
+    try:
+        addresses = _addresses(host)
+    except ValueError:
+        if unresolved_ok:
+            return []
+        raise
+    networks = allowed_networks() if networks is None else networks
+    for address in addresses:
+        if _special(address) and not _listed(networks, address, port):
+            raise ValueError(
+                "{}:{} ({}) is a loopback, link-local, multicast or "
+                "unspecified address, and not in [probe] allow of "
+                "crypto.conf".format(host, port, address))
+    return addresses
+
+
 def check_extra(principal, host, port, networks=None):
     """
     _function_: `mast.crypto.probe.check_extra(principal, host, port,
@@ -409,22 +468,22 @@ def check_extra(principal, host, port, networks=None):
     allow list in either case: the MAST host and its cloud metadata are
     not for probing. A port scan from MAST, on the network of the
     appliances, was what any operator could do before (a review).
+
+    Returns the addresses that were checked, for `probe_port`
+    (`address`), so that the probe goes to one of them: or None for MAST
+    itself, which is not checked.
     """
     from mast import permissions
     from mast.jobs.auth import Denied
     if principal is None or getattr(principal, "system", False):
-        return
+        return None
     networks = allowed_networks() if networks is None else networks
-
-    def listed(address):
-        return any(address in network and (only is None or only == port)
-                   for network, only in networks)
     anywhere = permissions.decide(principal.acts_for, "x",
                                   ANY_HOST_PATH).allowed
-    for address in _addresses(host):
-        special = (address.is_loopback or address.is_link_local
-                   or address.is_multicast or address.is_unspecified)
-        if listed(address) or (anywhere and not special):
+    addresses = _addresses(host)
+    for address in addresses:
+        special = _special(address)
+        if _listed(networks, address, port) or (anywhere and not special):
             continue
         raise Denied(
             "{}:{} ({}) is no registered target and not in [probe] allow "
@@ -432,6 +491,7 @@ def check_extra(principal, host, port, networks=None):
                 host, port, address,
                 "" if anywhere or special else
                 "; probing any host needs x on " + ANY_HOST_PATH))
+    return addresses
 
 
 # Keeping it
@@ -591,9 +651,11 @@ each port accepts. Needs no credential. The group checks need Python
     from .posture import _principal
     principal = _principal()
     networks = allowed_networks() if params.targets else []
+    # The addresses that were checked, for each host:port given
+    pinned = {}
     for text in params.targets:
         host, port = _target(text)
-        check_extra(principal, host, port, networks)
+        pinned[host, port] = check_extra(principal, host, port, networks)
         work.append((None, None, host, port, {"kind": "extra",
                                               "name": text.strip()}))
     say("Probing {} port(s)".format(len(work)))
@@ -604,7 +666,9 @@ each port accepts. Needs no credential. The group checks need Python
     def one(item):
         appliance, snapshot_id, host, port, target = item
         result = probe_port(host, port, timeout=params.timeout,
-                            server_name=target.get("server_name"))
+                            server_name=target.get("server_name"),
+                            address=pinned.get((host, port))
+                            if appliance is None else None)
         result["target"] = target
         save(appliance.id if appliance else None, snapshot_id, host, port,
              result, run_at, job_id=job_id)

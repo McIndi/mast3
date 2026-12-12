@@ -247,14 +247,27 @@ def make_cli():
     return cli
 
 
+def loopback_allowed():
+    """`[probe] allow` naming loopback: an endpoint target on 127.0.0.1
+    (which `known` makes) may be added or changed only with it."""
+    import ipaddress
+    from unittest import mock
+    return mock.patch("mast.crypto.probe.allowed_networks", return_value=[
+        (ipaddress.ip_network("127.0.0.0/8"), None)])
+
+
 def known(*names, kind="endpoint"):
     """Register each name as a target of `kind` (the endpoint of core by
     default): jobs run only on registered targets."""
     from mast import registry as targets
-    for name in names:
-        if targets.by_name(name) is None and not targets.is_fleet(name):
-            targets.add(name, kind, "127.0.0.1",
-                        attributes={"port": 1} if kind == "endpoint" else {})
+    # 127.0.0.1:1 refuses at once. An endpoint target on loopback needs
+    # [probe] allow of crypto.conf to name it
+    with loopback_allowed():
+        for name in names:
+            if targets.by_name(name) is None and not targets.is_fleet(name):
+                targets.add(name, kind, "127.0.0.1",
+                            attributes={"port": 1} if kind == "endpoint"
+                            else {})
 
 
 def submit(*appliances, **params):
@@ -834,7 +847,8 @@ class TestJobTargets(JobsCase):
     def test_a_changed_target_stops_the_job_before_it_starts(self):
         from mast import registry as targets
         job_id = jobs.submit("test.work", {"appliances": ["dp1", "dp2"]})
-        targets.update("dp2", attributes={"port": 2})
+        with loopback_allowed():
+            targets.update("dp2", attributes={"port": 2})
         jobs.run_next("w1")
         found = jobs.get(job_id)
         self.assertEqual(found.status, jobs.FAILED)
