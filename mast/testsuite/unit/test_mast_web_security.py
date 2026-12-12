@@ -18,6 +18,8 @@ import time
 import unittest
 from unittest import mock
 
+import flask
+
 from mast.auth import users
 from mast.testsuite.unit.web_helpers import PASSWORD, WebCase, server_conf
 from mast.web import app as web_app
@@ -472,6 +474,45 @@ class TestContentSecurityPolicy(AdminCase):
             headers = self.client.get(path).headers
             self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
             self.assertEqual(headers["Referrer-Policy"], "same-origin")
+
+
+class TestCacheControl(AdminCase):
+
+    def test_pages_and_the_api_are_not_kept(self):
+        for path in ("/login", "/", "/api/v1/me"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).headers.get(
+                    "Cache-Control"), "no-store")
+        answer = self.client.get("/static/css/mast-web.css")
+        self.assertEqual(answer.status_code, 200)
+        self.assertNotIn("no-store", answer.headers.get("Cache-Control", ""))
+
+    def test_a_download_is_not_kept(self):
+        # send_file says no-cache: no-store is added to it
+        app = web_app.create_app(server_conf())
+
+        @app.route("/test-download")
+        def download():
+            import io
+            return flask.send_file(io.BytesIO(b"secret"),
+                                   download_name="x.txt")
+        client = app.test_client()
+        self.login("admin", client=client)
+        answer = client.get("/test-download")
+        self.assertEqual(answer.status_code, 200)
+        self.assertIn("no-store", answer.headers["Cache-Control"])
+        self.assertIn("no-cache", answer.headers["Cache-Control"])
+
+
+class TestServerName(unittest.TestCase):
+
+    def test_the_server_header_says_mast(self):
+        import cherrypy
+        adapter = cherrypy._cpserver.Server()
+        adapter.socket_host, adapter.socket_port = "127.0.0.1", 0
+        found = server._name_server(adapter)
+        self.assertEqual(found.server_name, "MAST")
+        self.assertIs(server._name_server(adapter), found)
 
 
 class TestHsts(AdminCase):
