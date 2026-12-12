@@ -36,7 +36,8 @@
 # grant access to uid 0, the user of MAST, a member of a privileged group
 # or a user with sudo rights, unless /etc/mast-helper.conf has the line
 # "allow_privileged_accounts yes". Removing access is allowed, but never
-# from uid 0 or the user of MAST.
+# from uid 0 or the user of MAST, except that a key can come off root
+# (the keys of the user of MAST are denied).
 #
 # When you change this file, bump VERSION (see "Changing the root
 # helper" in the Contributor's Guide; a unit test fails until you do).
@@ -1158,7 +1159,9 @@ op_keys_del() {
     check_line "$2"
     keys_file "$1"
     if [ -z "$AS_USER" ]; then
-        protect_account "$1"
+        # Removing a key is offboarding: allowed on root too (the key of
+        # an admin who left). The keys of the user of MAST, which it logs
+        # in with, are in BUILTIN_DENY
         denied "$KEYS" && die 3 "denied: $KEYS"
         keys_actor "$1"
         hand_over "$KEYS_ACTOR" keys-del "$1" "$2"

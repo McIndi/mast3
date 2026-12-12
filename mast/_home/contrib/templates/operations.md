@@ -1502,7 +1502,11 @@ to `/etc/mast-helper.conf`:
 MAST cannot set it: only root on the host can. Removing access always
 works (lock, delete, expire the password, remove a key, remove from a
 group), so you can offboard an admin without it. Removing access from
-uid 0 or the user of MAST is always refused: MAST would lose the host.
+uid 0 or the user of MAST is always refused, so that MAST does not lose
+the host, with one exception: a key can come off root
+(`keys-del root ...`), because an admin who leaves often has a key there
+and MAST does not log in as root. The keys of the user of MAST are on
+the deny list, so MAST never removes the key that it logs in with.
 A user with uid 0, a user in a group with gid 0, and a home on the deny
 list are always refused too.
 
@@ -1522,8 +1526,8 @@ list are always refused too.
 * **Users and groups.** A password is sent to the helper on its input,
 never on a command line. The helper refuses to grant access to a
 privileged account (see "Privileged accounts" above). It refuses to
-remove access from a user with uid 0 or the user of MAST, and to change
-the shell of the user of MAST.
+remove access from a user with uid 0 or the user of MAST (but a key can
+come off root), and to change the shell of the user of MAST.
 * **Services and power.** Stopping or disabling SSH is refused.
 `reboot` and `shutdown` return before the host goes down.
 * **Packages.** apt, dnf or apk. `list-updates` reads what is pending,

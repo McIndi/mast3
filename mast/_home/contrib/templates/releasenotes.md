@@ -349,7 +349,9 @@ adding a key, setting a shell and adding to a group are refused for uid
 rights. Root on a host can allow it with `allow_privileged_accounts yes`
 in `/etc/mast-helper.conf`. Removing access (lock, delete, expire,
 remove a key or a group) still works, except from uid 0 and the user of
-MAST, which is now refused for every such operation.
+MAST, which is now refused for every such operation but one: a key can
+come off root, to offboard an admin who had one there. The keys of the
+user of MAST stay on the deny list.
 * `check-credentials` says `installed (N)`, `update available (N < M)` or
 `outdated (N, needs M)` in its helper column.
 

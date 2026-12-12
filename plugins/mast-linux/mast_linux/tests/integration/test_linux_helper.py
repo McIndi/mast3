@@ -573,7 +573,45 @@ class TestHelperAgainstALocalUser(HelperCase):
             with self.subTest(user=user):
                 self.refused("user-lock", user)
                 self.refused("user-del", user, "n")
-                self.refused("keys-del", user, "1")
+
+    def test_the_key_of_an_admin_who_left_comes_off_root(self):
+        # The most common offboarding: a key on root (a review found it
+        # refused, even with allow_privileged_accounts)
+        self.host.root("mkdir -p /root/.ssh && chmod 700 /root/.ssh && "
+                       "cp -p /root/.ssh/authorized_keys /root/keys.saved "
+                       "2>/dev/null; printf '%s\n%s\n' '{0}' '{0} left' "
+                       ">/root/.ssh/authorized_keys && chmod 600 "
+                       "/root/.ssh/authorized_keys".format(KEY))
+        self.addCleanup(self.host.root,
+                        "if [ -f /root/keys.saved ]; then mv /root/keys.saved "
+                        "/root/.ssh/authorized_keys; else rm -f "
+                        "/root/.ssh/authorized_keys; fi")
+        self.done("keys-del", "root", "2")
+        self.assertNotIn("left", self.host.root(
+            "cat /root/.ssh/authorized_keys"))
+        # root may lose its last key: MAST does not log in as root
+        self.done("keys-del", "root", "1")
+
+    def test_the_keys_of_the_user_of_mast_are_denied(self):
+        home = self.host.root("getent passwd {} | cut -d: -f6".format(
+            USERNAME)).strip()
+        keys = home + "/.ssh/authorized_keys"
+        self.host.root(
+            "mkdir -p {0}/.ssh && chmod 700 {0}/.ssh && (cp -p {1} "
+            "/root/mast-keys.saved 2>/dev/null || :) && printf '%s\\n%s\\n' "
+            "'{2} mast' '{2} extra' > {1} && chmod 600 {1} && chown -R "
+            "{3} {0}/.ssh".format(home, keys, KEY, USERNAME))
+        self.addCleanup(self.host.root,
+                        "if [ -f /root/mast-keys.saved ]; then mv "
+                        "/root/mast-keys.saved {0}; else rm -f {0}; fi"
+                        .format(keys))
+        # MAST logs in with them: not even an extra one comes off
+        for line in ("2", "1"):
+            status, _, err = self.helper("keys-del", USERNAME, line)
+            self.assertEqual(status, 3, err)
+            self.assertIn(b"denied", err)
+        self.assertEqual(self.host.root("grep -c . {}".format(keys)).strip(),
+                         "2")
 
     def test_sudo_rights(self):
         self.account("plain")
