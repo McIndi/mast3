@@ -206,12 +206,48 @@ def asset_url(tag, name):
     return f"{RELEASES_URL}/{tag}/{urllib.parse.quote(name)}"
 
 
+# The platforms that a release builds, as (platform, machine)
+RELEASE_PLATFORMS = (("linux", "x86_64"), ("windows", "AMD64"),
+                     ("darwin", "arm64"), ("darwin", "x86_64"))
+
+
+class UnpinnedPython(SetupError):
+    """An archive whose SHA-256 is not pinned in pyproject.toml, or
+    whose pin is not what the release says."""
+
+
+def pin_lines(tag, requested_version, cache_directory):
+    """
+    The lines of `[tool.mast-setup.sha256]` of pyproject.toml for the
+    archives of release `tag` that a release builds (`RELEASE_PLATFORMS`),
+    from its `SHA256SUMS`: to paste after a check of the release.
+    """
+    hash_file = Path(cache_directory) / "python-build-standalone" / tag / \
+        HASH_FILE
+    if not hash_file.exists():
+        download(asset_url(tag, HASH_FILE), hash_file)
+    hashes = parse_hash_file(hash_file.read_text())
+    lines = []
+    for platform, machine in RELEASE_PLATFORMS:
+        name, _ = choose_release_file(hashes, requested_version, platform,
+                                      machine, tag=tag)
+        lines.append('"{}" = "{}"'.format(name, hashes[name]))
+    return lines
+
+
 def fetch_python(tag, requested_version, cache_directory,
-                 platform=None, machine=None):
+                 platform=None, machine=None, pinned=None):
     """
     Return `(path to the archive, Python version)` for the interpreter of
     release `tag`, from the cache or downloaded to it. The hash of the
     archive is always checked.
+
+    `pinned` is `{archive name: SHA-256}` from `[tool.mast-setup.sha256]`
+    of pyproject.toml: the archive must have its pinned hash, which the
+    `SHA256SUMS` of the release (downloaded from the same place as the
+    archive) must agree with. An archive with no pin is refused
+    (`UnpinnedPython`). With `pinned=None` (`--python-build-standalone
+    latest`), only `SHA256SUMS` is checked.
     """
     platform = platform or current_platform()
     machine = machine or current_machine()
@@ -227,13 +263,28 @@ def fetch_python(tag, requested_version, cache_directory,
     log.info(f"Using Python {version} (requested {requested_version}) "
              f"from python-build-standalone {tag}: {name}")
 
+    expected = hashes[name]
+    if pinned is not None:
+        if name not in pinned:
+            raise UnpinnedPython(
+                f"{name} has no SHA-256 in [tool.mast-setup.sha256] of "
+                "pyproject.toml. Check the release, then run ./mast-setup "
+                "--python-build-standalone latest and paste the lines that "
+                "it prints.")
+        if pinned[name].lower() != expected.lower():
+            raise UnpinnedPython(
+                f"The SHA256SUMS of release {tag} says {expected} for {name}, "
+                f"and pyproject.toml pins {pinned[name]}: the release changed. "
+                "Do not build with it until you know why.")
+        expected = pinned[name].lower()
+
     archive = release_dir / name
     if archive.exists():
         log.info(f"Using the cached {archive}")
     else:
         download(asset_url(tag, name), archive)
     try:
-        check_hash(archive, hashes[name])
+        check_hash(archive, expected)
     except HashMismatch:
         # Do not keep a bad file in the cache.
         archive.unlink()

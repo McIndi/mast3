@@ -102,7 +102,7 @@ mcindi-mast-datapower = { workspace = true }
 mcindi-mast-linux = { workspace = true }
 
 [project.urls]
-Homepage = "http://github.com/mcindi/mast"
+Homepage = "https://github.com/McIndi/mast3"
 
 # The one command of MAST, `mast` (see mast/main.py). The installer has
 # its own launcher of the same name.
@@ -121,7 +121,7 @@ mastd_worker_plugin = "mast.jobs.worker:Plugin"
 # `python-build-standalone`, so a build of the same commit always ships
 # the same interpreter. To upgrade it, run
 # `./mast-setup --python-build-standalone latest` and put the release
-# that it reports here.
+# that it reports here, with the hashes that it prints (below).
 #
 # The Linux installer runs on `linux-glibc` and newer (2.28: RHEL 8,
 # Debian 10, Ubuntu 20.04). The dependencies are installed from wheels
@@ -131,6 +131,18 @@ mastd_worker_plugin = "mast.jobs.worker:Plugin"
 python = "3.15"
 python-build-standalone = "20261110"
 linux-glibc = "2.28"
+
+# The SHA-256 of each archive of the release above that a release of MAST
+# bundles. The SHA256SUMS of the release comes from the same place as the
+# archive, so it only shows that the download is whole; these pins show
+# that the archive is the one that was checked when it was pinned. A build
+# refuses an archive with no pin here. `./mast-setup
+# --python-build-standalone latest` prints the lines for a new release.
+[tool.mast-setup.sha256]
+"cpython-3.15.2+20261110-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz" = "ad23d1b73fac26440b0306ae06911031344c49a90ec19716c8362e7fa40cae43"
+"cpython-3.15.2+20261110-x86_64-pc-windows-msvc-install_only_stripped.tar.gz" = "ecd90d78accb906e3d47f6cdb409a610da10475f94d15ebdd8cb2e0561b71df6"
+"cpython-3.15.2+20261110-aarch64-apple-darwin-install_only_stripped.tar.gz" = "7e58607647b5b4832092a339ff1c55eeeccee128221232509b8fc8d27957065e"
+"cpython-3.15.2+20261110-x86_64-apple-darwin-install_only_stripped.tar.gz" = "11143c2a2556b14619e8241d3f74bb43ad97181c0eb4909bab87d7aad1154e49"
 
 [tool.setuptools.packages.find]
 include = ["mast", "mast.*"]

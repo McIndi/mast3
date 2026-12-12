@@ -158,6 +158,60 @@ class TestFetchPython(unittest.TestCase):
         # The bad file is removed, so the next build downloads it again.
         self.assertFalse((self.release_dir / self.name).exists())
 
+    def test_a_pinned_hash_that_matches_passes(self):
+        digest = hashlib.sha256(self.content).hexdigest()
+        self.write_hashes(digest)
+        (self.release_dir / self.name).write_bytes(self.content)
+        with mock.patch("urllib.request.urlopen", side_effect=AssertionError("network")):
+            archive, _ = python_dist.fetch_python(
+                TAG, "3.14", self.cache, "linux", "x86_64",
+                pinned={self.name: digest.upper()})
+        self.assertEqual(archive.read_bytes(), self.content)
+
+    def test_an_archive_without_a_pin_fails(self):
+        digest = hashlib.sha256(self.content).hexdigest()
+        self.write_hashes(digest)
+        (self.release_dir / self.name).write_bytes(self.content)
+        with self.assertRaisesRegex(python_dist.UnpinnedPython, "no SHA-256"):
+            python_dist.fetch_python(TAG, "3.14", self.cache, "linux",
+                                     "x86_64", pinned={"other": digest})
+
+    def test_a_release_that_changed_fails(self):
+        # The release and its SHA256SUMS were replaced together: the pin
+        # in the repository catches it
+        new = b"a changed archive"
+        self.write_hashes(hashlib.sha256(new).hexdigest())
+        with mock.patch("urllib.request.urlopen",
+                        side_effect=AssertionError("network")):
+            with self.assertRaisesRegex(python_dist.UnpinnedPython,
+                                        "the release changed"):
+                python_dist.fetch_python(
+                    TAG, "3.14", self.cache, "linux", "x86_64",
+                    pinned={self.name: hashlib.sha256(self.content).hexdigest()})
+
+    def test_a_cached_file_that_does_not_match_the_pin_fails(self):
+        digest = "1" * 64
+        self.write_hashes(digest)
+        (self.release_dir / self.name).write_bytes(self.content)
+        with mock.patch("urllib.request.urlopen", side_effect=AssertionError("network")):
+            with self.assertRaises(HashMismatch):
+                python_dist.fetch_python(TAG, "3.14", self.cache, "linux",
+                                         "x86_64", pinned={self.name: digest})
+        self.assertFalse((self.release_dir / self.name).exists())
+
+    def test_the_repository_pins_each_release_platform(self):
+        from mast.setup.build import cli
+        settings = cli.read_settings()
+        pinned = settings.get("sha256", {})
+        tag = settings["python-build-standalone"]
+        names = python_dist.parse_hash_file("\n".join(
+            "{}  {}".format(v, k) for k, v in pinned.items()))
+        for platform, machine in python_dist.RELEASE_PLATFORMS:
+            with self.subTest(platform=platform, machine=machine):
+                name, _ = python_dist.choose_release_file(
+                    names, settings["python"], platform, machine, tag=tag)
+                self.assertIn("+{}-".format(tag), name)
+
     def test_parse_hash_file(self):
         text = "abc  one.tar.gz\nDEF *two.tar.gz\n\n"
         self.assertEqual(python_dist.parse_hash_file(text),
