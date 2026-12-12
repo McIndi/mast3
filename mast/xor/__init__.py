@@ -79,5 +79,13 @@ def xordecode(string, key=None):
     if key is None:
         config = get_config_dict("xor.conf")
         key = config["global"].get("key")
-    string = base64.decodebytes(_s(string).encode())
-    return bytes(x ^ y for x, y in zip(string, cycle(key.encode()))).strip()
+    # The exact inverse of xorencode: that XORs the characters, then
+    # encodes them as UTF-8. Only the line end of the encoded value is
+    # dropped; spaces in the decoded value are kept. For ASCII the bytes
+    # are the same as before; a value with other characters never
+    # decoded right before. A value that is not UTF-8 raises
+    # UnicodeDecodeError, a ValueError
+    data = base64.decodebytes(_s(string).strip("\r\n").encode())
+    text = data.decode("utf-8")
+    return "".join(chr(ord(c) ^ ord(k))
+                   for c, k in zip(text, cycle(key))).encode("utf-8")

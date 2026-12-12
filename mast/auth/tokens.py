@@ -46,7 +46,7 @@ MAX_DAYS = 365
 # How often the use of a token is written (last_used_at)
 USED_SECONDS = 60
 
-_TOKEN = re.compile(r"^mast_([0-9]+)_([A-Za-z0-9_-]{20,})$")
+_TOKEN = re.compile(r"^mast_([1-9][0-9]{0,17})_([A-Za-z0-9_-]{20,128})$")
 
 
 class BadToken(Exception):
