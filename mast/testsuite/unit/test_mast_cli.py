@@ -336,6 +336,49 @@ class TestResults(unittest.TestCase):
         self.assertEqual("shown\n", out.getvalue())
 
 
+class Texts(Params):
+    name: str = Option("", help="A name.")
+    one: str = Option("", single_line=True, help="One line.")
+    many: list[str] = Option(default_factory=list, help="Some.")
+    word: str = Option("", secret=True, help="A secret.")
+
+
+class TestControlCharacters(unittest.TestCase):
+
+    def problems(self, **values):
+        from pydantic import ValidationError
+        try:
+            Texts(**values)
+        except ValidationError as exc:
+            return cli_params.error_messages(Texts, exc), str(exc)
+        return None
+
+    def test_control_characters_are_refused(self):
+        for values in ({"name": "a\x00b"}, {"name": "a\x1bb"},
+                       {"many": ["ok", "a\x7fb"]}, {"word": "pa\x00ss"}):
+            with self.subTest(values=values):
+                messages, text = self.problems(**values)
+                self.assertIn("has a control character", messages[0])
+                self.assertTrue(messages[0].startswith("--"), messages)
+        # The value is not in the messages
+        messages, _ = self.problems(name="secret\x1bvalue")
+        self.assertNotIn("secret", " ".join(messages))
+
+    def test_tabs_and_line_breaks_are_allowed(self):
+        self.assertIsNone(self.problems(name="a\nb\tc\r\n",
+                                        many=["a\tb"]))
+
+    def test_a_single_line_option_refuses_line_breaks(self):
+        for value in ("a\nb", "a\rb"):
+            with self.subTest(value=value):
+                messages, _ = self.problems(one=value)
+                self.assertIn("--one", messages[0])
+                self.assertIn("line break", messages[0])
+        self.assertIsNone(self.problems(one="a\tb"))
+        spec, = [s for s in cli_params.options(Texts) if s.name == "one"]
+        self.assertTrue(spec.single_line)
+
+
 class TestOptions(unittest.TestCase):
 
     def test_specs(self):

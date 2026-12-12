@@ -264,6 +264,13 @@ command (`Command.secret_params`).
 * `target=True` for the option that names the targets of the command,
 such as `appliances` in `ApplianceParams`. A command that accepts
 targets must have one, and a command without targets must not.
+* `single_line=True` for an option that goes into a command line or a
+field of one line of a protocol (a domain, a user name typed at a CLI):
+a value with a line break is refused. Every text option (and every item
+of a list of text) already refuses NUL and the other control characters
+except tab, line feed and carriage return; line breaks stay allowed by
+default, for options that carry scripts, XML or certificates. The error
+names the option, never the value.
 * `widget` tells the web form how to ask for the value; see the
 widgets in `mast/cli/widgets.py` (core's) and `plugins/mast-datapower/mast_datapower/plugin_utils/params.py`
 (DataPower's), for example `UPLOAD` for a

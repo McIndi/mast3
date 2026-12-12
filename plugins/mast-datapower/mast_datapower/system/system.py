@@ -412,7 +412,7 @@ The Test button of the target bar of the web UI runs this."""
 class FlushAAACache(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain where the specified AAAPolicy resides")
+        help="The domain where the specified AAAPolicy resides", single_line=True)
     aaa_policy: str = Option(
         "", short="A",
         help="The AAAPolicy whose cache you would like to flush")
@@ -446,7 +446,7 @@ def flush_dns_cache(params: ApplianceParams):
 class XMLManagerParams(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain where xml_manager resides")
+        help="The domain where xml_manager resides", single_line=True)
     xml_manager: str = Option(
         "", short="x",
         help="The XMLManager whose cache you would like to flush")
@@ -484,7 +484,7 @@ def flush_nd_cache(params: ApplianceParams):
 class FlushNSSCache(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain where zos_nss_client resides")
+        help="The domain where zos_nss_client resides", single_line=True)
     zos_nss_client: str = Option(
         "", short="z",
         help="The ZOSNSSClient whose cache you would like to flush")
@@ -520,7 +520,7 @@ for the specified appliances."""
 class FlushRBMCache(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain whose RBM cache you would like to flush")
+        help="The domain whose RBM cache you would like to flush", single_line=True)
 
 
 @cli.command('flush-rbm-cache', effect="change", group='caches')
@@ -563,7 +563,7 @@ class SaveConfig(ApplianceParams):
         default_factory=lambda: ["default"], short="D",
         widget=configured("Domain"),
         help="The domains to save (default: default). `all-domains` "
-             "stands for every domain of the appliance.")
+             "stands for every domain of the appliance.", single_line=True)
 
 
 @cli.command('save', effect="change", group='configuration')
@@ -587,10 +587,10 @@ def save_config(params: SaveConfig):
 
 class QuiesceService(ApplianceParams):
     type: str = Option("", short="T", help="The type of service to quiesce")
-    name: str = Option("", short="N", help="The name of the service to quiesce")
+    name: str = Option("", short="N", help="The name of the service to quiesce", single_line=True)
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain in which the service resides")
+        help="The domain in which the service resides", single_line=True)
     quiesce_timeout: int = Option(
         60, short="q",
         help="This is the amount of time (in seconds) the appliance "
@@ -614,11 +614,11 @@ appliances."""
 class UnquiesceService(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain in which the service resides")
+        help="The domain in which the service resides", single_line=True)
     type: str = Option(
         "", short="T", help="The type of the service to unquiesce")
     name: str = Option(
-        "", short="N", help="The name of the service to unquiesce")
+        "", short="N", help="The name of the service to unquiesce", single_line=True)
     quiesce_timeout: int = Option(
         120, short="q",
         help="Not used. It is accepted so that existing scripts "
@@ -708,7 +708,7 @@ def add_domain(params: AddDomain):
 class DelDomain(SaveConfigParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The name of the domain to remove")
+        help="The name of the domain to remove", single_line=True)
 
 
 @cli.command('del-domain', effect="change", group='domains')
@@ -775,7 +775,7 @@ class AdminStateParams(SaveConfigParams):
     Domain: list[str] = Option(complete="datapower.domain",
         default_factory=list, short="D", widget=configured("Domain"),
         help="The domains to affect. `all-domains` stands for every "
-             "domain of the appliance except the default domain.")
+             "domain of the appliance except the default domain.", single_line=True)
 
 
 def _admin_state(params, method, verb):
@@ -1268,7 +1268,7 @@ into `-o, --out-dir`."""
 class GetFilestore(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain from which to get the filestore")
+        help="The domain from which to get the filestore", single_line=True)
     location: str = Option(
         "local:", short="l",
         help="The location within the DataPower filesystem (`cert:`, "
@@ -1298,7 +1298,7 @@ def _succeeded(responses, env, suffix=None, good="Success", bad="Failed"):
 class CopyFile(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain for both src and dst")
+        help="The domain for both src and dst", single_line=True)
     src: str = Option(
         "", short="s",
         help="The path to the source file (on the appliance(s))")
@@ -1341,7 +1341,7 @@ class SetFile(ApplianceParams):
              "filename is provided filename will be as provided")
     Domain: str = Option(
         'default', complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain to which to upload the file")
+        help="The domain to which to upload the file", single_line=True)
     overwrite: bool = Option(
         True,
         help="Give `--no-overwrite` to fail rather than overwrite the "
@@ -1368,7 +1368,7 @@ class GetFile(ApplianceParams):
              "to get")
     Domain: str = Option(
         'default', complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain from which to get the file")
+        help="The domain from which to get the file", single_line=True)
     out_dir: str = Option(
         'tmp', short="o", widget=OUT_DIR,
         help="The directory you would like to save the file to")
@@ -1399,7 +1399,7 @@ def get_file(params: GetFile):
 class DeleteFile(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain from which to delete the file")
+        help="The domain from which to delete the file", single_line=True)
     filename: str = Option(
         "", short="f",
         help="The filename of the file to delete **Must include the "
@@ -1512,7 +1512,7 @@ class CopyDirectory(ApplianceParams):
              "the appliance(s)")
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain from which to copy the files")
+        help="The domain from which to copy the files", single_line=True)
     recursive: bool = Option(
         False, short="r",
         help="If specified, files will be copied recursively from the "
@@ -1543,7 +1543,7 @@ in the specified domain."""
 class CreateDir(ApplianceParams):
     Domain: str = Option(
         "default", complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain in which to create the directory")
+        help="The domain in which to create the directory", single_line=True)
     directory: str = Option(
         "", short="d",
         help="The directory to create. While the location needs to "
@@ -1744,7 +1744,7 @@ class GetStatus(ApplianceParams):
         help="Status providers to query.")
     Domain: str = Option(
         'default', complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain from which to query the status providers")
+        help="The domain from which to query the status providers", single_line=True)
     out_file: str | None = Option(
         None, short="o", widget=OUT_FILE,
         help="The file to write the results to. Without it the "
@@ -1790,7 +1790,7 @@ class GetConfig(ApplianceParams):
              "retrieved as opposed to the running configuration")
     Domain: str = Option(
         'default', complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain from which to get the configuration")
+        help="The domain from which to get the configuration", single_line=True)
     out_file: str | None = Option(
         None, widget=OUT_FILE,
         help="The file to write the results to. Without it the "
@@ -1828,7 +1828,7 @@ class ListObjects(ApplianceParams):
              "XMLFirewallService")
     Domain: str = Option(
         'default', complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain whose objects to list")
+        help="The domain whose objects to list", single_line=True)
 
 
 # The columns of the result of list-objects. The web UI reads the first
@@ -1875,7 +1875,7 @@ objects (the domains, for example) with this command."""
 class CleanUp(ApplianceParams):
     Domain: str = Option(
         'default', complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain whose filesystem you would like to clean up")
+        help="The domain whose filesystem you would like to clean up", single_line=True)
     checkpoints: bool = Option(
         False, short="C",
         help="If specified, all checkpoints will be removed from the "

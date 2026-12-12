@@ -31,11 +31,13 @@ The supported types are `str`, `int`, `float`, `bool`, `pathlib.Path`,
 """
 import enum
 import pathlib
+import re
 import types
 import typing
 from textwrap import dedent
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (BaseModel, ConfigDict, Field, field_validator,
+                      model_validator)
 from pydantic_core import PydanticUndefined
 
 from mast._options import OptionSpec, add_options
@@ -55,8 +57,33 @@ class Params(BaseModel):
     One string is accepted where a list is expected, and becomes a list
     of that one string. Python code that calls a command often has only
     one value (`appliances=appliance.hostname`).
+
+    A text value (or an item of a list) may not have a control
+    character other than a tab or a line break: a NUL or an escape is no
+    part of a value, and can change what a terminal or a protocol does
+    with the rest. An option with `single_line=True` may not have a line
+    break either.
     """
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator("*", mode="after")
+    @classmethod
+    def _no_control_characters(cls, value, info):
+        items = value if isinstance(value, list) else [value]
+        field = cls.model_fields.get(info.field_name)
+        extra = field.json_schema_extra if field is not None else None
+        meta = extra.get(_META, {}) if isinstance(extra, dict) else {}
+        for item in items:
+            if not isinstance(item, str):
+                continue
+            # The value is not in the message: it may be a secret
+            if _CONTROL.search(item):
+                raise ValueError("it has a control character, which it may "
+                                 "not have")
+            if meta.get("single_line") and _LINE_BREAK.search(item):
+                raise ValueError("it has a line break, which it may not "
+                                 "have")
+        return value
 
     @model_validator(mode="before")
     @classmethod
@@ -71,12 +98,19 @@ class Params(BaseModel):
         return values
 
 
+# The control characters that no text option may have: all but tab, line
+# feed and carriage return (Params)
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_LINE_BREAK = re.compile(r"[\r\n]")
+
+
 def Option(default=PydanticUndefined, *, help="", short=None, widget=None,
-           secret=False, target=False, default_factory=None, complete=None):
+           secret=False, target=False, default_factory=None, complete=None,
+           single_line=False):
     """
     _function_: `mast.cli.params.Option(default, help="", short=None,
     widget=None, secret=False, target=False, default_factory=None,
-    complete=None)`
+    complete=None, single_line=False)`
 
     Declare one parameter of a command.
 
@@ -100,6 +134,10 @@ def Option(default=PydanticUndefined, *, help="", short=None, widget=None,
     * `complete`: The source of the names that the web UI offers as
     one types (`mast.web.complete`): `"target"`, `"linux.user"`. The
     command line does not use it.
+    * `single_line`: If True, the value may not have a line break (`\r`
+    or `\n`). Give it to an option that goes into a command line or a
+    field of one line of a protocol (a domain, a user name). Every text
+    option refuses the other control characters.
     """
     if short is not None and (len(short) != 1 or not short.isalpha()):
         raise ValueError(
@@ -109,7 +147,8 @@ def Option(default=PydanticUndefined, *, help="", short=None, widget=None,
         "json_schema_extra": {_META: {"short": short, "widget": widget,
                                       "secret": secret,
                                       "target": target,
-                                      "complete": complete}},
+                                      "complete": complete,
+                                      "single_line": single_line}},
     }
     if secret:
         kwargs["repr"] = False
@@ -185,6 +224,7 @@ def options(model):
             secret=bool(meta.get("secret")),
             target=bool(meta.get("target")),
             complete=meta.get("complete"),
+            single_line=bool(meta.get("single_line")),
         ))
     return specs
 

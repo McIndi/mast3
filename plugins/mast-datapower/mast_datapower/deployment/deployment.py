@@ -110,7 +110,7 @@ class Predeploy(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
         help="This is the app domain to backup and the app domain in "
-             "which to set a checkpoint")
+             "which to set a checkpoint", single_line=True)
     comment: str = Option(
         "", short="C",
         help="This is shared among other actions. The comment is used "
@@ -292,7 +292,7 @@ class Deploy(ApplianceParams):
         default_factory=list, short="D", widget=configured("Domain"),
         help="The domain to import the configuration into, also the "
              "domain to quiesce if `--no-quiesce-domain` is not "
-             "specified.")
+             "specified.", single_line=True)
     file_in: str = Option(
         short="f", widget=UPLOAD,
         help="This is the configuration file that you are importing. "
@@ -457,7 +457,7 @@ an object audit."""
 class Postdeploy(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain which will be unquiesced and persisted.")
+        help="The domain which will be unquiesced and persisted.", single_line=True)
     unquiesce_domain: bool = Option(
         True,
         help="If specified, this script will not attempt to unquiesce "
@@ -562,7 +562,7 @@ def _password_map_alias(params, method, action, message, **kwargs):
 class DelPasswordMapAlias(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain of the password map alias")
+        help="The domain of the password map alias", single_line=True)
     alias_name: str = Option(
         "", short="A", help="The name of the password map alias")
     save_config: bool = Option(
