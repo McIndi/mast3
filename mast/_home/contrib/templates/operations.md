@@ -1535,12 +1535,51 @@ uid 0 or the user of MAST is always refused, so that MAST does not lose
 the host, with one exception: a key can come off root
 (`keys-del root ...`), because an admin who leaves often has a key there
 and MAST does not log in as root. The keys of the user of MAST are on
-the deny list, so MAST never removes the key that it logs in with.
+the deny list, so the key commands never touch them: only
+`rotate-login-key` (below) changes them.
 `del-authorized-key` does not use the `file_deny` of the target, whose
 default list has `/root`: that list is for the file commands. The
 helper's own list and the `deny` lines of `/etc/mast-helper.conf` still
 apply. A user with uid 0, a user in a group with gid 0, and a home on the deny
 list are always refused too.
+
+#### The login key of MAST
+
+`rotate-login-key` gives a stored SSH key credential a new key on every
+host that it is bound to, so nobody needs to change the key of the user
+of MAST by hand on each host:
+
+    :::bash
+    ./mast linux rotate-login-key -a web --credential web-key
+
+* MAST makes the new key (Ed25519). The command takes no key from a
+person, so nobody can add a key of their own to the user of MAST and
+then run the root helper without MAST.
+* Give every host that the credential is bound to (`mast credentials
+show`). Else the command stops before it changes anything: the hosts
+that you left out would lose the credential.
+* On each host, the helper adds the new key to the user of MAST, and
+MAST logs in with it. If a host fails, the new key comes off the hosts
+that got it, the credential does not change, and the job fails. If the
+job is cancelled in this step, the new key comes off first, then the job
+stops.
+* Then the credential gets the new key (`credential.replace` in the
+audit trail), and the old key comes off each host. A cancel does not
+stop this step. A host where the old key could not come off keeps it,
+and its row says so. The next run removes it there, and also any key
+of an earlier run that is still there (its comment is
+`mast-login-key:NAME`).
+* If another stored credential has the same key, give
+`--keep-old-key`, then rotate the other credential: its run removes
+the old key.
+* The helper never removes the key that MAST logs in with (it refuses
+`self-keys-del` unless that key stays), and acts only on the user that
+runs sudo. A `deny` line in `/etc/mast-helper.conf` for the
+`authorized_keys` of the user of MAST stops the rotation on that host.
+* It needs the command (group `linux-accounts`) and the right to
+replace the credential (`core.replace-credential`, `w` on
+`mast/credentials/NAME`). A credential for collecting can rotate
+its own key too: this command changes nothing else on the hosts.
 
 ### Changing a Linux host
 

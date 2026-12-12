@@ -454,7 +454,10 @@ says what it does:
   even for a moment, changes. A user needs `x` on the path of a command
   (`mast/acme/list-ports`) for each target, and also `w` if it changes.
   Choose `read` only when it is true: permission sets and their
-  wildcards rely on it.
+  wildcards rely on it. A stored credential for collecting runs only
+  commands that read, and also commands with `own_login=True`: they
+  change nothing but the login of that credential on its targets
+  (`mast linux rotate-login-key`).
 * `targets` names the kinds that a command accepts (a kind of another
   plugin too), or `needs` the capabilities of the targets. A parameter
   with `target=True` holds targets and fleets; core resolves fleets and
