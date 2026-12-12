@@ -525,8 +525,8 @@ class TestAccount(SsoCase):
             job, reason = schedules._fire(info)
         self.assertIsNone(job)
         self.assertIn("Skipped", reason)
-        # Not paused
-        record.assert_called_once_with(1, reason=reason)
+        # Not paused (and the skip goes in the audit trail)
+        record.assert_called_once_with(1, reason=reason, audit=True)
         self.sso_login()
         with mock.patch.object(schedules, "_record"), mock.patch.object(
                 schedules.queue, "submit", return_value="j1"):
