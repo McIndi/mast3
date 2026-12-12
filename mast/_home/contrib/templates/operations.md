@@ -2264,18 +2264,24 @@ two minutes. It never sends a job twice. If the answer to that one
 request is lost, it exits with 1 and says that the job may be queued.
 
 A workflow of GitHub Actions, with the image of MAST. The runner must
-reach the server:
+reach the server. Pin each action by its commit, not by a tag that can
+move, and give the job only the permissions that it needs: the job has
+the token of MAST.
 
     :::yaml
     on:
       push:
         tags: ["v*"]
+    permissions:
+      contents: read
     jobs:
       deploy:
         runs-on: self-hosted
         environment: production
         steps:
-          - uses: actions/checkout@v4
+          - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+            with:
+              persist-credentials: false
           - run: cd deploy && tar czf ../bundle.tgz *
           - name: Deploy with MAST
             env:
