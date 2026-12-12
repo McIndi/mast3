@@ -178,15 +178,25 @@ def check_credentials(params: LinuxParams):
 
 
 def _helper_cell(found, username):
-    """What check-credentials says of the root helper of a host."""
-    if found["version"] is None:
+    """What check-credentials says of the root helper of a host:
+    "installed (N)", "update available (N < VERSION)", "outdated (N,
+    needs MIN_VERSION)" (refused until install-helper updates it), "newer
+    (N > VERSION)", "not installed" or "not for USER"."""
+    version = found["version"]
+    if version is None and not found.get("raw"):
         return "not installed"
     if username not in found["users"]:
         return "not for {}".format(username)
-    if privileged.VERSION and found["version"] < privileged.VERSION:
-        return "version {}: install-helper updates it".format(
-            found["version"])
-    return "version {}".format(found["version"])
+    status = privileged.helper_status(version)
+    if status == "outdated":
+        return "outdated ({}, needs {})".format(
+            found.get("raw") or version, privileged.MIN_VERSION)
+    if status == "update available":
+        return "update available ({} < {})".format(version,
+                                                   privileged.VERSION)
+    if status == "newer":
+        return "newer ({} > {})".format(version, privileged.VERSION)
+    return "installed ({})".format(version)
 
 
 @cli.command("collect-crypto", effect="read", group="inventory",

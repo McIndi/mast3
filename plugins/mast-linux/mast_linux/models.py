@@ -54,6 +54,10 @@ class IndexSnapshot(Base):
     # The ports where it listens (mast_linux.network), read with the
     # firewall: protocol, address and port of each
     listening: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # The version of the root helper on the host (None: not installed,
+    # or not a number), read with no sudo
+    helper_version: Mapped[int | None] = mapped_column(Integer,
+                                                       nullable=True)
 
     users = relationship("IndexUser", cascade="all, delete-orphan",
                          passive_deletes=True)
