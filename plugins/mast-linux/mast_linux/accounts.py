@@ -249,10 +249,14 @@ class DelKey(User):
 
 @accounts.command("del-authorized-key", effect="change", group="users")
 def del_authorized_key(params: DelKey):
-    """Remove an SSH key of a user, on each host. Root (uid 0) and the
-user of MAST are refused."""
+    """Remove an SSH key of a user, on each host, root too. The keys of
+the user of MAST are refused."""
     def remove(host, target, login):
-        privileged.call(host, target, "keys-del", params.user, params.key)
+        # Removing a key is offboarding: the file_deny of the target (by
+        # default /root) is for the file operations. The helper's own
+        # list and the deny lines of /etc/mast-helper.conf still apply
+        privileged.call(host, target, "keys-del", params.user, params.key,
+                        deny=False)
         return [params.user, params.key]
     return for_each_host(params, "Removing a key of {} on".format(
         params.user), remove, ("user", "key"), change=True, refresh=USERS)

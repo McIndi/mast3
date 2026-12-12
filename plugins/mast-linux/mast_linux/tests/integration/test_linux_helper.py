@@ -586,7 +586,11 @@ class TestHelperAgainstALocalUser(HelperCase):
                         "if [ -f /root/keys.saved ]; then mv /root/keys.saved "
                         "/root/.ssh/authorized_keys; else rm -f "
                         "/root/.ssh/authorized_keys; fi")
-        self.done("keys-del", "root", "2")
+        # Through the command of MAST, whose default file_deny has /root:
+        # that list is for the file operations
+        from mast_linux import accounts
+        self.rows(accounts.del_authorized_key(
+            targets=["web1"], credentials=LOGIN, user="root", key="2"))
         self.assertNotIn("left", self.host.root(
             "cat /root/.ssh/authorized_keys"))
         # root may lose its last key: MAST does not log in as root

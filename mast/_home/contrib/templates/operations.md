@@ -1507,7 +1507,10 @@ the host, with one exception: a key can come off root
 (`keys-del root ...`), because an admin who leaves often has a key there
 and MAST does not log in as root. The keys of the user of MAST are on
 the deny list, so MAST never removes the key that it logs in with.
-A user with uid 0, a user in a group with gid 0, and a home on the deny
+`del-authorized-key` does not use the `file_deny` of the target, whose
+default list has `/root`: that list is for the file commands. The
+helper's own list and the `deny` lines of `/etc/mast-helper.conf` still
+apply. A user with uid 0, a user in a group with gid 0, and a home on the deny
 list are always refused too.
 
 ### Changing a Linux host
