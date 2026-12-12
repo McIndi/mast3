@@ -317,6 +317,8 @@ manifest = Manifest(
     api=1,
     core=CORE,
     commands="mast_linux.commands:cli",
+    # Its configuration: linux.conf
+    home="mast_linux",
     kinds=(LINUX,),
     groups=GROUPS,
     # The host index (mast_linux.index, mast_linux.models.TABLES). It
