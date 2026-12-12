@@ -120,10 +120,26 @@ see the documentation in logging.conf on what the various options mean.
 NOTE: We will be using the appliances and fleets we defined above
 in order to make the examples more concise.
 
-NOTE: Although we will not include it in the commands, if you have not
-replaced the key pair for the xml management interface, or the key-pair
-is not in your system's trust-store, you will need to add a "-n" to each
-of these commands to disable hostname verification.
+NOTE: The commands use a stored credential, `dev-admin`, for a user
+of the dev appliances that may make changes. Store it once; MAST asks
+for the password, so it is not in the history of your shell or in the
+list of processes, as it would be with `-c username:password`:
+
+    :::bash
+    $ ./mast credentials add -n dev-admin -u USER -p change -b dev
+
+NOTE: If the XML management interface of an appliance has a
+self-signed certificate, or one that is not in the trust store of your
+system, pin it once before you run these commands. `targets pin` shows
+the certificate and asks you to confirm it:
+
+    :::bash
+    $ ./mast targets pin -n dev_dp_1
+    $ ./mast targets pin -n dev_dp_2
+
+A stored credential is sent only to an appliance whose certificate is
+trusted or pinned. `-n` (no check of the host name) does not work with
+`--credential`.
 
 This documentation is also in the web UI: **Docs**, in the top bar.
 
@@ -147,7 +163,7 @@ In order to list the users we currently have on the appliances, we can
 issue the following command:
 
     :::bash
-    $ ./mast datapower list-users -a dev -c username:password
+    $ ./mast datapower list-users -a dev --credential dev-admin
     dev_dp_1
     ========
         user_1
@@ -174,14 +190,14 @@ this is irrelevant. We need to add the new user to the dev appliances. We can
 do that with the following command:
 
     :::bash
-    $ ./mast datapower add-user -a dev -c username:password -u new_user -p pa55word -g developer -s
+    $ ./mast datapower add-user -a dev --credential dev-admin -u new_user -p pa55word -g developer -s
 
 This will add a user to both dev appliances and associate them with the
 developer group. We can then verify that it was added by listing the users
 just as we did above:
 
     :::bash
-    $ ./mast datapower list-users -a dev -c username:password
+    $ ./mast datapower list-users -a dev --credential dev-admin
     dev_dp_1
     ========
         user_1
@@ -210,7 +226,7 @@ ensure that our new user needs to change their password on the next login. We
 can do that with the following command:
 
     :::bash
-    $ ./mast datapower force-change-password -a dev -c username:password -U new_user
+    $ ./mast datapower force-change-password -a dev --credential dev-admin -U new_user
 
 Now when the new user goes to log onto the appliance, they will be forced to
 change their password. That concludes our first use case, now we will look at
@@ -228,7 +244,7 @@ So probably the first thing we should do is look at which domains exist on
 our development appliances. We can do that with the following command:
 
     :::bash
-    $ ./mast datapower list-domains -a dev -c username:password
+    $ ./mast datapower list-domains -a dev --credential dev-admin
     dev_dp_1
     ========
         default
@@ -253,14 +269,14 @@ but that's not our concern right now. We need to add a domain named new_domain
 to both boxes. We can do that with the following command:
 
     :::bash
-    $ ./mast datapower add-domain -a dev -c username:password -d new_domain -s
+    $ ./mast datapower add-domain -a dev --credential dev-admin -d new_domain -s
 
 This will add our domain and the "-s" flag will cause MAST to save the
 configuration. Now all that is left to do is to list all the domains again,
 just to be sure that it was added.
 
     :::bash
-    $ ./mast datapower list-domains -a dev -c username:password
+    $ ./mast datapower list-domains -a dev --credential dev-admin
     dev_dp_1
     ========
         default
@@ -295,14 +311,14 @@ task to import the configuration into our dev environment. We can do that with
 this command:
 
     :::bash
-    $ ./mast datapower import -a dev -c username:password -D new_domain -f ~/Downloads/export.zip
+    $ ./mast datapower import -a dev --credential dev-admin -D new_domain -f ~/Downloads/export.zip
 
 Now, there is a reason that this command does not persist the changes and that
 is to give the interested parties a chance to "check-out" the results. Once
 that's done, you can save the configuration with the following command:
 
     :::bash
-    $ ./mast datapower save -a dev -c username:password -D new_domain
+    $ ./mast datapower save -a dev --credential dev-admin -D new_domain
 
 That's it, simple really, but this is all in dev. There are a lot more
 restrictions about making changes in our qa and prod environments.
@@ -316,7 +332,8 @@ pin its SSH host key, and give yourself the commands that only read:
     $ ./mast targets add -n web1 -k linux -A web1.example.com
     $ ./mast targets pin -n web1 -e ssh
     $ ./mast groups add-member -n linux-reader -u NAME
-    $ ./mast linux get-status -a web1 -c username:password
+    $ ./mast credentials add -n web-reader -u USER -p collect -b web1
+    $ ./mast linux get-status -a web1 --credential web-reader
 
 "Linux hosts" in the [Operator's Guide](./operations.html#linux-hosts)
 explains SSH keys, and the root helper that the commands that change a
@@ -341,7 +358,7 @@ long command can be left to the worker. `--detach` prints the id of the
 job and returns at once:
 
     :::bash
-    $ ./mast datapower normal-backup -a dev -c username:password -D all-domains --detach
+    $ ./mast datapower normal-backup -a dev --credential dev-admin -D all-domains --detach
     $ ./mast jobs follow -j 3f2a
 
 To run commands from a pipeline or from another host, see [Pipelines and

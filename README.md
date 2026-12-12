@@ -26,7 +26,9 @@ MAST has run in large financial services and healthcare DataPower estates for ov
    ./mast groups add-member -n datapower-operator -u NAME
    ```
 
-3. Add your appliances, and run a command on all of them:
+3. Add your appliances and a stored credential for them, and run a
+   command on all of them. `credentials add` asks for the password, so
+   it is not in the history of the shell or in the list of processes:
 
    ```shell
    ./mast targets add -n dp1 -k datapower -A 192.168.0.10
@@ -34,7 +36,8 @@ MAST has run in large financial services and healthcare DataPower estates for ov
    ./mast fleets add -n lab -k datapower -m dp1 -m dp2
    ./mast targets pin -n dp1    # for a self-signed certificate: shows it and asks
    ./mast targets pin -n dp2
-   ./mast datapower list-domains -a lab -c username:password
+   ./mast credentials add -n lab-admin -u USER -p change -b lab
+   ./mast datapower list-domains -a lab --credential lab-admin
    ```
 
 4. Start the web UI with `./mast web`, and open `https://127.0.0.1:5000/`.
