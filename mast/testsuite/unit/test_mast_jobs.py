@@ -20,6 +20,7 @@ import multiprocessing
 import os
 import shutil
 import base64
+import json
 import html
 import re
 import signal
@@ -1253,6 +1254,36 @@ class TestRunner(JobsCase):
         found = secrets.redactor(Work, {"credentials": ["user:passw"]})
         self.assertEqual(found("Basic {}\n".format(padded)),
                          "Basic ********\n")
+
+    def test_the_password_of_credentials_is_redacted_alone(self):
+        found = secrets.redactor(Work, {"credentials": ["admin:S3cretPass!"]})
+        for text in ("login admin:S3cretPass! failed",
+                     "password was S3cretPass! here",
+                     "<dp:password>S3cretPass!</dp:password>",
+                     '{"pw": "S3cretPass!"}',
+                     "url user=admin&pw=S3cretPass%21"):
+            with self.subTest(text=text):
+                self.assertNotIn("S3cretPass", found(text))
+        # The user name is not a secret
+        self.assertEqual(found("user admin"), "user admin")
+        # In JSON, a password with " or \ is escaped
+        found = secrets.redactor(Work, {"credentials": ['u:pa"ss\\word']})
+        text = json.dumps({"out": 'it was pa"ss\\word'})
+        self.assertEqual(found(text), json.dumps({"out": "it was ********"}))
+        # A password shorter than MIN_ALONE is found only with its user
+        found = secrets.redactor(Work, {"credentials": ["admin:abc"]})
+        self.assertEqual(found("abc and admin:abc"), "abc and ********")
+        # A password that is part of a word is not found there
+        found = secrets.redactor(Work, {"credentials": ["u:admin"]})
+        self.assertEqual(found("administrators admin"),
+                         "administrators ********")
+
+    def test_the_password_of_xor_encoded_credentials_is_redacted(self):
+        from mast.xor import xorencode
+        found = secrets.redactor(Work, {"credentials": [
+            xorencode("user:s3cret")]})
+        self.assertEqual(found("the password s3cret"),
+                         "the password ********")
 
     def test_xor_encoded_credentials_are_decoded(self):
         from mast.xor import xorencode
