@@ -268,13 +268,20 @@ class TestBackupsCommands(PluginCase):
                 (action, kwargs), = result.env.actions[-1:]
                 self.assertEqual(["default", "app", "lab"], kwargs["domain"])
                 self.assertIn("default, app, lab", messages[0])
+                self.assertIn("default domain too", messages[1])
         # Named domains and all-domains: each domain once
         path = self.backup_of("default", "app")
-        result, _ = self.call(
+        result, messages = self.call(
             backups.restore_normal_backup, file_in=path,
             Domain=["app", "all-domains"], out_dir=self.out_dir)
         self.assertEqual(["app", "default"],
                          result.env.actions[-1][1]["domain"])
+        # Without default, nothing more is said
+        path = self.backup_of("app")
+        result, messages = self.call(
+            backups.restore_normal_backup, file_in=path,
+            Domain=["all-domains"], out_dir=self.out_dir)
+        self.assertFalse(any("default domain" in m for m in messages))
 
     def test_restores_in_the_same_second_keep_their_results(self):
         path = self.backup_of("default", "app")
