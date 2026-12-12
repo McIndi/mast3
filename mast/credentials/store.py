@@ -405,6 +405,37 @@ def _set_bindings(session, record, bindings):
     return _bindings(session, record)
 
 
+def _may_change(principal, name, bound=()):
+    """Raise `Forbidden` unless `principal` has w on the credential `name`
+    (mast/credentials/NAME), and on each target or fleet of `bound` that
+    it is newly bound to: else a user could bind a shared credential to
+    targets that they do not control (`mast.registry.auth`)."""
+    from mast import registry
+    from mast.registry import auth
+    if isinstance(bound, str):
+        bound = [bound]
+    names = [n.strip() for n in bound or () if (n or "").strip()]
+    fleets = [n for n in names if registry.fleet_by_name(n) is not None]
+    try:
+        auth.authorize_resources(
+            principal, credentials=[name], fleets=fleets,
+            targets=[n for n in names if n not in fleets])
+    except auth.Unseen:
+        raise InvalidValue(
+            "{!r} is not a registered target or fleet. A credential can "
+            "be bound only to those (see mast targets).".format(
+                next(n for n in names if n not in fleets
+                     and _hidden(principal, n)))) from None
+
+
+def _hidden(principal, name):
+    from mast import permissions, registry
+    visible = permissions.visible_target_ids(principal)
+    record = registry.by_name(name)
+    return record is not None and visible is not None and \
+        record.id not in visible
+
+
 def _binding_names(found):
     return ["{}:{}".format(binding.kind, binding.name) for binding in found]
 
@@ -433,6 +464,7 @@ def create(name, username, password=None, purpose=COLLECT, bindings=(),
     * `description`: A note for the admins.
     """
     authorize(principal, "core.add-credential")
+    _may_change(principal, name, bindings)
     _check_name(name)
     _check_username(username)
     secret = _secret(type, password, private_key, passphrase)
@@ -471,6 +503,7 @@ def replace_secret(name, password=None, principal=SYSTEM, username=None,
     is given. The result of the last test is cleared.
     """
     authorize(principal, "core.replace-credential")
+    _may_change(principal, name)
     if username is not None:
         _check_username(username)
     fernet = _fernet()
@@ -501,6 +534,7 @@ def update(name, principal=SYSTEM, description=None, purpose=None):
     Change the description or the purpose of a credential.
     """
     authorize(principal, "core.update-credential")
+    _may_change(principal, name)
     if purpose is not None:
         _check_purpose(purpose)
     with db.session() as session:
@@ -527,6 +561,13 @@ def rebind(name, bindings, principal=SYSTEM):
     environments) in place of what it was bound to.
     """
     authorize(principal, "core.rebind-credential")
+    with db.session(write=False) as session:
+        current = {b.name for b in _bindings(session, _record(session, name))}
+    if isinstance(bindings, str):
+        bindings = [bindings]
+    # Removing a binding needs w on the credential only
+    _may_change(principal, name, [b for b in bindings or ()
+                                  if (b or "").strip() not in current])
     with db.session() as session:
         record = _record(session, name)
         before = _binding_names(_bindings(session, record))
@@ -547,6 +588,7 @@ def delete_credential(name, principal=SYSTEM):
     job that names it fails when it starts.
     """
     authorize(principal, "core.delete-credential")
+    _may_change(principal, name)
     with db.session() as session:
         record = _record(session, name)
         session.execute(delete(CredentialUse).where(

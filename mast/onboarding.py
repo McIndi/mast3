@@ -788,8 +788,19 @@ def add_endpoints(name, ports, principal):
     that is there already is left as it is.
     """
     from mast import registry
-    jobs_auth.authorize(principal, "core.add-target")
+    from mast.registry import auth as registry_auth
     target = registry.get(name)
+    titles = []
+    for port in ports:
+        try:
+            titles.append("{}-tls-{}".format(target.name, int(port)))
+        except (TypeError, ValueError):
+            pass
+    # w on each endpoint target that it adds (mast.registry.auth)
+    registry_auth.authorize_change(principal, "core.add-target",
+                                   new_targets=[
+                                       t for t in titles
+                                       if registry.by_name(t) is None])
     made = []
     for port in ports:
         try:

@@ -24,9 +24,11 @@ whether they may.
 | Change how it is polled (a fleet) | `mast/core/manage-monitoring` | `w` |
 | Each command that takes its kind | `mast/PROVIDER/COMMAND` | `x`, and `w` if it changes |
 | Each stored credential bound to it | `mast/credentials/NAME` | `x` |
+| Change it (with the commands of core) | `mast/targets/NAME` (`mast/fleets/NAME`) | `w` |
 
 The scope of each rule is the target (`{"targets": [NAME]}`) or the fleet
-(`{"fleets": [NAME]}`). An admin widens a segment to `*` to cover more:
+(`{"fleets": [NAME]}`); a rule on the path of the target or the fleet
+itself needs none (`mast.registry.auth`). An admin widens a segment to `*` to cover more:
 `mast/linux/*` for every command of Linux.
 
 `mast targets permissions`, `mast fleets permissions`, `GET
@@ -125,8 +127,16 @@ def _group_rules():
 
 
 def _allowed(user, capabilities, path, where, rules, label):
+    resource = permissions.resource_of(path)
+    kind = None
+    if resource is not None and resource[0] in ("targets", "fleets"):
+        # As mast.registry.auth decides: a fleet by its id
+        kind = resource[0]
+        if kind == "fleets" and where is not None:
+            where = where[1][0] if where[1] else None
     decisions = [permissions.decide_at(user, capability, path, where, rules,
-                                       label) for capability in capabilities]
+                                       label, resource=kind)
+                 for capability in capabilities]
     return all(d.allowed for d in decisions), decisions
 
 
@@ -204,6 +214,16 @@ def _needs(scope, commands, credentials, fleet=False):
     return found
 
 
+def _change(noun, name):
+    """Changing the target or the fleet itself: w on its path, with the
+    command of core (mast.registry.auth)."""
+    path = (permissions.FLEET_PATH if noun == "fleet" else
+            permissions.TARGET_PATH).format(name)
+    return Need("Change the {} (and the {})".format(
+        noun, "targets in it" if noun == "fleet" else "fleets it is in"),
+        "core", path, ("w",), None)
+
+
 def _decide(needs, where, label, user=None, groups=None):
     groups = _group_rules() if groups is None else groups
     rules = permissions.rules_of(user) if user is not None else None
@@ -246,7 +266,8 @@ def for_target(name, user=None):
     commands = _commands(lambda c: registry.accepts(target, c.targets,
                                                     c.needs))
     credentials = [c.name for c in store.list_credentials([target.name])]
-    needs = _needs(scope, commands, credentials)
+    needs = _needs(scope, commands, credentials) + [
+        _change("target", target.name)]
     return _decide(needs, _where(target), target.name, user)
 
 
@@ -269,7 +290,8 @@ def for_fleet(name, user=None):
         lambda c: fleet.kind in commands_registry.accepted_kinds(c))
     credentials = [c.name for c in store.list_credentials([fleet.name])] \
         if fleet.members else []
-    needs = _needs(scope, commands, credentials, True)
+    needs = _needs(scope, commands, credentials, True) + [
+        _change("fleet", fleet.name)]
     # As mast.status.monitoring decides for a fleet: no target id, the
     # fleet's id
     return _decide(needs, (None, [fleet.id]), fleet.name, user)

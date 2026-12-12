@@ -465,11 +465,18 @@ class TestEnforcement(IdentityCase):
         status, _, err = self.mast("users", "delete", "-u", "alice")
         self.assertIn("vera may not run core.delete-user", err)
         self.assertEqual(users.get("alice").name, "alice")
-        # One path is enough: a set that names it
+        # The command, and w on the target that it adds
+        # (mast.registry.auth): the command alone is not enough
         permissions.add_set("target-keepers", [
             {"path": "mast/core/add-target", "allow": ["w", "x"]}])
         permissions.add_group("target-keepers", sets=["target-keepers"])
         permissions.add_member("target-keepers", "vera")
+        status, _, err = self.mast("targets", "add", "-n", "dp9", "-k",
+                                  "device", "-A", "10.0.0.9")
+        self.assertEqual(status, 1)
+        self.assertIn("w on mast/targets/dp9 is not allowed", err)
+        permissions.add_rule("target-keepers", {"path": "mast/targets/dp*",
+                                                "allow": ["w"]})
         status, _, err = self.mast("targets", "add", "-n", "dp9", "-k",
                                   "device", "-A", "10.0.0.9")
         self.assertEqual(status, 0, err)

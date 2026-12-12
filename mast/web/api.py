@@ -72,6 +72,7 @@ from mast.jobs import queue, secrets
 from mast.jobs.models import FINISHED, SUCCEEDED
 from mast.logging import make_logger
 from mast.web import catalog, security, uploads
+from mast.registry import auth as registry_auth
 from mast.web.auth import principal
 from mast.web.page import (
     MAX_ROW_ID, bad_request, json_object, name_list, string_list,
@@ -133,6 +134,11 @@ def _busy(exc):
 @blueprint.errorhandler(jobs.Forbidden)
 def _forbidden(exc):
     return error(403, str(exc) or "Your role may not do this.")
+
+
+@blueprint.errorhandler(registry_auth.Unseen)
+def _unseen(exc):
+    return error(404, str(exc))
 
 
 @blueprint.errorhandler(jobs.TargetRefused)
@@ -1517,8 +1523,9 @@ def add_target():
     Exposed at: `/api/v1/targets` via POST
     """
     from mast import registry
-    jobs_auth.authorize(principal(), "core.add-target")
     body = json_object()
+    registry_auth.authorize_change(principal(), "core.add-target",
+                                   new_targets=[str(body.get("name") or "")])
     try:
         found = registry.add(
             str(body.get("name") or ""), str(body.get("kind") or ""),
@@ -1543,8 +1550,10 @@ def change_target(name):
     Exposed at: `/api/v1/targets/<name>` via PATCH
     """
     from mast import registry
-    jobs_auth.authorize(principal(), "core.update-target")
     body = json_object()
+    renames = [(name, str(body["rename"]))] if body.get("rename") else []
+    registry_auth.authorize_change(principal(), "core.update-target",
+                                   targets=[name], renames=renames)
     try:
         extra = {}
         if "credential_types" in body:
@@ -1570,7 +1579,8 @@ def remove_target(name):
     Exposed at: `/api/v1/targets/<name>` via DELETE
     """
     from mast import registry
-    jobs_auth.authorize(principal(), "core.remove-target")
+    registry_auth.authorize_change(principal(), "core.remove-target",
+                                   targets=[name])
     try:
         registry.remove(name)
     except registry.RegistryError as exc:
@@ -1592,8 +1602,9 @@ def extend_target(name):
     from mast import registry
     body = json_object()
     # Changing an extension is its own command (mast targets set-extension)
-    jobs_auth.authorize(principal(), "core.set-target-extension"
-                        if body.get("update") else "core.extend-target")
+    registry_auth.authorize_change(
+        principal(), "core.set-target-extension" if body.get("update")
+        else "core.extend-target", targets=[name])
     change = registry.update_extension if body.get("update") \
         else registry.extend
     try:
@@ -1615,7 +1626,8 @@ def unextend_target(name, kind):
     Exposed at: `/api/v1/targets/<name>/extensions/<kind>` via DELETE
     """
     from mast import registry
-    jobs_auth.authorize(principal(), "core.unextend-target")
+    registry_auth.authorize_change(principal(), "core.unextend-target",
+                                   targets=[name])
     try:
         found = registry.unextend(name, kind,
                                   flask.request.args.get("entry") or "")
@@ -1640,7 +1652,8 @@ def trust_target(name):
     Exposed at: `/api/v1/targets/<name>/trust` via PATCH
     """
     from mast import registry
-    jobs_auth.authorize(principal(), "core.trust-target")
+    registry_auth.authorize_change(principal(), "core.trust-target",
+                                   targets=[name])
     body = json_object()
     endpoint, scope = _endpoint_of(body)
     try:
@@ -1687,7 +1700,8 @@ def pin_target(name):
     Exposed at: `/api/v1/targets/<name>/pin` via POST
     """
     from mast import registry, trust
-    jobs_auth.authorize(principal(), "core.pin-target")
+    registry_auth.authorize_change(principal(), "core.pin-target",
+                                   targets=[name])
     pins = json_object().get("pins") or []
     if not pins:
         return error(422, "Give pins: [{endpoint, scope, value}].")
@@ -1726,7 +1740,8 @@ def unpin_target(name):
     Exposed at: `/api/v1/targets/<name>/unpin` via POST
     """
     from mast import registry
-    jobs_auth.authorize(principal(), "core.unpin-target")
+    registry_auth.authorize_change(principal(), "core.unpin-target",
+                                   targets=[name])
     endpoint, scope = _endpoint_of(json_object())
     try:
         found = registry.unpin(name, endpoint, scope)
@@ -1748,7 +1763,8 @@ def review_target(name):
     Exposed at: `/api/v1/targets/<name>/review` via POST
     """
     from mast import registry
-    jobs_auth.authorize(principal(), "core.review-target")
+    registry_auth.authorize_change(principal(), "core.review-target",
+                                   targets=[name])
     endpoint, scope = _endpoint_of(json_object())
     try:
         found = registry.review(name, endpoint, principal().name, scope)
@@ -1765,7 +1781,8 @@ def fleets():
 
     The fleets of the registry that the user may see
     (`mast.permissions.visible_fleets`), with their kinds and the members
-    that the user may see.
+    that the user may see. `may_change` says if the user has `w` on the
+    fleet (`mast/fleets/NAME`): to show its controls, not to allow.
 
     Exposed at: `/api/v1/fleets` via GET
     """
@@ -1776,6 +1793,9 @@ def fleets():
     targets = permissions.visible_target_ids(who)
     names = None if targets is None else {
         t.name for t in registry.list_targets() if t.id in targets}
+    # The rules once for the request, and each fleet by its id: not
+    # registry_auth.may_change per fleet, which reads the registry again
+    rules = None if who.system else permissions.rules_of(who.acts_for)
     found = []
     for fleet in registry.fleet_list():
         if fleets is not None and fleet.id not in fleets:
@@ -1783,6 +1803,8 @@ def fleets():
         item = fleet.model_dump(mode="json")
         if names is not None:
             item["members"] = [m for m in item["members"] if m in names]
+        item["may_change"] = rules is None or permissions.decide_resource(
+            who.acts_for, "w", "fleets", fleet.name, fleet.id, rules).allowed
         found.append(item)
     return flask.jsonify({"fleets": found})
 
@@ -1797,8 +1819,11 @@ def add_fleet():
     Exposed at: `/api/v1/fleets` via POST
     """
     from mast import registry
-    jobs_auth.authorize(principal(), "core.add-fleet")
     body = json_object()
+    registry_auth.authorize_change(
+        principal(), "core.add-fleet",
+        new_fleets=[str(body.get("name") or "")],
+        targets=name_list(body, "members"))
     try:
         found = registry.fleet_add(
             str(body.get("name") or ""), str(body.get("kind") or ""),
@@ -1824,13 +1849,32 @@ def change_fleet(name):
     Exposed at: `/api/v1/fleets/<name>` via PATCH
     """
     from mast import registry
-    jobs_auth.authorize(principal(), "core.update-fleet")
     body = json_object()
     members = name_list(body, "members")
     adding = name_list(body, "add_members")
     removing = name_list(body, "remove_members")
     if "members" in body and (adding or removing):
         bad_request("give members, or add_members and remove_members")
+    # w on the fleet, and on each target that joins or leaves it: adding
+    # a target to a fleet changes who may act on it
+    touched = []
+    if "members" in body or adding or removing:
+        try:
+            current = registry.fleet_get(name).members
+        except registry.RegistryError as exc:
+            return _registry_error(exc)
+        if "members" in body:
+            # The members that the user may not see stay: the list that
+            # it was given did not show them
+            members = registry_auth.keep_hidden(principal(), current,
+                                                members)
+            touched = [m for m in members if m not in current] + \
+                [m for m in current if m not in members]
+        else:
+            touched = [m for m in adding if m not in current] + \
+                [m for m in removing if m in current]
+    registry_auth.authorize_change(principal(), "core.update-fleet",
+                                   fleets=[name], targets=touched)
     # Checked before anything changes: the members are written first
     description = body.get("description")
     if description is not None and not isinstance(description, str):
@@ -1854,7 +1898,11 @@ def change_fleet(name):
     except registry.RegistryError as exc:
         return _registry_error(exc)
     _changed("Changed the fleet {}".format(name))
-    return flask.jsonify(found.model_dump(mode="json"))
+    item = found.model_dump(mode="json")
+    # Only the members that the user may see, as GET /fleets
+    item["members"] = registry_auth.visible_names(principal(),
+                                                  item["members"])
+    return flask.jsonify(item)
 
 
 @blueprint.delete("/fleets/<name>")
@@ -1867,7 +1915,8 @@ def remove_fleet(name):
     Exposed at: `/api/v1/fleets/<name>` via DELETE
     """
     from mast import registry
-    jobs_auth.authorize(principal(), "core.remove-fleet")
+    registry_auth.authorize_change(principal(), "core.remove-fleet",
+                                   fleets=[name])
     try:
         registry.fleet_remove(name)
     except registry.RegistryError as exc:
