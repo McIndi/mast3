@@ -40,7 +40,8 @@ from mast import permissions
 from mast.jobs import auth as jobs_auth
 from mast.jobs.auth import Denied, Forbidden
 
-__all__ = ["Unseen", "authorize_change", "authorize_resources",
+__all__ = ["Unseen", "authorize_change", "authorize_resources", "keep_hidden",
+           "visible_names",
            "may_change"]
 
 
@@ -138,6 +139,50 @@ def authorize_resources(principal, *, targets=(), new_targets=(),
                   for _, d in refused)))
     _record(principal, [d.path for _, d in refused], exc)
     raise exc
+
+
+def keep_hidden(principal, current, members):
+    """
+    _function_: `mast.registry.auth.keep_hidden(principal, current,
+    members)`
+
+    The members to set on a fleet when `principal` gives its whole list
+    `members`: those, and the members of `current` that the principal
+    may not see. A user does not see them (a fleet lists only the
+    targets that its reader may see), so leaving them out of the list
+    neither removes them nor says that they exist.
+    """
+    from mast import registry
+    members = list(members)
+    visible = permissions.visible_target_ids(principal)
+    if visible is None:
+        return members
+    given = set(members)
+    for name in current:
+        if name in given:
+            continue
+        record = registry.by_name(name)
+        if record is not None and record.id not in visible:
+            members.append(name)
+    return members
+
+
+def visible_names(principal, names):
+    """
+    _function_: `mast.registry.auth.visible_names(principal, names)`
+
+    The target names of `names` that `principal` may see, in order.
+    """
+    from mast import registry
+    visible = permissions.visible_target_ids(principal)
+    if visible is None:
+        return list(names)
+    found = []
+    for name in names:
+        record = registry.by_name(name)
+        if record is not None and record.id in visible:
+            found.append(name)
+    return found
 
 
 def _record(principal, paths, exc):

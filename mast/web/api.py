@@ -1864,6 +1864,10 @@ def change_fleet(name):
         except registry.RegistryError as exc:
             return _registry_error(exc)
         if "members" in body:
+            # The members that the user may not see stay: the list that
+            # it was given did not show them
+            members = registry_auth.keep_hidden(principal(), current,
+                                                members)
             touched = [m for m in members if m not in current] + \
                 [m for m in current if m not in members]
         else:
@@ -1894,7 +1898,11 @@ def change_fleet(name):
     except registry.RegistryError as exc:
         return _registry_error(exc)
     _changed("Changed the fleet {}".format(name))
-    return flask.jsonify(found.model_dump(mode="json"))
+    item = found.model_dump(mode="json")
+    # Only the members that the user may see, as GET /fleets
+    item["members"] = registry_auth.visible_names(principal(),
+                                                  item["members"])
+    return flask.jsonify(item)
 
 
 @blueprint.delete("/fleets/<name>")

@@ -2345,6 +2345,11 @@ checked: `add-rule` warns about `r` and `x` there. A refusal names each
 path; `mast permissions check -u USER -p mast/targets/T -c w` explains
 it. The set `admin` has all of these.
 
+A fleet shows each user only the members that they may see. When a
+user sets the whole list of members (`mast fleets set-members`, or
+`members` in `PATCH /api/v1/fleets/NAME`), the members that they do not
+see stay in the fleet, and are neither checked nor named in the answer.
+
     :::bash
     # Team A may change its own targets and its fleet, and no others
     ./mast permissions add-rule -n team-a -p mast/core/update-fleet --allow wx

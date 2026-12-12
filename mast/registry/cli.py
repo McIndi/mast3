@@ -668,12 +668,18 @@ def fleet_update(params: FleetUpdate):
 def fleet_set_members(params: FleetMembers):
     """Set the targets of a fleet. Each target that joins or leaves it
     needs w on its path too: it changes who may act on that target."""
+    from mast.registry import auth
+    from mast.status import current_principal
     current = _do(registry.fleet_get, params.name).members
+    # The members that the user may not see stay (as in the web API)
+    members = auth.keep_hidden(current_principal(), current, params.members)
     _may_change(fleets=[params.name], targets=[
-        m for m in params.members if m not in current] + [
-        m for m in current if m not in params.members])
-    return Text("Set " + _show_fleet(_do(
-        registry.fleet_set_members, params.name, params.members)))
+        m for m in members if m not in current] + [
+        m for m in current if m not in members])
+    fleet = _do(registry.fleet_set_members, params.name, members)
+    shown = fleet.model_copy(update={"members": auth.visible_names(
+        current_principal(), fleet.members)})
+    return Text("Set " + _show_fleet(shown))
 
 
 @fleets.command("remove", effect="change", id="remove-fleet")

@@ -185,6 +185,34 @@ class TestWeb(Carol, WebCase):
         self.assertEqual(answer.status_code, 200, answer.get_data())
         self.assertEqual(registry.fleet_get("mine").members, [])
 
+    def test_a_full_list_keeps_the_members_that_she_does_not_see(self):
+        # From a review: a full members list without dp-secret, which an
+        # admin put in her fleet, answered "There is no target dp-secret"
+        self.make_carol({"path": "mast/fleets/mine", "allow": ["w"]},
+                        {"path": "mast/targets/dp-mine", "allow": ["w"]},
+                        {"path": "mast/targets/dp-other", "allow": ["w"]})
+        registry.fleet_set_members("mine", ["dp-mine", "dp-secret"])
+        self.login("carol")
+        listed = [f for f in self.client.get("/api/v1/fleets").get_json()[
+            "fleets"] if f["name"] == "mine"][0]
+        self.assertEqual(listed["members"], ["dp-mine"])
+        # She sends back what she sees, with one more
+        answer = self.call("patch", "/fleets/mine",
+                           {"members": ["dp-mine", "dp-other"]})
+        self.assertEqual(answer.status_code, 200, answer.get_data())
+        self.assertNotIn(b"dp-secret", answer.get_data())
+        self.assertEqual(answer.get_json()["members"], ["dp-mine", "dp-other"])
+        self.assertEqual(sorted(registry.fleet_get("mine").members),
+                         ["dp-mine", "dp-other", "dp-secret"])
+        # The add and remove lists answer with what she sees too
+        answer = self.call("patch", "/fleets/mine",
+                           {"remove_members": ["dp-other"]})
+        self.assertEqual(answer.get_json()["members"], ["dp-mine"])
+        # Naming it still answers as for a target that is not there
+        answer = self.call("patch", "/fleets/mine",
+                           {"remove_members": ["dp-secret"]})
+        self.assertEqual(answer.status_code, 404)
+
     def test_the_fleets_say_which_one_may_change(self):
         self.make_carol({"path": "mast/fleets/mine", "allow": ["w"]},
                         {"path": "mast/core/list-fleets", "allow": ["x"],
@@ -254,6 +282,15 @@ class TestCommandLine(Carol, SqliteCase):
         code, _, err = self.run_cli("fleets", "set-members", "-n", "mine")
         self.assertEqual(code, 0, err)
         self.assertEqual(registry.fleet_get("mine").members, [])
+
+    def test_set_members_keeps_the_members_that_she_does_not_see(self):
+        self.make_carol({"path": "mast/fleets/mine", "allow": ["w"]},
+                        {"path": "mast/targets/dp-mine", "allow": ["w"]})
+        registry.fleet_set_members("mine", ["dp-mine", "dp-secret"])
+        code, out, err = self.run_cli("fleets", "set-members", "-n", "mine")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("dp-secret", out + err)
+        self.assertEqual(registry.fleet_get("mine").members, ["dp-secret"])
 
     def test_update_and_rename(self):
         self.make_carol({"path": "mast/targets/dp-mine", "allow": ["w"]})
