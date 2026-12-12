@@ -853,6 +853,54 @@ class TestLoginKeyRotation(HelperCase):
         self.assertEqual(self.secret(), old)
 
 
+    def stopped_at(self, at, targets=("web1", "web2")):
+        """Run rotate-login-key, as a job that is cancelled when it says
+        a message that starts with `at`: what it returns, or the cancel
+        that it raised."""
+        from mast import registry
+        from mast.cli import listening
+        from mast.cli.results import (
+            SSHIdentity, stored_credential, stored_identity)
+        from mast_linux import accounts
+
+        class Cancelled(BaseException):
+            pass
+        # web2 is the same host by another name
+        registry.add("web2", "linux", "127.0.0.1", attributes={
+            "ssh_port": self.host.ssh_port, "connect_timeout": 10})
+        registry.pin("web2", "ssh", self.host.host_key(), "test")
+        from mast.credentials import store
+        store.rebind("mast-key", list(targets))
+
+        def sink(message):
+            if message.startswith(at):
+                raise Cancelled()
+        with stored_credential("mast-key"), stored_identity(
+                SSHIdentity(USERNAME, self.secret())), listening(sink):
+            try:
+                return accounts.rotate_login_key(targets=list(targets))
+            except Cancelled as exc:
+                return exc
+
+    def test_a_cancel_while_adding_takes_the_new_key_back(self):
+        # Found by a review: the cancel is a BaseException
+        old, _ = self.stored()
+        before = self.host.root("cat " + self.keys)
+        found = self.stopped_at("Adding the new key on web2")
+        self.assertIsInstance(found, BaseException)
+        self.assertEqual(self.host.root("cat " + self.keys), before)
+        self.assertEqual(self.secret(), old)
+
+    def test_a_cancel_after_the_change_still_removes_the_old_key(self):
+        # Found by a review: a progress message raises the cancel
+        old, line = self.stored()
+        found = self.stopped_at("Removing the old key from web1")
+        self.assertNotIsInstance(found, BaseException)
+        self.assertNotIn(line.split()[1], self.host.root("cat " + self.keys))
+        self.assertTrue(self.logs_in(self.secret()))
+        self.assertFalse(self.logs_in(old))
+
+
 class TestLoginKeyRotationUbuntu(TestLoginKeyRotation):
     family = "ubuntu"
 

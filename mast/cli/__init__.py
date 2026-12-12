@@ -52,7 +52,7 @@ from mast.cli import params as _params
 from mast.cli.params import Params, Option
 from mast.cli.results import (
     Result, Text, Table, say, captured, listening, checkpoint, guarded,
-    SUCCEEDED, PARTIAL, FAILED)
+    uninterrupted, SUCCEEDED, PARTIAL, FAILED)
 
 from collections import defaultdict
 from pydantic import ValidationError
@@ -60,7 +60,7 @@ from pydantic import ValidationError
 __all__ = [
     "Cli", "Command", "Params", "Option", "READ", "CHANGE", "EFFECTS",
     "Result", "Text", "Table", "say", "captured", "listening",
-    "checkpoint", "guarded",
+    "checkpoint", "guarded", "uninterrupted",
     "SUCCEEDED", "PARTIAL", "FAILED",
 ]
 

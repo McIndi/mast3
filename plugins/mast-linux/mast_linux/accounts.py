@@ -440,36 +440,50 @@ command again later."""
         return hosts.connect(target, identity.username, None, identity,
                              warn=cli.say)
 
-    # 1. The new key on each host, and a login with it
-    added, failed = [], None
-    for target in targets:
-        cli.say("Adding the new key on {}".format(target.name))
-        try:
-            with connect(target, old) as host:
-                privileged.call(host, target, "self-keys-add",
-                                data=line + "\n")
-            added.append(target)
-            with connect(target, new) as host:
-                privileged.call(host, target, "version")
-        except Exception as exc:
-            failed = (target.name, problem_of(exc))
-            break
-    if failed is None:
-        try:
-            store.replace_secret(name, private_key=new.private_key,
-                                 principal=principal)
-        except Exception as exc:
-            failed = ("", "the credential was not changed: {}".format(
-                problem_of(exc)))
+    # 1. The new key on each host, and a login with it. A host counts as
+    # added before the helper runs: an undo that finds no key is fine
+    added, failed, replaced = [], None, False
+    try:
+        for target in targets:
+            cli.say("Adding the new key on {}".format(target.name))
+            try:
+                added.append(target)
+                with connect(target, old) as host:
+                    privileged.call(host, target, "self-keys-add",
+                                    data=line + "\n")
+                with connect(target, new) as host:
+                    privileged.call(host, target, "version")
+            except Exception as exc:
+                failed = (target.name, problem_of(exc))
+                break
+        # 2. The credential
+        if failed is None:
+            try:
+                store.replace_secret(name, private_key=new.private_key,
+                                     principal=principal)
+                replaced = True
+            except Exception as exc:
+                failed = ("", "the credential was not changed: {}".format(
+                    problem_of(exc)))
+    except BaseException:
+        # A cancel, a lost job, Ctrl-C: the new key, whose private half
+        # is gone with this job, comes off the hosts first
+        if not replaced:
+            with cli.uninterrupted():
+                _take_back(added, old, new_fp, old_fp, connect)
+        raise
     if failed is not None:
+        with cli.uninterrupted() as stopped:
+            undone = _take_back(added, old, new_fp, old_fp, connect)
+        if stopped:
+            raise stopped[0]
         return Rows(("target", "new key", "old key", "problem"),
-                    _undo(targets, added, failed, old, new_fp, old_fp,
-                          connect))
+                    _failed_rows(targets, failed, undone, old_fp))
 
     # 3. The old key off each host. The credential has changed: a cancel
     # does not stop this step, or the hosts after it would keep the key
     rows = []
-    with cli.guarded(lambda: None):
+    with cli.uninterrupted() as stopped:
         for target in targets:
             cli.say("Removing the old key from {}".format(target.name))
             try:
@@ -480,6 +494,10 @@ command again later."""
             except Exception as exc:
                 rows.append([target.name, new_fp, old_fp + " still there",
                              problem_of(exc)])
+        if stopped:
+            cli.say("The job was stopped after the credential changed "
+                    "({}): the old keys came off first.".format(
+                        type(stopped[0]).__name__))
     return Rows(("target", "new key", "old key", "problem"), rows)
 
 
@@ -503,23 +521,29 @@ def _remove_old(host, target, name, old_fp, new_fp, keep):
     return [cell]
 
 
-def _undo(targets, added, failed, old, new_fp, old_fp, connect):
-    """The rows of a rotation that failed at `failed` (`(target,
-    problem)`): the new key comes off each host of `added` again, even if
-    the job is cancelled."""
-    from mast import cli
+def _take_back(added, old, new_fp, old_fp, connect):
+    """Remove the new key from each host of `added`, logged in with the
+    old key. Returns `{target name: problem}`, the problem empty where it
+    came off (or was not there)."""
     from mast_linux.actions import problem_of
     undone = {}
-    with cli.guarded(lambda: None):
-        for target in added:
-            try:
-                with connect(target, old) as host:
-                    privileged.call(host, target, "self-keys-del", new_fp,
-                                    old_fp)
-                undone[target.name] = ""
-            except Exception as exc:
-                undone[target.name] = "the new key {} is still there: " \
-                    "{}".format(new_fp, problem_of(exc))
+    for target in added:
+        try:
+            with connect(target, old) as host:
+                privileged.call(host, target, "self-keys-del", new_fp,
+                                old_fp)
+            undone[target.name] = ""
+        except privileged.NotFound:
+            undone[target.name] = ""
+        except Exception as exc:
+            undone[target.name] = "the new key {} is still there: " \
+                "{}".format(new_fp, problem_of(exc))
+    return undone
+
+
+def _failed_rows(targets, failed, undone, old_fp):
+    """The rows of a rotation that failed at `failed` (`(target,
+    problem)`), after `_take_back`."""
     rows = []
     for target in targets:
         if target.name == failed[0]:

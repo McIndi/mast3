@@ -38,7 +38,7 @@ import re
 
 __all__ = ["Result", "Text", "Table", "say", "captured", "listening",
            "is_listening", "strip_ansi",
-           "checkpoint", "guarded", "stored_credential",
+           "checkpoint", "guarded", "uninterrupted", "stored_credential",
            "using_stored_credential", "stored_credential_name",
            "SSHIdentity", "stored_identity", "current_identity",
            "each_target", "tracking_targets", "TargetProgress",
@@ -144,6 +144,36 @@ def guarded(callback):
         yield
     finally:
         _guard.reset(token)
+
+
+@contextlib.contextmanager
+def uninterrupted():
+    """
+    _function_: `mast.cli.results.uninterrupted()`
+
+    A context manager for a step that must end once it has started: an
+    undo, or the cleanup after a change that is done. In it, `checkpoint`
+    does nothing, and an exception that the callback of `listening`
+    raises after a message (the cancel of a job) does not stop the step.
+    It yields a list that gets the first such exception: raise it after
+    the step if the command must still stop.
+    """
+    caught = []
+    sink = _sink.get()
+
+    def keep(message):
+        try:
+            sink(message)
+        except BaseException as exc:
+            if not caught:
+                caught.append(exc)
+    guard_token = _guard.set(None)
+    sink_token = _sink.set(keep if sink is not None else None)
+    try:
+        yield caught
+    finally:
+        _sink.reset(sink_token)
+        _guard.reset(guard_token)
 
 
 @contextlib.contextmanager

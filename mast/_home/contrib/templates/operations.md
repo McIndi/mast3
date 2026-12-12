@@ -1560,7 +1560,9 @@ show`). Else the command stops before it changes anything: the hosts
 that you left out would lose the credential.
 * On each host, the helper adds the new key to the user of MAST, and
 MAST logs in with it. If a host fails, the new key comes off the hosts
-that got it, the credential does not change, and the job fails.
+that got it, the credential does not change, and the job fails. If the
+job is cancelled in this step, the new key comes off first, then the job
+stops.
 * Then the credential gets the new key (`credential.replace` in the
 audit trail), and the old key comes off each host. A cancel does not
 stop this step. A host where the old key could not come off keeps it,
