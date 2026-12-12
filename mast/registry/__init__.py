@@ -543,6 +543,27 @@ def add(name, kind, address=None, attributes=None, notes="",
 _ALL = object()
 
 
+def _check_endpoint_change(name, address, attributes):
+    """Check the new address or port of an endpoint target before the
+    transaction of `update` (`_check_endpoint` resolves the name).
+    Return the `(address, port)` that was checked, or None."""
+    with db.session(write=False) as session:
+        record = _require(session, name)
+        if record.kind != "endpoint":
+            return None
+        new_address = _check_address(address) if address is not None \
+            else record.address
+        values = check_attributes(record.kind, attributes,
+                                  dict(record.attributes or {})) \
+            if attributes else dict(record.attributes or {})
+        moved = new_address != record.address or (
+            attributes and "port" in attributes)
+    if not moved:
+        return None
+    _check_endpoint("endpoint", new_address, values)
+    return new_address, values.get("port")
+
+
 def _check_endpoint(kind, address, values):
     """An `endpoint` target may not be on a loopback, link-local,
     multicast or unspecified address that `[probe] allow` of crypto.conf
@@ -578,6 +599,7 @@ def update(name, address=None, attributes=None, notes=None,
     kinds; None for all of them). A credential of another type is then
     refused on it, and the jobs that were queued before do not start.
     """
+    checked = _check_endpoint_change(name, address, attributes)
     with db.session() as session:
         record = _require(session, name)
         changed_config = False
@@ -596,8 +618,12 @@ def update(name, address=None, attributes=None, notes=None,
         if record.kind == "endpoint" and (
                 (address is not None and address != record.address)
                 or (attributes and "port" in attributes)):
-            _check_endpoint(record.kind, address or record.address,
-                            record.attributes)
+            # Checked before the transaction (DNS can be slow, and this
+            # holds the lock of the database); again only if it changed
+            where = (address or record.address,
+                     (record.attributes or {}).get("port"))
+            if where != checked:
+                _check_endpoint(record.kind, where[0], record.attributes)
         if address is not None:
             if address != record.address:
                 _ask_review(session, record, None, None,

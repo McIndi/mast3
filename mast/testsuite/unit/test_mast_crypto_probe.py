@@ -138,6 +138,38 @@ class TestEndpointTargets(SqliteCase):
         self.assertEqual(registry.get("e1").address, "127.0.0.1")
         self.assertEqual(registry.get("e1").attr("port"), 8443)
 
+    def test_the_name_is_resolved_outside_the_write_transaction(self):
+        # From a review: a slow DNS answer held the lock of the database
+        import contextlib
+        from mast.jobs import db
+        real = db.session
+        open_writes = []
+
+        @contextlib.contextmanager
+        def session(*args, **kw):
+            write = kw.get("write", True)
+            open_writes.append(write)
+            try:
+                with real(*args, **kw) as found:
+                    yield found
+            finally:
+                open_writes.pop()
+        lookups = []
+
+        def getaddrinfo(host, *args, **kw):
+            lookups.append(any(open_writes))
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "",
+                     ("10.1.2.3", 0))]
+        with mock.patch.object(probe, "allowed_networks", return_value=[]):
+            registry.add("e1", "endpoint", "10.1.2.3",
+                         attributes={"port": 443})
+            with mock.patch.object(db, "session", session), \
+                    mock.patch("socket.getaddrinfo", side_effect=getaddrinfo):
+                registry.update("e1", address="moved.example")
+                registry.update("e1", attributes={"port": 8443})
+        self.assertEqual(lookups, [False, False])
+        self.assertEqual(registry.get("e1").address, "moved.example")
+
     def test_a_name_that_moves_is_checked_when_collected(self):
         with mock.patch.object(probe, "allowed_networks", return_value=[]):
             with mock.patch("socket.getaddrinfo",
