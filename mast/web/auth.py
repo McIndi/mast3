@@ -32,8 +32,11 @@ Every login, failed login, lockout and logout is logged to
 `mast.web.auth.log`, with the user name and the address of the
 client. A password is never logged.
 """
+import collections
 import hmac
+import math
 import secrets
+import threading
 import time
 from urllib.parse import quote, urlsplit
 
@@ -54,6 +57,10 @@ __all__ = [
 IDLE_SECONDS = 30 * 60
 MAX_SECONDS = 12 * 60 * 60
 
+# Failed logins from one address in a window, then 429 (FailureLimit)
+MAX_FAILURES_PER_ADDRESS = 10
+FAILURE_WINDOW = 5 * 60
+
 # How long a login with single sign-on may take at the provider
 SSO_SECONDS = 10 * 60
 
@@ -71,6 +78,113 @@ def _log():
 
 def _client():
     return flask.request.remote_addr or "unknown"
+
+
+class FailureLimit(object):
+    """
+    _class_: `mast.web.auth.FailureLimit(max_failures, window)`
+
+    The failed logins of each client address in this process: after
+    `max_failures` in `window` seconds, the address must wait until the
+    oldest of them is older than `window`. Then MAST does not check the
+    password at all: no scrypt and no event in the audit trail for each
+    try. Behind a reverse proxy every client has the address of the
+    proxy.
+    """
+
+    def __init__(self, max_failures=MAX_FAILURES_PER_ADDRESS,
+                 window=FAILURE_WINDOW, clock=time.monotonic):
+        self.max_failures = max(1, int(max_failures))
+        self.window = max(1, int(window))
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.failures = {}
+        self.warned = {}
+        self.swept = clock()
+
+    def _sweep(self, now):
+        """Forget every address whose failures are all older than the
+        window, once a window: the memory follows the addresses that
+        failed lately, not all that ever failed."""
+        if now - self.swept < self.window:
+            return
+        self.swept = now
+        for address in list(self.failures):
+            self._recent(address, now)
+
+    def _recent(self, address, now):
+        found = self.failures.get(address)
+        while found and found[0] <= now - self.window:
+            found.popleft()
+        if found is not None and not found:
+            del self.failures[address]
+            self.warned.pop(address, None)
+            return None
+        return found
+
+    def wait(self, address):
+        """
+        _function_: `mast.web.auth.FailureLimit.wait(address)`
+
+        The seconds that `address` must wait before it may try again, or
+        0.
+        """
+        with self.lock:
+            now = self.clock()
+            found = self._recent(address, now)
+            if found is None or len(found) < self.max_failures:
+                return 0
+            return max(1, math.ceil(found[0] + self.window - now))
+
+    def failed(self, address):
+        """
+        _function_: `mast.web.auth.FailureLimit.failed(address)`
+
+        Count a failed login of `address`. Return True the first time
+        that the address reaches the limit in a window, for one warning.
+        """
+        with self.lock:
+            now = self.clock()
+            self._sweep(now)
+            found = self._recent(address, now)
+            if found is None:
+                found = self.failures[address] = collections.deque()
+            found.append(now)
+            while len(found) > self.max_failures:
+                found.popleft()
+            if len(found) >= self.max_failures and \
+                    not self.warned.get(address):
+                self.warned[address] = True
+                return True
+            return False
+
+
+def _limit():
+    config = flask.current_app.config
+    limit = config.get("MAST_LOGIN_LIMIT")
+    if limit is None:
+        limit = config["MAST_LOGIN_LIMIT"] = FailureLimit()
+    return limit
+
+
+def _too_many(target):
+    """The login page with 429 if the client failed too often, else
+    None."""
+    wait = _limit().wait(_client())
+    if not wait:
+        return None
+    minutes = max(1, math.ceil(wait / 60))
+    return _login_page(target, "Too many failed logins from this address. "
+                       "Wait {} minute{}.".format(
+                           minutes, "" if minutes == 1 else "s"), 429)
+
+
+def _count_failure():
+    if _limit().failed(_client()):
+        _log().warning("{} failed logins from {} in {} minutes: logins "
+                       "from this address wait".format(
+                           _limit().max_failures, _client(),
+                           _limit().window // 60))
 
 
 def _limits():
@@ -272,9 +386,13 @@ def login_post():
     form = flask.request.form
     name = (form.get("username") or "").strip()
     target = _safe_next(form.get("next"))
+    refused = _too_many(target)
+    if refused is not None:
+        return refused
     try:
         user = users.authenticate(name, form.get("password") or "")
     except users.LoginFailed as exc:
+        _count_failure()
         if exc.reason == "locked-now":
             _log().warning("Locked the user {!r} for {} minutes after {} "
                            "failed logins, from {}".format(
@@ -369,6 +487,9 @@ def sso_callback():
         return _login_page("/", "This login took too long, or another one "
                            "was started after it. Log in again.", 400)
     target = _safe_next(started["next"])
+    refused = _too_many(target)
+    if refused is not None:
+        return refused
     if args.get("iss", conf.issuer) != conf.issuer:
         return _sso_failed("the answer is of another issuer", target)
     if args.get("error") or not args.get("code"):
@@ -383,6 +504,7 @@ def sso_callback():
         user = sso.finish(conf, args["code"], started["verifier"],
                           started["nonce"])
     except sso.Refused as exc:
+        _count_failure()
         _log().warning("Refused login with single sign-on from {} ({})"
                        .format(_client(), exc.reason))
         return _login_page(target, str(exc), 403)

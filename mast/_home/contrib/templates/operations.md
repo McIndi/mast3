@@ -2514,7 +2514,15 @@ of the session cookie does not work after it),
 after the login, from the `[auth]` section of `server.conf`.
 
 Five failed logins in a row lock the user for 15 minutes. The error
-does not say whether the user exists. `var/log/mast.web.auth.log`
+does not say whether the user exists. Ten failed logins from one
+address in 5 minutes make that address wait: MAST answers 429 "Too many
+failed logins from this address" and does not check the password until
+the oldest failure is 5 minutes old. Set it in `[auth]` of
+`server.conf`: `max_failures_per_address` (10) and
+`failure_window_minutes` (5). The count is kept in the web server
+process. Behind a reverse proxy every client has the address of the
+proxy, so a burst of failures from one client makes all wait; MAST does
+not read `X-Forwarded-For`. `var/log/mast.web.auth.log`
 records every login, failed login, lockout and logout, with the user
 name and the address of the client, never the password.
 

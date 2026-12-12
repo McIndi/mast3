@@ -73,6 +73,11 @@ def settings(server_conf=None):
             auth_conf.get("idle_minutes") or auth.IDLE_SECONDS / 60) * 60),
         "max_seconds": int(float(
             auth_conf.get("max_hours") or auth.MAX_SECONDS / 3600) * 3600),
+        "max_failures": int(auth_conf.get("max_failures_per_address")
+                            or auth.MAX_FAILURES_PER_ADDRESS),
+        "failure_window": int(float(
+            auth_conf.get("failure_window_minutes")
+            or auth.FAILURE_WINDOW / 60) * 60),
     }
 
 
@@ -91,7 +96,9 @@ def configure_session(app, values):
         SESSION_COOKIE_SECURE=values["secure"],
         SESSION_COOKIE_SAMESITE="Lax",
         MAST_IDLE_SECONDS=values["idle_seconds"],
-        MAST_MAX_SECONDS=values["max_seconds"])
+        MAST_MAX_SECONDS=values["max_seconds"],
+        MAST_LOGIN_LIMIT=auth.FailureLimit(values["max_failures"],
+                                           values["failure_window"]))
 
 
 class _RowId(IntegerConverter):

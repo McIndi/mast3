@@ -602,14 +602,28 @@ def authenticate(name, password, now=None, _purpose=None):
         # Not the name that was typed: it may be a password
         _login_event(None, None, "unknown", _purpose)
         raise LoginFailed("unknown")
+    # 1. Read the user. The password is checked outside of any
+    # transaction: scrypt takes a while, and on SQLite a write
+    # transaction holds the lock of the whole database
+    with db.session(write=False) as session:
+        user = session.scalars(select(User).where(User.name == name)).first()
+        stored = None if user is None else user.password_hash
+    # 2. Check the password, and make the new hash if it needs one
+    good = passwords.verify_password(password,
+                                     _dummy() if stored is None else stored)
+    rehashed = passwords.hash_password(password) \
+        if good and stored is not None and passwords.needs_rehash(stored) \
+        else None
+    # 3. Apply the outcome to the user as it is now
     info = None
     with db.session() as session:
-        user = session.scalars(select(User).where(User.name == name)).first()
+        # FOR UPDATE: on PostgreSQL, failures at the same time wait for
+        # each other and add up (SQLite has one writer)
+        user = None if stored is None else session.scalars(
+            select(User).where(User.name == name).with_for_update()).first()
         if user is None:
-            passwords.verify_password(password, _dummy())
             failure = LoginFailed("unknown")
         else:
-            good = passwords.verify_password(password, user.password_hash)
             failure = None
             if user.disabled:
                 failure = LoginFailed("disabled")
@@ -619,11 +633,16 @@ def authenticate(name, password, now=None, _purpose=None):
                 failure = LoginFailed("sso")
             elif user.locked_until is not None and user.locked_until > now:
                 failure = LoginFailed("locked")
+            elif good and user.password_hash != stored:
+                # The password changed while it was checked: the old one
+                # does not log in, and it is not counted as a failure
+                failure = LoginFailed("password")
             elif not good:
                 if user.locked_until is not None:
                     # The lock is over: count again from the start
                     user.locked_until = None
                     user.failed_logins = 0
+                # The count as it is now: failures at the same time add up
                 user.failed_logins += 1
                 if user.failed_logins >= MAX_FAILURES:
                     user.failed_logins = 0
@@ -635,8 +654,8 @@ def authenticate(name, password, now=None, _purpose=None):
                 user.failed_logins = 0
                 user.locked_until = None
                 user.last_login_at = now
-                if passwords.needs_rehash(user.password_hash):
-                    user.password_hash = passwords.hash_password(password)
+                if rehashed is not None:
+                    user.password_hash = rehashed
                 info = UserInfo.model_validate(user)
         _login_event(session, name,
                      failure.reason if failure is not None else None,
