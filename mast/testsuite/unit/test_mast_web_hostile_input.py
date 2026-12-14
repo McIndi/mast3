@@ -198,6 +198,15 @@ def _url(rule, n):
 
 class Sweep(WebCase):
 
+    def setUp(self):
+        super().setUp()
+        # The sweep sends many bad logins from one address: the limit
+        # of failed logins (mast.web.auth.FailureLimit) would answer its
+        # own logins with 429. It is tested in test_mast_web_security
+        from mast.web import auth as web_auth
+        self.app.config["MAST_LOGIN_LIMIT"] = web_auth.FailureLimit(
+            10 ** 9, 300)
+
     def requests(self, rule, method):
         """`(url, kwargs)` for each hostile request to `rule`."""
         keys = _keys(self.app.view_functions[rule.endpoint])

@@ -312,6 +312,13 @@ after yours.
 
 ### 4.0.0-rc4
 
+* **Failed logins no longer stop the other work of MAST on SQLite.**
+The password is now checked outside of the write lock of the database:
+before, a burst of failed logins made jobs and other writes wait for
+seconds. Ten failed logins from one address in 5 minutes now make that
+address wait (429): set `max_failures_per_address` and
+`failure_window_minutes` in `[auth]` of `server.conf`. A token of the
+API is now marked as used at most once a minute.
 * **A backup that MAST keeps is restored only to its own target.**
 Before, the API restored a backup to any targets of the job: a backup
 of `all-domains`, which includes `default`, could change the users and

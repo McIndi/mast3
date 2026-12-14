@@ -43,6 +43,9 @@ __all__ = ["TokenInfo", "BadToken", "issue", "authenticate", "revoke",
 # the web UI): one that never expires is only a service account's
 MAX_DAYS = 365
 
+# How often the use of a token is written (last_used_at)
+USED_SECONDS = 60
+
 _TOKEN = re.compile(r"^mast_([0-9]+)_([A-Za-z0-9_-]{20,})$")
 
 
@@ -146,6 +149,9 @@ def authenticate(token):
 
     Return the `mast.auth.users.UserInfo` of the user of `token`, and
     mark the token as used. Raises `BadToken`.
+
+    It only reads, unless the mark is older than `USED_SECONDS`: a write
+    on each request of the API would wait for the write lock of SQLite.
     """
     # Imported here: mast.auth.users imports nothing of this module
     from mast.auth.users import UserInfo
@@ -154,7 +160,7 @@ def authenticate(token):
         raise BadToken("This is not a token of MAST.")
     token_id, secret = int(match.group(1)), match.group(2)
     now = _now()
-    with db.session() as session:
+    with db.session(write=False) as session:
         record = session.get(ApiToken, token_id)
         if record is None or not hmac.compare_digest(
                 record.secret_hash, _hash(secret)):
@@ -172,8 +178,15 @@ def authenticate(token):
         if reason:
             raise BadToken("{}. The token works again after they log in to "
                            "the web UI.".format(reason))
-        record.last_used_at = now
-        return found
+        used = record.last_used_at
+    if used is not None and used.tzinfo is None:
+        used = used.replace(tzinfo=timezone.utc)
+    if used is None or (now - used).total_seconds() >= USED_SECONDS:
+        with db.session() as session:
+            record = session.get(ApiToken, token_id)
+            if record is not None:
+                record.last_used_at = now
+    return found
 
 
 def revoke(token_id, user=None):

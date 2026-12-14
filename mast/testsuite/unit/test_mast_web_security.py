@@ -182,6 +182,69 @@ class TestLogin(WebCase):
         self.assertNotIn(PASSWORD, text)
         self.assertNotIn("the wrong password", text)
 
+    def test_too_many_failures_from_one_address_wait(self):
+        limit = self.app.config["MAST_LOGIN_LIMIT"]
+        self.assertEqual((limit.max_failures, limit.window), (10, 300))
+        with self.assertLogs("mast.web.auth", "WARNING") as logs:
+            for _ in range(10):
+                self.assertEqual(self.login("nobody", "wrong").status_code,
+                                 401)
+        self.assertIn("10 failed logins from 127.0.0.1",
+                      "\n".join(logs.output))
+        with mock.patch.object(users, "authenticate") as authenticate:
+            answer = self.login("admin")
+        self.assertEqual(answer.status_code, 429)
+        self.assertIn("Too many failed logins from this address. Wait 5 "
+                      "minutes.", answer.get_data(as_text=True))
+        authenticate.assert_not_called()
+        # Another address may log in
+        answer = self.client.post("/login", data={
+            "username": "admin", "password": PASSWORD,
+            "csrf_token": self.token(), "next": "/"},
+            environ_base={"REMOTE_ADDR": "10.0.0.2"})
+        self.assertEqual(answer.status_code, 302)
+
+    def test_the_limit_forgets_old_failures(self):
+        now = [1000.0]
+        limit = web_auth.FailureLimit(3, 60, clock=lambda: now[0])
+        self.assertFalse(limit.failed("a"))
+        self.assertFalse(limit.failed("a"))
+        self.assertEqual(limit.wait("a"), 0)
+        # One warning when it reaches the limit
+        self.assertTrue(limit.failed("a"))
+        self.assertFalse(limit.failed("a"))
+        self.assertEqual(limit.wait("a"), 60)
+        self.assertEqual(limit.wait("b"), 0)
+        now[0] += 59.5
+        self.assertEqual(limit.wait("a"), 1)
+        now[0] += 1
+        self.assertEqual(limit.wait("a"), 0)
+        now[0] += 120
+        self.assertEqual(limit.wait("a"), 0)
+        self.assertEqual(limit.failures, {})
+
+    def test_addresses_that_do_not_come_back_are_forgotten(self):
+        now = [1000.0]
+        limit = web_auth.FailureLimit(3, 60, clock=lambda: now[0])
+        for n in range(100):
+            limit.failed("10.0.0.{}".format(n))
+        limit.failed("10.0.0.1")
+        self.assertTrue(limit.failed("10.0.0.1"))
+        self.assertEqual(len(limit.failures), 100)
+        self.assertEqual(limit.warned, {"10.0.0.1": True})
+        # A window later, the next failure sweeps the old ones
+        now[0] += 61
+        limit.failed("192.0.2.1")
+        self.assertEqual(list(limit.failures), ["192.0.2.1"])
+        self.assertEqual(limit.warned, {})
+
+    def test_the_limit_is_set_in_server_conf(self):
+        conf = server_conf()
+        conf.setdefault("auth", {}).update(
+            {"max_failures_per_address": "3", "failure_window_minutes": "1"})
+        limit = web_app.create_app(conf).config["MAST_LOGIN_LIMIT"]
+        self.assertEqual((limit.max_failures, limit.window), (3, 60))
+
     def test_a_lockout_is_logged(self):
         with self.assertLogs("mast.web.auth", "WARNING") as logs:
             for _ in range(users.MAX_FAILURES):

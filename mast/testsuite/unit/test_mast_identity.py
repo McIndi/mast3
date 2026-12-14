@@ -91,6 +91,29 @@ class IdentityCase(SqliteCase):
 
 class TestTokens(IdentityCase):
 
+    def test_the_use_is_written_once_a_minute(self):
+        _, token = tokens.issue("alice", "laptop", principal="alice")
+        start = datetime.now(timezone.utc)
+        with mock.patch.object(tokens, "_now", return_value=start):
+            tokens.authenticate(token)
+        later = start + timedelta(seconds=tokens.USED_SECONDS - 1)
+        with mock.patch.object(tokens, "_now", return_value=later), \
+                mock.patch.object(tokens.db, "session",
+                                  wraps=tokens.db.session) as session:
+            tokens.authenticate(token)
+        # Only a read: no write transaction for this request
+        self.assertEqual([c.kwargs for c in session.call_args_list],
+                         [{"write": False}])
+        found, = tokens.list_tokens("alice")
+        self.assertEqual(found.last_used_at.replace(tzinfo=timezone.utc),
+                         start)
+        much_later = start + timedelta(seconds=tokens.USED_SECONDS)
+        with mock.patch.object(tokens, "_now", return_value=much_later):
+            tokens.authenticate(token)
+        found, = tokens.list_tokens("alice")
+        self.assertEqual(found.last_used_at.replace(tzinfo=timezone.utc),
+                         much_later)
+
     def test_a_token_works_until_it_is_revoked(self):
         info, token = tokens.issue("alice", "laptop", principal="alice")
         self.assertTrue(token.startswith("mast_{}_".format(info.id)))
