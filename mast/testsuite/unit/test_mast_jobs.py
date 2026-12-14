@@ -1070,14 +1070,30 @@ class TestRunner(JobsCase):
         return job_id, thread, outcome
 
     def test_a_lost_job_sends_no_request_to_the_next_appliance(self):
-        # The command reports nothing between the appliances
-        job_id, thread, outcome = self.run_requests(lease_seconds=0.6)
-        self.assertTrue(queue.abandon(job_id, "w1", "the lease ended"))
-        # Another job now has the second appliance
-        other = submit("dp2")
-        self.assertEqual(jobs.claim("w2", job_id=other), other)
-        # The heartbeat learns that the job is lost
-        time.sleep(0.5)
+        # The command reports nothing between the appliances. A lease of
+        # 3 s: on a slow runner the job can need more than a short lease
+        # before its first request.
+        answers = []
+        real = queue.heartbeat
+
+        def heartbeat(*args, **kwargs):
+            answer = real(*args, **kwargs)
+            answers.append(answer.owned)
+            return answer
+
+        with mock.patch.object(queue, "heartbeat", side_effect=heartbeat):
+            job_id, thread, outcome = self.run_requests(lease_seconds=3.0)
+            self.assertTrue(queue.abandon(job_id, "w1", "the lease ended"))
+            # Another job now has the second appliance
+            other = submit("dp2")
+            self.assertEqual(jobs.claim("w2", job_id=other), other)
+            # The heartbeat learns that the job is lost: wait for its
+            # answer, not for a time. It is the last heartbeat: its
+            # thread marks the lease lost, then ends.
+            self.assertTrue(wait_for(lambda: False in answers))
+            self.assertTrue(wait_for(lambda: not any(
+                t.name == "mast-jobs-heartbeat" and t.is_alive()
+                for t in threading.enumerate())))
         blocked["dp1"].set()
         thread.join(5)
         self.assertFalse(thread.is_alive())
@@ -1086,12 +1102,15 @@ class TestRunner(JobsCase):
         self.assertEqual(jobs.get(job_id).status, jobs.LOST)
 
     def test_a_job_without_heartbeats_sends_no_more_requests(self):
-        job_id, thread, outcome = self.run_requests(lease_seconds=0.4)
+        # A lease of 2 s: on a slow runner the job can need more than a
+        # short lease before its first request
+        job_id, thread, outcome = self.run_requests(lease_seconds=2.0)
         # The database goes away after the first request, so that a
-        # slow runner does not lose the lease before it
+        # slow runner does not lose the lease before it. The last
+        # heartbeat that arrived was before this: the lease ends in 2 s.
         with mock.patch.object(
                 queue, "heartbeat", side_effect=OSError("database away")):
-            time.sleep(0.6)
+            time.sleep(2.5)
             blocked["dp1"].set()
             thread.join(5)
         self.assertEqual(sent, ["dp1"])
@@ -1101,7 +1120,11 @@ class TestRunner(JobsCase):
     def test_a_cancelled_job_sends_no_request_to_the_next_appliance(self):
         with mock.patch.object(queue, "heartbeat",
                                wraps=queue.heartbeat) as beat:
-            job_id, thread, outcome = self.run_requests(lease_seconds=0.6)
+            # A lease of 3 s: on a slow runner the job can need more than
+            # a short lease before its first request. No polls: only the
+            # heartbeat (every second) brings the request to cancel.
+            job_id, thread, outcome = self.run_requests(
+                run_kwargs={"cancel_poll_seconds": 60}, lease_seconds=3.0)
             jobs.cancel(job_id)
             # A heartbeat brings the request to cancel: wait for two that
             # start after it (the first has ended when the second starts),
