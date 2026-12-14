@@ -188,6 +188,9 @@ def restore_normal_backup(params: RestoreNormalBackup):
     domains = _restored_domains(params.file_in, params.source_type,
                                 params.Domain)
     say("Restoring the domains {}".format(", ".join(domains)))
+    if "default" in domains:
+        say("This restores the default domain too: its users, network and "
+            "system settings.")
     kwargs = {
         "file_in": params.file_in,
         "source_type": params.source_type,

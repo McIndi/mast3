@@ -201,10 +201,11 @@ def _show_end(info, result, interrupted):
 
 
 def start(command, params, principal=queue.SYSTEM, job_id=None,
-          passive=False, ref=None):
+          passive=False, ref=None, audit_detail=None):
     """
     _function_: `mast.jobs.client.start(command, params,
-    principal=SYSTEM, job_id=None, passive=False, ref=None)`
+    principal=SYSTEM, job_id=None, passive=False, ref=None,
+    audit_detail=None)`
 
     Put a job in the queue, make sure that it will be done, and return
     its id at once. The web GUI uses this. The caller then asks the
@@ -221,13 +222,14 @@ def start(command, params, principal=queue.SYSTEM, job_id=None,
     the job does not have to stay open.
 
     `job_id` is the id for the job, `passive` makes a job that neither
-    waits for nor holds up the other jobs of its appliances, and `ref`
-    says what the job is for; see `mast.jobs.queue.submit`.
+    waits for nor holds up the other jobs of its appliances, `ref`
+    says what the job is for, and `audit_detail` adds to its event in the
+    audit trail; see `mast.jobs.queue.submit`.
     """
     worker_id = runner.new_worker_id()
     job_id = queue.submit(
         command, params, principal=principal, attached=True, job_id=job_id,
-        passive=passive, ref=ref)
+        passive=passive, ref=ref, audit_detail=audit_detail)
     monitor = _Monitor(job_id, worker_id)
     threading.Thread(
         target=monitor.run, name="mast-job-{}".format(job_id[:8]),

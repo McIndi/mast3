@@ -16,6 +16,7 @@ import os
 import tempfile
 from unittest import mock
 
+from mast.jobs.auth import Principal
 from mast import audit, backups, permissions, registry
 from mast.auth import users
 from mast.testsuite.unit.test_mast_jobs import SqliteCase
@@ -261,6 +262,51 @@ class TestRoutes(WebCase):
         self.assertEqual(answer.status_code, 201, answer.get_json())
         params = self.start.call_args[0][1]
         self.assertEqual(params.file_in, backups.get(self.kept).path)
+
+    def test_a_backup_goes_to_its_own_target_only(self):
+        registry.add("dp2", "device", "10.0.0.2")
+        self.login("alice")
+
+        def restore(targets, **more):
+            return self.post("/api/v1/jobs", json=dict({
+                "command": "conformance.put-file",
+                "params": {"appliances": targets, "credentials": ["a:b"],
+                           "file_in": "backup:{}".format(self.kept)}},
+                **more))
+        for targets in (["dp2"], ["dp1", "dp2"]):
+            with self.subTest(targets=targets):
+                answer = restore(targets)
+                self.assertEqual(answer.status_code, 422)
+                found = answer.get_json()
+                self.assertTrue(found["restore_elsewhere"])
+                self.assertIn("is of dp1", found["error"])
+                self.assertIn("appliances", found["fields"])
+        self.start.assert_not_called()
+        # Only true, not any value, says yes
+        self.assertEqual(restore(["dp2"], restore_elsewhere="yes")
+                         .status_code, 422)
+        answer = restore(["dp1", "dp2"], restore_elsewhere=True)
+        self.assertEqual(answer.status_code, 201, answer.get_json())
+        self.assertEqual(self.start.call_args.kwargs["audit_detail"], {
+            "restore_elsewhere": True,
+            "backups": [{"id": self.kept, "target": "dp1"}]})
+        self.start.reset_mock()
+        answer = restore(["dp1"])
+        self.assertEqual(answer.status_code, 201, answer.get_json())
+        self.assertNotIn("audit_detail", self.start.call_args.kwargs)
+
+    def test_the_audit_trail_says_restore_elsewhere(self):
+        from mast.jobs import queue
+        registry.add("dp2", "device", "10.0.0.2")
+        job_id = queue.submit(
+            "conformance.put-file", {"appliances": ["dp2"],
+                                     "credentials": ["a:b"],
+                                     "file_in": backups.get(self.kept).path},
+            principal=Principal("alice"),
+            audit_detail={"restore_elsewhere": True})
+        [event] = audit.find(action="core.job.submit",
+                             object="job:" + job_id)
+        self.assertTrue(event.detail["restore_elsewhere"])
 
     def test_a_backup_that_one_may_not_see_is_not_restored(self):
         permissions.add_set("put-only", [

@@ -213,7 +213,12 @@ if (dialog) {
         }
         formBox.append(form, output);
         const built = buildForm(command, form, filled ? filled.values : undefined);
-        form.append(el("div", {className: "mt-3 d-flex gap-2"}, button));
+        // A kept backup goes only to its own target, unless the user ticks
+        // this after the server refused it (restore_elsewhere)
+        const elsewhere = el("input", {className: "form-check-input", type: "checkbox", id: "cd-restore-elsewhere"});
+        const elsewhereBox = el("div", {className: "form-check mt-3", hidden: true}, elsewhere,
+            el("label", {className: "form-check-label", for: "cd-restore-elsewhere"}, "Restore this backup to other targets"));
+        form.append(elsewhereBox, el("div", {className: "mt-3 d-flex gap-2"}, button));
         form.addEventListener("submit", async (event) => {
             event.preventDefault();
             button.disabled = true;
@@ -221,7 +226,9 @@ if (dialog) {
             output.replaceChildren();
             try {
                 const params = await built.collect();
-                const answer = await api.post("/jobs", {command: command.id, params: params});
+                const body = {command: command.id, params: params};
+                if (!elsewhereBox.hidden && elsewhere.checked) body.restore_elsewhere = true;
+                const answer = await api.post("/jobs", body);
                 built.showProblems({});
                 if (answer.job_id) {
                     const again = el("button", {type: "button", className: "btn btn-sm btn-outline-secondary"}, "Run it again");
@@ -236,6 +243,7 @@ if (dialog) {
                 output.append(result.data ? renderData(result.data)
                     : el("pre", {className: "mast-pre"}, result.text || "Done."));
             } catch (error) {
+                if (error.body && error.body.restore_elsewhere) elsewhereBox.hidden = false;
                 const general = built.showProblems(error.fields);
                 showError(errorBox, general.length ? new Error(error.message + " " + general.join("; ")) : error);
             } finally {

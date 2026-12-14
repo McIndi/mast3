@@ -11,6 +11,7 @@ export class ApiError extends Error {
         super((body && body.error) || ("The server answered " + status + "."));
         this.status = status;
         this.fields = (body && body.fields) || {};
+        this.body = body || {};
     }
 }
 

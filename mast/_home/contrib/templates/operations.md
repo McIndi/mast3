@@ -1115,6 +1115,12 @@ domains, and they are restored in one request: a backup of
 backup has, which MAST reads from the backup (its `export.xml`). Remove
 domains from the list to restore only some. `--dry-run` shows what a
 DataPower restore would change without changing it. "Upload a file instead" restores another file.
+A backup of `all-domains` includes `default`: its users, network and
+system settings, and the job says so. MAST restores a backup only to its
+own target. To restore it to another target, or to more targets, run it
+once: MAST refuses, and shows "Restore this backup to other targets".
+Tick it and run it again (in the API, `"restore_elsewhere": true` in the
+body of `POST /api/v1/jobs`). The audit trail records that.
 * **Back up now** runs the backup task of the kind on this target.
 
 A finished backup job lists its backups on its Files tab, with Restore

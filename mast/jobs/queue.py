@@ -391,12 +391,12 @@ def clean_ref(ref):
 
 def submit(command, params=None, principal=SYSTEM, exclusive=None,
            parent_id=None, reserved_for=None, attached=False, job_id=None,
-           passive=False, schedule_id=None, ref=None):
+           passive=False, schedule_id=None, ref=None, audit_detail=None):
     """
     _function_: `mast.jobs.queue.submit(command, params=None,
     principal=SYSTEM, exclusive=None, parent_id=None, reserved_for=None,
     attached=False, job_id=None, passive=False, schedule_id=None,
-    ref=None)`
+    ref=None, audit_detail=None)`
 
     Put a job in the queue and return its id.
 
@@ -430,6 +430,8 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
     * `schedule_id`: The id of the schedule that submits the job.
     * `ref`: What the job is for, such as the commit that a pipeline
     deploys (see `clean_ref`). MAST records it, and does not check it.
+    * `audit_detail`: More fields for the `core.job.submit` event of the
+    audit trail (a dict), such as `restore_elsewhere`.
 
     A job with a stored credential (the parameter with the widget
     `stored_credential`) is queued only if `principal` may use that
@@ -506,7 +508,8 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
                        principal=None if principal == SYSTEM else principal,
                        targets=[name for name, _ in locked],
                        params=secrets.scrub(job.params), effect=job.effect,
-                       run_as=job.run_as, **({"ref": ref} if ref else {}))
+                       run_as=job.run_as, **({"ref": ref} if ref else {}),
+                       **(audit_detail or {}))
     return job_id
 
 
