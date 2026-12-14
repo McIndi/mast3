@@ -165,9 +165,10 @@ class TestKeyFile(unittest.TestCase):
         one = os.path.join(self.dir, "one")
         key = keyfile.read_or_create(one)
         self.assertEqual(keyfile.read_keys(one), [key])
-        # No temporary file is left behind
+        # No temporary file is left behind; the lock file of the
+        # rotations stays (mast.keyfile.add_key)
         self.assertEqual(sorted(os.listdir(os.path.dirname(self.path))),
-                         ["keys"])
+                         ["keys", "keys.lock"])
 
     @unittest.skipUnless(os.name == "posix", "POSIX permissions")
     def test_the_file_is_private(self):

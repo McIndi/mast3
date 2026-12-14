@@ -77,7 +77,8 @@ def initialize_appliances(env, domain='default', timeout=120):
         _resp = appliance.ssh_connect(domain=domain, timeout=timeout)
         # Sanitize password from output
         password = appliance.credentials.split(":", 1)[1]
-        _resp = _resp.replace(password, "*"*8)
+        if password:
+            _resp = _resp.replace(password, "*"*8)
         responses.append(_resp)
     output = format_output(responses, env)
     prompt = output.splitlines()[-1:][0] + ' '
@@ -220,7 +221,8 @@ class _Recorder(object):
         if secret:
             text = "********"
         for password in self.passwords:
-            text = text.replace(password, "********")
+            if password:
+                text = text.replace(password, "********")
         try:
             self.jobs.add_event(self.job_id, "> " + text.rstrip("\n"),
                                 worker_id=self.worker_id)

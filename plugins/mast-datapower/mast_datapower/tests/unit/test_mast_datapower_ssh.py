@@ -108,6 +108,35 @@ class TestMastSsh(WebCase):
         self.assertIn("********", logged)
         self.assertNotIn("Typed-secret", logged)
 
+    def test_an_empty_password_does_not_mask_every_character(self):
+        from mast_datapower.datapower import DataPower
+        from mast_datapower.datapower.DataPower import _masked
+        self.assertEqual(_masked("show clock", ""), "show clock")
+        self.assertEqual(_masked("show clock", None), "show clock")
+        self.assertEqual(_masked("echo s3cret", "s3cret"), "echo ********")
+
+        class Channel(object):
+            def __init__(self):
+                self.sent = []
+                self.answer = []
+
+            def sendall(self, text):
+                self.sent.append(text)
+                self.answer = [b"\r\nxi52# "]
+
+            def recv_ready(self):
+                return bool(self.answer)
+
+            def recv(self, size):
+                return self.answer.pop(0)
+
+        appliance = DataPower("dp1", "admin:")
+        appliance._ssh_conn = Channel()
+        with mock.patch.object(DataPower, "ssh_is_connected",
+                               return_value=True):
+            answer = appliance.ssh_issue_command("show clock")
+        self.assertNotIn("********", answer)
+
     def test_a_login_prompt_that_comes_late(self):
         # The banner comes first and "login:" 0.3 s later. The username
         # is sent only after the prompt, so each answer of the login is

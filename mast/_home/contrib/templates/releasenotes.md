@@ -312,6 +312,18 @@ after yours.
 
 ### 4.0.0-rc4
 
+* **`mast datapower xor` values with non-ASCII characters now work.**
+Before, `xordecode` did not undo `xorencode` for a character outside
+ASCII (`pässwörd`), and it dropped spaces at the start and the end of
+the decoded value. A value that is only ASCII decodes to the same bytes
+as before, so nothing that worked changes.
+* A token of the API with a very long id no longer makes the server
+answer 500: it is "not a token of MAST" (401).
+* An empty password no longer puts `********` between every character
+of the SSH output of DataPower.
+* Two runs of `mast credentials rotate-key` at the same time no longer
+lose a key. The key file now has a lock file next to it
+(`credentials.key.lock`).
 * **The password of credentials that you type is now hidden where it
 appears alone** in the output and the history of a job, not only as
 `user:password`. Also in JSON and URL encoding. A password shorter than

@@ -476,6 +476,20 @@ class TestContentSecurityPolicy(AdminCase):
             self.assertEqual(headers["Referrer-Policy"], "same-origin")
 
 
+class TestBadTokens(WebCase):
+
+    def test_a_token_with_a_huge_id_is_refused(self):
+        for token in ("mast_9223372036854775808_" + "a" * 43,
+                      "mast_1_" + "a" * 129, "mast_0_" + "a" * 43,
+                      "mast_" + "9" * 19 + "_" + "a" * 43):
+            with self.subTest(token=token[:30]):
+                answer = self.client.get("/api/v1/me", headers={
+                    "Authorization": "Bearer " + token})
+                self.assertEqual(answer.status_code, 401)
+                self.assertIn("This is not a token of MAST.",
+                              answer.get_data(as_text=True))
+
+
 class TestCacheControl(AdminCase):
 
     def test_pages_and_the_api_are_not_kept(self):

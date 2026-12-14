@@ -24,6 +24,7 @@ that an older key made can then still be opened while the store
 encrypts it again with the new key.
 """
 import base64
+import contextlib
 import os
 import secrets
 import time
@@ -127,6 +128,41 @@ def _write_keys(path, keys):
         raise
 
 
+@contextlib.contextmanager
+def _locked(path):
+    """Hold an exclusive lock on `path`.lock while the keys are read and
+    written again: two rotations at the same time would each write the
+    keys that they read, and one new key would be lost."""
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, exist_ok=True)
+    fd = os.open(path + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(fd, 0, os.SEEK_SET)
+            while True:
+                try:
+                    msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    # LK_LOCK gives up after 10 seconds: try again
+                    continue
+            try:
+                yield
+            finally:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
 def add_key(path):
     """
     _function_: `mast.keyfile.add_key(path)`
@@ -134,10 +170,14 @@ def add_key(path):
     Make a new random key, put it on the first line of the file
     `path`, and return the keys that the file now has, the newest
     first. The file is made if it is not there. It is replaced in one
-    step, so that a reader sees either the old or the new keys.
+    step, so that a reader sees either the old or the new keys, and
+    under a lock (`path`.lock), so that two rotations at the same time
+    both keep their key.
     """
-    keys = [_new_key()] + (read_keys(path) if os.path.exists(path) else [])
-    _write_keys(path, keys)
+    with _locked(path):
+        keys = [_new_key()] + (read_keys(path) if os.path.exists(path)
+                               else [])
+        _write_keys(path, keys)
     return keys
 
 
@@ -146,10 +186,12 @@ def keep_keys(path, count):
     _function_: `mast.keyfile.keep_keys(path, count)`
 
     Keep only the `count` newest keys (at least one) in the file
-    `path`, and return them. The file is replaced in one step.
+    `path`, and return them. The file is replaced in one step, under
+    the lock of `add_key`.
     """
-    keys = read_keys(path)
-    kept = keys[:max(1, count)]
-    if kept != keys:
-        _write_keys(path, kept)
+    with _locked(path):
+        keys = read_keys(path)
+        kept = keys[:max(1, count)]
+        if kept != keys:
+            _write_keys(path, kept)
     return kept
