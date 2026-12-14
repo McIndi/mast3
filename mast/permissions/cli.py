@@ -114,6 +114,21 @@ def _read(path):
     _fail("{} is a list of rules, or an object with \"rules\".".format(path))
 
 
+def _unused(rules):
+    """A warning for each rule that allows r or x on a target or a fleet,
+    where only w is checked."""
+    lines = []
+    for rule in rules or ():
+        unused = permissions.unused_capabilities(rule)
+        if unused:
+            lines.append("\nWarning: {} on {} has no effect: on "
+                         "mast/targets/NAME and mast/fleets/NAME only w is "
+                         "checked. Who sees a target is decided by "
+                         "mast/core/list-targets.".format(
+                             " and ".join(unused), rule.get("path")))
+    return "".join(lines)
+
+
 @permissions_cli.command("add", effect="change", id="add-permission-set")
 def add_set(params: AddSet):
     """Add a permission set, with the rules of a JSON file or none (add
@@ -123,7 +138,7 @@ def add_set(params: AddSet):
     return Text("Added " + _show_set(_do(
         permissions.add_set, params.name, rules,
         params.description or description or "",
-        principal=cli_principal())))
+        principal=cli_principal())) + _unused(rules))
 
 
 class UpdateSet(SetParams):
@@ -141,7 +156,7 @@ def update_set(params: UpdateSet):
     return Text("Updated " + _show_set(_do(
         permissions.update_set, params.name, rules,
         params.description if params.description is not None
-        else description, principal=cli_principal())))
+        else description, principal=cli_principal())) + _unused(rules))
 
 
 @permissions_cli.command("remove", effect="change",
@@ -212,7 +227,7 @@ def add_rule(params: AddRule):
                  "mast/core/list-fleets without a scope lets one ask for "
                  "the list, but shows no target or fleet in it. Give "
                  "--all-targets, -t or --fleet.")
-    return Text(text)
+    return Text(text + _unused([rule]))
 
 
 class RemoveRule(SetParams):
@@ -242,6 +257,19 @@ class Check(Params):
         help="A target or a fleet that the question is about.")
 
 
+def _resource_decision(user, capability, kind, name):
+    from mast import registry
+    where = None
+    fleets = {f.name: f.id for f in registry.fleet_list()}
+    if kind == "targets":
+        record = registry.by_name(name)
+        where = (None, []) if record is None else (
+            record.id, [fleets[f] for f in record.fleets if f in fleets])
+    elif kind == "fleets":
+        where = fleets.get(name)
+    return permissions.decide_resource(user, capability, kind, name, where)
+
+
 @permissions_cli.command("check", effect="read", id="check-permission")
 def check(params: Check):
     """Say whether a user may do something, and which rules decide: a
@@ -252,6 +280,12 @@ def check(params: Check):
     if params.command:
         decisions = _do(permissions.check_command, params.user,
                         params.command, params.appliances)
+    elif permissions.resource_of(params.path) and not params.appliances:
+        # A target, a fleet or a credential: its rules apply by their
+        # path, and a scoped one by the resource (mast.registry.auth)
+        kind, name = permissions.resource_of(params.path)
+        decisions = [_do(_resource_decision, params.user, params.capability,
+                         kind, name)]
     else:
         from mast import registry
         names = [t.name for t in _do(registry.resolve, params.appliances)] \

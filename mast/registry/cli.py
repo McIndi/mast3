@@ -64,6 +64,19 @@ def _do(change, *args, **kwargs):
         _fail(exc)
 
 
+def _may_change(**resources):
+    """Fail unless the user of this command has w on every resource that
+    the change touches (`mast.registry.auth`); the command itself was
+    checked before it ran."""
+    from mast.jobs.auth import Forbidden
+    from mast.registry import auth
+    from mast.status import current_principal
+    try:
+        auth.authorize_resources(current_principal(), **resources)
+    except (Forbidden, auth.Unseen) as exc:
+        _fail(exc)
+
+
 def _settings(values):
     """`NAME=VALUE` strings as a dict."""
     found = {}
@@ -185,6 +198,7 @@ def add(params: Add):
     the kind are given as -s NAME=VALUE; one that is not given takes its
     default. Its endpoints are checked by a certificate authority (TLS)
     or not at all (SSH) until they are pinned (mast targets pin)."""
+    _may_change(new_targets=[params.name])
     return Text("Added " + _show(_do(
         registry.add, params.name, params.kind, params.address,
         _settings(params.set), params.notes,
@@ -197,6 +211,8 @@ def update(params: Update):
     Its kind never changes. A new address marks every pinned endpoint
     for review, and a new port its endpoint: MAST does not connect to it
     until an admin reviews it (mast targets review or pin)."""
+    _may_change(targets=[params.name], renames=[(params.name, params.rename)]
+                if params.rename else [])
     values = _settings(params.set)
     for name in params.clear:
         values[name] = None
@@ -217,6 +233,7 @@ def update(params: Update):
 @targets.command("remove", effect="change", id="remove-target")
 def remove(params: NameParams):
     """Remove a target, and take it out of its fleets."""
+    _may_change(targets=[params.name])
     _do(registry.remove, params.name)
     return Text("Removed {}.".format(params.name))
 
@@ -347,6 +364,7 @@ def extend(params: Extend):
     """Add an extension to a target: a kind that extends its base kind
     (mast plugins kinds), with its attributes. The target is then of that
     kind too, for the commands and the fleets of that kind."""
+    _may_change(targets=[params.name])
     return Text("Extended " + _show(_do(
         registry.extend, params.name, params.kind, params.entry,
         _settings(params.set))))
@@ -362,6 +380,7 @@ class SetExtension(Extend):
 def set_extension(params: SetExtension):
     """Change the attributes of an extension of a target. A new port
     marks its pinned endpoint for review."""
+    _may_change(targets=[params.name])
     values = _settings(params.set)
     for name in params.clear:
         values[name] = None
@@ -379,6 +398,7 @@ class Unextend(NameParams):
 def unextend(params: Unextend):
     """Remove an extension from a target, with the trust of its
     endpoints. The target leaves the fleets of that kind."""
+    _may_change(targets=[params.name])
     return Text("Updated " + _show(_do(
         registry.unextend, params.name, params.kind, params.entry)))
 
@@ -408,6 +428,7 @@ class SetTrust(TrustParams):
 def set_trust(params: SetTrust):
     """Set how the identity of an endpoint of a target is checked: its
     mode, and for ca the certificate authorities."""
+    _may_change(targets=[params.name])
     bundle = None
     if params.ca_bundle_file:
         try:
@@ -479,6 +500,7 @@ def pin(params: Pin):
     on the target itself, for example on its console, before you
     confirm. With --fingerprint it pins the fingerprint that you give and
     does not connect."""
+    _may_change(targets=[params.name])
     from mast import trust
     from mast.jobs.auth import cli_principal
     target = _do(registry.get, params.name)
@@ -532,6 +554,7 @@ def unpin(params: TrustParams):
     """Remove the pin of an endpoint of a target: a TLS endpoint is then
     checked by a certificate authority (ca), an SSH endpoint not at
     all."""
+    _may_change(targets=[params.name])
     scope, endpoint = _endpoint(params.endpoint)
     _do(registry.unpin, params.name, endpoint, scope)
     return Text("Removed the pin of {} of {}.".format(params.endpoint,
@@ -549,6 +572,7 @@ def review(params: Review):
     credential) and shows what it has now. If that is the pinned
     certificate or host key, it asks to keep the pin; if not, pin the new
     one with mast targets pin after you checked it."""
+    _may_change(targets=[params.name])
     from mast import trust
     from mast.jobs.auth import cli_principal
     target = _do(registry.get, params.name)
@@ -624,6 +648,7 @@ def _show_fleet(fleet):
 def fleet_add(params: FleetAdd):
     """Add a fleet of targets of one kind. Each member must be of that
     kind, or of a kind that extends it."""
+    _may_change(new_fleets=[params.name], targets=params.members)
     return Text("Added " + _show_fleet(_do(
         registry.fleet_add, params.name, params.kind, params.description,
         params.production, params.members)))
@@ -632,6 +657,7 @@ def fleet_add(params: FleetAdd):
 @fleets.command("update", effect="change", id="update-fleet")
 def fleet_update(params: FleetUpdate):
     """Change the description or the production flag of a fleet."""
+    _may_change(fleets=[params.name])
     production = None if params.production is None \
         else params.production == "yes"
     return Text("Updated " + _show_fleet(_do(
@@ -640,14 +666,26 @@ def fleet_update(params: FleetUpdate):
 
 @fleets.command("set-members", effect="change", id="set-fleet-members")
 def fleet_set_members(params: FleetMembers):
-    """Set the targets of a fleet."""
-    return Text("Set " + _show_fleet(_do(
-        registry.fleet_set_members, params.name, params.members)))
+    """Set the targets of a fleet. Each target that joins or leaves it
+    needs w on its path too: it changes who may act on that target."""
+    from mast.registry import auth
+    from mast.status import current_principal
+    current = _do(registry.fleet_get, params.name).members
+    # The members that the user may not see stay (as in the web API)
+    members = auth.keep_hidden(current_principal(), current, params.members)
+    _may_change(fleets=[params.name], targets=[
+        m for m in members if m not in current] + [
+        m for m in current if m not in members])
+    fleet = _do(registry.fleet_set_members, params.name, members)
+    shown = fleet.model_copy(update={"members": auth.visible_names(
+        current_principal(), fleet.members)})
+    return Text("Set " + _show_fleet(shown))
 
 
 @fleets.command("remove", effect="change", id="remove-fleet")
 def fleet_remove(params: FleetParams):
     """Remove a fleet. Its targets stay."""
+    _may_change(fleets=[params.name])
     _do(registry.fleet_remove, params.name)
     return Text("Removed the fleet {}.".format(params.name))
 
@@ -712,9 +750,15 @@ def import_files(params: Import):
     files are renamed to *.imported (appliances.conf keeps its [global]
     section). A target or a fleet that is registered already is kept as
     it is."""
-    return Text("\n".join(files.import_files(
-        params.hosts, params.environments, params.appliances,
-        dry_run=params.dry_run)))
+    from mast.jobs.auth import Forbidden
+    from mast.registry import auth
+    from mast.status import current_principal
+    try:
+        return Text("\n".join(files.import_files(
+            params.hosts, params.environments, params.appliances,
+            dry_run=params.dry_run, principal=current_principal())))
+    except (Forbidden, auth.Unseen) as exc:
+        _fail(exc)
 
 
 class Export(Params):

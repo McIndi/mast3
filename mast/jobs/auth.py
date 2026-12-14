@@ -274,7 +274,7 @@ def authorize(principal, action, command=None, targets=(), owner=None,
             principal.name, "it may cancel only its own jobs"
             if own.allowed else any_job.reason))
     if action == "use-credential":
-        path = "mast/credentials/{}".format(resource)
+        path = permissions.CREDENTIAL_PATH.format(resource)
         names = _target_names(targets) or [None]
         rules = permissions.rules_of(principal.acts_for)
         decisions = [permissions.decide(principal.acts_for, "x", path, name,

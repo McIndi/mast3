@@ -571,7 +571,12 @@ class TestRoutes(WebCase):
 
     def test_members_that_one_does_not_see_stay(self):
         registry.fleet_set_members("lab", ["dp1", "dp2"])
-        permissions.add_set("lab-changer", [{"path": "mast/core/update-fleet", "allow": ["w", "x"]}])
+        # The command, and w on the fleet and on the targets that join or
+        # leave it (mast.registry.auth)
+        permissions.add_set("lab-changer", [
+            {"path": "mast/core/update-fleet", "allow": ["w", "x"]},
+            {"path": "mast/fleets/lab", "allow": ["w"]},
+            {"path": "mast/targets/*", "allow": ["w"], "scope": {"targets": ["dp1", "dp3"]}}])
         permissions.add_group("lab-changer", sets=["lab-changer"])
         permissions.add_member("lab-changer", "bob")
         permissions.update_set("lab-team", rules=[

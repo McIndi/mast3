@@ -66,7 +66,16 @@ class TestRelevant(PermissionsCase):
                 self.assertEqual(found[command.path].command, command.id)
         # The shell of the Terminal page of its kind
         self.assertEqual(found["mast/conformance/terminal"].kind, "terminal")
+        # Changing the target: w on its own path, which needs no scope
+        change = found["mast/targets/dp1"]
+        self.assertEqual((change.capabilities, change.scope),
+                         (("w",), None))
+        self.assertEqual(change.command_line("s"),
+                         "mast permissions add-rule -n s -p mast/targets/dp1 "
+                         "--allow w")
         for need in needs:
+            if need is change:
+                continue
             with self.subTest(path=need.path):
                 self.assertEqual(need.scope, {"targets": ["dp1"]})
                 self.assertIsNone(need.allowed)
@@ -159,6 +168,11 @@ class TestRelevant(PermissionsCase):
                          ("admin",))
         self.assertFalse(found["mast/core/manage-monitoring"].allowed)
         self.assertTrue(found["mast/core/list-fleets"].allowed)
+        # Changing the fleet: w on its own path, which needs no scope
+        change = found.pop("mast/fleets/lab")
+        self.assertEqual((change.capabilities, change.scope, change.groups),
+                         (("w",), None, ("admin",)))
+        self.assertFalse(change.allowed)
         for need in found.values():
             self.assertEqual(need.scope, LAB)
         self.assertIn("--fleet lab", found[

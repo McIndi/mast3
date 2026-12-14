@@ -63,7 +63,9 @@ SCENARIOS = {
                    "scope": {"all": True}}],
     # The targets of core: list, not add
     "target-lister": [{"path": "mast/core/list-targets", "allow": ["x"]}],
+    # Adding a target needs w on its path too (mast.registry.auth)
     "target-adder": [{"path": "mast/core/add-target", "allow": ["x", "w"]},
+                     {"path": "mast/targets/*", "allow": ["w"]},
                      {"path": "mast/core/list-targets", "allow": ["x"]}],
 }
 

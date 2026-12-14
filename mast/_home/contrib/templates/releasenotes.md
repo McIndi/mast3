@@ -312,6 +312,21 @@ after yours.
 
 ### 4.0.0-rc4
 
+* **Needs your attention if you made permission sets that change
+targets, fleets or credentials.** A change now needs `w` on the path of
+each target, fleet or credential that it touches, as well as the
+command. Before, `mast/core/update-fleet` alone let a user add any
+target to their fleet, and with it run their commands on that target.
+The sets `admin`, `viewer` and `operator` of MAST are not affected. A
+set of your own that had only the commands now gets "may not change"
+errors: add rules such as `mast/fleets/team-a --allow w` and
+`'mast/targets/*' --allow w --fleet team-a` (see "Changing targets,
+fleets and credentials" in [Operations](./operations.html)). MAST does
+not add them for you.
+* **Security fix: a user who may update a fleet can no longer add
+targets that they do not control to it.** A target that the user may
+not see is "not found"; one that they see but may not change is
+refused.
 * **Needs your attention: run `mast linux install-helper` again on every
 Linux host.** This MAST refuses a root helper older than version 3: every
 command that needs the helper fails on that host until you do. One
