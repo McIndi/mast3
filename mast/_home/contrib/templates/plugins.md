@@ -459,6 +459,9 @@ says what it does:
   plugin too), or `needs` the capabilities of the targets. A parameter
   with `target=True` holds targets and fleets; core resolves fleets and
   refuses targets of another kind or that are not registered.
+* A text option refuses control characters other than tab and line
+  breaks. Give `single_line=True` to one that goes into a command line
+  or a one-line field of a protocol, so that it refuses line breaks too.
 * An option with `secret=True` (a password on the command line) is never
   stored in clear and never shown in a result. A stored credential is
   better: the user names it, and the worker gives the command the

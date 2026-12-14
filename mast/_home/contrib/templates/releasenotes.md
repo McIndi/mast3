@@ -312,6 +312,13 @@ after yours.
 
 ### 4.0.0-rc4
 
+* **A text option no longer takes control characters** (NUL, escape and
+the others, but not tab and line breaks): the command line, the web UI
+and the API refuse them. The domain and user name options of DataPower
+also refuse line breaks. **For plugin authors:** `Option(...,
+single_line=True)` does the same for an option of yours.
+`DataPower.ssh_add_rbm_fallback` and `ssh_del_rbm_fallback` refuse a
+user name that is not letters, digits, `.`, `_`, `@` and `-`.
 * **`mast datapower xor` values with non-ASCII characters now work.**
 Before, `xordecode` did not undo `xorencode` for a character outside
 ASCII (`pässwörd`), and it dropped spaces at the start and the end of

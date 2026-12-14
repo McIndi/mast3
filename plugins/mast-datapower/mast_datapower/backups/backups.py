@@ -140,7 +140,7 @@ class RestoreNormalBackup(ApplianceParams):
     Domain: list[str] = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
         help="The domains of the backup to restore, all in one request "
-             "(all-domains restores every domain that the backup has)")
+             "(all-domains restores every domain that the backup has)", single_line=True)
     source_type: Literal["ZIP", "XML"] = Option(
         "ZIP", short="s", help="The type of backup.")
     overwrite_files: bool = Option(
@@ -226,7 +226,7 @@ class NormalBackup(ApplianceParams):
     Domain: list[str] = Option(complete="datapower.domain",
         default_factory=list, short="D", widget=configured("Domain"),
         help="The domains to backup (all-domains will backup all "
-             "domains).")
+             "domains).", single_line=True)
     comment: str = Option(
         "", short="C", help="The comment to add to the backup")
     out_dir: str = Option(
@@ -528,7 +528,7 @@ def restore_secure_backup(params: RestoreSecureBackup):
 class ListCheckpoints(ApplianceParams):
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain to list the checkpoints for")
+        help="The domain to list the checkpoints for", single_line=True)
 
 
 @logged("mast_datapower.backups")
@@ -559,7 +559,7 @@ class Checkpoint(ApplianceParams):
     """The parameters of a command that works on one checkpoint."""
     Domain: str = Option(
         ..., complete="datapower.domain", short="D", widget=configured("Domain"),
-        help="The domain of the checkpoint")
+        help="The domain of the checkpoint", single_line=True)
     checkpoint_name: str = Option(
         "", short="C", help="The name of the checkpoint")
 
@@ -608,7 +608,7 @@ class SetCheckpoint(ApplianceParams):
         widget=configured("Domain"),
         help="Domains to set checkpoints in. Use `all-domains` for "
              "every domain on the appliance. The default is the "
-             "default domain.")
+             "default domain.", single_line=True)
     comment: str = Option(
         '', short="C",
         help="The comment to use for the checkpoint (will also be used "
