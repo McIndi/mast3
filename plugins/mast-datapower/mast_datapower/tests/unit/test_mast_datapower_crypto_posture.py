@@ -48,13 +48,14 @@ def obj(cls, name, attrs=None, state="enabled", plaintext=False,
 
 def cert(days=400, key_alg="RSA", key_bits=2048,
          sig_alg="sha256WithRSAEncryption", self_signed=False, subject=None,
-         sha="a"):
+         sha="a", at=T0):
+    """A parsed certificate that expires `days` after `at`."""
     return {"sha256": sha * 64, "subject": subject or "CN=test",
             "issuer": "CN=test" if self_signed else "CN=CA",
             "serial": "1", "sig_alg": sig_alg, "key_alg": key_alg,
             "key_bits": key_bits, "curve": None,
-            "not_before": (T0 - timedelta(days=10)).isoformat(),
-            "not_after": (T0 + timedelta(days=days)).isoformat(),
+            "not_before": (at - timedelta(days=10)).isoformat(),
+            "not_after": (at + timedelta(days=days)).isoformat(),
             "sans": [], "self_signed": self_signed}
 
 
@@ -759,8 +760,11 @@ class TestCryptoPage(WebCase):
         # Tested, and it can only read: no self-check finding
         credentials.record_test("collector", True, can_write=False,
                                 principal=ADMIN)
-        old, old_cert = certificate("old", days=-3)
-        soon, soon_cert = certificate("soon", days=20, sha="b")
+        # The pages evaluate at the real time: the certificates expire
+        # from it, not from T0
+        now = datetime.now(timezone.utc)
+        old, old_cert = certificate("old", days=-3, at=now)
+        soon, soon_cert = certificate("soon", days=20, sha="b", at=now)
         objects = [old, soon, obj("CryptoIdentCred", "idcred"),
                    obj("SSLServerProfile", "server", {"Protocols": {
                        "TLSv1d0": "on", "TLSv1d2": "on", "TLSv1d3": "on"},
@@ -776,7 +780,6 @@ class TestCryptoPage(WebCase):
                   "server", "SSLServerProfile")}
         files = [{"domain": D, "location": "cert:", "name": "cert:///x.pem",
                   "size": 10, "modified": None}]
-        now = datetime.now(timezone.utc)
         self.first = inventory.save(registry.by_name("dp1").id, snapshot(
             [old], dict([old_cert])), now - timedelta(days=1))
         posture.evaluate(self.first)
