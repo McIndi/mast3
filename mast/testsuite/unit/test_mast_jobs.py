@@ -1165,14 +1165,30 @@ class TestRunner(JobsCase):
 
     def test_a_job_that_keeps_its_lease_sends_every_request(self):
         # The request takes longer than the lease; the heartbeats (a
-        # third of the lease) keep it. A lease of 4 s leaves room for a
-        # slow runner, whose heartbeats on PostgreSQL can be late
-        job_id, thread, outcome = self.run_requests(lease_seconds=4.0)
-        time.sleep(5.0)
-        blocked["dp1"].set()
-        thread.join(5)
-        self.assertEqual(sent, ["dp1", "dp2"])
+        # third of the lease) keep it. The test waits for a heartbeat
+        # that the queue accepted after the first lease ended, not for
+        # a fixed time. On a slow runner a heartbeat on PostgreSQL can
+        # be late: a lease of 6 s lets it be up to 4 s late.
+        lease = 6.0
+        kept = []
+        real = queue.heartbeat
+
+        def heartbeat(*args, **kwargs):
+            beat = real(*args, **kwargs)
+            if beat.owned:
+                kept.append(time.monotonic())
+            return beat
+
+        with mock.patch.object(queue, "heartbeat", side_effect=heartbeat):
+            job_id, thread, outcome = self.run_requests(lease_seconds=lease)
+            # The job was claimed before this
+            ends = time.monotonic() + lease
+            self.assertTrue(wait_for(
+                lambda: kept and kept[-1] > ends, seconds=30))
+            blocked["dp1"].set()
+            thread.join(15)
         self.assertEqual(outcome, [jobs.SUCCEEDED])
+        self.assertEqual(sent, ["dp1", "dp2"])
 
     def test_a_secret_does_not_break_the_html_of_the_result(self):
         tags = lambda text: re.findall(r"<[^>]*>", text)
