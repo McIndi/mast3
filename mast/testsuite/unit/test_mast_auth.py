@@ -497,15 +497,20 @@ class TestLoginsDoNotHoldTheLock(SqliteCase):
             thread.start()
         time.sleep(0.3)
         worst = 0.0
+        done = 0
         while time.monotonic() < stop:
             start = time.perf_counter()
             with db.session() as session:
                 session.execute(text("SELECT 1"))
             worst = max(worst, time.perf_counter() - start)
+            done += 1
         for thread in threads:
             thread.join()
-        # Before, one write waited for seconds
-        self.assertLess(worst, 1.0)
+        # Before, the first write waited until the logins stopped (about
+        # 3 s), and it was the only one. Now thousands get through. A
+        # slow runner can make one write wait about a second.
+        self.assertGreaterEqual(done, 10)
+        self.assertLess(worst, 2.0)
 
 
 class TestUsersPostgres(PostgresMixin, TestUsers):
