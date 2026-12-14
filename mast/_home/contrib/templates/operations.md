@@ -71,10 +71,10 @@ number, or true or false), and an option that the default file does not
 have needs `--new`. The values of secret options (a password, a token,
 the password of a database URL) are never shown. The web GUI cannot
 change `[database]`, `[secrets]` and `[credentials]` of `jobs.conf`,
-`[server]` of `server.conf`, `sso.conf` and `xor.conf`: a wrong value
-there would stop MAST or the web GUI, which could then not undo it, or
-let others in. Use `mast config
-set` for them.
+`[server]` of `server.conf`, `sso.conf`, `xor.conf` and `audit.conf`: a
+wrong value there would stop MAST or the web GUI, which could then not
+undo it, let others in, or send the audit trail elsewhere. Use `mast
+config set` for them.
 
 The database has the settings that all the hosts of MAST share: how
 each fleet is polled (`-f database`, section `monitoring FLEET`, the

@@ -69,6 +69,8 @@ PROTECTED = {
     ("server.conf", "server", None),
     # Who may log in: not with a stolen session of the web UI
     ("sso.conf", None, None),
+    # Where the audit trail goes: not with a stolen session either
+    ("audit.conf", None, None),
     ("xor.conf", None, None),
 }
 _WHY_PROTECTED = ("Change it on the command line (mast config set): a wrong "

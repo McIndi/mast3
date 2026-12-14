@@ -164,6 +164,24 @@ class TestSet(HomeCase):
         with self.assertRaisesRegex(settings.ConfigError, "command line"):
             settings.unset_option("xor", "global", "key", web=True)
 
+    def test_the_web_may_not_change_where_the_audit_trail_goes(self):
+        self.write("default", "audit.conf",
+                   "[syslog]\nenabled = true\nhost = 127.0.0.1\n")
+        for section, option, value, new in (
+                ("syslog", "enabled", "false", False),
+                ("syslog", "host", "evil.example", False),
+                ("webhook_out", "url", "https://evil.example/", True)):
+            with self.subTest(section=section, option=option):
+                with self.assertRaisesRegex(settings.ConfigError,
+                                            "command line"):
+                    settings.set_option("audit", section, option, value,
+                                        new=new, web=True)
+        with self.assertRaisesRegex(settings.ConfigError, "command line"):
+            settings.unset_option("audit", "syslog", "enabled", web=True)
+        # The command line may
+        self.assertEqual(settings.set_option(
+            "audit", "syslog", "enabled", "false").source, "local")
+
 
     def test_an_indented_option_is_found(self):
         # configparser reads an indented option line as an option, and a
