@@ -169,7 +169,7 @@ class _Host:
     def __init__(self, answer):
         self.answer = answer
         self.timeout = None
-        self.helper_state = {"version": 2, "users": ["mast"]}
+        self.helper_state = {"version": privileged.VERSION, "users": ["mast"]}
 
     def exchange(self, command, data=None, timeout=None, **history):
         self.timeout = timeout

@@ -117,7 +117,7 @@ def _all(path, allow):
 # The reads that can show the content of any file of a host (L3 of
 # docs/design/mast-4.x-linux.md): not for linux-reader
 FILE_READS = ("get-file", "get-directory", "fetch-logs", "backup",
-              "get-diag-info")
+              "get-diag-info", "check-paths")
 
 # The other reads: what linux-reader may run. Each is allowed by name, so
 # that the file reads are only left out of linux-reader, not denied: a
@@ -326,7 +326,7 @@ manifest = Manifest(
         tables=("linux_index_snapshots", "linux_index_users",
                 "linux_index_groups", "linux_index_packages",
                 "linux_index_services"),
-        head="0001", core="0001"),
+        head="0002", core="0001"),
     retention="mast_linux.index:prune",
     rule_packs=("mast_linux.rules",),
     pages=("mast_linux.index_page:page",),

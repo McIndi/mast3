@@ -65,6 +65,17 @@ class HelperCase(unittest.TestCase):
             self.assertEqual(result.outcomes(), [True], result.data())
             type(self).installed = True
 
+    def helper(self, *args, data=None):
+        """Run the helper on the host as the user of MAST: `(status,
+        output, error)`."""
+        from mast import registry
+        from mast_linux import host as hosts
+        from mast_linux import privileged
+        with hosts.connect(registry.by_name("web1"), USERNAME,
+                           PASSWORD) as host:
+            return host.exchange(privileged.command(args[0], args[1:]),
+                                 data=data)
+
     def rows(self, result, ok=True):
         if ok:
             self.assertTrue(all(result.outcomes()), result.data())
@@ -77,7 +88,7 @@ class TestHelper(HelperCase):
         from mast_linux import commands
         rows = self.rows(commands.check_credentials(
             targets=["web1"], credentials=LOGIN))
-        self.assertTrue(rows[0][3].startswith("version "), rows)
+        self.assertTrue(rows[0][3].startswith("installed ("), rows)
 
     def test_the_deny_list(self):
         from mast_linux import files
@@ -220,17 +231,6 @@ class TestHelper(HelperCase):
         self.assertEqual(self.host.root("cat /etc/mast-backup.txt"),
                          "before\n")
 
-    def helper(self, *args, data=None):
-        """Run the helper on the host as the user of MAST: `(status,
-        output, error)`."""
-        from mast import registry
-        from mast_linux import host as hosts
-        from mast_linux import privileged
-        with hosts.connect(registry.by_name("web1"), USERNAME,
-                           PASSWORD) as host:
-            return host.exchange(privileged.command(args[0], args[1:]),
-                                 data=data)
-
     def test_a_backup_cannot_reach_a_denied_file_by_another_name(self):
         self.host.root("ln -sfn /etc /tmp/etc-link")
         for path in ("/etc/./shadow", "/tmp/etc-link/shadow",
@@ -297,4 +297,380 @@ class TestHelperUbuntu(TestHelper):
 
 
 class TestHelperRocky(TestHelper):
+    family = "rocky"
+
+
+KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEMastTestKeyOfBobXXXXXXXXXXXXXXXXXXXXXXX bob@lab"
+
+
+class TestHelperAgainstALocalUser(HelperCase):
+    """A local user, bob, who plants links in what he owns, must not get
+    the helper to write or chown as root through them (W1); the helper
+    grants no access to a privileged account unless the host allows it
+    (W2); and MAST refuses an outdated helper (W3)."""
+
+    def setUp(self):
+        super().setUp()
+        for user in ("bob", "alice"):
+            self.host.root("id {0} >/dev/null 2>&1 || adduser -D -s /bin/sh "
+                           "{0} >/dev/null 2>&1 || useradd -m -s /bin/sh "
+                           "{0}".format(user))
+        self.host.root(
+            "getent group www-data >/dev/null || addgroup -S www-data "
+            ">/dev/null 2>&1 || groupadd -r www-data; "
+            "id www-data >/dev/null 2>&1 || adduser -S -D -H -G www-data "
+            "www-data >/dev/null 2>&1 || useradd -r -g www-data www-data")
+        # bob's home starts empty of what the tests make
+        self.host.root("rm -rf /home/bob/.ssh /home/bob/app /home/bob/d "
+                       "/home/bob/motd.txt /home/bob/notes.txt /home/bob/x "
+                       "/home/bob/copied /home/bob/f /home/bob/.mast-helper.* "
+                       "/srv/shared /var/www/html /etc/mast-copied "
+                       "/etc/mast-via-link")
+        # A file of root that bob aims at (/etc/hostname is a mount in a
+        # container, which a write or a removal fails on anyway)
+        self.host.root("echo root-only >/etc/mast-target; chmod 644 "
+                       "/etc/mast-target; chown root:root /etc/mast-target")
+        self.before = {path: self.host.root("stat -c '%U:%G %a' " + path)
+                       for path in ("/etc", "/etc/passwd", "/etc/mast-target")}
+        self.target = self.host.root("cat /etc/mast-target")
+        self.addCleanup(self.root_unchanged)
+
+    def root_unchanged(self):
+        for path, before in self.before.items():
+            self.assertEqual(self.host.root("stat -c '%U:%G %a' " + path),
+                             before, path)
+        self.assertEqual(self.host.root("cat /etc/mast-target"), self.target)
+
+    def as_bob(self, command):
+        return self.host.root("su -s /bin/sh bob -c '{}'".format(command))
+
+    def upload(self, data=b"hello\n"):
+        path = os.path.join(self.workdir, "upload")
+        with open(path, "wb") as handle:
+            handle.write(data)
+        return path
+
+    def set_file(self, path, owner="", group="", mode=""):
+        from mast_linux import files
+        return files.set_file(targets=["web1"], credentials=LOGIN,
+                              file_in=self.upload(), path=path, owner=owner,
+                              group=group, mode=mode)
+
+    def failed(self, result, text=None):
+        self.assertEqual(result.outcomes(), [False], result.rows)
+        if text:
+            self.assertIn(text, result.rows[0][-1])
+
+    def owner(self, path):
+        return self.host.root("stat -c '%U:%G %a' " + path).strip()
+
+    def test_an_empty_file_is_read(self):
+        # GNU stat says "regular empty file" for it: the helper must not
+        # take that for another kind of file
+        self.host.root("rm -f /etc/mast-empty; : > /etc/mast-empty")
+        status, output, error = self.helper("read-file", "/etc/mast-empty")
+        self.assertEqual((status, output), (0, b""), error)
+
+    # W1: links that bob plants
+
+    def test_add_key_through_a_link_reaches_only_bob(self):
+        from mast_linux import accounts
+        self.as_bob("mkdir -p ~/.ssh && ln -s /etc/passwd "
+                    "~/.ssh/authorized_keys")
+        # The work runs as bob: his link is replaced by his own file
+        accounts.add_authorized_key(targets=["web1"], credentials=LOGIN,
+                                    user="bob", key=KEY)
+        self.assertNotIn("bob@lab", self.host.root("cat /etc/passwd"))
+
+    def test_make_dir_on_a_link_is_refused(self):
+        from mast_linux import files
+        self.as_bob("ln -s /etc ~/app")
+        self.failed(files.create_dir(targets=["web1"], credentials=LOGIN,
+                                     path="/home/bob/app", owner="bob",
+                                     mode="0755"))
+
+    def test_set_file_through_a_link_is_refused(self):
+        self.as_bob("ln -s /etc/mast-target ~/motd.txt")
+        self.failed(self.set_file("/home/bob/motd.txt", owner="bob",
+                                  mode="0600"))
+
+    def test_copy_from_a_link_is_refused(self):
+        from mast_linux import files
+        self.as_bob("ln -s /etc/mast-target ~/motd.txt")
+        self.failed(files.copy_file(targets=["web1"], credentials=LOGIN,
+                                    source="/home/bob/motd.txt",
+                                    destination="/etc/mast-copied"))
+        self.assertNotIn("mast-copied", self.host.root("ls /etc"))
+
+    def test_delete_through_a_link_dir_is_refused(self):
+        from mast_linux import files
+        self.as_bob("ln -s /etc ~/d")
+        self.failed(files.del_file(targets=["web1"], credentials=LOGIN,
+                                   path="/home/bob/d/mast-target"))
+
+    def test_a_race_on_the_temporary_file(self):
+        # bob turns each new temporary file of his home into a link to
+        # /etc/mast-target, while the helper writes there 200 times
+        self.host.root(
+            "su -s /bin/sh bob -c 'while :; do for f in /home/bob/.mast-helper.*; "
+            "do [ -L \"$f\" ] || [ ! -e \"$f\" ] || { rm -f \"$f\"; "
+            "ln -s /etc/mast-target \"$f\"; }; done; done' >/dev/null 2>&1 & "
+            "echo $! >/tmp/race.pid")
+        try:
+            self.host.root(
+                "i=0; while [ $i -lt 200 ]; do i=$((i + 1)); echo x | "
+                "SUDO_USER=mast /usr/local/libexec/mast-helper write-file "
+                "/home/bob/f 600 '' '' >/dev/null 2>&1; done; true")
+        finally:
+            self.host.root("pkill -u bob sh || true; kill $(cat /tmp/race.pid)"
+                           " 2>/dev/null; true")
+
+    # W1: what still works
+
+    def test_a_file_of_bob_in_his_home(self):
+        self.assertTrue(all(self.set_file("/home/bob/notes.txt",
+                                          owner="bob").outcomes()))
+        self.assertEqual(self.owner("/home/bob/notes.txt").split()[0],
+                         "bob:" + self.host.root("id -gn bob").strip())
+
+    def test_a_key_for_bob_with_no_ssh_directory(self):
+        from mast_linux import accounts
+        self.rows(accounts.add_authorized_key(
+            targets=["web1"], credentials=LOGIN, user="bob", key=KEY))
+        self.assertTrue(self.owner("/home/bob/.ssh").startswith("bob:"))
+        self.assertTrue(self.owner("/home/bob/.ssh").endswith("700"))
+        self.assertTrue(self.owner(
+            "/home/bob/.ssh/authorized_keys").startswith("bob:"))
+        self.assertTrue(self.owner(
+            "/home/bob/.ssh/authorized_keys").endswith(" 600"))
+        rows = self.rows(accounts.list_authorized_keys(
+            targets=["web1"], credentials=LOGIN, user="bob"))
+        self.assertEqual(len(rows), 1, rows)
+
+    def test_a_link_that_root_owns(self):
+        self.host.root("mkdir -p /srv && ln -sfn /etc /srv/etc-link")
+        self.rows(self.set_file("/srv/etc-link/mast-via-link"))
+        self.assertEqual(self.owner("/etc/mast-via-link"), "root:root 644")
+        self.host.root("rm -f /etc/mast-via-link")
+
+    def test_a_directory_that_a_group_can_write(self):
+        self.host.root("install -d -m 0775 -g bob /srv/shared")
+        self.failed(self.set_file("/srv/shared/x"), "--owner")
+        self.rows(self.set_file("/srv/shared/x", owner="bob"))
+        self.assertTrue(self.owner("/srv/shared/x").startswith("bob:"))
+
+    def test_an_owner_who_may_not_write_there(self):
+        self.failed(self.set_file("/home/bob/x", owner="alice"),
+                    "alice may not write")
+
+    def test_a_web_root(self):
+        self.host.root("install -d -m 2775 -g www-data /var/www/html")
+        self.rows(self.set_file("/var/www/html/i.html", owner="www-data"))
+        self.assertTrue(self.owner("/var/www/html/i.html").startswith(
+            "www-data:"))
+        self.failed(self.set_file("/var/www/html/j.html"), "Name an owner")
+        self.failed(self.set_file("/var/www/html/j.html", owner="root"))
+
+    def test_a_deployment_with_a_refused_file_writes_nothing(self):
+        import io
+        import json
+        import tarfile
+        from mast_linux import backups
+        self.host.root("install -d -m 2775 -g www-data /var/www/html")
+        bundle = {"files": [
+            {"source": "a", "path": "/var/www/html/a.html",
+             "owner": "www-data"},
+            {"source": "b", "path": "/var/www/html/b.html"}]}
+        name = os.path.join(self.workdir, "bundle.tar")
+        with tarfile.open(name, "w") as tar:
+            for member, data in ((backups.BUNDLE,
+                                  json.dumps(bundle).encode()),
+                                 ("a", b"a\n"), ("b", b"b\n")):
+                info = tarfile.TarInfo(member)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+        result = backups.deploy(targets=["web1"], credentials=LOGIN,
+                                file_in=name, out_dir=self.workdir)
+        self.failed(result, "/var/www/html/b.html")
+        self.assertNotIn("/var/www/html/a.html", result.rows[0][-1])
+        self.assertEqual(self.host.root("ls -A /var/www/html"), "")
+
+    def test_check_paths(self):
+        from mast_linux import files
+        self.host.root("install -d -m 2775 -g www-data /var/www/html")
+        rows = self.rows(files.check_paths(
+            targets=["web1"], credentials=LOGIN,
+            path=["/etc/mast-x", "/home/bob/x:bob", "/var/www/html/x:www-data",
+                  "/var/www/html/y", "/etc/shadow"]))
+        verdicts = [row[2] for row in rows]
+        self.assertEqual(verdicts[:3], ["as root", "as bob", "as www-data"])
+        self.assertTrue(verdicts[3].startswith("refused: "), verdicts)
+        self.assertTrue(verdicts[4].startswith("refused: "), verdicts)
+
+    # W2: privileged accounts
+
+    def admin_group(self):
+        groups = self.host.root("id -Gn admin").split()
+        return "sudo" if "sudo" in groups else "wheel"
+
+    def account(self, name, group=None):
+        self.host.root("id {0} >/dev/null 2>&1 || adduser -D -s /bin/sh {0} "
+                       ">/dev/null 2>&1 || useradd -m -s /bin/sh {0}".format(
+                           name))
+        if group:
+            self.host.root("addgroup {0} {1} 2>/dev/null || usermod -a -G {1} "
+                           "{0}".format(name, group))
+        self.addCleanup(self.host.root, "deluser {0} >/dev/null 2>&1 || "
+                        "userdel {0} >/dev/null 2>&1; true".format(name))
+
+    def refused(self, *args, data=None):
+        status, _, err = self.helper(*args, data=data)
+        self.assertEqual(status, 3, err)
+        self.assertIn(b"refused", err)
+        return err
+
+    def done(self, *args, data=None):
+        status, out, err = self.helper(*args, data=data)
+        self.assertEqual(status, 0, err)
+        return out
+
+    def test_access_to_privileged_accounts_is_refused(self):
+        group = self.admin_group()
+        self.account("oldadmin", group)
+        self.host.root("echo 'ruler ALL=(ALL) ALL' >/etc/sudoers.d/ruler; "
+                       "chmod 440 /etc/sudoers.d/ruler")
+        self.addCleanup(self.host.root, "rm -f /etc/sudoers.d/ruler")
+        self.account("ruler")
+        self.account("plain")
+        self.refused("user-password", "root", data=b"Pw-123456\n")
+        self.refused("keys-add", "root", data=(KEY + "\n").encode())
+        self.refused("user-unlock", "oldadmin")
+        self.refused("group-member-add", "plain", group)
+        self.refused("user-add", "uidzero", "0", "", "", "", "", "n")
+        self.refused("user-add", "wheely", "", group, "", "", "", "n")
+        self.refused("user-password", "ruler", data=b"Pw-123456\n")
+        self.refused("user-groups", "plain", group)
+        self.refused("user-shell", "oldadmin", "/bin/sh")
+
+    def test_removing_access_from_an_admin_works(self):
+        group = self.admin_group()
+        self.account("oldadmin", group)
+        self.host.root("mkdir -p /home/oldadmin/.ssh && echo '{}' > "
+                       "/home/oldadmin/.ssh/authorized_keys && chown -R "
+                       "oldadmin /home/oldadmin/.ssh".format(KEY))
+        self.done("user-lock", "oldadmin")
+        self.done("user-expire", "oldadmin")
+        self.done("keys-del", "oldadmin", "1")
+        self.done("user-groups", "oldadmin", "")
+        self.assertNotIn(group, self.host.root("id -Gn oldadmin"))
+        self.host.root("addgroup oldadmin {0} 2>/dev/null || usermod -a -G "
+                       "{0} oldadmin".format(group))
+        self.done("group-member-del", "oldadmin", group)
+        self.done("user-del", "oldadmin", "y")
+
+    def test_root_and_the_user_of_mast_lose_no_access(self):
+        for user in ("root", USERNAME):
+            with self.subTest(user=user):
+                self.refused("user-lock", user)
+                self.refused("user-del", user, "n")
+
+    def test_the_key_of_an_admin_who_left_comes_off_root(self):
+        # The most common offboarding: a key on root (a review found it
+        # refused, even with allow_privileged_accounts)
+        self.host.root("mkdir -p /root/.ssh && chmod 700 /root/.ssh && "
+                       "cp -p /root/.ssh/authorized_keys /root/keys.saved "
+                       "2>/dev/null; printf '%s\n%s\n' '{0}' '{0} left' "
+                       ">/root/.ssh/authorized_keys && chmod 600 "
+                       "/root/.ssh/authorized_keys".format(KEY))
+        self.addCleanup(self.host.root,
+                        "if [ -f /root/keys.saved ]; then mv /root/keys.saved "
+                        "/root/.ssh/authorized_keys; else rm -f "
+                        "/root/.ssh/authorized_keys; fi")
+        # Through the command of MAST, whose default file_deny has /root:
+        # that list is for the file operations
+        from mast_linux import accounts
+        self.rows(accounts.del_authorized_key(
+            targets=["web1"], credentials=LOGIN, user="root", key="2"))
+        self.assertNotIn("left", self.host.root(
+            "cat /root/.ssh/authorized_keys"))
+        # root may lose its last key: MAST does not log in as root
+        self.done("keys-del", "root", "1")
+
+    def test_the_keys_of_the_user_of_mast_are_denied(self):
+        home = self.host.root("getent passwd {} | cut -d: -f6".format(
+            USERNAME)).strip()
+        keys = home + "/.ssh/authorized_keys"
+        self.host.root(
+            "mkdir -p {0}/.ssh && chmod 700 {0}/.ssh && (cp -p {1} "
+            "/root/mast-keys.saved 2>/dev/null || :) && printf '%s\\n%s\\n' "
+            "'{2} mast' '{2} extra' > {1} && chmod 600 {1} && chown -R "
+            "{3} {0}/.ssh".format(home, keys, KEY, USERNAME))
+        self.addCleanup(self.host.root,
+                        "if [ -f /root/mast-keys.saved ]; then mv "
+                        "/root/mast-keys.saved {0}; else rm -f {0}; fi"
+                        .format(keys))
+        # MAST logs in with them: not even an extra one comes off
+        for line in ("2", "1"):
+            status, _, err = self.helper("keys-del", USERNAME, line)
+            self.assertEqual(status, 3, err)
+            self.assertIn(b"denied", err)
+        self.assertEqual(self.host.root("grep -c . {}".format(keys)).strip(),
+                         "2")
+
+    def test_sudo_rights(self):
+        self.account("plain")
+        self.account("ruler")
+        self.host.root("echo 'Defaults env_reset' >/etc/sudoers.d/defaults; "
+                       "echo 'ruler ALL=(root) /bin/true' "
+                       ">/etc/sudoers.d/ruler; chmod 440 /etc/sudoers.d/*")
+        self.addCleanup(self.host.root,
+                        "rm -f /etc/sudoers.d/defaults /etc/sudoers.d/ruler")
+        self.done("user-password", "plain", data=b"Pw-123456\n")
+        err = self.refused("user-password", "ruler", data=b"Pw-123456\n")
+        self.assertIn(b"sudo", err)
+
+    def test_the_host_may_allow_privileged_accounts(self):
+        self.host.root("cp /etc/mast-helper.conf /tmp/conf.bak; echo "
+                       "'allow_privileged_accounts yes' >>/etc/mast-helper.conf")
+        self.addCleanup(self.host.root,
+                        "cp /tmp/conf.bak /etc/mast-helper.conf")
+        self.done("user-password", "root", data=b"Root-Pw-123456\n")
+        self.refused("user-lock", USERNAME)
+        self.refused("user-add", "uidzero", "0", "", "", "", "", "n")
+
+    def test_a_plain_user_and_group(self):
+        self.account("plain")
+        self.done("group-add", "plainers", "")
+        self.addCleanup(self.host.root, "delgroup plainers 2>/dev/null || "
+                        "groupdel plainers 2>/dev/null; true")
+        self.done("group-member-add", "plain", "plainers")
+        self.done("user-password", "plain", data=b"Pw-123456\n")
+        self.done("keys-add", "plain", data=(KEY + "\n").encode())
+
+    # W3: an outdated helper
+
+    def test_an_outdated_helper_is_refused_until_installed_again(self):
+        from mast_linux import accounts, files
+        self.host.root("sed -i 's/^VERSION=.*/VERSION=2/' "
+                       "/usr/local/libexec/mast-helper")
+        type(self).installed = False
+        result = accounts.list_authorized_keys(
+            targets=["web1"], credentials=LOGIN, user="bob")
+        self.failed(result, "HelperOutdated")
+        self.assertIn("install-helper", result.rows[0][-1])
+        result = files.install_helper(targets=["web1"],
+                                      credentials=["admin:" + PASSWORD],
+                                      user=USERNAME)
+        self.assertEqual(result.outcomes(), [True], result.rows)
+        self.assertEqual(result.rows[0][1], "2")
+        type(self).installed = True
+        self.rows(accounts.list_authorized_keys(
+            targets=["web1"], credentials=LOGIN, user="bob"))
+
+
+class TestHelperAgainstALocalUserUbuntu(TestHelperAgainstALocalUser):
+    family = "ubuntu"
+
+
+class TestHelperAgainstALocalUserRocky(TestHelperAgainstALocalUser):
     family = "rocky"

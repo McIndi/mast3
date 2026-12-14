@@ -1380,11 +1380,73 @@ password of a user that may already use sudo (or of root):
     ./mast linux check-credentials -a web1 --credential web-key
 
 The script, `/etc/mast-helper.conf` and `/etc/sudoers.d/mast-helper`
-are owned by root and only root can write them. `check-credentials`
-reads the version of the helper and its users without sudo; run
-`install-helper` again to update it. The helper works on Alpine
-(BusyBox and OpenRC), on Debian and Ubuntu, and on RHEL and its
+are owned by root and only root can write them. The helper works on
+Alpine (BusyBox and OpenRC), on Debian and Ubuntu, and on RHEL and its
 rebuilds such as Rocky.
+
+The SSH credential of the user of MAST can run the helper. Treat it as
+a root credential for every host where the helper is installed.
+
+**The version of the helper.** Each host keeps the copy of the helper
+that it got at install time. `check-credentials` reads its version and
+its users without sudo, and says one of these:
+
+* `installed (N)`: the version that this MAST ships.
+* `update available (N < M)`: an older helper that MAST still uses. Each
+job that uses it says so once.
+* `outdated (N, needs M)`: a helper that this MAST no longer uses,
+because it is unsafe or does not fit. Every command that needs the
+helper fails on that host, reads too, until you install it again.
+
+The host index has two rules for them, `linux.helper-outdated` (high)
+and `linux.helper-update` (low), so the Overview lists the hosts that
+need `install-helper`. To update every host of a fleet in one step:
+
+    :::bash
+    ./mast linux install-helper -a web -c admin:PASSWORD --user ops
+
+The table shows the version that each host had (`was`) and has now.
+
+#### Where the helper acts as root
+
+The helper acts as root only in a
+directory that only root can change: root owns it and every directory
+above it, and no group and no other user can write them. A link on the
+way is followed only if it is in such a directory. This matters because
+a local user can put a link in a directory that they can write, at any
+time, and a write or `chown` of root through that link would reach any
+file of the host.
+
+In a directory that a user or a group can change, the helper does the
+work as a user, never as root:
+
+* the owner that you give (`--owner`), if that user may write the
+directory;
+* else the user who owns the directory.
+
+The file then belongs to that user, and a link reaches only what that
+user can reach. Otherwise the helper refuses, and says why and what to
+change. For example, `/var/www/html` is often `root:www-data 2775`:
+
+| You run | The helper |
+|---|---|
+| `set-file -p /var/www/html/index.html --owner www-data` | writes it as `www-data` |
+| `set-file -p /var/www/html/index.html` | refuses: name an owner who may write there, or `chmod g-w /var/www/html` |
+| `set-file -p /var/www/html/app.conf --owner root` | refuses: a file of root does not go in a directory that a group can change |
+| `set-file -p /home/app/notes.txt` | writes it as `app`, who owns `/home/app` |
+
+The same rule applies to `set-file`, `copy-file`, `create-dir`,
+`del-file`, `deploy`, `restore` and the SSH keys of a user (which the
+helper changes as that user). `deploy` checks every file of the bundle
+before it writes the first one, and names every file that it refuses.
+`restore` does not write into a directory that a user other than root
+can change. To see what the helper would do, without a change:
+
+    :::bash
+    ./mast linux check-paths -a web --credential web-key \
+        -p /etc/nginx/nginx.conf -p /var/www/html/index.html:www-data
+
+It prints `as root`, `as USER` or `refused` and why, for each path.
 
 **The deny list.** No operation reads or writes a path of the deny list,
 after its links are followed (`realpath`), so `../` and a link to
@@ -1406,6 +1468,51 @@ and the firewall, and `linux-operator` has all of them. A change stops
 at the first host that fails, and the hosts after it are not
 attempted, as on DataPower.
 
+`linux-files`, `linux-packages` and `linux-accounts` are equal to root
+on the host, whatever the helper does. A user with them can write a
+file that root runs (in `/etc/cron.d`, a systemd unit, a profile
+script), install a package whose scripts run as root, or set the
+password or the key of an account that can become root. Give them only
+to people who may be root on those hosts. The guards of the helper
+stop mistakes and show attempts in the audit trail; they do not stop a
+determined user.
+
+#### Privileged accounts
+
+The helper does not grant access to a
+privileged account. These operations refuse it: set a password, unlock,
+add an SSH key, set the shell, add to a group, and add a user in a
+privileged primary group. A privileged account is one of these:
+
+* uid 0;
+* the user of MAST;
+* a member of a privileged group: `root`, `wheel`, `sudo`, `admin`,
+`adm`, `shadow`, `disk`, `docker`, `lxd`, `libvirt`, `kvm`, a group that
+a rule of sudoers names (`%group`), or a `privileged_group NAME` line of
+`/etc/mast-helper.conf`;
+* a user that sudo lets run commands.
+
+Adding a privileged group to a user is refused in the same way. To let
+MAST grant access to privileged accounts on a host (for example, to
+rotate the root password of a fleet), root on that host adds this line
+to `/etc/mast-helper.conf`:
+
+    allow_privileged_accounts yes
+
+MAST cannot set it: only root on the host can. Removing access always
+works (lock, delete, expire the password, remove a key, remove from a
+group), so you can offboard an admin without it. Removing access from
+uid 0 or the user of MAST is always refused, so that MAST does not lose
+the host, with one exception: a key can come off root
+(`keys-del root ...`), because an admin who leaves often has a key there
+and MAST does not log in as root. The keys of the user of MAST are on
+the deny list, so MAST never removes the key that it logs in with.
+`del-authorized-key` does not use the `file_deny` of the target, whose
+default list has `/root`: that list is for the file commands. The
+helper's own list and the `deny` lines of `/etc/mast-helper.conf` still
+apply. A user with uid 0, a user in a group with gid 0, and a home on the deny
+list are always refused too.
+
 ### Changing a Linux host
 
     :::bash
@@ -1420,9 +1527,10 @@ attempted, as on DataPower.
     ./mast linux backup -a web1 --credential web-key -p /etc/nginx
 
 * **Users and groups.** A password is sent to the helper on its input,
-never on a command line. The helper refuses to delete or lock a user
-with uid 0 or the user of MAST, and to change the shell of the user of
-MAST.
+never on a command line. The helper refuses to grant access to a
+privileged account (see "Privileged accounts" above). It refuses to
+remove access from a user with uid 0 or the user of MAST (but a key can
+come off root), and to change the shell of the user of MAST.
 * **Services and power.** Stopping or disabling SSH is refused.
 `reboot` and `shutdown` return before the host goes down.
 * **Packages.** apt, dnf or apk. `list-updates` reads what is pending,
@@ -1432,7 +1540,9 @@ server, sudo, the shell of the helper) is refused.
 * **Files.** `get-file`, `set-file` (an upload), `copy-file`,
 `del-file`, `create-dir` and the listings, on any path but those of the
 deny list. A write goes to a temporary file that is then moved in
-place, with the owner and mode that you give.
+place, with the owner and mode that you give. In a directory that a
+user or a group can change, the helper writes as a user, or refuses
+(see "Where the helper acts as root" above).
 * **Backups.** `backup` writes a gzip tar of `backup_paths` (or
 `--path`) to `var/backups`, with a manifest of the SHA-256 of
 each file. It holds what root can read, so keep it as a secret.
@@ -1478,6 +1588,8 @@ one host taken as the baseline.
 | `linux.unexpected-admin` | medium | A user in sudo, wheel or admin who is in no group of `admin_groups` (off while it is empty) |
 | `linux.pinned-drift` | medium | A package of `pinned_packages` at another version on another host of the fleet |
 | `linux.no-firewall` | medium | No firewall on, or a policy that accepts incoming traffic |
+| `linux.helper-outdated` | high | A root helper older than the oldest that MAST uses: run `install-helper` |
+| `linux.helper-update` | low | A root helper older than the one that MAST ships |
 | `linux.open-port` | low | A port that listens on an address other than loopback and that the firewall lets in from anywhere (the SSH port of the host is left out) |
 
 The **Linux hosts** page of the web UI runs the same searches. Its

@@ -26,10 +26,26 @@
 # patterns of MAST (the attribute file_deny of the target). A pattern
 # is a shell pattern: `*` matches any text, `/` too.
 #
+# Trusted paths (see trusted_path): the file operations act as root only
+# where root alone can change every directory on the way to the file. In
+# a directory that a user or a group can change, they act as a user who
+# may write there (the owner named, else the owner of the directory), or
+# refuse. A link that a user plants then reaches only what that user can.
+#
+# Privileged accounts (see privileged_why): the account operations do not
+# grant access to uid 0, the user of MAST, a member of a privileged group
+# or a user with sudo rights, unless /etc/mast-helper.conf has the line
+# "allow_privileged_accounts yes". Removing access is allowed, but never
+# from uid 0 or the user of MAST, except that a key can come off root
+# (the keys of the user of MAST are denied).
+#
+# When you change this file, bump VERSION (see "Changing the root
+# helper" in the Contributor's Guide; a unit test fails until you do).
+#
 # Exit status: 0 done, 2 a bad argument, 3 denied, 4 not supported on
 # this host, 5 the command failed, 6 not found, 7 nothing to confirm.
 
-VERSION=2
+VERSION=3
 
 set -u
 set -f
@@ -88,8 +104,17 @@ if [ -r "$CONF" ]; then
 fi
 
 GIVEN_DENY=
+# --as-user: the helper runs again as a user that is not root (run_as),
+# to do the file work of an operation in a directory that a user can
+# change. It then checks nothing that only root may skip.
+AS_USER=
 while [ $# -gt 0 ]; do
     case $1 in
+        --as-user)
+            [ "$(id -u)" != 0 ] || die 2 "--as-user is not for root"
+            AS_USER=1
+            shift
+            ;;
         -d)
             [ $# -ge 2 ] || die 2 "-d needs a pattern"
             case $2 in
@@ -157,6 +182,9 @@ check_absolute() {
         /*) ;;
         *) die 2 "not an absolute path: $1" ;;
     esac
+    case $1/ in
+        */./*|*/../*) die 3 "refused: a path with . or .. in it: $1" ;;
+    esac
     check_line "$1"
 }
 
@@ -204,8 +232,8 @@ has_private_key() {
     grep -qs -e '-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----' "$1"
 }
 
-owner_of() {
-    # $1 user or empty, $2 group or empty, $3 path
+check_owner() {
+    # $1 user or empty, $2 group or empty: they exist
     if [ -n "$1" ]; then
         check_account "$1"
         getent passwd "$1" >/dev/null || die 6 "no such user: $1"
@@ -214,13 +242,224 @@ owner_of() {
         check_account "$2"
         getent group "$2" >/dev/null || die 6 "no such group: $2"
     fi
+    return 0
+}
+
+owner_of() {
+    # $1 user or empty, $2 group or empty, $3 path. -h: a link is
+    # changed, never what it points at
+    check_owner "$1" "$2"
     if [ -n "$1" ] && [ -n "$2" ]; then
-        chown "$1:$2" "$3" || die 5 "chown $3"
+        chown -h "$1:$2" "$3" || die 5 "chown $3"
     elif [ -n "$1" ]; then
-        chown "$1" "$3" || die 5 "chown $3"
+        chown -h "$1" "$3" || die 5 "chown $3"
     elif [ -n "$2" ]; then
-        chgrp "$2" "$3" || die 5 "chgrp $3"
+        chgrp -h "$2" "$3" || die 5 "chgrp $3"
     fi
+}
+
+# Trusted paths
+# =============
+#
+# The helper acts as root only where nobody but root can change the way
+# to a file. A user who can write a directory can put a link in it at any
+# time, between any check and any action, and a write or chown of root
+# through that link reaches any file of the host. So in such a directory
+# the helper does the work as a user who may write there (run_as), never
+# as root: a link then leads only where that user could go anyway.
+
+# True if root alone can change the entry $2 of the directory $1 (a real
+# path): root owns the directory and no group and no other user can
+# write it; or the directory is sticky (/tmp) and root owns the entry.
+dir_trusted() {
+    _dt=$(stat -c '%u %a' "$1" 2>/dev/null) || return 1
+    [ "${_dt%% *}" = 0 ] || return 1
+    _dt=${_dt#* }
+    [ $((0$_dt & 022)) -eq 0 ] && return 0
+    [ $((0$_dt & 01000)) -ne 0 ] && [ -n "$2" ] || return 1
+    [ "$(stat -c %u "${1%/}/$2" 2>/dev/null)" = 0 ]
+}
+
+# True if root alone can change every directory on the way to $1 (an
+# absolute path with no . or ..), and every link on the way: a link in
+# such a directory is root's, and the way that it leads to is checked
+# in turn. The last name of $1 is not followed. Else false, and
+# UNTRUSTED is the first directory on the way that others can change;
+# UNTRUSTED_LAST is 1 if it is the directory of the last name itself.
+trusted_path() {
+    UNTRUSTED=
+    UNTRUSTED_LAST=
+    _tp_cur=/
+    _tp_rest=${1#/}
+    _tp_links=0
+    while [ -n "$_tp_rest" ]; do
+        case $_tp_rest in
+            */*) _tp_c=${_tp_rest%%/*}; _tp_rest=${_tp_rest#*/} ;;
+            *) _tp_c=$_tp_rest; _tp_rest= ;;
+        esac
+        case $_tp_c in
+            ''|.) continue ;;
+            ..) _tp_cur=$(dirname "$_tp_cur"); continue ;;
+        esac
+        if ! dir_trusted "$_tp_cur" "$_tp_c"; then
+            UNTRUSTED=$_tp_cur
+            [ -n "$_tp_rest" ] || UNTRUSTED_LAST=1
+            return 1
+        fi
+        [ -n "$_tp_rest" ] || return 0
+        _tp_next=${_tp_cur%/}/$_tp_c
+        if [ -L "$_tp_next" ]; then
+            _tp_links=$((_tp_links + 1))
+            [ "$_tp_links" -le 40 ] || { UNTRUSTED=$_tp_next; return 1; }
+            _tp_to=$(readlink "$_tp_next") || { UNTRUSTED=$_tp_cur; return 1; }
+            case $_tp_to in
+                /*) _tp_cur=/; _tp_rest=${_tp_to#/}/$_tp_rest ;;
+                *) _tp_rest=$_tp_to/$_tp_rest ;;
+            esac
+        elif [ -d "$_tp_next" ]; then
+            _tp_cur=$_tp_next
+        else
+            # Not there yet: the operation makes it, in a directory that
+            # only root can change
+            return 0
+        fi
+    done
+    return 0
+}
+
+# trusted_path, and if $1 is a link, the way to what it points at too
+trusted_target() {
+    trusted_path "$1" || return 1
+    [ -L "$1" ] || return 0
+    _tt=$(real "$1") && [ -n "$_tt" ] || return 0
+    trusted_path "$_tt"
+}
+
+# Why others can change the directory $1: for a message
+untrusted_why() {
+    _uw=$(stat -c '%u %U %G %a' "$1" 2>/dev/null) || { echo "$1 is not there"; return; }
+    set -- "$1" $_uw
+    if [ "$2" != 0 ]; then
+        echo "$1 belongs to $3"
+    elif [ $((0$5 & 02)) -ne 0 ]; then
+        echo "every user can write $1"
+    else
+        echo "the group $4 can write $1"
+    fi
+}
+
+# True if the user $1 may write the directory $2
+may_write() {
+    _mw=$(stat -L -c '%u %g %a' "$2" 2>/dev/null) || return 1
+    set -- "$1" $_mw
+    _mw_uid=$(id -u "$1" 2>/dev/null) || return 1
+    if [ "$2" = "$_mw_uid" ]; then
+        [ $((0$4 & 0200)) -ne 0 ]
+        return
+    fi
+    if id -G "$1" | tr ' ' '\n' | grep -qx "$3"; then
+        [ $((0$4 & 020)) -ne 0 ]
+        return
+    fi
+    [ $((0$4 & 02)) -ne 0 ]
+}
+
+in_group() {
+    id -Gn "$1" 2>/dev/null | tr ' ' '\n' | grep -qxF -- "$2"
+}
+
+# Who does an operation on the path $1, which makes or changes a file of
+# the owner $2 (empty: not named) and group $3 (empty: not named). $4 is
+# "follow" if the operation follows a link at $1. Returns 0 with ACTOR
+# empty (root) where the way is trusted, or a user who may write the
+# directory: the owner named, else the owner of the directory. Else 1,
+# with REFUSAL saying why and what to change.
+decide() {
+    ACTOR=
+    REFUSAL=
+    if [ "${4:-}" = follow ]; then
+        trusted_target "$1" && return 0
+    else
+        trusted_path "$1" && return 0
+    fi
+    _de_why=$(untrusted_why "$UNTRUSTED")
+    _de_dir=$(dirname "$1")
+    while [ ! -d "$_de_dir" ] && [ "$_de_dir" != / ]; do
+        _de_dir=$(dirname "$_de_dir")
+    done
+    _de_user=$2
+    if [ -z "$_de_user" ]; then
+        _de_user=$(stat -L -c %U "$_de_dir" 2>/dev/null)
+        if [ -z "$_de_user" ] || [ "$(id -u "$_de_user" 2>/dev/null)" = 0 ]; then
+            REFUSAL="refused: $_de_why, so the helper does not write there as root. Name an owner who may write there (--owner USER), or make $UNTRUSTED a directory that only root can change"
+            return 1
+        fi
+    fi
+    if [ "$(id -u "$_de_user" 2>/dev/null)" = 0 ]; then
+        REFUSAL="refused: $_de_why, so the helper does not write a file of $_de_user there. Put it in a directory that only root can change, or give it another owner"
+        return 1
+    fi
+    if ! may_write "$_de_user" "$_de_dir"; then
+        REFUSAL="refused: $_de_why, and $_de_user may not write $_de_dir. Name an owner who may write there, or use a directory that only root can change"
+        return 1
+    fi
+    # Nobody but root and this user may control the way there, or that
+    # one could lead the user's writes to another user's files
+    _de_top=$(stat -c %u "$UNTRUSTED" 2>/dev/null)
+    if [ "$_de_top" != 0 ] && [ "$_de_top" != "$(id -u "$_de_user")" ]; then
+        REFUSAL="refused: $_de_why, not to $_de_user. Name $(stat -c %U "$UNTRUSTED") as the owner, or use a directory that only root can change"
+        return 1
+    fi
+    if [ -n "$3" ] && ! in_group "$_de_user" "$3"; then
+        REFUSAL="refused: $_de_why, and $_de_user, who does the work there, is not in the group $3"
+        return 1
+    fi
+    ACTOR=$_de_user
+    return 0
+}
+
+actor_for() {
+    decide "$@" || die 3 "$REFUSAL"
+}
+
+# Run the helper again as the user $1, with the operation and arguments
+# that follow, the same input and the same deny list. Its exit status
+# is that of the helper.
+run_as() {
+    _ra_u=$1
+    shift
+    _ra_uid=$(id -u "$_ra_u" 2>/dev/null) || die 6 "no such user: $_ra_u"
+    _ra_gid=$(id -g "$_ra_u")
+    [ "$_ra_uid" != 0 ] || die 3 "refused: run_as root"
+    set -- --as-user "$@"
+    _old_ifs=$IFS
+    IFS=$NL
+    for _p in $GIVEN_DENY; do
+        [ -n "$_p" ] && set -- -d "$_p" "$@"
+    done
+    IFS=$_old_ifs
+    # util-linux setpriv (not BusyBox's, which cannot change the user),
+    # else runuser, else su (BusyBox). The arguments are never a command
+    # line of a shell.
+    if have setpriv && setpriv --help 2>&1 | grep -q -e --reuid; then
+        setpriv --reuid="$_ra_uid" --regid="$_ra_gid" --init-groups \
+            /bin/sh "$0" "$@"
+    elif have runuser; then
+        runuser -u "$_ra_u" -- /bin/sh "$0" "$@"
+    else
+        su -s /bin/sh -c 'exec /bin/sh "$0" "$@"' -- "$_ra_u" "$0" "$@"
+    fi
+}
+
+# Do the file work of the operation $2 (the arguments of the helper
+# follow) as $1 if it is set, and exit with its status; else return, for
+# root to do it.
+hand_over() {
+    [ -n "$1" ] || return 0
+    _ho=$1
+    shift
+    run_as "$_ho" "$@"
+    exit $?
 }
 
 # Files
@@ -234,6 +473,7 @@ stat_line() {
 op_stat() {
     need $# 1
     allowed "$1"
+    [ -n "$AS_USER" ] || hand_over "$(reader_of "$1")" stat "$1"
     [ -e "$1" ] || [ -L "$1" ] || die 6 "no such file: $1"
     stat_line "$1"
 }
@@ -241,6 +481,7 @@ op_stat() {
 op_list() {
     need $# 1
     allowed "$1"
+    [ -n "$AS_USER" ] || hand_over "$(reader_of "$1" follow)" list "$1"
     [ -d "$1" ] || die 6 "not a directory: $1"
     set +f
     for _f in "${1%/}"/* "${1%/}"/.[!.]* "${1%/}"/..?*; do
@@ -255,13 +496,30 @@ op_list() {
     set -f
 }
 
+# The file is opened once, and what was opened is checked (the deny list
+# and private keys), so a link that is changed after the check gains
+# nothing
 op_read_file() {
     need $# 1
     allowed "$1"
     [ -e "$REAL" ] || die 6 "no such file: $1"
     [ -f "$REAL" ] || die 2 "not a regular file: $1"
-    has_private_key "$REAL" && die 3 "denied: $1 holds a private key"
-    cat -- "$REAL"
+    exec 3<"$REAL" || die 6 "no such file: $1"
+    _opened=$(readlink "/proc/$$/fd/3" 2>/dev/null) || _opened=$REAL
+    denied "$_opened" && die 3 "denied: $1 (it is $_opened)"
+    # test -f, not stat %F: GNU stat says "regular empty file" for an
+    # empty one
+    if [ -e "/proc/$$/fd/3" ]; then
+        [ -f "/proc/$$/fd/3" ]
+    else
+        [ -f "$_opened" ]
+    fi || die 2 "not a regular file: $1"
+    _tmp=$(mktemp) || die 5 "mktemp"
+    trap 'rm -f "$_tmp"' EXIT
+    cat <&3 >"$_tmp" || die 5 "read $1"
+    exec 3<&-
+    has_private_key "$_tmp" && die 3 "denied: $1 holds a private key"
+    cat -- "$_tmp"
 }
 
 # The files under a directory that are not denied and hold no private
@@ -270,6 +528,7 @@ op_read_file() {
 op_read_dir() {
     need $# 1
     allowed "$1"
+    [ -n "$AS_USER" ] || hand_over "$(reader_of "$1" follow)" read-dir "$1"
     [ -d "$REAL" ] || die 6 "not a directory: $1"
     _list=$(mktemp) || die 5 "mktemp"
     trap 'rm -f "$_list"' EXIT
@@ -286,11 +545,30 @@ op_read_dir() {
     tar -C / -czf - -T "$_list" 2>/dev/null
 }
 
+# Who reads $1 ($2 "follow" if a link at $1 is followed): root where the
+# way is trusted, or where only root and a group can change it; else the
+# user who owns the directory that others can change
+reader_of() {
+    if [ "${2:-}" = follow ]; then
+        trusted_target "$1" && return 0
+    else
+        trusted_path "$1" && return 0
+    fi
+    _ro=$(stat -c %u "$UNTRUSTED" 2>/dev/null)
+    [ -n "$_ro" ] && [ "$_ro" != 0 ] && stat -c %U "$UNTRUSTED"
+    return 0
+}
+
 op_write_file() {
     # path, mode, owner, group; the content on the input
     need $# 4
     allowed "$1"
     check_mode "$2"
+    check_owner "$3" "$4"
+    if [ -z "$AS_USER" ]; then
+        actor_for "$1" "$3" "$4" follow
+        hand_over "$ACTOR" write-file "$1" "$2" "" "$4"
+    fi
     [ -d "$REAL" ] && die 2 "a directory: $1"
     _dir=$(dirname "$REAL")
     [ -d "$_dir" ] || die 6 "no such directory: $_dir"
@@ -304,8 +582,8 @@ op_write_file() {
     else
         chmod 644 "$_tmp"
     fi
-    if [ -z "$3$4" ] && [ -e "$REAL" ]; then
-        chown "$(stat -c %u:%g "$REAL")" "$_tmp"
+    if [ -z "$AS_USER" ] && [ -z "$3$4" ] && [ -e "$REAL" ]; then
+        chown -h "$(stat -c %u:%g "$REAL")" "$_tmp"
     fi
     owner_of "$3" "$4" "$_tmp"
     mv -f "$_tmp" "$REAL" || die 5 "mv to $REAL"
@@ -313,16 +591,42 @@ op_write_file() {
     stat_line "$REAL"
 }
 
+# The file is copied to a new file in the directory of the destination,
+# then moved there: a link at the destination is replaced, not followed.
+# Root does it only if root alone can change the way to both; else a
+# user who may write the destination and read the source, with its own
+# rights.
 op_copy_file() {
     need $# 2
     allowed "$1"
     _src=$REAL
     [ -f "$_src" ] || die 6 "not a regular file: $1"
+    _to=$2
+    [ -d "$2" ] && _to=${2%/}/$(basename "$_src")
     allowed "$2"
     _dst=$REAL
     [ -d "$_dst" ] && _dst=${_dst%/}/$(basename "$_src")
     denied "$_dst" && die 3 "denied: $_dst"
-    cp -p -- "$_src" "$_dst" || die 5 "cp $1 $2"
+    if [ -z "$AS_USER" ]; then
+        _from=
+        if ! trusted_target "$1"; then
+            _from=$(stat -c %u "$UNTRUSTED" 2>/dev/null)
+            [ -n "$_from" ] && [ "$_from" != 0 ] ||
+                die 3 "refused: $(untrusted_why "$UNTRUSTED"), so the helper does not read $1 as root"
+            _from=$(stat -c %U "$UNTRUSTED")
+        fi
+        actor_for "$_to" "$_from" "" follow
+        # A user may read a source that root alone can change, with its
+        # own rights; else source and destination need the same user
+        [ -z "$_from" ] || [ "$ACTOR" = "$_from" ] ||
+            die 3 "refused: $1 must be read as $_from, and $_to written as ${ACTOR:-root}"
+        hand_over "$ACTOR" copy-file "$1" "$2"
+    fi
+    _tmp=$(mktemp "$(dirname "$_dst")/.mast-helper.XXXXXX") || die 5 "mktemp"
+    trap 'rm -f "$_tmp"' EXIT
+    cp -P -p -- "$_src" "$_tmp" || die 5 "cp $1 $2"
+    mv -f "$_tmp" "$_dst" || die 5 "mv to $_dst"
+    trap - EXIT
     stat_line "$_dst"
 }
 
@@ -331,6 +635,14 @@ op_delete_file() {
     allowed "$1"
     [ -e "$1" ] || [ -L "$1" ] || die 6 "no such file: $1"
     [ -d "$1" ] && [ ! -L "$1" ] && die 2 "a directory: $1 (del-file removes files)"
+    # Root removes the name only: where root alone can change the way to
+    # its directory, others writing the directory itself change nothing
+    if [ -z "$AS_USER" ] && ! trusted_path "$1" && [ "$UNTRUSTED_LAST" != 1 ]; then
+        _owner=$(stat -c %U "$1" 2>/dev/null)
+        [ "$_owner" = root ] && _owner=
+        actor_for "$1" "$_owner" ""
+        hand_over "$ACTOR" delete-file "$1"
+    fi
     rm -f -- "$1" || die 5 "rm $1"
 }
 
@@ -339,10 +651,63 @@ op_make_dir() {
     need $# 4
     allowed "$1"
     check_mode "$2"
+    check_owner "$3" "$4"
+    if [ -z "$AS_USER" ]; then
+        actor_for "$1" "$3" "$4" follow
+        hand_over "$ACTOR" make-dir "$1" "$2" "" "$4"
+    fi
     mkdir -p -- "$REAL" || die 5 "mkdir $1"
     [ -n "$2" ] && { chmod "$2" "$REAL" || die 5 "chmod"; }
     owner_of "$3" "$4" "$REAL"
     stat_line "$REAL"
+}
+
+# Who would write each path of the input, one per line: PATH, then a tab
+# and the owner, then a tab and the group (both may be left out). The
+# output has one line for each: PATH, a tab, and "as root", "as USER"
+# or "refused: why". It changes nothing.
+op_check_paths() {
+    need $# 0
+    while IFS= read -r _line || [ -n "$_line" ]; do
+        [ -n "$_line" ] || continue
+        _cp_path=${_line%%"$TAB"*}
+        _cp_owner=
+        _cp_group=
+        case $_line in
+            *"$TAB"*) _cp_owner=${_line#*"$TAB"} ;;
+        esac
+        case $_cp_owner in
+            *"$TAB"*) _cp_group=${_cp_owner#*"$TAB"}; _cp_owner=${_cp_owner%%"$TAB"*} ;;
+        esac
+        case $_cp_path in
+            /*) ;;
+            *) printf '%s\trefused: not an absolute path\n' "$_cp_path"; continue ;;
+        esac
+        case $_cp_path/ in
+            */./*|*/../*) printf '%s\trefused: a path with . or .. in it\n' "$_cp_path"; continue ;;
+        esac
+        case $_cp_owner$_cp_group in
+            *[!a-z0-9._-]*) printf '%s\trefused: not a valid owner or group\n' "$_cp_path"; continue ;;
+        esac
+        if [ -n "$_cp_owner" ] && ! getent passwd "$_cp_owner" >/dev/null; then
+            printf '%s\trefused: no such user: %s\n' "$_cp_path" "$_cp_owner"
+            continue
+        fi
+        if [ -n "$_cp_group" ] && ! getent group "$_cp_group" >/dev/null; then
+            printf '%s\trefused: no such group: %s\n' "$_cp_path" "$_cp_group"
+            continue
+        fi
+        _cp_real=$(real "$_cp_path" 2>/dev/null) || _cp_real=
+        if denied "$_cp_path" || { [ -n "$_cp_real" ] && denied "$_cp_real"; }; then
+            printf '%s\trefused: denied\n' "$_cp_path"
+            continue
+        fi
+        if decide "$_cp_path" "$_cp_owner" "$_cp_group" follow; then
+            printf '%s\tas %s\n' "$_cp_path" "${ACTOR:-root}"
+        else
+            printf '%s\t%s\n' "$_cp_path" "$REFUSAL"
+        fi
+    done
 }
 
 # Users and groups
@@ -366,10 +731,85 @@ is_mast_user() {
     [ -n "$MAST_USER" ] && [ "$1" = "$MAST_USER" ]
 }
 
+# Removing access: never from uid 0 nor from the user of MAST (MAST
+# would lose the host), whatever the configuration says
 protect_account() {
     _uid=$(id -u "$1" 2>/dev/null) || die 6 "no such user: $1"
     [ "$_uid" = 0 ] && die 3 "refused: $1 has uid 0"
     is_mast_user "$1" && die 3 "refused: $1 is the user of MAST"
+    return 0
+}
+
+# Privileged accounts
+# ===================
+#
+# The helper does not grant access (a password, an SSH key, an unlock,
+# a shell, a privileged group) to a privileged account: uid 0, the user
+# of MAST, a member of a privileged group, or a user that sudo lets run
+# commands. Root on the host can allow it with the line
+# "allow_privileged_accounts yes" in /etc/mast-helper.conf; MAST cannot.
+# Removing access is always allowed (protect_account aside).
+PRIVILEGED_GROUPS="root wheel sudo admin adm shadow disk docker lxd libvirt kvm"
+
+allow_privileged() {
+    [ -r "$CONF" ] &&
+        grep -Eq '^[[:space:]]*allow_privileged_accounts[[:space:]]+yes[[:space:]]*$' "$CONF"
+}
+
+# The privileged groups, one per line: the built-in ones, the
+# "privileged_group NAME" lines of the configuration, and every group
+# that a rule of sudoers names (%group)
+privileged_groups() {
+    printf '%s\n' $PRIVILEGED_GROUPS
+    [ -r "$CONF" ] &&
+        sed -n 's/^[[:space:]]*privileged_group[[:space:]]\{1,\}\([^[:space:]]\{1,\}\)[[:space:]]*$/\1/p' "$CONF"
+    { set +f; cat /etc/sudoers /etc/sudoers.d/* 2>/dev/null; } |
+        sed -n 's/^[[:space:]]*%\([^[:space:]#,=]\{1,\}\).*/\1/p'
+    return 0
+}
+
+is_privileged_group() {
+    privileged_groups | grep -qxF -- "$1"
+}
+
+# Why the user $1 is a privileged account; nothing if it is not
+privileged_why() {
+    _pw_uid=$(id -u "$1" 2>/dev/null) || return 0
+    if [ "$_pw_uid" = 0 ]; then
+        echo "it has uid 0"
+        return 0
+    fi
+    if is_mast_user "$1"; then
+        echo "it is the user of MAST"
+        return 0
+    fi
+    _pw_list=$(privileged_groups)
+    for _pw_g in $(id -Gn "$1" 2>/dev/null); do
+        if printf '%s\n' "$_pw_list" | grep -qxF -- "$_pw_g"; then
+            echo "it is in the group $_pw_g"
+            return 0
+        fi
+    done
+    # Not the exit status of sudo -l, which is 0 for a user with no
+    # rights; nor any output, which can be a list of Defaults
+    if have sudo && LC_ALL=C sudo -n -l -U "$1" 2>/dev/null |
+            grep -q 'may run the following commands'; then
+        echo "sudo lets it run commands"
+    fi
+    return 0
+}
+
+# Granting access to the user $1: refused if it is privileged
+guard_grant() {
+    allow_privileged && return 0
+    _gg=$(privileged_why "$1")
+    [ -z "$_gg" ] || die 3 "refused: $1 is a privileged account ($_gg). Set allow_privileged_accounts yes in $CONF to let MAST grant it access"
+}
+
+# Adding a member to the group $1: refused if it is privileged
+guard_group() {
+    allow_privileged && return 0
+    is_privileged_group "$1" && die 3 "refused: $1 is a privileged group. Set allow_privileged_accounts yes in $CONF to let MAST add members to it"
     return 0
 }
 
@@ -384,6 +824,12 @@ op_user_add() {
     check_line "$6"
     case $6 in *:*) die 2 "a comment has no colon" ;; esac
     getent passwd "$1" >/dev/null && die 2 "the user exists: $1"
+    [ -n "$2" ] && [ "$2" -eq 0 ] && die 3 "refused: a user with uid 0"
+    if [ -n "$3" ]; then
+        [ "$(getent group "$3" | cut -d: -f3)" = 0 ] && die 3 "refused: a user in the group $3, which has gid 0"
+        guard_group "$3"
+    fi
+    [ -n "$5" ] && denied "$5" && die 3 "denied: $5"
     _n=$1 _uid=$2 _g=$3 _sh=$4 _home=$5 _c=$6 _mk=$7
     if have useradd; then
         set -- useradd
@@ -440,6 +886,7 @@ op_user_unlock() {
     need $# 1
     check_account "$1"
     getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+    guard_grant "$1"
     if have usermod; then
         usermod -U "$1" >/dev/null 2>&1
     else
@@ -454,6 +901,7 @@ op_user_password() {
     need $# 1
     check_account "$1"
     getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+    guard_grant "$1"
     IFS= read -r _pw || [ -n "${_pw:-}" ] || die 2 "give the password on the input"
     [ -n "$_pw" ] || die 2 "the password is empty"
     have chpasswd || die 4 "no chpasswd"
@@ -467,7 +915,7 @@ shadow_field() {
     awk -F: -v OFS=: -v u="$1" -v f="$2" -v v="$3" \
         '$1 == u { $f = v } { print }' /etc/shadow >"$_tmp" || { rm -f "$_tmp"; die 5 "awk"; }
     chmod "$(stat -c %a /etc/shadow)" "$_tmp"
-    chown "$(stat -c %u:%g /etc/shadow)" "$_tmp"
+    chown -h "$(stat -c %u:%g /etc/shadow)" "$_tmp"
     mv -f "$_tmp" /etc/shadow || die 5 "mv /etc/shadow"
 }
 
@@ -475,6 +923,7 @@ op_user_expire() {
     need $# 1
     check_account "$1"
     getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+    protect_account "$1"
     if have chage; then
         chage -d 0 "$1" || die 5 "chage $1"
     else
@@ -490,6 +939,7 @@ op_user_shell() {
     [ -x "$2" ] || die 6 "no such shell: $2"
     # MAST logs in with the shell of its user
     is_mast_user "$1" && die 3 "refused: $1 is the user of MAST"
+    guard_grant "$1"
     if have usermod; then
         usermod -s "$2" "$1" || die 5 "usermod $1"
     else
@@ -541,6 +991,8 @@ op_group_member_add() {
     check_account "$2"
     getent passwd "$1" >/dev/null || die 6 "no such user: $1"
     getent group "$2" >/dev/null || die 6 "no such group: $2"
+    guard_group "$2"
+    guard_grant "$1"
     if have gpasswd; then
         gpasswd -a "$1" "$2" >/dev/null || die 5 "gpasswd -a"
     elif have usermod; then
@@ -556,6 +1008,7 @@ op_group_member_del() {
     check_account "$2"
     getent passwd "$1" >/dev/null || die 6 "no such user: $1"
     getent group "$2" >/dev/null || die 6 "no such group: $2"
+    protect_account "$1"
     if have gpasswd; then
         gpasswd -d "$1" "$2" >/dev/null || die 5 "gpasswd -d"
     else
@@ -563,7 +1016,9 @@ op_group_member_del() {
     fi
 }
 
-# The supplementary groups of a user become exactly the list (commas)
+# The supplementary groups of a user become exactly the list (commas).
+# A privileged group that the user is not in yet is refused (guard_group);
+# removing a group is refused for uid 0 and the user of MAST only.
 op_user_groups() {
     need $# 2
     check_account "$1"
@@ -576,12 +1031,22 @@ op_user_groups() {
         getent group "$_g" >/dev/null || die 6 "no such group: $_g"
     done
     IFS=$_old_ifs
+    _now=$(id -Gn "$1" | tr ' ' '\n')
+    _primary=$(id -gn "$1")
+    IFS=,
+    for _g in $2; do
+        IFS=$_old_ifs
+        case "$NL$_now$NL" in *"$NL$_g$NL"*) ;; *) guard_group "$_g" ;; esac
+    done
+    IFS=$_old_ifs
+    for _g in $_now; do
+        [ "$_g" = "$_primary" ] && continue
+        case ",$2," in *",$_g,"*) ;; *) protect_account "$1" ;; esac
+    done
     if have usermod; then
         usermod -G "$2" "$1" || die 5 "usermod -G"
         return
     fi
-    _now=$(id -Gn "$1" | tr ' ' '\n')
-    _primary=$(id -gn "$1")
     for _g in $_now; do
         [ "$_g" = "$_primary" ] && continue
         case ",$2," in *",$_g,"*) ;; *) delgroup "$1" "$_g" || die 5 "delgroup" ;; esac
@@ -597,7 +1062,25 @@ op_user_groups() {
 keys_file() {
     _home=$(getent passwd "$1" | cut -d: -f6)
     [ -n "$_home" ] || die 6 "no such user: $1"
-    KEYS=$_home/.ssh/authorized_keys
+    case $_home in
+        /*) ;;
+        *) die 6 "$1 has no home" ;;
+    esac
+    KEYS=${_home%/}/.ssh/authorized_keys
+}
+
+# Who works on the authorized keys of the user $1: KEYS_ACTOR is empty
+# (root) if root alone can change the way to them, else the user (in its
+# own home)
+keys_actor() {
+    KEYS_ACTOR=
+    trusted_target "$KEYS" && return 0
+    _ka=$(stat -c %u "$UNTRUSTED" 2>/dev/null)
+    _ka_uid=$(id -u "$1")
+    if [ "$_ka_uid" = 0 ] || { [ "$_ka" != 0 ] && [ "$_ka" != "$_ka_uid" ]; }; then
+        die 3 "refused: $(untrusted_why "$UNTRUSTED"), not to $1"
+    fi
+    KEYS_ACTOR=$1
 }
 
 # Each key: its line number, its type, its fingerprint (SHA256) if
@@ -606,6 +1089,10 @@ op_keys_list() {
     need $# 1
     check_account "$1"
     keys_file "$1"
+    if [ -z "$AS_USER" ]; then
+        keys_actor "$1"
+        hand_over "$KEYS_ACTOR" keys-list "$1"
+    fi
     [ -f "$KEYS" ] || return 0
     _n=0
     while IFS= read -r _line || [ -n "$_line" ]; do
@@ -619,7 +1106,9 @@ op_keys_list() {
     done <"$KEYS"
 }
 
-# The key is the first line of the input
+# The key is the first line of the input. The file is written anew and
+# moved in place, by root only where root alone can change the way to
+# it, else by the user.
 op_keys_add() {
     need $# 1
     check_account "$1"
@@ -629,17 +1118,38 @@ op_keys_add() {
         ssh-*|ecdsa-*|sk-*) ;;
         *) die 2 "not an OpenSSH public key" ;;
     esac
+    check_line "$_key"
     _dir=$(dirname "$KEYS")
-    _group=$(id -gn "$1")
-    if [ ! -d "$_dir" ]; then
-        mkdir -p "$_dir" && chmod 700 "$_dir" && chown "$1:$_group" "$_dir" || die 5 "mkdir $_dir"
+    if [ -z "$AS_USER" ]; then
+        getent passwd "$1" >/dev/null || die 6 "no such user: $1"
+        denied "$KEYS" && die 3 "denied: $KEYS"
+        guard_grant "$1"
+        if [ ! -e "$_dir" ] && [ ! -L "$_dir" ] && trusted_path "$_dir"; then
+            # Made by root where only root can write, then given away
+            mkdir -p "$_dir" && chmod 700 "$_dir" &&
+                chown -h "$1:$(id -gn "$1")" "$_dir" || die 5 "mkdir $_dir"
+        fi
+        keys_actor "$1"
+        if [ -n "$KEYS_ACTOR" ]; then
+            printf '%s\n' "$_key" | run_as "$KEYS_ACTOR" keys-add "$1"
+            exit $?
+        fi
     fi
+    umask 077
+    [ -d "$_dir" ] || mkdir -p "$_dir" || die 5 "mkdir $_dir"
     if [ -f "$KEYS" ] && grep -qxF -- "$_key" "$KEYS"; then
         return 0
     fi
-    printf '%s\n' "$_key" >>"$KEYS" || die 5 "write $KEYS"
-    chmod 600 "$KEYS"
-    chown "$1:$_group" "$KEYS"
+    _tmp=$(mktemp "$_dir/.mast-helper.XXXXXX") || die 5 "mktemp in $_dir"
+    trap 'rm -f "$_tmp"' EXIT
+    {
+        [ -f "$KEYS" ] && awk 1 "$KEYS"
+        printf '%s\n' "$_key"
+    } >"$_tmp" || die 5 "write $KEYS"
+    chmod 600 "$_tmp"
+    [ -n "$AS_USER" ] || chown -h "$1:$(id -gn "$1")" "$_tmp"
+    mv -f "$_tmp" "$KEYS" || die 5 "mv $KEYS"
+    trap - EXIT
 }
 
 # Remove the keys of a user whose fingerprint or line number is given
@@ -648,11 +1158,19 @@ op_keys_del() {
     check_account "$1"
     check_line "$2"
     keys_file "$1"
+    if [ -z "$AS_USER" ]; then
+        # Removing a key is offboarding: allowed on root too (the key of
+        # an admin who left). The keys of the user of MAST, which it logs
+        # in with, are in BUILTIN_DENY
+        denied "$KEYS" && die 3 "denied: $KEYS"
+        keys_actor "$1"
+        hand_over "$KEYS_ACTOR" keys-del "$1" "$2"
+    fi
     [ -f "$KEYS" ] || die 6 "$1 has no authorized keys"
     _tmp=$(mktemp "$(dirname "$KEYS")/.mast-helper.XXXXXX") || die 5 "mktemp"
+    trap 'rm -f "$_tmp"' EXIT
     _n=0
     _gone=0
-    _left=0
     while IFS= read -r _line || [ -n "$_line" ]; do
         _n=$((_n + 1))
         _fp=
@@ -664,20 +1182,13 @@ op_keys_del() {
             _gone=$((_gone + 1))
         else
             printf '%s\n' "$_line"
-            case $_line in ''|'#'*) ;; *) _left=$((_left + 1)) ;; esac
         fi
     done <"$KEYS" >"$_tmp"
-    if [ "$_gone" = 0 ]; then
-        rm -f "$_tmp"
-        die 6 "no key $2"
-    fi
-    if is_mast_user "$1" && [ "$_left" = 0 ]; then
-        rm -f "$_tmp"
-        die 3 "refused: it would remove the last key of the user of MAST"
-    fi
+    [ "$_gone" != 0 ] || die 6 "no key $2"
     chmod 600 "$_tmp"
-    chown "$(stat -c %u:%g "$KEYS")" "$_tmp"
+    [ -n "$AS_USER" ] || chown -h "$(stat -c %u:%g "$KEYS")" "$_tmp"
     mv -f "$_tmp" "$KEYS" || die 5 "mv $KEYS"
+    trap - EXIT
 }
 
 # Services and power
@@ -959,6 +1470,9 @@ op_backup() {
     _list=$(mktemp) || die 5 "mktemp"
     trap 'rm -f "$_list"' EXIT
     for _p in "$@"; do
+        case $_p/ in
+            */./*|*/../*) printf 'left out %s\n' "$_p" >&2; continue ;;
+        esac
         check_absolute "$_p"
         denied "$_p" && { printf 'left out %s\n' "$_p" >&2; continue; }
         [ -e "$_p" ] || { printf 'missing %s\n' "$_p" >&2; continue; }
@@ -995,12 +1509,16 @@ real_dest() {
 # Extract a gzip tar from the input into /. Every member must be a
 # relative path with no "." or ".." in it, no member may be denied, and
 # none may be written through a link: its real destination must be the
-# path that it names.
+# path that it names. Root alone must be able to change the way to each
+# member (trusted_path): restore does not write into a directory that a
+# user other than root can change. Every member is checked before the
+# first is written.
 op_restore() {
     need $# 0
     _tmp=$(mktemp) || die 5 "mktemp"
     trap 'rm -f "$_tmp"' EXIT
     cat >"$_tmp" || die 5 "read the archive"
+    _refused=
     _names=$(tar -tzf "$_tmp" 2>/dev/null) || die 2 "not a gzip tar"
     tar -tvzf "$_tmp" 2>/dev/null | grep -q '^[lh]' && die 3 "refused: the archive has links"
     _old_ifs=$IFS
@@ -1018,8 +1536,14 @@ op_restore() {
             IFS=$_old_ifs
             die 3 "refused: /$_m is reached through a link ($_d)"
         fi
+        if ! trusted_path "/$_m"; then
+            _refused="$_refused$NL/$_m ($(untrusted_why "$UNTRUSTED"))"
+        fi
     done
     IFS=$_old_ifs
+    if [ -n "$_refused" ]; then
+        die 3 "refused: restore does not write where a user other than root can change the directory:$(printf '%s\n' "$_refused" | head -n 21 | tr '\n' ' ')"
+    fi
     tar -C / -xzpf "$_tmp" || die 5 "tar -x"
     printf '%s\n' "$_names" | sed 's|^\./||; s|^|/|'
 }
@@ -1962,6 +2486,14 @@ op_version() {
     echo "firewall $(firewall_backend)"
 }
 
+# Run again as a user (run_as), the helper does only the file work
+if [ -n "$AS_USER" ]; then
+    case $OP in
+        stat|list|read-dir|write-file|copy-file|delete-file|make-dir|keys-list|keys-add|keys-del) ;;
+        *) die 2 "not with --as-user: $OP" ;;
+    esac
+fi
+
 case $OP in
     version) op_version "$@" ;;
     stat) op_stat "$@" ;;
@@ -1972,6 +2504,7 @@ case $OP in
     copy-file) op_copy_file "$@" ;;
     delete-file) op_delete_file "$@" ;;
     make-dir) op_make_dir "$@" ;;
+    check-paths) op_check_paths "$@" ;;
     shadow-summary) op_shadow_summary "$@" ;;
     user-add) op_user_add "$@" ;;
     user-del) op_user_del "$@" ;;

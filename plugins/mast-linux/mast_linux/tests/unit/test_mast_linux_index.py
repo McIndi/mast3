@@ -110,7 +110,7 @@ class TestTables(IndexCase):
         from mast_linux.plugin import manifest
         self.assertEqual(tuple(manifest.migrations.tables), TABLES)
         self.assertFalse(set(TABLES) & schemas.CORE_TABLES)
-        self.assertEqual(schemas.revisions(db.engine())["linux"], "0001")
+        self.assertEqual(schemas.revisions(db.engine())["linux"], "0002")
 
     def test_the_migration_makes_the_tables_of_the_models(self):
         import mast_linux.models  # noqa: F401
@@ -348,6 +348,32 @@ class TestRules(IndexCase):
         self.assertNotIn("linux.no-firewall", {f[0] for f in found})
         # admin_groups is empty: the rule is off
         self.assertNotIn("linux.unexpected-admin", {f[0] for f in found})
+
+    def test_an_outdated_helper(self):
+        host = FakeHost()
+        host.helper_state["version"] = privileged.MIN_VERSION - 1
+        index.collect(host, self.web1)
+        found = index.check_index(index.IndexParams(targets=["web1"]))
+        rows = [row for row in found.rows if row[2] == "linux.helper-outdated"]
+        self.assertEqual(len(rows), 1, found.rows)
+        self.assertEqual(rows[0][1], "high")
+        self.assertIn("install-helper", rows[0][3])
+
+    def test_a_helper_with_an_update(self):
+        host = FakeHost()
+        host.helper_state["version"] = privileged.MIN_VERSION
+        with mock.patch.object(privileged, "VERSION",
+                               privileged.MIN_VERSION + 1):
+            index.collect(host, self.web1)
+            found = index.check_index(index.IndexParams(targets=["web1"]))
+        rules = {(row[1], row[2]) for row in found.rows}
+        self.assertIn(("low", "linux.helper-update"), rules)
+        self.assertNotIn("linux.helper-outdated", {r for _, r in rules})
+
+    def test_a_current_helper_is_no_finding(self):
+        found = self.rules(self.web1)
+        self.assertFalse({f for f in found if f[0].startswith(
+            "linux.helper-")})
 
     def test_no_firewall(self):
         found = self.rules(self.web1, firewall="backend nftables\nactive no\n"
