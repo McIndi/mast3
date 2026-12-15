@@ -19,13 +19,15 @@ not the pin, and a host without openssl.
 """
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from mast.testsuite.integration.runtime import ContainerUnavailable
+from mast.testsuite.integration.runtime import (
+    ContainerUnavailable, integration_unavailable)
 from mast_linux.tests.integration.linux_container import (
     PASSWORD, USERNAME, LinuxContainer)
 
@@ -81,8 +83,8 @@ class LinuxHostCase(unittest.TestCase):
         try:
             cls.host = LinuxContainer()
             cls.host.start()
-        except ContainerUnavailable as exc:
-            raise unittest.SkipTest(str(exc))
+        except (ContainerUnavailable, OSError, subprocess.TimeoutExpired) as exc:
+            integration_unavailable(exc)
         cls.addClassCleanup(cls.host.stop)
         server, server_key = certificate("shop.example")
         old, _ = certificate("old.example", days=-10)

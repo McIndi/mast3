@@ -54,13 +54,57 @@ os.environ["MAST_TESTING_HOME"] = _home
 atexit.register(shutil.rmtree, _tmp, ignore_errors=True)
 
 
+_ALLOWED_INTEGRATION_SKIPS = {
+    ("plugins/mast-datapower/mast_datapower/tests/integration/"
+     "test_cli_container.py::TestSystemCLI::"
+     "test_commands_run_through_the_launchers"): "MAST_TEST_HOME is not set",
+}
+
+
+class StrictIntegrationSkips:
+    def __init__(self):
+        self.unexpected = set()
+
+    def pytest_runtest_logreport(self, report):
+        if report.skipped:
+            self.record_skip(report)
+
+    def pytest_collectreport(self, report):
+        if report.skipped:
+            self.record_skip(report)
+
+    def record_skip(self, report):
+        detail = report.longrepr
+        if isinstance(detail, tuple):
+            reason = detail[2].removeprefix("Skipped: ")
+        else:
+            reason = str(detail)
+        if _ALLOWED_INTEGRATION_SKIPS.get(report.nodeid) != reason:
+            self.unexpected.add((report.nodeid, reason))
+
+    def pytest_sessionfinish(self, session, exitstatus):
+        from pytest import ExitCode
+        if self.unexpected and exitstatus == ExitCode.OK:
+            session.exitstatus = ExitCode.TESTS_FAILED
+
+    def pytest_terminal_summary(self, terminalreporter):
+        if self.unexpected:
+            terminalreporter.write_sep("=", "Unexpected strict integration skips")
+            for nodeid, reason in sorted(self.unexpected):
+                terminalreporter.write_line("{}: {}".format(nodeid, reason))
+
+
 def pytest_configure(config):
     """MAST runs with its home as the current directory, as the launchers
     do. pytest finds its testpaths (pyproject.toml) from the current
     directory first, so the home is entered only now, before any test
     module is imported."""
     from mast import home
+    from mast.testsuite.integration.runtime import strict_integration
+
     home.enter(_home)
+    if strict_integration():
+        config.pluginmanager.register(StrictIntegrationSkips())
 
 # The tests act for their own users, never for the token of the person
 # who runs them (mast login, mast --as, MAST_TOKEN): see

@@ -79,6 +79,8 @@ jobs:
   # dependency of MAST.
   web-pages:
     runs-on: ubuntu-latest
+    env:
+      MAST_TEST_STRICT_INTEGRATION: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -263,6 +265,7 @@ jobs:
   integration:
     runs-on: ubuntu-latest
     env:
+      MAST_TEST_STRICT_INTEGRATION: "1"
       MAST_TEST_CONTAINER_RUNTIME: docker
       # The tests start an IBM DataPower "limited" image. That image is
       # licensed for non-production use, which includes these tests.

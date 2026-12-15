@@ -20,11 +20,13 @@ init, so services are not tested here.
 """
 import os
 import shutil
+import subprocess
 import tempfile
 import time
 import unittest
 
-from mast.testsuite.integration.runtime import ContainerUnavailable
+from mast.testsuite.integration.runtime import (
+    ContainerUnavailable, integration_unavailable)
 from mast_linux.tests.integration.linux_container import (
     PASSWORD, USERNAME, LinuxContainer)
 
@@ -41,8 +43,8 @@ class HelperCase(unittest.TestCase):
         try:
             cls.host = LinuxContainer(cls.family)
             cls.host.start()
-        except ContainerUnavailable as exc:
-            raise unittest.SkipTest(str(exc))
+        except (ContainerUnavailable, OSError, subprocess.TimeoutExpired) as exc:
+            integration_unavailable(exc)
         cls.addClassCleanup(cls.host.stop)
         cls.installed = False
 
