@@ -289,6 +289,15 @@ jobs:
       - name: Use the image as the client of a pipeline, with no home
         run: |
           docker run --rm --read-only --user 12345:12345 mast remote run --help
+      # A pinned Trivy binary, checked by its SHA-256 (not an action by tag)
+      - name: Scan the image
+        run: files/container/scan-image.sh mast image-scan
+      - name: Keep the scan and the SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-scan-${{ matrix.plugins }}
+          path: image-scan
 
   # Each bundle of the installer (step 14 of docs/design/mast-4.0.md),
   # tested as it is installed: the packages of the plugins that are not

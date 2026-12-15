@@ -312,6 +312,18 @@ after yours.
 
 ### 4.0.0-rc4
 
+* **Needs your attention if you use `files/container/compose.yaml`:** it
+no longer has the default password `change-me` for PostgreSQL. Set
+`POSTGRES_PASSWORD`, or compose stops with "Set POSTGRES_PASSWORD". If
+you ran it with the default, keep using that value or change the
+password in the database.
+* The installer bundles a Python whose SHA-256 is pinned in the
+repository, and the container images start from a base image pinned by
+digest. Each image is scanned (Trivy) before a release pushes it, and
+the release keeps the SBOM of each image (`image-scan-*`), with its OS
+packages and its Python. The SBOM of the installer zips still lists only
+the Python packages: the bundled CPython (3.15.2, python-build-standalone
+20261110) is not in it.
 * **Linux backups no longer go through memory whole.** `mast linux
 backup`, `restore` and `predeploy` stream the files through a temporary
 file in `tmp` of the MAST home. A backup that unpacks to more than
