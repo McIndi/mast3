@@ -25,11 +25,17 @@ allows it with the line `allow_privileged_accounts yes` in
 /etc/mast-helper.conf; MAST cannot set it. The commands that remove
 access (lock-user, del-user, force-change-password, del-authorized-key,
 del-group-member, set-user-groups leaving a group) work on any account
-but uid 0 and the user of MAST, which they always refuse. A user with
-uid 0 or in a group with gid 0 is never added.
+but uid 0 and the user of MAST, which they always refuse (but a key
+can come off root). A user with uid 0 or in a group with gid 0 is
+never added.
 
 The SSH keys of a user are changed as that user, in its own home,
 unless root alone can change the way to them.
+
+The keys of the user of MAST are not changed by the key commands.
+`rotate-login-key` gives its stored credential a new key that MAST
+makes, through the helper's `self-keys-add` and `self-keys-del`, which
+never remove the key that MAST logs in with.
 """
 from mast.cli import Option
 from mast_linux import inventory, privileged
@@ -40,7 +46,8 @@ __all__ = ["list_users", "list_groups", "add_user", "del_user", "lock_user",
            "unlock_user", "change_password", "force_change_password",
            "set_shell", "list_authorized_keys", "add_authorized_key",
            "del_authorized_key", "add_group", "del_group",
-           "add_group_member", "del_group_member", "set_user_groups"]
+           "add_group_member", "del_group_member", "set_user_groups",
+           "rotate_login_key"]
 
 accounts = cli.section("accounts")
 
@@ -345,3 +352,210 @@ primary group stays)."""
     return for_each_host(params, "Setting the groups of {} on".format(
         params.user), change, ("user", "groups"), change=True,
         refresh=GROUPS)
+
+
+class RotateLoginKey(LinuxParams):
+    keep_old_key: bool = Option(
+        False, help="Do not remove the old key from the hosts (another "
+                    "stored credential has the same key: rotate it next).")
+
+
+def _fingerprint(blob):
+    """The SHA256 fingerprint of an SSH public key (its bytes), as
+    ssh-keygen gives it."""
+    import base64
+    import hashlib
+    return "SHA256:" + base64.b64encode(
+        hashlib.sha256(blob).digest()).decode("ascii").rstrip("=")
+
+
+def _new_key(name, username):
+    """`(identity, public line, fingerprint)` of a new Ed25519 key for the
+    stored credential `name` of `username`, made here, in memory."""
+    import base64
+    from datetime import datetime, timezone
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+
+    from mast.cli.results import SSHIdentity
+    key = ed25519.Ed25519PrivateKey.generate()
+    private = key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH,
+        serialization.NoEncryption()).decode("ascii")
+    public = key.public_key().public_bytes(
+        serialization.Encoding.OpenSSH,
+        serialization.PublicFormat.OpenSSH).decode("ascii")
+    blob = base64.b64decode(public.split()[1])
+    line = "{} {} {}".format(public, _COMMENT.format(name), datetime.now(
+        timezone.utc).strftime("%Y-%m-%d"))
+    return SSHIdentity(username, private), line, _fingerprint(blob)
+
+
+# The comment of the keys that rotate-login-key adds: it removes the ones
+# of an earlier run that it could not remove then
+_COMMENT = "mast-login-key:{}"
+
+
+@accounts.command("rotate-login-key", effect="change", group="users",
+                  own_login=True)
+def rotate_login_key(params: RotateLoginKey):
+    """Give the stored SSH key credential of the job a new key, on every
+host that it is bound to (give them all). MAST makes the key (Ed25519);
+it never takes one from a person. On each host it adds the new key to
+the user of MAST and logs in with it. If a host fails, the new key is
+removed again from all of them and nothing changes. Else the credential
+gets the new key, and the old key comes off each host (not with
+--keep-old-key). The root helper never removes the key that MAST logs
+in with. A host where the old key could not come off keeps it: run the
+command again later."""
+    from mast import cli
+    from mast.cli.results import current_identity, stored_credential_name
+    from mast.credentials import store
+    from mast.status import current_principal
+    from mast_linux import host as hosts
+    from mast_linux.commands import _logins
+    from mast_linux.actions import Rows, problem_of
+    name = stored_credential_name()
+    old = current_identity()
+    if not name or old is None:
+        raise ValueError(
+            "Run rotate-login-key with a stored SSH key credential "
+            "(--credential NAME): it gives that credential a new key.")
+    logins = _logins(params)
+    missing = sorted(set(store.bound_targets(name)) -
+                     set(t.name for t, _, _, _ in logins))
+    if missing:
+        raise ValueError(
+            "The credential {} is also bound to {}: give every host that "
+            "it is bound to, or those would lose it.".format(
+                name, ", ".join(missing)))
+    principal = current_principal()
+    store.check_replace(name, principal)
+    old_fp = _fingerprint(hosts.load_key(old).asbytes())
+    new, line, new_fp = _new_key(name, old.username)
+    targets = [t for t, _, _, _ in logins]
+
+    def connect(target, identity):
+        return hosts.connect(target, identity.username, None, identity,
+                             warn=cli.say)
+
+    # 1. The new key on each host, and a login with it. A host counts as
+    # added before the helper runs: an undo that finds no key is fine
+    added, failed, replaced = [], None, False
+    try:
+        for target in targets:
+            cli.say("Adding the new key on {}".format(target.name))
+            try:
+                added.append(target)
+                with connect(target, old) as host:
+                    privileged.call(host, target, "self-keys-add",
+                                    data=line + "\n")
+                with connect(target, new) as host:
+                    privileged.call(host, target, "version")
+            except Exception as exc:
+                failed = (target.name, problem_of(exc))
+                break
+        # 2. The credential
+        if failed is None:
+            try:
+                store.replace_secret(name, private_key=new.private_key,
+                                     principal=principal)
+                replaced = True
+            except Exception as exc:
+                failed = ("", "the credential was not changed: {}".format(
+                    problem_of(exc)))
+    except BaseException:
+        # A cancel, a lost job, Ctrl-C: the new key, whose private half
+        # is gone with this job, comes off the hosts first
+        if not replaced:
+            with cli.uninterrupted():
+                _take_back(added, old, new_fp, old_fp, connect)
+        raise
+    if failed is not None:
+        with cli.uninterrupted() as stopped:
+            undone = _take_back(added, old, new_fp, old_fp, connect)
+        if stopped:
+            raise stopped[0]
+        return Rows(("target", "new key", "old key", "problem"),
+                    _failed_rows(targets, failed, undone, old_fp))
+
+    # 3. The old key off each host. The credential has changed: a cancel
+    # does not stop this step, or the hosts after it would keep the key
+    rows = []
+    with cli.uninterrupted() as stopped:
+        for target in targets:
+            cli.say("Removing the old key from {}".format(target.name))
+            try:
+                with connect(target, new) as host:
+                    rows.append([target.name, new_fp] + _remove_old(
+                        host, target, name, old_fp, new_fp,
+                        params.keep_old_key) + [""])
+            except Exception as exc:
+                rows.append([target.name, new_fp, old_fp + " still there",
+                             problem_of(exc)])
+        if stopped:
+            cli.say("The job was stopped after the credential changed "
+                    "({}): the old keys came off first.".format(
+                        type(stopped[0]).__name__))
+    return Rows(("target", "new key", "old key", "problem"), rows)
+
+
+def _remove_old(host, target, name, old_fp, new_fp, keep):
+    """Remove the old key, and the keys of an earlier run of
+    rotate-login-key for the credential `name`, from the user of MAST on
+    `host`. Returns the cell of the old key."""
+    from mast_linux import inventory
+    gone = [old_fp] if not keep else []
+    for key in inventory.read_keys(host, target, host.username):
+        if key["comment"].split()[:1] == [_COMMENT.format(name)] and \
+                key["fingerprint"] not in (new_fp, old_fp):
+            gone.append(key["fingerprint"])
+    cell = "kept" if keep else "removed"
+    for fp in gone:
+        try:
+            privileged.call(host, target, "self-keys-del", fp, new_fp)
+        except privileged.NotFound:
+            if fp == old_fp:
+                cell = "not in authorized_keys"
+    return [cell]
+
+
+def _take_back(added, old, new_fp, old_fp, connect):
+    """Remove the new key from each host of `added`, logged in with the
+    old key. Returns `{target name: problem}`, the problem empty where it
+    came off (or was not there)."""
+    from mast_linux.actions import problem_of
+    undone = {}
+    for target in added:
+        try:
+            with connect(target, old) as host:
+                privileged.call(host, target, "self-keys-del", new_fp,
+                                old_fp)
+            undone[target.name] = ""
+        except privileged.NotFound:
+            undone[target.name] = ""
+        except Exception as exc:
+            undone[target.name] = "the new key {} is still there: " \
+                "{}".format(new_fp, problem_of(exc))
+    return undone
+
+
+def _failed_rows(targets, failed, undone, old_fp):
+    """The rows of a rotation that failed at `failed` (`(target,
+    problem)`), after `_take_back`."""
+    rows = []
+    for target in targets:
+        if target.name == failed[0]:
+            problem = failed[1]
+            if undone.get(target.name):
+                problem += "; " + undone[target.name]
+        elif target.name in undone:
+            problem = undone[target.name] or \
+                "undone: {} failed".format(failed[0] or "the credential")
+        else:
+            problem = "not attempted: {} failed".format(failed[0])
+        rows.append([target.name, "", old_fp, problem])
+    if not failed[0]:
+        rows.append(["", "", old_fp, failed[1]])
+    return rows

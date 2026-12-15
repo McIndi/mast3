@@ -96,6 +96,14 @@ class EndpointCase(SqliteCase):
         super().setUp()
         self.server = TLSServer(tempfile.mkdtemp(dir=self.tmp), days=-3)
         self.addCleanup(self.server.stop)
+        # The test server is on loopback, which an endpoint target may
+        # use only when [probe] allow of crypto.conf names it
+        import ipaddress
+        patcher = mock.patch("mast.crypto.probe.allowed_networks",
+                             return_value=[(ipaddress.ip_network(
+                                 "127.0.0.0/8"), None)])
+        patcher.start()
+        self.addCleanup(patcher.stop)
         registry.add("port1", "endpoint", "127.0.0.1",
                      attributes={"port": self.server.port})
 

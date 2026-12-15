@@ -239,7 +239,7 @@ def command(operation, args, deny=()):
 
 # What the history of a job keeps of an operation of the helper
 # (mast.jobs.transcript): its input is kept only for these
-_SHOWN_INPUT = frozenset(("keys-add",))
+_SHOWN_INPUT = frozenset(("keys-add", "self-keys-add"))
 # What is on the input of the others, when they have one
 _INPUT_IS = {"user-password": "the new password",
              "write-file": "the contents of the file",

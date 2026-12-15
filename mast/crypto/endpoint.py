@@ -78,16 +78,19 @@ def collect(target, timeout=10):
     `ssl.SSLError` for one that speaks no TLS that a client accepts.
     """
     from mast.crypto.certificates import parse
-    from mast.crypto.probe import handshake, probe_port
+    from mast.crypto.probe import check_endpoint, handshake, probe_port
     from mast import __version__
     host = target.address
     try:
         port = int(target.attr("port"))
     except (TypeError, ValueError):
         raise ValueError("{} has no port".format(target.name))
+    # Its name may resolve to another address now: checked again, and
+    # the connections go to the addresses that were checked
+    addresses = check_endpoint(host, port)
     started = _now()
-    answer = handshake(host, port, timeout=timeout)
-    probe = probe_port(host, port, timeout=timeout)
+    answer = handshake(host, port, timeout=timeout, address=addresses)
+    probe = probe_port(host, port, timeout=timeout, address=addresses)
     offers = probe.get("offers") or {}
     label = "{}:{}".format(host, port)
     native = {"host": host, "port": port}
