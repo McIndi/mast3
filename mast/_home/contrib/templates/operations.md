@@ -441,13 +441,25 @@ submitted; its "Submitted by" list shows the jobs of every schedule, or
 of one.
 * If the job of the last run still waits or runs when the schedule is
 due again, that run is skipped, and `mast schedules list` says why.
+The audit trail gets `core.schedule.skip`, at most once an hour for a
+schedule.
 * If the user that it runs as is removed, disabled or may no longer
-run it, the schedule is paused, with the reason. Enable it again once
-that is fixed, or make it run as another user (`mast schedules update
--n NAME --run-as USER`).
+run it, the schedule is paused, with the reason, and the audit trail
+gets `core.schedule.pause`. Enable it again once that is fixed, or make
+it run as another user (`mast schedules update -n NAME --run-as
+USER`).
 * If no worker was running, the runs that were missed are not made up,
 except that after a short gap (up to an hour) a schedule that was due
 runs once. Several workers on one database do not queue a run twice.
+When a worker starts, or after a gap of more than an hour, the audit
+trail gets one `core.schedule.missed` event for each schedule that
+missed runs in the last 24 hours, with the first and the last missed
+minute and how many. The event is recorded once, whatever the number
+of workers.
+* The Overview page lists the paused schedules, the schedules whose
+last run was skipped and those that missed runs in the last day.
+Send the audit trail to syslog or a webhook ("Sending the audit trail")
+to know when a nightly backup stops.
 
 ## Old jobs
 
@@ -986,6 +998,15 @@ user with `x` on `mast/core/crypto-probe-any-host` (the admin set has
 it). Loopback, link-local and multicast addresses (the MAST host, the
 metadata of a cloud) need an entry of the list for anyone. Otherwise
 the probe would scan ports from MAST, on the network of the appliances.
+The probe connects to the address that was checked, so a name cannot
+answer another address the second time (DNS rebinding).
+* `[probe] allow` covers two things: a `host:port` of `mast crypto
+probe -t`, and an `endpoint` target on a loopback, link-local,
+multicast or unspecified address. Such an endpoint target is refused
+when it is added or its address or port changes, and again when it is
+collected (a name can move), unless the list names it
+(`127.0.0.1:8443`). Registered targets, and endpoint targets on any
+other address, private or public, need no entry.
 * The group checks need Python 3.15 (the Python that MAST ships with)
 and OpenSSL 3.5. On an older Python, the probe still checks the
 protocols and the certificates, and says that the groups were not
@@ -1514,12 +1535,51 @@ uid 0 or the user of MAST is always refused, so that MAST does not lose
 the host, with one exception: a key can come off root
 (`keys-del root ...`), because an admin who leaves often has a key there
 and MAST does not log in as root. The keys of the user of MAST are on
-the deny list, so MAST never removes the key that it logs in with.
+the deny list, so the key commands never touch them: only
+`rotate-login-key` (below) changes them.
 `del-authorized-key` does not use the `file_deny` of the target, whose
 default list has `/root`: that list is for the file commands. The
 helper's own list and the `deny` lines of `/etc/mast-helper.conf` still
 apply. A user with uid 0, a user in a group with gid 0, and a home on the deny
 list are always refused too.
+
+#### The login key of MAST
+
+`rotate-login-key` gives a stored SSH key credential a new key on every
+host that it is bound to, so nobody needs to change the key of the user
+of MAST by hand on each host:
+
+    :::bash
+    ./mast linux rotate-login-key -a web --credential web-key
+
+* MAST makes the new key (Ed25519). The command takes no key from a
+person, so nobody can add a key of their own to the user of MAST and
+then run the root helper without MAST.
+* Give every host that the credential is bound to (`mast credentials
+show`). Else the command stops before it changes anything: the hosts
+that you left out would lose the credential.
+* On each host, the helper adds the new key to the user of MAST, and
+MAST logs in with it. If a host fails, the new key comes off the hosts
+that got it, the credential does not change, and the job fails. If the
+job is cancelled in this step, the new key comes off first, then the job
+stops.
+* Then the credential gets the new key (`credential.replace` in the
+audit trail), and the old key comes off each host. A cancel does not
+stop this step. A host where the old key could not come off keeps it,
+and its row says so. The next run removes it there, and also any key
+of an earlier run that is still there (its comment is
+`mast-login-key:NAME`).
+* If another stored credential has the same key, give
+`--keep-old-key`, then rotate the other credential: its run removes
+the old key.
+* The helper never removes the key that MAST logs in with (it refuses
+`self-keys-del` unless that key stays), and acts only on the user that
+runs sudo. A `deny` line in `/etc/mast-helper.conf` for the
+`authorized_keys` of the user of MAST stops the rotation on that host.
+* It needs the command (group `linux-accounts`) and the right to
+replace the credential (`core.replace-credential`, `w` on
+`mast/credentials/NAME`). A credential for collecting can rotate
+its own key too: this command changes nothing else on the hosts.
 
 ### Changing a Linux host
 
@@ -2645,7 +2705,7 @@ events are in the job database, in the table `audit_events`.
 | Permissions | Permission sets, their rules, groups, grants, revokes and members, and the groups that a plugin brings |
 | Targets and fleets | A target added, changed, renamed or removed; extensions; trust, pin, unpin and review; a pin that did not match (once for each new identity); fleets and their members |
 | Credentials | Each change to the credential store, and each test of a credential |
-| Schedules and settings | A schedule added, changed, enabled, disabled, removed or run now; `mast config set` and `unset`; the polling of a fleet |
+| Schedules and settings | A schedule added, changed, enabled, disabled, removed or run now; a run that was skipped (`core.schedule.skip`, at most one an hour for a schedule), a schedule that was paused (`core.schedule.pause`) and runs that no worker made (`core.schedule.missed`), all with the outcome `failed`; `mast config set` and `unset`; the polling of a fleet |
 | Jobs | A job submitted, cancelled and ended: every job that changes, and every job that a person or a token submits |
 | Other | A support bundle; an export of the audit trail; a prune of the audit trail |
 | Denials | A change that the permissions refused (`core.permission.deny`) |

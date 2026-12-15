@@ -774,6 +774,9 @@ class TestDeclarations(unittest.TestCase):
             cli.command("look", effect="write")(look)
         with self.assertRaises(ValueError):
             cli.command("look", effect="read", targets="acme")(look)
+        # A command that changes only its own login changes
+        with self.assertRaises(ValueError):
+            cli.command("look", effect="read", own_login=True)(look)
 
 
 class TestCatalog(unittest.TestCase):
