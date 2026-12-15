@@ -461,7 +461,8 @@ def submit(command, params=None, principal=SYSTEM, exclusive=None,
         from mast.credentials import store
         store.check_use(
             credential, appliance_names(cmd.model, params), principal,
-            command=command, effect=getattr(cmd, "effect", None))
+            command=command, effect=getattr(cmd, "effect", None),
+            own_login=getattr(cmd, "own_login", False))
     if exclusive is None:
         exclusive = getattr(cmd, "exclusive", True)
     provider = command.partition(".")[0]

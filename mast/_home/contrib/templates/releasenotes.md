@@ -312,6 +312,25 @@ after yours.
 
 ### 4.0.0-rc4
 
+* The quick start of the README and the Getting Started guide use a
+stored credential (`mast credentials add`, which asks for the password)
+instead of `-c username:password`, which leaves the password in the
+history of the shell and in the list of processes.
+* **Needs your attention if you have an endpoint target on loopback**
+(127.0.0.1, ::1), a link-local address (169.254.x.x) or a multicast
+address: it is refused when it is added or changed, and its collection
+fails, until `[probe] allow` of `crypto.conf` names it, for example
+`mast config set -f crypto -s probe -o allow -v 127.0.0.1:8443`.
+Endpoint targets
+on any other address are unchanged.
+* `mast crypto probe -t host:port` connects to the address that it
+checked against `[probe] allow`, and does not resolve the name again
+(DNS rebinding).
+* A schedule that skips a run, is paused, or misses runs because no
+worker was up now says so in the audit trail: `core.schedule.skip` (at
+most one an hour), `core.schedule.pause` and `core.schedule.missed`,
+with the outcome `failed`. Syslog and webhook destinations get them
+too. The Overview page lists those schedules.
 * The workflows of the repository, and those that `mast plugins new`
 writes for a plugin, pin each action by its commit SHA, keep no token
 in the checkout (`persist-credentials: false`) and only read the
@@ -534,6 +553,15 @@ has it for every target; a set of your own may need it.
 
 ### 4.0.0-rc2
 
+* **`mast linux rotate-login-key`** gives the stored SSH key credential
+of MAST a new key on all of its hosts. MAST makes the key, checks that
+it can log in with it on each host, then stores it and removes the old
+key. If a host fails, nothing changes. The root helper has two new
+operations for this, `self-keys-add` and `self-keys-del`: only they
+change the keys of the user of MAST, and `self-keys-del` never removes
+the key that MAST logs in with. A credential for collecting may run it
+too (new command declaration `own_login`). See "The login key of MAST"
+in the Operator's Guide.
 * **Probing a host that is not registered** needs its network in `[probe]
 allow` of `crypto.conf`, or `mast/core/crypto-probe-any-host`.
 * Enabling, running or changing the times of a schedule that runs as

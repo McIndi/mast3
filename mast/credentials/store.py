@@ -50,7 +50,7 @@ __all__ = [
     "Credential", "Binding", "Use", "Audit", "PURPOSES", "COLLECT", "CHANGE",
     "CredentialError", "UnknownCredential", "NameTaken", "InvalidValue",
     "TokenMismatch",
-    "create", "replace_secret", "update", "rebind", "delete_credential",
+    "create", "replace_secret", "check_replace", "update", "rebind", "delete_credential",
     "list_credentials", "get", "uses", "audit_events", "rotate_key",
     "PASSWORD", "SSH_KEY", "TYPES", "open_secret",
     "record_test", "bound_to", "bound_targets", "check_use", "check_targets",
@@ -502,8 +502,7 @@ def replace_secret(name, password=None, principal=SYSTEM, username=None,
     a private key and its passphrase), and a new user name if `username`
     is given. The result of the last test is cleared.
     """
-    authorize(principal, "core.replace-credential")
-    _may_change(principal, name)
+    check_replace(name, principal)
     if username is not None:
         _check_username(username)
     fernet = _fernet()
@@ -524,6 +523,19 @@ def replace_secret(name, password=None, principal=SYSTEM, username=None,
             detail["username"] = record.username
         _audit(session, principal, "credential.replace", name, **detail)
         return _view(session, record)
+
+
+def check_replace(name, principal=SYSTEM):
+    """
+    _function_: `mast.credentials.store.check_replace(name,
+    principal=SYSTEM)`
+
+    Raise `Forbidden` unless `principal` may give the credential `name`
+    a new secret (`replace_secret`): a command that changes the targets
+    first (`mast linux rotate-login-key`) asks before it starts.
+    """
+    authorize(principal, "core.replace-credential")
+    _may_change(principal, name)
 
 
 def update(name, principal=SYSTEM, description=None, purpose=None):
@@ -833,10 +845,11 @@ def check_targets(name, appliances):
     return credential, targets
 
 
-def check_use(name, appliances, principal, command=None, effect=None):
+def check_use(name, appliances, principal, command=None, effect=None,
+              own_login=False):
     """
     _function_: `mast.credentials.store.check_use(name, appliances,
-    principal, command=None, effect=None)`
+    principal, command=None, effect=None, own_login=False)`
 
     Raise `Forbidden` if `principal` may not run the command `command`
     on `appliances` with the credential `name`. The queue calls this
@@ -849,13 +862,15 @@ def check_use(name, appliances, principal, command=None, effect=None):
     * The principal may use it on every appliance: `x` on
     `mast/credentials/NAME` (`mast.permissions`).
     * A `collect` credential is used only by a command whose `effect`
-    is `read` (see `mast.cli.Command.effect`). A command that declares
-    no effect counts as one that changes.
+    is `read` (see `mast.cli.Command.effect`), or by one that changes
+    only its own login (`own_login`, see `mast.cli.Command`). A command
+    that declares no effect counts as one that changes.
     """
     credential, _ = check_targets(name, appliances)
     authorize(principal, "use-credential", resource=name,
               targets=list(appliances))
-    if credential.purpose == COLLECT and effect != READ_EFFECT:
+    if credential.purpose == COLLECT and effect != READ_EFFECT and \
+            not own_login:
         raise Forbidden(
             "The credential {} is for collecting (purpose collect). It "
             "can be used only by commands that only read; {} can change "
