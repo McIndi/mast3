@@ -50,14 +50,16 @@ class _Hidden(object):
         self.text = text
 
 
-def hidden(data, what):
+def hidden(data, what, size=None):
     """
-    _function_: `mast.jobs.transcript.hidden(data, what)`
+    _function_: `mast.jobs.transcript.hidden(data, what, size=None)`
 
     A part of an exchange that is not kept, only its size and `what` it
-    is (`"the new password"`, `"the contents of the file"`).
+    is (`"the new password"`, `"the contents of the file"`). `size` is
+    the size of data that was not kept in memory (written to a file).
     """
-    size = len(data) if data is not None else 0
+    if size is None:
+        size = len(data) if data is not None else 0
     return _Hidden("({} bytes: {}, not kept)".format(size, what))
 
 

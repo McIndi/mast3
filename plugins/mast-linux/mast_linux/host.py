@@ -23,6 +23,7 @@ operation the request guard of the job is asked (`mast.cli.checkpoint`),
 so that a job that was cancelled or revoked sends nothing more.
 """
 import io
+import os
 import posixpath
 import shlex
 
@@ -199,6 +200,11 @@ class HostError(RuntimeError):
     than 0, or did not end in time."""
 
 
+class OutputTooLarge(HostError):
+    """A command wrote more than the `out_limit` of `Host.exchange`: it
+    was stopped."""
+
+
 def load_key(identity):
     """
     _function_: `mast_linux.host.load_key(identity)`
@@ -348,16 +354,24 @@ class Host(object):
         return status, (out + err).decode("utf-8", "replace")
 
     def exchange(self, command, data=None, timeout=None, data_is=None,
-                 show_data=False, output_is=None):
+                 show_data=False, output_is=None, out_file=None,
+                 out_limit=None):
         """
         _method_: `mast_linux.host.Host.exchange(self, command,
         data=None, timeout=None, data_is=None, show_data=False,
-        output_is=None)`
+        output_is=None, out_file=None, out_limit=None)`
 
         Run `command`, which a module of the plugin made from a fixed
         script and quoted arguments (`mast_linux.privileged`), with
         `data` (bytes) on its input. Returns `(status, stdout, stderr)`,
-        all output as bytes.
+        all output as bytes. With `out_file` (a binary file), the output
+        is written to it in parts as it comes, not kept in memory, and
+        `stdout` is `b""`. `data` can be a binary file too: it is sent
+        from its start, in parts.
+
+        With `out_file`, `out_limit` is the most bytes that the command
+        may write: past it, the command is stopped (its channel closed)
+        and `OutputTooLarge` is raised. What it wrote stays in `out_file`.
 
         The history of the job keeps the command, its input, its output
         and its status (`mast.jobs.transcript`). The input can hold a
@@ -369,22 +383,60 @@ class Host(object):
         checkpoint()
         stdin, stdout, stderr = self.client.exec_command(
             command, timeout=timeout or self.timeout)
-        given = None if data is None else data if show_data else \
-            transcript.hidden(data, data_is or "the input of the command")
+        streamed = data is not None and hasattr(data, "read")
+        if streamed:
+            data.seek(0, os.SEEK_END)
+            given = transcript.hidden(None, data_is or "the input of the "
+                                      "command", size=data.tell())
+            data.seek(0)
+        else:
+            given = None if data is None else data if show_data else \
+                transcript.hidden(data, data_is or "the input of the "
+                                  "command")
         try:
-            if data is not None:
+            if streamed:
+                while True:
+                    chunk = data.read(1 << 20)
+                    if not chunk:
+                        break
+                    stdin.write(chunk)
+            elif data is not None:
                 stdin.write(data)
             stdin.channel.shutdown_write()
-            out = stdout.read()
+            size = 0
+            if out_file is None:
+                out = stdout.read()
+                size = len(out)
+            else:
+                out = b""
+                while True:
+                    chunk = stdout.read(1 << 20)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if out_limit is not None and size > out_limit:
+                        # The host is not waited for: it would write on
+                        stdout.channel.close()
+                        self.keep(command, given, transcript.hidden(
+                            None, output_is or "the output", size=size),
+                            "stopped: more than {} bytes".format(out_limit),
+                            None)
+                        raise OutputTooLarge(
+                            "{}: the command wrote more than {} bytes; it "
+                            "was stopped".format(self.name, out_limit))
+                    out_file.write(chunk)
             err = stderr.read()
             status = stdout.channel.recv_exit_status()
         except OSError as exc:
             self.keep(command, given, None, str(exc), None)
             raise HostError("{}: did not end: {}".format(
                 self.name, exc)) from None
-        self.keep(command, given,
-                  transcript.hidden(out, output_is) if output_is else out,
-                  err, status)
+        if out_file is not None:
+            kept_out = transcript.hidden(None, output_is or "the output",
+                                         size=size)
+        else:
+            kept_out = transcript.hidden(out, output_is) if output_is else out
+        self.keep(command, given, kept_out, err, status)
         return status, out, err
 
     def keep(self, command, stdin, stdout, stderr, status):

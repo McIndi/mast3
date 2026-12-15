@@ -733,6 +733,166 @@ class TestBackupIsKept(LinuxCase):
         self.assertEqual(kept.restore_task("web1").command, "linux.restore")
 
 
+def _tar(*members):
+    """A gzip tar (bytes) of `(name, bytes)`."""
+    import io
+    import tarfile
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w:gz") as tout:
+        for name, content in members:
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            tout.addfile(info, io.BytesIO(content))
+    return data.getvalue()
+
+
+class TestLargeBackups(LinuxCase):
+    """Backups are read and written in parts, through files, and stop at
+    max_backup_bytes (W11)."""
+
+    def test_a_round_trip_through_files(self):
+        import tempfile
+        from mast_linux import backups
+        data = _tar(("etc/a", b"a" * 3000000), ("etc/b", b"b\n"))
+        with tempfile.TemporaryFile() as out, \
+                tempfile.TemporaryFile() as again:
+            _, manifest = backups.with_manifest(data, "web1", ["/etc"],
+                                                out=out)
+            self.assertEqual(sorted(manifest["files"]), ["/etc/a", "/etc/b"])
+            out.seek(0)
+            found, archive = backups.check_backup(out, out=again)
+            self.assertEqual(found["files"], manifest["files"])
+        # As bytes, as before
+        archive, manifest = backups.with_manifest(data, "web1", ["/etc"])
+        self.assertEqual(backups.check_backup(archive)[0]["host"], "web1")
+
+    def test_a_backup_past_the_limit_stops_and_leaves_nothing(self):
+        import os
+        import tempfile
+        from mast_linux import backups
+        # Many members: none too large alone, too many together; and one
+        # that compresses to little (a gzip bomb)
+        many = _tar(*[("etc/f{}".format(n), b"x" * 1000)
+                      for n in range(50)])
+        bomb = _tar(("etc/zeros", b"\0" * 5000000))
+        self.assertLess(len(bomb), 20000)
+        for data, limit in ((many, 20000), (bomb, 1000000)):
+            with self.subTest(limit=limit):
+                with self.assertRaisesRegex(backups.TooLarge,
+                                            "max_backup_bytes"):
+                    backups.with_manifest(data, "web1", ["/etc"],
+                                          limit=limit)
+        archive, _ = backups.with_manifest(many, "web1", ["/etc"])
+        with self.assertRaises(backups.TooLarge):
+            backups.check_backup(archive, limit=20000)
+        # A backup command: no file is left in out_dir or in tmp
+        target = registry.get("web1")
+        out = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(out))
+
+        def notes(host, target, operation, *paths, out_file=None, **kw):
+            out_file.write(many)
+            return b"", []
+        name = os.path.join(out, "web1.tar.gz")
+        from mast.config import MAST_HOME
+        tmp = os.path.join(MAST_HOME, "tmp")
+        os.makedirs(tmp, exist_ok=True)
+        before = sorted(os.listdir(tmp))
+        with mock.patch.object(backups.privileged, "notes", notes), \
+                mock.patch.object(backups, "max_backup_bytes",
+                                  return_value=20000):
+            with self.assertRaises(backups.TooLarge):
+                backups._write_backup(None, target, ["/etc"], name)
+        self.assertEqual(os.listdir(out), [])
+        self.assertEqual(sorted(os.listdir(tmp)), before)
+
+    def test_a_backup_that_was_made_can_be_restored(self):
+        # From the Codex review: a manifest over a fixed cap of 16 MiB
+        # made a backup that could not be restored. The manifest counts
+        # against max_backup_bytes on both sides now
+        from mast_linux import backups
+        data = _tar(*[("etc/{}/f{}".format("d" * 100, n), b"")
+                      for n in range(300)])
+        archive, manifest = backups.with_manifest(data, "web1", ["/etc"])
+        size = len(json.dumps(manifest, indent=1, sort_keys=True))
+        with mock.patch.object(backups, "CHUNK", 1024):
+            self.assertGreater(size, 16 * 1024)
+            found, _ = backups.check_backup(archive)
+        self.assertEqual(found["files"], manifest["files"])
+        # Past the limit, both refuse it
+        with self.assertRaises(backups.TooLarge):
+            backups.with_manifest(data, "web1", ["/etc"], limit=size - 1)
+        with self.assertRaises(backups.TooLarge):
+            backups.check_backup(archive, limit=size - 1)
+
+    def test_the_limit_is_in_linux_conf(self):
+        from mast_linux import backups
+        self.assertEqual(backups.max_backup_bytes(), 10 * 1024 ** 3)
+        with mock.patch("mast.config.get_config") as get_config:
+            get_config.return_value.getint.return_value = 1234
+            self.assertEqual(backups.max_backup_bytes(), 1234)
+
+
+class TestRawLimit(LinuxCase):
+    """What the helper sends for a backup stops at a limit too, so that a
+    large or hostile host cannot fill the disk of MAST (from a review)."""
+
+    def host(self, chunks):
+        stdin, stdout, stderr = mock.Mock(), mock.Mock(), mock.Mock()
+        stdout.read.side_effect = list(chunks) + [b""]
+        stderr.read.return_value = b""
+        stdout.channel.recv_exit_status.return_value = 0
+        client = mock.Mock()
+        client.exec_command.return_value = (stdin, stdout, stderr)
+        return hosts.Host("web1", client, 5, username="mast"), stdout
+
+    def test_exchange_stops_past_the_limit(self):
+        import io
+        from mast.jobs import transcript
+        host, stdout = self.host([b"x" * 1000] * 5)
+        out = io.BytesIO()
+        with transcript.collecting() as kept, \
+                self.assertRaises(hosts.OutputTooLarge):
+            host.exchange("helper backup /", out_file=out, out_limit=2500)
+        # Not a byte past it is kept, and the host is not waited for
+        self.assertEqual(len(out.getvalue()), 2000)
+        stdout.channel.close.assert_called_once_with()
+        stdout.channel.recv_exit_status.assert_not_called()
+        self.assertIn("stopped: more than 2500 bytes", kept[0])
+        # Up to the limit, it is whole
+        host, _ = self.host([b"x" * 1000] * 2)
+        out = io.BytesIO()
+        host.exchange("helper backup /", out_file=out, out_limit=2000)
+        self.assertEqual(len(out.getvalue()), 2000)
+
+    def test_a_backup_past_the_raw_limit_leaves_nothing(self):
+        import os
+        import tempfile
+        from mast.config import MAST_HOME
+        from mast_linux import backups
+        self.assertGreater(backups.raw_limit(1000), 1000)
+        target = registry.get("web1")
+        out = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(out))
+        tmp = os.path.join(MAST_HOME, "tmp")
+        os.makedirs(tmp, exist_ok=True)
+        before = sorted(os.listdir(tmp))
+
+        def notes(host, target, operation, *paths, out_file=None,
+                  out_limit=None, **kw):
+            self.assertEqual(out_limit, backups.raw_limit(20000))
+            out_file.write(b"x" * 100)
+            raise hosts.OutputTooLarge("web1: too much")
+        name = os.path.join(out, "web1.tar.gz")
+        with mock.patch.object(backups.privileged, "notes", notes), \
+                mock.patch.object(backups, "max_backup_bytes",
+                                  return_value=20000):
+            with self.assertRaisesRegex(backups.TooLarge, "max_backup_bytes"):
+                backups._write_backup(None, target, ["/etc"], name)
+        self.assertEqual(os.listdir(out), [])
+        self.assertEqual(sorted(os.listdir(tmp)), before)
+
+
 class TestHistory(unittest.TestCase):
     """What a host was sent and answered goes in the history of the job
     (mast.jobs.transcript): a password on the input and the contents of

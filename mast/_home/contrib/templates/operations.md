@@ -1556,7 +1556,15 @@ user or a group can change, the helper writes as a user, or refuses
 each file. It holds what root can read, so keep it as a secret.
 `restore` checks the manifest, refuses links and refuses a backup of
 another host unless `--force`. `predeploy`, `deploy` and `postdeploy`
-take a bundle (a tar with `mast-deploy.json`) as on DataPower.
+take a bundle (a tar with `mast-deploy.json`) as on DataPower. A backup
+goes through a temporary file in `tmp` of the MAST home, in parts, not
+through memory. It stops with an error, and leaves no file, when its
+files unpack to more than `max_backup_bytes` of `[backups]` in
+`linux.conf` (10 GiB): `mast config set -f linux -s backups -o
+max_backup_bytes -v BYTES`. What the host sends is stopped too, at that
+limit plus a tenth and 64 MiB (the headers of the tar), so a large or
+hostile host cannot fill the disk of MAST. A restore checks the same
+limit.
 
 Each change collects again the part of the host index that it touched
 (below), so the index does not wait for the next schedule.
