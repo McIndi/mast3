@@ -520,6 +520,7 @@ def add(name, kind, address=None, attributes=None, notes="",
     values = check_attributes(kind, attributes)
     credential_types = _check_credential_types([kind], credential_types)
     address = _check_address(address or name)
+    _check_endpoint(kind, address, values)
     now = _now()
     with db.session() as session:
         if _target(session, name) or _fleet(session, name):
@@ -542,6 +543,45 @@ def add(name, kind, address=None, attributes=None, notes="",
 _ALL = object()
 
 
+def _check_endpoint_change(name, address, attributes):
+    """Check the new address or port of an endpoint target before the
+    transaction of `update` (`_check_endpoint` resolves the name).
+    Return the `(address, port)` that was checked, or None."""
+    with db.session(write=False) as session:
+        record = _require(session, name)
+        if record.kind != "endpoint":
+            return None
+        new_address = _check_address(address) if address is not None \
+            else record.address
+        values = check_attributes(record.kind, attributes,
+                                  dict(record.attributes or {})) \
+            if attributes else dict(record.attributes or {})
+        moved = new_address != record.address or (
+            attributes and "port" in attributes)
+    if not moved:
+        return None
+    _check_endpoint("endpoint", new_address, values)
+    return new_address, values.get("port")
+
+
+def _check_endpoint(kind, address, values):
+    """An `endpoint` target may not be on a loopback, link-local,
+    multicast or unspecified address that `[probe] allow` of crypto.conf
+    does not name (`mast.crypto.probe.check_endpoint`). A name that
+    does not resolve now is checked when it is collected."""
+    if kind != "endpoint":
+        return
+    from mast.crypto.probe import check_endpoint
+    try:
+        port = int((values or {}).get("port"))
+    except (TypeError, ValueError):
+        return
+    try:
+        check_endpoint(address, port, unresolved_ok=True)
+    except ValueError as exc:
+        raise InvalidValue(str(exc)) from None
+
+
 def update(name, address=None, attributes=None, notes=None,
            credential_types=_ALL):
     """
@@ -559,6 +599,7 @@ def update(name, address=None, attributes=None, notes=None,
     kinds; None for all of them). A credential of another type is then
     refused on it, and the jobs that were queued before do not start.
     """
+    checked = _check_endpoint_change(name, address, attributes)
     with db.session() as session:
         record = _require(session, name)
         changed_config = False
@@ -574,6 +615,16 @@ def update(name, address=None, attributes=None, notes=None,
             record.schema_version = plugins.schema_version(record.kind)
         if address is not None:
             address = _check_address(address)
+        if record.kind == "endpoint" and (
+                (address is not None and address != record.address)
+                or (attributes and "port" in attributes)):
+            # Checked before the transaction (DNS can be slow, and this
+            # holds the lock of the database); again only if it changed
+            where = (address or record.address,
+                     (record.attributes or {}).get("port"))
+            if where != checked:
+                _check_endpoint(record.kind, where[0], record.attributes)
+        if address is not None:
             if address != record.address:
                 _ask_review(session, record, None, None,
                             "the address changed from {} to {}".format(

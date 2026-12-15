@@ -998,6 +998,15 @@ user with `x` on `mast/core/crypto-probe-any-host` (the admin set has
 it). Loopback, link-local and multicast addresses (the MAST host, the
 metadata of a cloud) need an entry of the list for anyone. Otherwise
 the probe would scan ports from MAST, on the network of the appliances.
+The probe connects to the address that was checked, so a name cannot
+answer another address the second time (DNS rebinding).
+* `[probe] allow` covers two things: a `host:port` of `mast crypto
+probe -t`, and an `endpoint` target on a loopback, link-local,
+multicast or unspecified address. Such an endpoint target is refused
+when it is added or its address or port changes, and again when it is
+collected (a name can move), unless the list names it
+(`127.0.0.1:8443`). Registered targets, and endpoint targets on any
+other address, private or public, need no entry.
 * The group checks need Python 3.15 (the Python that MAST ships with)
 and OpenSSL 3.5. On an older Python, the probe still checks the
 protocols and the certificates, and says that the groups were not
