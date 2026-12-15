@@ -553,6 +553,15 @@ has it for every target; a set of your own may need it.
 
 ### 4.0.0-rc2
 
+* **`mast linux rotate-login-key`** gives the stored SSH key credential
+of MAST a new key on all of its hosts. MAST makes the key, checks that
+it can log in with it on each host, then stores it and removes the old
+key. If a host fails, nothing changes. The root helper has two new
+operations for this, `self-keys-add` and `self-keys-del`: only they
+change the keys of the user of MAST, and `self-keys-del` never removes
+the key that MAST logs in with. A credential for collecting may run it
+too (new command declaration `own_login`). See "The login key of MAST"
+in the Operator's Guide.
 * **Probing a host that is not registered** needs its network in `[probe]
 allow` of `crypto.conf`, or `mast/core/crypto-probe-any-host`.
 * Enabling, running or changing the times of a schedule that runs as

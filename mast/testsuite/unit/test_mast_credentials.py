@@ -113,6 +113,12 @@ def make_cli(targets=("device",)):
         """Change, and share the appliances."""
         return Table(["appliance"], [[name] for name in params.appliances])
 
+    # Changes only the login of its own credential (rotate-login-key)
+    @cli.command("own-login", effect="change", own_login=True)
+    def own_login(params: Look):
+        """Change the login of the credential."""
+        return Table(["appliance"], [[name] for name in params.appliances])
+
     return cli
 
 
@@ -503,6 +509,8 @@ class TestUse(CredentialsCase):
         with self.assertRaises(Forbidden) as caught:
             self.submit(command="credtest.change-shared")
         self.assertIn("purpose collect", str(caught.exception))
+        # One that changes only its own login may
+        self.submit(command="credtest.own-login")
 
     def test_credentials_and_a_stored_credential_exclude_each_other(self):
         with self.assertRaises(ValidationError) as found:

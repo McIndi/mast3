@@ -336,6 +336,37 @@ class TestResults(unittest.TestCase):
         self.assertEqual("shown\n", out.getvalue())
 
 
+class TestUninterrupted(unittest.TestCase):
+    """A step that must end: an undo, or the cleanup after a change."""
+
+    def test_a_cancel_does_not_stop_the_step(self):
+        from mast.cli import checkpoint, guarded, listening, say
+        from mast.cli import uninterrupted
+
+        class Cancelled(BaseException):
+            pass
+
+        def stop(*_):
+            raise Cancelled()
+        heard = []
+
+        def sink(message):
+            heard.append(message)
+            raise Cancelled()
+        with listening(sink), guarded(stop):
+            with uninterrupted() as stopped:
+                checkpoint()
+                say("one")
+                say("two")
+            self.assertEqual(heard, ["one", "two"])
+            self.assertEqual([type(e) for e in stopped], [Cancelled])
+            # After the step, a cancel stops the command again
+            with self.assertRaises(Cancelled):
+                checkpoint()
+            with self.assertRaises(Cancelled):
+                say("three")
+
+
 class Texts(Params):
     name: str = Option("", help="A name.")
     one: str = Option("", single_line=True, help="One line.")
