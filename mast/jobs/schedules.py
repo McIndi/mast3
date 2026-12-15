@@ -56,7 +56,8 @@ from mast.logging import make_logger
 __all__ = [
     "ScheduleInfo", "ScheduleError", "UnknownSchedule", "ScheduleTaken",
     "add", "update", "remove", "get", "list_schedules", "run_now",
-    "fire_due", "next_runs", "QueueScheduler", "PRINCIPAL_PREFIX",
+    "fire_due", "report_missed", "next_runs", "QueueScheduler",
+    "PRINCIPAL_PREFIX",
     "validate",
     "principal_for", "run_as_of",
 ]
@@ -484,7 +485,29 @@ def _claim(schedule_id, due_at, force=False):
         return _info(row)
 
 
-def _record(schedule_id, job_id=None, reason=None, pause=False):
+# A schedule that skips each minute records one skip event an hour
+SKIP_EVENT_EVERY = timedelta(hours=1)
+
+
+def _skip_recorded(session, name, now):
+    """Whether a skip of the schedule `name` was put in the audit trail
+    within `SKIP_EVENT_EVERY`."""
+    from mast.audit.models import AuditEvent
+    return session.scalars(
+        select(AuditEvent.id).where(
+            AuditEvent.action == "core.schedule.skip",
+            AuditEvent.object == "schedule:" + name,
+            AuditEvent.at >= now - SKIP_EVENT_EVERY).limit(1)).first() \
+        is not None
+
+
+def _record(schedule_id, job_id=None, reason=None, pause=False, audit=True):
+    """Keep what a run did on the schedule. A run that was skipped, or a
+    schedule that was paused, is an event of the audit trail too
+    (`core.schedule.skip`, at most one an hour for a schedule, and
+    `core.schedule.pause`), in the same transaction: so that syslog or a
+    webhook says that a nightly backup stopped."""
+    from mast import audit as trail
     with db.session() as session:
         row = session.get(Schedule, schedule_id)
         if row is None:
@@ -494,6 +517,14 @@ def _record(schedule_id, job_id=None, reason=None, pause=False):
         row.last_skip_reason = reason
         if pause:
             row.enabled = False
+        if not audit or reason is None:
+            return
+        if pause:
+            _event(session, "pause", row.name, SYSTEM, outcome=trail.FAILED,
+                   reason=reason)
+        elif not _skip_recorded(session, row.name, _now()):
+            _event(session, "skip", row.name, SYSTEM, outcome=trail.FAILED,
+                   reason=reason)
 
 
 def _fire(info, force=False):
@@ -509,7 +540,7 @@ def _fire(info, force=False):
             reason = "The job {} of the last run is still {}; this run is " \
                      "skipped.".format(last.id[:8], last.status)
             logger.warning("Schedule {}: {}".format(info.name, reason))
-            _record(info.id, reason=reason)
+            _record(info.id, reason=reason, audit=not force)
             return None, reason
     try:
         user_principal(run_as_of(info))
@@ -517,7 +548,7 @@ def _fire(info, force=False):
         reason = "Skipped: it runs as {}, and {}. It runs again after they " \
                  "log in.".format(run_as_of(info), exc)
         logger.warning("Schedule {}: {}".format(info.name, reason))
-        _record(info.id, reason=reason)
+        _record(info.id, reason=reason, audit=not force)
         return None, reason
     except Forbidden:
         # MAST itself, or who may no longer: below
@@ -526,7 +557,7 @@ def _fire(info, force=False):
     if creator is None:
         reason = "Paused: {}.".format(problem)
         logger.warning("Schedule {}: {}".format(info.name, reason))
-        _record(info.id, reason=reason, pause=True)
+        _record(info.id, reason=reason, pause=True, audit=not force)
         return None, reason
     principal = _as_schedule(info.name, creator)
     try:
@@ -536,12 +567,12 @@ def _fire(info, force=False):
         # The maker may no longer run it: it stays paused until it may
         reason = "Paused: {}.".format(exc)
         logger.warning("Schedule {}: {}".format(info.name, reason))
-        _record(info.id, reason=reason, pause=True)
+        _record(info.id, reason=reason, pause=True, audit=not force)
         return None, reason
     except Exception as exc:
         reason = "The job was not queued: {}: {}".format(type(exc).__name__, exc)
         logger.error("Schedule {}: {}".format(info.name, reason))
-        _record(info.id, reason=reason)
+        _record(info.id, reason=reason, audit=not force)
         return None, reason
     logger.info("Schedule {} queued the job {}{}".format(
         info.name, job_id, " (run now)" if force else ""))
@@ -608,6 +639,95 @@ def _minute_start(when):
     return when.astimezone(timezone.utc).replace(second=0, microsecond=0)
 
 
+# How far back a worker that starts looks for runs that no worker made
+MISSED_WINDOW = timedelta(hours=24)
+
+
+def _due_between(expression, start, end):
+    """The minutes after `start` and before `end` at which `expression`
+    is due, in the last MISSED_WINDOW before `end` at most."""
+    start = max(start, end - MISSED_WINDOW)
+    limit = int(MISSED_WINDOW.total_seconds() // 60) + 1
+    return [when for when in cron.next_runs(expression, start, limit, days=2)
+            if when < end]
+
+
+def _resumed_at(session, name):
+    """When the schedule `name` was last enabled, or its cron expression
+    changed (audit events of `update`): the runs before it were not
+    missed. Another change (its description) is not such a time."""
+    from mast.audit.models import AuditEvent
+    rows = session.scalars(
+        select(AuditEvent).where(
+            AuditEvent.object == "schedule:" + name,
+            AuditEvent.action.in_(("core.schedule.enable",
+                                   "core.schedule.update")))
+        .order_by(AuditEvent.id.desc()).limit(100))
+    for row in rows:
+        detail = row.detail or {}
+        if row.action == "core.schedule.enable" or \
+                detail.get("enabled") is True or "cron" in detail:
+            return row.at
+    return None
+
+
+def report_missed(until, since=None):
+    """
+    _function_: `mast.jobs.schedules.report_missed(until, since=None)`
+
+    Record a `core.schedule.missed` event in the audit trail for each
+    enabled schedule that was due after its last run and before the
+    minute `until`, and that no worker ran (no worker was up, or the
+    scheduler stopped for more than `QueueScheduler.CATCH_UP_MINUTES`).
+    It looks back `MISSED_WINDOW` (24 hours) at most, or to `since`.
+    No job is queued for those runs. The detail has the first and the
+    last missed minute and how many.
+
+    Each worker calls it, so it holds the lock of the queue, and a run
+    that an event already names is not named again: one event for all
+    the workers. The runs before the schedule was last enabled, or its
+    cron expression changed, are not missed (a change of its description
+    does not count). Return `{name: [first, last]}` of the new events.
+    """
+    from mast import audit as trail
+    from mast.audit.models import AuditEvent
+    logger = _logger()
+    reported = {}
+    with db.session() as session:
+        db.lock_queue(session.connection())
+        rows = list(session.scalars(
+            select(Schedule).where(Schedule.enabled.is_(True))
+            .order_by(Schedule.name)))
+        for row in rows:
+            try:
+                expression = cron.parse_schedule(row.cron)
+            except ValueError:
+                continue
+            start = max(when for when in (
+                since, row.last_fired_at, row.created_at,
+                _resumed_at(session, row.name)) if when is not None)
+            previous = session.scalars(
+                select(AuditEvent).where(
+                    AuditEvent.action == "core.schedule.missed",
+                    AuditEvent.object == "schedule:" + row.name)
+                .order_by(AuditEvent.id.desc()).limit(1)).first()
+            if previous is not None and (previous.detail or {}).get("last"):
+                start = max(start, datetime.fromisoformat(
+                    previous.detail["last"]))
+            missed = _due_between(expression, start, until)
+            if not missed:
+                continue
+            first, last = missed[0].isoformat(), missed[-1].isoformat()
+            logger.warning("Schedule {}: {} runs were missed, from {} to {}; "
+                           "they are not made up".format(
+                               row.name, len(missed), first, last))
+            _event(session, "missed", row.name, SYSTEM,
+                   outcome=trail.FAILED, first=first, last=last,
+                   count=len(missed))
+            reported[row.name] = [first, last]
+    return reported
+
+
 class QueueScheduler(threading.Thread):
     """
     _class_: `mast.jobs.schedules.QueueScheduler(clock=time.time, maintenance=None)`
@@ -642,6 +762,8 @@ class QueueScheduler(threading.Thread):
         logger = _logger()
         minute = _minute_start(now or datetime.fromtimestamp(self.clock(), timezone.utc))
         if self._last is None:
+            # The runs that no worker made while none was up
+            self._report_missed(minute)
             minutes = [minute]
         elif minute <= self._last:
             return {}
@@ -649,6 +771,7 @@ class QueueScheduler(threading.Thread):
             logger.warning("The scheduler did not check for {} minutes. Those "
                            "runs are skipped.".format(
                                int((minute - self._last).total_seconds() // 60) - 1))
+            self._report_missed(minute, since=self._last)
             minutes = [minute]
         else:
             count = int((minute - self._last).total_seconds() // 60)
@@ -658,6 +781,13 @@ class QueueScheduler(threading.Thread):
             if any(cron.is_due(expression, m) for m in minutes):
                 self._start(fn)
         return fire_due(minutes)
+
+    def _report_missed(self, minute, since=None):
+        try:
+            report_missed(minute, since=since)
+        except Exception:
+            # The schedules still fire
+            _logger().exception("Could not record the missed runs")
 
     def _start(self, fn):
         name = getattr(fn, "__name__", "task")

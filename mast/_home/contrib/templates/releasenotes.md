@@ -312,6 +312,11 @@ after yours.
 
 ### 4.0.0-rc4
 
+* A schedule that skips a run, is paused, or misses runs because no
+worker was up now says so in the audit trail: `core.schedule.skip` (at
+most one an hour), `core.schedule.pause` and `core.schedule.missed`,
+with the outcome `failed`. Syslog and webhook destinations get them
+too. The Overview page lists those schedules.
 * The workflows of the repository, and those that `mast plugins new`
 writes for a plugin, pin each action by its commit SHA, keep no token
 in the checkout (`persist-credentials: false`) and only read the
