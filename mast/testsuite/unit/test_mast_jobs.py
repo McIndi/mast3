@@ -1903,13 +1903,19 @@ class TestCommandLine(CliCase):
 
         def sleep(seconds):
             # time.sleep is the same function for the command, which
-            # runs in the thread of the worker
+            # runs in the thread of the worker. Ctrl-C once the worker
+            # runs the job, not at a count of polls: on a slow runner
+            # the job can still wait in the queue, and a cancel then ends
+            # it at once (another test)
             if threading.current_thread() is threading.main_thread():
                 calls.append(seconds)
-                if len(calls) == 3:
+                if len(calls) >= 3 and not interrupted \
+                        and self.only_job().status == jobs.RUNNING:
+                    interrupted.append(True)
                     raise KeyboardInterrupt
             real(seconds)
 
+        interrupted = []
         with mock.patch.object(client.time, "sleep", sleep):
             status, out, err = self.run_cli("steps", "--steps", "400")
         self.assertEqual(status, client.INTERRUPTED)
