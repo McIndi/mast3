@@ -27,7 +27,8 @@ ALL = {"all": True}
 
 def _file(directory, name, text="a backup\n"):
     path = os.path.join(directory, name)
-    with open(path, "w") as fout:
+    # newline="": the same bytes on Windows (no \r\n)
+    with open(path, "w", newline="") as fout:
         fout.write(text)
     return path
 

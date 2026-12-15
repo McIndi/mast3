@@ -23,8 +23,9 @@ from mast.testing import (
 class TestPluginCase(PluginCase):
     def test_a_database_of_its_own(self):
         from mast.jobs import db
-        self.assertEqual(db.engine().url.render_as_string(False),
-                         self.url)
+        from sqlalchemy.engine import make_url
+        # The parsed URLs: on Windows a printed URL escapes ":" and "\\"
+        self.assertEqual(db.engine().url, make_url(self.url))
         self.assertEqual(registry.list_targets(), [])
 
     def test_targets_and_fleets(self):

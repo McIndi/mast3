@@ -118,7 +118,8 @@ class BundleCase(SqliteCase):
 
     def write(self, name, text):
         path = os.path.join(self.home, name)
-        with open(path, "w") as out:
+        # newline="": the same bytes on Windows (no \r\n)
+        with open(path, "w", newline="") as out:
             out.write(text)
         return path
 
@@ -239,7 +240,9 @@ class TestWrite(BundleCase):
         path, _ = support.write(days=1)
         self.assertTrue(path.startswith(os.path.join(self.home, "var",
                                                      "support")))
-        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        if os.name == "posix":
+            # No POSIX modes on Windows: the file has the access list of its folder
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         with self.assertRaises(ValueError):
             support.write(path)
         out = os.path.join(self.tmp, "b.zip")
