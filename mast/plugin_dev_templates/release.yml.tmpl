@@ -18,8 +18,10 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - name: Install
@@ -37,11 +39,11 @@ jobs:
         # The time of the last commit makes each build of it the same
         run: mast plugins package
       - name: Attest where they were built
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: "dist/*.whl, dist/*.tar.gz"
       - name: Attest the SBOM
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*.whl
           sbom-path: dist/${distribution_file}-*.cdx.json
@@ -51,7 +53,7 @@ jobs:
         run: gh release create "$$GITHUB_REF_NAME" dist/* --generate-notes
       # To publish on PyPI too, set up a trusted publisher for this
       # workflow on pypi.org, and uncomment:
-      # - uses: pypa/gh-action-pypi-publish@release/v1
+      # - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       #   with:
       #     packages-dir: dist
       #     skip-existing: true

@@ -312,6 +312,12 @@ after yours.
 
 ### 4.0.0-rc4
 
+* The workflows of the repository, and those that `mast plugins new`
+writes for a plugin, pin each action by its commit SHA, keep no token
+in the checkout (`persist-credentials: false`) and only read the
+repository unless a job needs more. Dependabot proposes new pins. If
+you made a plugin with an older `mast plugins new`, make the same
+changes to its `.github/workflows`.
 * **Needs your attention if you use `files/container/compose.yaml`:** it
 no longer has the default password `change-me` for PostgreSQL. Set
 `POSTGRES_PASSWORD`, or compose stops with "Set POSTGRES_PASSWORD". If

@@ -9,6 +9,11 @@ on:
   # a commit that passes the tests.
   workflow_call:
 
+# The jobs only read the repository (see release.yml for the jobs that
+# publish)
+permissions:
+  contents: read
+
 jobs:
   # ruff, for the mistakes that a test may not reach: a name that is not
   # defined, a format string that does not match, a syntax error. The
@@ -16,8 +21,10 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - run: uvx ruff@0.17.6 check mast plugins
 
   # The unit tests run on every Python that MAST supports (requires-python
@@ -48,8 +55,10 @@ jobs:
     env:
       MAST_TEST_JOBS_DB_URL: postgresql+psycopg://mast:mast@localhost:5432/mast_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: ${{ matrix.python }}
       - name: Check that uv.lock matches pyproject.toml
@@ -71,8 +80,10 @@ jobs:
   web-pages:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - name: Install MAST and its dependencies from uv.lock
         run: uv sync --locked
       - name: Install Playwright's Firefox
@@ -91,8 +102,10 @@ jobs:
       matrix:
         tables: ["", "--tables"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - name: Install MAST and its dependencies from uv.lock
         run: uv sync --locked
       - name: Make the plugin acme
@@ -143,8 +156,10 @@ jobs:
       MAST_TEST_JOBS_DB_URL: postgresql+psycopg://mast:mast@localhost:5432/mast_test
       UV_PYTHON: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: ${{ matrix.python }}
       - name: Lock the ${{ matrix.resolution }} versions
@@ -170,11 +185,13 @@ jobs:
     env:
       MAST_SETUP_TEST_BUILD: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: "3.15"
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build-cache
           key: python-build-standalone-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pyproject.toml') }}
@@ -200,11 +217,13 @@ jobs:
   windows-service:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: "3.15"
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build-cache
           key: python-build-standalone-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pyproject.toml') }}
@@ -236,7 +255,7 @@ jobs:
             Format-List TimeCreated, Id, Message
       - name: Keep the logs of MAST
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-service-logs
           path: ${{ runner.temp }}/mast/var/log
@@ -249,8 +268,10 @@ jobs:
       # licensed for non-production use, which includes these tests.
       MAST_TEST_DATAPOWER_ACCEPT_LICENSE: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: "3.15"
       - name: Install MAST and its dependencies from uv.lock
@@ -270,7 +291,9 @@ jobs:
         plugins: [all, none, linux, datapower]
     name: image (${{ matrix.plugins }})
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Build the image
         run: docker build -f files/container/Containerfile --build-arg PLUGINS=${{ matrix.plugins }} -t mast .
       - name: Run init, then web
@@ -294,7 +317,7 @@ jobs:
         run: files/container/scan-image.sh mast image-scan
       - name: Keep the scan and the SBOM
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: image-scan-${{ matrix.plugins }}
           path: image-scan
@@ -312,11 +335,13 @@ jobs:
       matrix:
         plugins: [none, linux, datapower, all]
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: "3.15"
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build-cache
           key: python-build-standalone-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pyproject.toml') }}
