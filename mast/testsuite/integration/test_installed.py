@@ -103,9 +103,7 @@ class InstalledTestCase(unittest.TestCase):
     @classmethod
     def setup_identity(cls):
         mast = os.path.join(cls.home, "mast")
-        for argv in (["users", "add-first-admin", "-u", "ci", "--service"],
-                     ["--as", "ci", "groups", "add-member", "-n",
-                      "datapower-operator", "-u", "ci"]):
+        for argv in (["users", "add-first-admin", "-u", "ci", "--service"],):
             done = subprocess.run(
                 [mast] + argv, cwd=cls._tmp, env=cls.env,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,

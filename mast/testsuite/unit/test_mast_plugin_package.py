@@ -63,8 +63,9 @@ class TestPackage(unittest.TestCase):
         self.assertEqual(review["provider"], "acme")
         self.assertEqual([c["id"] for c in review["commands"]],
                          ["acme.list-targets"])
-        self.assertEqual([g["name"] for g in review["groups"]],
-                         ["acme-reader", "acme-operator"])
+        self.assertEqual(review["templates"], [])
+        self.assertEqual([c["access"] for c in review["commands"]],
+                         ["read"])
         self.assertEqual(review["tables"], ["acme_readings"])
         self.assertEqual(review["sha256"],
                          sums["mast_acme-0.1.0-py3-none-any.whl"])
