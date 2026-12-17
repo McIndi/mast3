@@ -125,6 +125,13 @@ def _sets(who, query, targets):
     return [s.name for s in permissions.list_sets()]
 
 
+def _templates(who, query, targets):
+    from mast import permissions
+    if not _may(who, "core.list-permission-templates"):
+        return []
+    return [t.name for t in permissions.templates()]
+
+
 def _credentials(who, query, targets):
     from mast.credentials import store
     if not _may(who, "core.list-credentials"):
@@ -166,6 +173,7 @@ CORE = {
     "user": _users,
     "group": _groups,
     "set": _sets,
+    "template": _templates,
     "credential": _credentials,
     "command": _commands,
     "path": _paths,
