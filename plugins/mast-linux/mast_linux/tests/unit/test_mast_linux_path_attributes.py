@@ -8,50 +8,54 @@
 """The target registry checks Linux paths when they are set."""
 import contextlib
 import io
-
-import pytest
+import unittest
+from unittest import mock
 
 from mast import registry
+from mast.auth import identity
+from mast.jobs.auth import user_principal
 from mast.registry.cli import targets
 from mast.testsuite.unit.web_helpers import WebCase
 from mast.web import security
 
 
-@pytest.mark.parametrize("attribute", [
-    "cert_sources", "cert_roots", "file_deny", "backup_paths"])
-@pytest.mark.parametrize("path", [
-    "etc/ssl", "C:/Program Files/Git/etc/ssl", "C:\\etc\\ssl",
-    "/etc\\ssl", "/C:/Program Files/Git/etc/ssl"])
-def test_invalid_path_in_a_list(attribute, path):
-    with pytest.raises(registry.InvalidValue) as error:
-        registry.check_attributes("linux", {attribute: "/etc/ssl\n\n" + path})
-    message = str(error.value)
-    assert attribute in message
-    assert "line 3" in message
-    assert repr(path) in message
-    assert "MSYS_NO_PATHCONV=1" in message
+class TestPathAttributes(unittest.TestCase):
+    def test_invalid_path_in_a_list(self):
+        paths = ("etc/ssl", "C:/Program Files/Git/etc/ssl", "C:\\etc\\ssl",
+                 "/etc\\ssl", "/C:/Program Files/Git/etc/ssl")
+        for attribute in ("cert_sources", "cert_roots", "file_deny", "backup_paths"):
+            for path in paths:
+                with self.subTest(attribute=attribute, path=path):
+                    with self.assertRaises(registry.InvalidValue) as error:
+                        registry.check_attributes(
+                            "linux", {attribute: "/etc/ssl\n\n" + path})
+                    message = str(error.exception)
+                    self.assertIn(attribute, message)
+                    self.assertIn("line 3", message)
+                    self.assertIn(repr(path), message)
+                    self.assertIn("MSYS_NO_PATHCONV=1", message)
 
+    def test_absolute_paths_and_non_path_attributes(self):
+        values = {
+            "cert_sources": "# sources\r\n /etc/ssl/my cert.pem \r\n",
+            "cert_roots": "  # roots\n/etc/ssl\n",
+            "file_deny": "# secrets\n/home/*/.ssh/id_* # private keys\n/root",
+            "backup_paths": "/etc\n\n/var/lib",
+            "tls_endpoints": "localhost:443",
+        }
+        self.assertEqual(registry.check_attributes("linux", values), values)
+        self.assertEqual(
+            registry.check_attributes("linux", {"cert_sources": ""}, values),
+            {name: value for name, value in values.items() if name != "cert_sources"})
 
-def test_absolute_paths_and_non_path_attributes():
-    values = {
-        "cert_sources": "# sources\r\n /etc/ssl/my cert.pem \r\n",
-        "cert_roots": "  # roots\n/etc/ssl\n",
-        "file_deny": "# secrets\n/home/*/.ssh/id_* # private keys\n/root",
-        "backup_paths": "/etc\n\n/var/lib",
-        "tls_endpoints": "localhost:443",
-    }
-    assert registry.check_attributes("linux", values) == values
-    assert registry.check_attributes("linux", {"cert_sources": ""}, values) == {
-        name: value for name, value in values.items() if name != "cert_sources"
-    }
-
-
-def test_an_existing_invalid_path_can_be_cleared():
-    current = {"cert_sources": "C:/Program Files/Git/etc/ssl"}
-    assert registry.check_attributes("linux", {"ssh_port": "2222"}, current) == {
-        **current, "ssh_port": 2222
-    }
-    assert registry.check_attributes("linux", {"cert_sources": None}, current) == {}
+    def test_an_existing_invalid_path_can_be_cleared(self):
+        current = {"cert_sources": "C:/Program Files/Git/etc/ssl"}
+        self.assertEqual(
+            registry.check_attributes("linux", {"ssh_port": "2222"}, current),
+            {**current, "ssh_port": 2222})
+        self.assertEqual(
+            registry.check_attributes("linux", {"cert_sources": None}, current),
+            {})
 
 
 class TestTargetPaths(WebCase):
@@ -64,10 +68,14 @@ class TestTargetPaths(WebCase):
                     registry.add("web2", "linux",
                                  attributes={"cert_sources": "/etc/ssl"})
                 stderr = io.StringIO()
-                with contextlib.redirect_stderr(stderr):
-                    with self.assertRaises(SystemExit) as error:
-                        targets.run(args + [
-                            "-s", "cert_sources=C:/Program Files/Git/etc/ssl"])
+                with (
+                    mock.patch.object(identity, "cli_principal",
+                                      return_value=user_principal("admin")),
+                    contextlib.redirect_stderr(stderr),
+                    self.assertRaises(SystemExit) as error,
+                ):
+                    targets.run(args + [
+                        "-s", "cert_sources=C:/Program Files/Git/etc/ssl"])
                 self.assertEqual(error.exception.code, 1)
                 self.assertIn("cert_sources", stderr.getvalue())
                 self.assertIn("MSYS_NO_PATHCONV=1", stderr.getvalue())
