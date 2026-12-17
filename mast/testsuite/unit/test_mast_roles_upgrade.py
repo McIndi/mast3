@@ -22,6 +22,7 @@ review. To make the file again after a change on purpose:
 import importlib.util
 import json
 import os
+import unittest
 from datetime import datetime, timezone
 
 import sqlalchemy as sa
@@ -272,6 +273,9 @@ class UpgradeCase(SchemaCase):
         return lost
 
 
+@unittest.skipUnless(
+    all(importlib.util.find_spec(m) for m in ("mast_datapower", "mast_linux")),
+    "the upgrade acts on groups of both plugins")
 class TestUpgradeToRoles(UpgradeCase):
 
     def run_upgrade(self, answers=False, **build):
