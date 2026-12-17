@@ -46,7 +46,7 @@ class TestPackage(unittest.TestCase):
         done = self.package()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("Packaged acme 0.1.0", done.stdout)
-        self.assertIn("1 commands (0 change their targets), 2 groups, "
+        self.assertIn("1 commands (0 change their targets), 0 templates, "
                       "1 tables", done.stdout)
         sums = self.sums()
         self.assertEqual(sorted(sums), [
