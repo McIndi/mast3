@@ -111,9 +111,9 @@ _DAEMON = """\
 usage: mast daemon {start | stop | restart | status}
 
 Start or stop mastd, which hosts the web server, a worker and the
-crontab, or show whether it runs. On Windows, mastd is a service: the
-arguments are those of the service, such as install, start, stop and
-remove (mast.bat daemon install /? lists them)."""
+crontab, or show whether it runs. On Windows, mastd is a service.
+Use mast.bat daemon --help for its actions and options.
+Use mast.bat daemon status to see whether it is installed and running."""
 
 # The modules of DataPower that scripts import, after the public ones
 _DATAPOWER_MODULES = (

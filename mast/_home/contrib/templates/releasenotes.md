@@ -314,6 +314,11 @@ after yours.
 
 * The container images include Debian's fix for CVE-2026-150246 in
   `login.defs` and `passwd`.
+* On Windows, `mast.bat daemon --help` shows the service actions and
+options, and `mast.bat daemon status` checks whether the service is
+installed and running. If a service command such as `start` needs
+`mastd` and it is missing, the command exits with an error and explains
+how to install it or run the web server and worker directly.
 * The quick start of the README and the Getting Started guide use a
 stored credential (`mast credentials add`, which asks for the password)
 instead of `-c username:password`, which leaves the password in the
