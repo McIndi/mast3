@@ -73,6 +73,7 @@ from mast.cli.results import (
 from mast.jobs import config, queue, secrets, transcript
 from mast.jobs.models import CANCELLED, FAILED, PARTIAL, SUCCEEDED
 from mast.logging import make_logger
+from mast.trust import TLSError
 
 __all__ = ["new_worker_id", "run_job", "run_next", "JobCancelled",
            "current_job", "run_children",
@@ -536,15 +537,19 @@ def _call(job_id, worker_id, store, guard, redact, lease=None):
         return {"status": FAILED,
                 "error": "The command exited with status {}".format(exc.code)}
     except Exception as exc:
-        error = "{}: {}".format(type(exc).__name__, exc)
+        # MAST refused to connect (a pin that no longer matches): it is
+        # an expected answer, not a fault of MAST. The message says what
+        # to do, and there is no traceback to keep
+        refused = isinstance(exc, TLSError)
+        error = str(exc) if refused else "{}: {}".format(
+            type(exc).__name__, exc)
+        history = "" if refused else traceback.format_exc()
         progress = tracker.progress if tracker is not None else None
         if progress is None or not progress.targets:
-            return {"status": FAILED, "error": error,
-                    "history": traceback.format_exc()}
+            return {"status": FAILED, "error": error, "history": history}
         # What happened to each target: partial if some were done
         return {"status": PARTIAL if progress.done else FAILED,
-                "error": progress.describe(error),
-                "history": traceback.format_exc()}
+                "error": progress.describe(error), "history": history}
     if not isinstance(result, Result):
         return {"status": SUCCEEDED}
     try:

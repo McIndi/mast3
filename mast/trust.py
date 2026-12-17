@@ -67,6 +67,13 @@ MODES = ("ca", "pin", "none")
 
 
 
+def _pin_command(name, endpoint):
+    """The end of the message of a mismatch: how to pin again."""
+    if not endpoint:
+        return "."
+    return ": mast targets pin -n {} -e {}".format(name, endpoint)
+
+
 class TLSError(ConnectionError):
     """A connection that MAST refuses, before any credential is sent."""
 
@@ -74,25 +81,29 @@ class TLSError(ConnectionError):
 class PinMismatch(TLSError):
     """The certificate is not the one that was pinned."""
 
-    def __init__(self, name, expected, got):
+    def __init__(self, name, expected, got, endpoint=None):
         self.name = name
         self.expected = expected
         self.got = got
+        self.endpoint = endpoint
         super().__init__(
             "The certificate of {} changed (expected {}, got {}). An admin "
-            "must check it and pin again.".format(name, expected, got))
+            "must check it and pin again{}".format(
+                name, expected, got, _pin_command(name, endpoint)))
 
 
 class HostKeyMismatch(TLSError):
     """The SSH host key is not the one that was pinned."""
 
-    def __init__(self, name, expected, got):
+    def __init__(self, name, expected, got, endpoint=None):
         self.name = name
         self.expected = expected
         self.got = got
+        self.endpoint = endpoint
         super().__init__(
             "The SSH host key of {} changed (expected {}, got {}). An admin "
-            "must check it and pin again.".format(name, expected, got))
+            "must check it and pin again{}".format(
+                name, expected, got, _pin_command(name, endpoint)))
 
 
 class NotPinned(TLSError):
@@ -247,7 +258,7 @@ def check_peer(sock, policy):
     expected = normalize_fingerprint(policy.pin_sha256)
     if not hmac.compare_digest(got, expected):
         _flag_mismatch(policy, got)
-        raise PinMismatch(policy.name, expected, got)
+        raise PinMismatch(policy.name, expected, got, policy.endpoint)
 
 
 def _flag_mismatch(policy, got):
@@ -505,7 +516,7 @@ def host_key_policy(name, pinned=None, registered=False, auto_add=True,
                     _flag_mismatch(Policy(name=name, registered=registered,
                                           endpoint=endpoint, scope=scope),
                                    got)
-                    raise HostKeyMismatch(name, expected, got)
+                    raise HostKeyMismatch(name, expected, got, endpoint)
                 return
             if using_stored_credential():
                 raise NotPinned(
