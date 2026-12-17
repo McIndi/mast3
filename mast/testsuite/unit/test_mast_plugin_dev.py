@@ -16,6 +16,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 from mast import plugin_dev
 
@@ -64,6 +65,30 @@ class TestImports(unittest.TestCase):
         self.assertTrue(plugin_dev.is_public("mast.testing"))
         self.assertFalse(plugin_dev.is_public(
             "mast.testsuite.unit.web_helpers"))
+
+    def test_a_module_is_matched_by_case(self):
+        # Behave as a case-insensitive filesystem (Windows, macOS):
+        # Params.py "exists" because params.py does
+        real = os.path.isfile
+        lower = {os.path.normcase(p).lower() for p in [
+            os.path.join(os.path.dirname(plugin_dev.__file__), "cli",
+                         "params.py")]}
+        with mock.patch("os.path.isfile", lambda p: real(p) or
+                        os.path.normcase(p).lower() in lower):
+            self.assertTrue(plugin_dev._is_module("mast.cli.params"))
+            self.assertFalse(plugin_dev._is_module("mast.cli.Params"))
+            folder = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, folder)
+            write(folder, {"a.py": "from mast.cli import Params\n"})
+            self.assertEqual(list(plugin_dev.imports_of(folder)),
+                             ["mast.cli"])
+
+    def test_paths_of_imports_use_slashes(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        write(folder, {"sub/b.py": "import mast.registry\n"})
+        self.assertEqual(plugin_dev.imports_of(folder),
+                         {"mast.registry": ["sub/b.py:1"]})
 
     def test_our_plugins_import_only_the_public_surface(self):
         # A plugin of ours that imports a new module of core makes the
