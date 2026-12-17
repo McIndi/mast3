@@ -12,6 +12,8 @@ _module_: `mast_linux.plugin`
 The manifest of the Linux plugin (`mast.plugins.Manifest`). It imports
 nothing else of the plugin.
 """
+import re
+from functools import partial
 from importlib.metadata import PackageNotFoundError, version
 
 try:
@@ -40,6 +42,26 @@ FILE_DENY = "\n".join((
     "/etc/letsencrypt/keys",
 ))
 
+
+def _absolute_paths(value, comments=None):
+    """Check each path using the attribute's comment syntax."""
+    for number, line in enumerate(value.splitlines(), 1):
+        if comments == "inline":
+            line = line.partition("#")[0]
+        path = line.strip()
+        if not path or (comments == "line" and path.startswith("#")):
+            continue
+        if (not path.startswith("/") or "\\" in path
+                or re.match(r"^/+[A-Za-z]:", path)):
+            raise ValueError(
+                "line {} ({!r}) must be an absolute POSIX path starting "
+                "with /. Git Bash rewrites /... arguments for Windows "
+                "programs. Set MSYS_NO_PATHCONV=1.".format(number, path))
+
+
+_certificate_paths = partial(_absolute_paths, comments="line")
+
+
 LINUX = Kind(
     "linux", "Linux host",
     capabilities=(TEST_CREDENTIALS, COLLECT_CRYPTO, COLLECT_STATUS),
@@ -65,10 +87,12 @@ LINUX = Kind(
                   help="The seconds to wait for one operation on the "
                        "host."),
         Attribute("cert_sources", "text", default="",
+                  validate=_certificate_paths,
                   help="The certificate sources of the crypto inventory, "
                        "one absolute path per line: a directory, whose "
                        "files are read, or a file."),
         Attribute("cert_roots", "text", default="",
+                  validate=_certificate_paths,
                   help="The roots that a certificate source must be "
                        "under, one per line. The default is /etc/ssl, "
                        "/etc/pki, /etc/letsencrypt, /etc/nginx, "
@@ -82,6 +106,7 @@ LINUX = Kind(
                        "MAST connects to each, as a client."),
         # The root helper (mast_linux.privileged) and what it may touch
         Attribute("file_deny", "text", default=FILE_DENY,
+                  validate=partial(_absolute_paths, comments="inline"),
                   help="The paths that the file commands never read or "
                        "write, one shell pattern per line (* matches any "
                        "text, / too); a directory covers what is under "
@@ -89,6 +114,7 @@ LINUX = Kind(
                        "sudoers files, /etc/shadow, the host keys of SSH) "
                        "and the deny lines of /etc/mast-helper.conf."),
         Attribute("backup_paths", "text", default="/etc",
+                  validate=_absolute_paths,
                   help="What mast linux backup saves: absolute paths, one "
                        "per line, read through the root helper. A path of "
                        "file_deny is left out."),

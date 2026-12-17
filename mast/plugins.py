@@ -62,6 +62,7 @@ import importlib.metadata
 import os
 import re
 from dataclasses import dataclass, field
+from typing import Callable
 
 __all__ = ["View", "Action", "Table", "views", "actions",
            "SEE_ALL", "Manifest", "Kind", "Group", "Collector", "Monitor", "Metric",
@@ -122,7 +123,7 @@ CREDENTIAL_TYPES = ("password", "ssh-key")
 class Attribute(object):
     """
     _class_: `mast.plugins.Attribute(name, type="str", default=None,
-    help="", choices=(), required=False)`
+    help="", choices=(), required=False, validate=None)`
 
     One setting of a target of a kind, such as the port of its XML
     management interface. Core keeps and checks the values
@@ -137,6 +138,10 @@ class Attribute(object):
     * `help`: What it is, for the help and the web UI.
     * `choices`: The values that it may have, or `()` for any.
     * `required`: True if a target cannot be added without it.
+    * `validate`: An optional function of the converted value. Raise
+    `ValueError` with an explanation to refuse the value. Core names
+    the attribute in the error and calls the function only on writes
+    that set a value.
     """
     name: str
     type: str = "str"
@@ -144,6 +149,7 @@ class Attribute(object):
     help: str = ""
     choices: tuple = field(default=())
     required: bool = False
+    validate: Callable[[object], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -898,6 +904,9 @@ def _schema_problem(kind):
                    "not one of {}".format(attribute.name, kind.name,
                                           attribute.type,
                                           ", ".join(ATTRIBUTE_TYPES))
+        if attribute.validate is not None and not callable(attribute.validate):
+            return "the validator for {} of the kind {} must be callable".format(
+                attribute.name, kind.name)
     names = set()
     for endpoint in kind.endpoints:
         if not is_name(endpoint.name) or endpoint.name in names:

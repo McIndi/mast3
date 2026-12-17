@@ -364,6 +364,9 @@ and so does a host that sends more than that limit plus a tenth and
 64 MiB.
 Run `mast setup` (or install the new version) to get `linux.conf`;
 without it the limit is 10 GiB.
+* Linux target settings for certificate sources and roots, file deny
+patterns and backup paths require absolute Linux paths. When using Git
+Bash on Windows, set `MSYS_NO_PATHCONV=1` to pass these paths to `mast`.
 * **A text option no longer takes control characters** (NUL, escape and
 the others, but not tab and line breaks): the command line, the web UI
 and the API refuse them. The domain and user name options of DataPower
