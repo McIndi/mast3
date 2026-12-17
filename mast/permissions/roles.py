@@ -79,8 +79,8 @@ _VIEWER_COMMANDS = (
 _AUDITOR_READ = ("read-audit", "show-audit", "verify-audit", "export-audit")
 _AUDITOR_RUN = (
     "list-users", "list-tokens", "list-groups", "show-group",
-    "list-permission-sets", "show-permission-set", "check-permission",
-    "show-effective-permissions", "list-credentials", "show-credential",
+    "list-permission-sets", "list-permission-templates",
+    "show-permission-set", "check-permission", "show-effective-permissions", "list-credentials", "show-credential",
     "list-credential-uses", "credential-audit", "list-config")
 
 _CORE = "mast/core/"

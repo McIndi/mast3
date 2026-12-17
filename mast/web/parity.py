@@ -127,6 +127,7 @@ PAGES = {
     "core.update-permission-set": _SETS,
     "core.remove-permission-set": _SETS,
     "core.list-permission-sets": _SETS,
+    "core.list-permission-templates": _SETS,
     "core.show-permission-set": _SETS,
     "core.add-permission-rule": _SETS,
     "core.remove-permission-rule": _SETS,

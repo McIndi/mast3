@@ -84,12 +84,30 @@ def list_sets():
         found.json() for found in permissions.list_sets()]})
 
 
+@blueprint.get("/permission-templates")
+def list_templates():
+    """
+    _function_: `mast.web.permissions.list_templates()`
+
+    The templates of permission sets that the plugins give: rules to
+    copy into a set of your own.
+
+    Exposed at: `/api/v1/permission-templates` via GET
+    """
+    _admin("list-permission-templates")
+    return flask.jsonify({"templates": [
+        found.json() for found in permissions.templates()]})
+
+
 @blueprint.post("/permission-sets")
 def add_set():
     """
     _function_: `mast.web.permissions.add_set()`
 
-    Add a permission set: `{name, description, rules}`.
+    Add a permission set: `{name, description, rules}`, or `{name,
+    template, fleets}` to copy a template of a plugin (for the fleets, in
+    place of every target). The names of the roles of MAST, with the
+    prefix `mast-`, are not for sets of your own.
 
     Exposed at: `/api/v1/permission-sets` via POST
     """
@@ -97,11 +115,22 @@ def add_set():
     body = json_object()
     try:
         rules = body.get("rules") or []
+        description = str(body.get("description") or "")
         if not isinstance(rules, list):
             raise permissions.InvalidRule("rules is a list of rules")
+        if body.get("template"):
+            if rules:
+                raise permissions.InvalidRule(
+                    "Give a template or rules, not both.")
+            fleets = _list(body.get("fleets"), "fleets") or []
+            template = permissions.template(str(body["template"]))
+            rules = [dict(rule, scope={"fleets": fleets})
+                     if fleets and rule.get("scope") == {"all": True}
+                     else dict(rule) for rule in template.rules]
+            description = description or template.description
         found = permissions.add_set(
-            str(body.get("name") or ""), rules,
-            str(body.get("description") or ""), principal=principal())
+            str(body.get("name") or ""), rules, description,
+            principal=principal())
     except Exception as exc:
         return _failed(exc)
     _changed("Added the permission set {}".format(found.name))
@@ -185,8 +214,10 @@ def add_group():
     """
     _function_: `mast.web.permissions.add_group()`
 
-    Add a group: `{name, description, sets, members}`. Members also
-    need `core.update-group`.
+    Add a group: `{name, description, sets, bindings, members}`.
+    `bindings` is a list of `{set, scope, providers}`: a role of MAST
+    for a scope (`{"fleets": [...]}` or `{"targets": [...]}`) and for
+    plugins (`[]`: core alone). Members also need `core.update-group`.
 
     Exposed at: `/api/v1/groups` via POST
     """
@@ -202,6 +233,8 @@ def add_group():
         found = permissions.add_group(
             str(body.get("name") or ""), str(body.get("description") or ""),
             _list(body.get("sets"), "sets") or [])
+        for binding in _bindings(body):
+            found = permissions.grant(found.name, **binding)
         for member in members:
             found = permissions.add_member(found.name, member)
     except Exception as exc:
@@ -209,6 +242,22 @@ def add_group():
     _changed("Added the group {}{}".format(
         found.name, " with " + ", ".join(members) if members else ""))
     return flask.jsonify(found.json()), 201
+
+
+def _bindings(body):
+    """The `bindings` of a body as the arguments of `permissions.grant`
+    (a name of a set, and the scope and the plugins of the role)."""
+    value = body.get("bindings")
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(
+            isinstance(v, dict) and isinstance(v.get("set"), str)
+            for v in value):
+        raise permissions.InvalidRule(
+            "bindings is a list of {set, scope, providers}")
+    return [{"set_name": v["set"], "scope": v.get("scope"),
+             "providers": _list(v.get("providers"), "providers")}
+            for v in value]
 
 
 def _known_users(names):
@@ -243,7 +292,9 @@ def change_group(name):
     """
     _function_: `mast.web.permissions.change_group(name)`
 
-    `{description, sets, members}`; a list replaces what the group has.
+    `{description, sets, bindings, members}`; a list replaces what the
+    group has. A binding (`{set, scope, providers}`, see POST) gives
+    the role of the binding, or changes how the group has it.
 
     Exposed at: `/api/v1/groups/<name>` via PATCH
     """
@@ -252,6 +303,7 @@ def change_group(name):
     try:
         sets = _list(body.get("sets"), "sets")
         members = _list(body.get("members"), "members")
+        bindings = _bindings(body)
         found = permissions.get_group(name)
         if members is not None:
             # Before anything is changed
@@ -263,6 +315,8 @@ def change_group(name):
                 permissions.revoke(name, gone)
             for new in set(sets) - set(found.sets):
                 permissions.grant(name, new)
+        for binding in bindings:
+            permissions.grant(name, **binding)
         if members is not None:
             for gone in set(found.members) - set(members):
                 permissions.remove_member(name, gone)

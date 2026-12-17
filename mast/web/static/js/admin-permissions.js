@@ -53,11 +53,47 @@ function ruleText(rule) {
     return parts.join(" ");
 }
 
+// "mast-operator (fleets lab; plugins linux)" of a binding
+function bindingText(binding) {
+    const parts = [];
+    if (binding.providers !== null) parts.push("plugins " + (binding.providers.join(" ") || "none"));
+    if (binding.scope) {
+        const key = Object.keys(binding.scope)[0];
+        parts.push(key + " " + binding.scope[key].join(" "));
+    }
+    return parts.length ? binding.set + " (" + parts.join("; ") + ")" : binding.set;
+}
+
+// "mast-operator fleets=lab providers=linux; ..." as the bindings of the API
+function parseBindings(text) {
+    return text.split(";").map((part) => part.trim()).filter(Boolean).map((part) => {
+        const [set, ...pairs] = part.split(/\s+/);
+        const binding = {set: set, scope: null, providers: null};
+        for (const pair of pairs) {
+            const [key, value = ""] = pair.split("=");
+            const list = names(value);
+            if (key === "fleets" || key === "targets") binding.scope = {[key]: list};
+            else if (key === "providers") binding.providers = value === "none" ? [] : list;
+        }
+        return binding;
+    });
+}
+
+function bindingField(binding) {
+    const pairs = [binding.set];
+    if (binding.scope) {
+        const key = Object.keys(binding.scope)[0];
+        pairs.push(key + "=" + binding.scope[key].join(","));
+    }
+    if (binding.providers !== null) pairs.push("providers=" + (binding.providers.join(",") || "none"));
+    return pairs.join(" ");
+}
+
 function drawGroups(groups) {
     groupRows.replaceChildren(...groups.map((group) => el("tr", {dataset: {group: group.name}},
         el("td", {className: "font-monospace"}, group.name),
         el("td", {className: "small"}, group.description || ""),
-        el("td", {}, refs("set", group.sets)),
+        el("td", {}, refs("set", group.sets), group.bindings.length ? el("div", {className: "small text-body-secondary"}, group.bindings.map(bindingText).join("; ")) : ""),
         el("td", {}, refs("user", group.members)),
         el("td", {className: "text-end text-nowrap"},
            button("Edit", () => {
@@ -66,6 +102,7 @@ function drawGroups(groups) {
                groupForm.elements.name.readOnly = true;
                groupForm.elements.description.value = group.description || "";
                groupForm.elements.sets.value = group.sets.join(", ");
+               groupForm.elements.bindings.value = group.bindings.map(bindingField).join("; ");
                groupForm.elements.members.value = group.members.join(", ");
                groupForm.querySelector("[data-group-save]").textContent = "Save";
                reveal(groupForm);
@@ -141,7 +178,7 @@ setForm.addEventListener("reset", () => resetForm(setForm, "[data-set-save]"));
 groupForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const f = groupForm.elements;
-    const body = {description: f.description.value, sets: names(f.sets.value), members: names(f.members.value)};
+    const body = {description: f.description.value, sets: names(f.sets.value), bindings: parseBindings(f.bindings.value), members: names(f.members.value)};
     const original = f.original.value;
     const done = original
         ? await act(api.patch("/groups/" + encodeURIComponent(original), body), "The group " + original + " was saved.")

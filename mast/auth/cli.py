@@ -48,9 +48,9 @@ __all__ = ["cli"]
 cli = Cli(description="Manage the users of MAST.", provider=CORE,
           prog="mast users", queued=False)
 
-# The groups of the first admin: everything that core can do, and the
-# views of a viewer
-FIRST_ADMIN_GROUPS = ("viewer", "operator", "admin")
+# The group of the first admin: the role mast-admin has every command of
+# core and of every plugin, and the views of a viewer
+FIRST_ADMIN_GROUPS = ("admin",)
 
 
 def _when(time):
@@ -143,11 +143,13 @@ def _somebody_manages_users():
 
 @cli.command("add-first-admin", effect="change", id="add-first-admin")
 def add_first_admin(params: FirstAdmin):
-    """Make the first admin of this home: a user in the groups viewer,
-    operator and admin. It needs no login, and works only while no
-    enabled local user may add users, so it is also how to get back in when
-    every admin is gone, or uses single sign-on and cannot log in. mast users asks for the password, which the
-    admin chose: they need not change it. Then log in with mast login.
+    """Make the first admin of this home: a user in the group admin, which
+    has the role mast-admin: every command of core and of every plugin.
+    It needs no login, and works only while no enabled local user may add
+    users, so it is also how to get back in when every admin is gone, or
+    uses single sign-on and cannot log in. mast users asks for the
+    password, which the admin chose: they need not change it. Then log in
+    with mast login.
 
     With --service, it makes a service account with a token file
     instead, for a home that a script sets up."""
@@ -161,26 +163,11 @@ def add_first_admin(params: FirstAdmin):
         return Text("\n".join(
             ["Added the service account {} in {}.".format(
                 name, ", ".join(FIRST_ADMIN_GROUPS))] +
-            _issue_service_token(name, False, issuer=name)) +
-            _plugin_hint(name))
+            _issue_service_token(name, False, issuer=name)))
     password = _ask_password(name)
     _do(users.add, name, password, list(FIRST_ADMIN_GROUPS), False)
     return Text("Added the first admin {} in {}. Log in with: mast login "
-                "-u {}{}".format(name, ", ".join(FIRST_ADMIN_GROUPS), name,
-                                 _plugin_hint(name)))
-
-
-def _plugin_hint(name):
-    """What to run for the commands of the plugins, which no group of
-    core grants."""
-    found = [g.name for g in permissions.list_groups()
-             if g.name not in FIRST_ADMIN_GROUPS
-             and g.sets == (g.name,) and not g.members]
-    if not found:
-        return ""
-    return ("\nThe commands of the plugins are in their own groups ({}): "
-            "mast groups add-member -n GROUP -u {}".format(", ".join(found),
-                                                          name))
+                "-u {}".format(name, ", ".join(FIRST_ADMIN_GROUPS), name))
 
 
 add_first_admin_command = cli.commands["add-first-admin"]
