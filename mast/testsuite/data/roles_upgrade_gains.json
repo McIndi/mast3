@@ -1,0 +1,2726 @@
+{
+ "labops": {
+  "w": {
+   "mast/linux/add-address": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-authorized-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-group-member": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-hosts-entry": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-route": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/allow-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/apply-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/change-password": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/copy-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/create-dir": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-address": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-authorized-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-firewall-rule": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-group-member": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-hosts-entry": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-route": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/deploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/disable-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/disable-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/enable-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/enable-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/flush-dns-cache": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/force-change-password": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/install-helper": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/install-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/lock-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/postdeploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/predeploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/reboot": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/remove-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/restart-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/restore": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/rotate-login-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-shell": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-user-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/shutdown": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/start-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/stop-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/terminal": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/unlock-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/update-package": [
+    "lx1",
+    "lx3"
+   ]
+  },
+  "x": {
+   "mast/linux/add-address": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-authorized-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-group-member": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-hosts-entry": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-route": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/allow-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/apply-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/backup": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/change-password": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-paths": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/copy-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/create-dir": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-address": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-authorized-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-firewall-rule": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-group-member": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-hosts-entry": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-route": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/deploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/disable-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/disable-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/enable-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/enable-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/fetch-logs": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/flush-dns-cache": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/force-change-password": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-diag-info": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-directory": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/install-helper": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/install-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/lock-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/postdeploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/predeploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/reboot": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/remove-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/restart-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/restore": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/rotate-login-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-shell": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-user-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/shutdown": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/start-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/stop-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/terminal": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/unlock-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/update-package": [
+    "lx1",
+    "lx3"
+   ]
+  }
+ },
+ "olga": {
+  "x": {
+   "mast/linux/check-connectivity": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-credentials": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-crypto": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/compare-hosts": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-interfaces": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-network": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-status": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/index-changes": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-authorized-keys": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-files": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-hosts-entries": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-packages": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-services": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-users": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/tcp-connection-test": [
+    "lx1",
+    "lx3"
+   ]
+  }
+ },
+ "u-admin": {
+  "w": {
+   "mast/datapower/add-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-group": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-host-alias": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-password-map-alias": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-rbm-fallback": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-secondary-address": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-static-host": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-static-route": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-user": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/change-password": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/clean-up": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/copy-file": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/create-dir": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-file": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-group": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-host-alias": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-password-map-alias": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-rbm-fallback": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-secondary-address": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-static-host": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-static-route": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-user": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/deploy": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/disable-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/disable-statistics": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/enable-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/enable-statistics": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/export-certs": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/firmware-upgrade": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-aaa-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-arp-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-dns-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-document-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-ldap-pool-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-nd-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-nss-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-pdp-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-rbm-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-stylesheet-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/force-change-password": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/generate-error-report": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-pmr-info": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/import": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/postdeploy": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/predeploy": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/quiesce-appliance": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/quiesce-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/quiesce-service": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/reboot-appliance": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/reload-appliance": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/remove-checkpoint": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/restart-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/restore-normal-backup": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/restore-secure-backup": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/rollback-checkpoint": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/save": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/secure-backup": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/set-checkpoint": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/set-file": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/shutdown-appliance": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/ssh": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/terminal": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/unquiesce-appliance": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/unquiesce-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/unquiesce-service": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/linux/add-address": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-authorized-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-group-member": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-hosts-entry": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-route": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/allow-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/apply-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/change-password": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/copy-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/create-dir": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-address": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-authorized-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-firewall-rule": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-group-member": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-hosts-entry": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-route": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/deploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/disable-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/disable-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/enable-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/enable-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/flush-dns-cache": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/force-change-password": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/install-helper": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/install-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/lock-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/postdeploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/predeploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/reboot": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/remove-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/restart-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/restore": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/rotate-login-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-shell": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-user-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/shutdown": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/start-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/stop-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/terminal": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/unlock-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/update-package": [
+    "lx1",
+    "lx3"
+   ]
+  },
+  "x": {
+   "mast/datapower/add-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-group": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-host-alias": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-password-map-alias": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-rbm-fallback": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-secondary-address": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-static-host": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-static-route": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/add-user": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/cert-audit": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/cert-file-audit": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/change-password": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/check-connectivity": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/check-credentials": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/clean-up": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/collect-crypto": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/collect-index": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/collect-status": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/copy-directory": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/copy-file": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/create-dir": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-file": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-group": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-host-alias": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-password-map-alias": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-rbm-fallback": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-secondary-address": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-static-host": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-static-route": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/del-user": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/deploy": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/disable-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/disable-statistics": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/display-ethernet-interface": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/display-routing-table": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/enable-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/enable-statistics": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/export": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/export-certs": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/fetch-logs": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/firmware-upgrade": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-aaa-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-arp-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-dns-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-document-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-ldap-pool-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-nd-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-nss-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-pdp-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-rbm-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/flush-stylesheet-cache": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/force-change-password": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/generate-error-report": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-config": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-encrypted-filesystem": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-error-reports": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-file": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-filestore": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-network": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-pmr-info": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-status": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-temporary-filesystem": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/import": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-checkpoints": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-domains": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-groups": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-host-aliases": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-objects": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-probes": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-rbm-fallback": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-secondary-addresses": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-static-hosts": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-static-routes": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-users": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/normal-backup": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/object-audit": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/postdeploy": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/predeploy": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/quiesce-appliance": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/quiesce-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/quiesce-service": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/reboot-appliance": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/reload-appliance": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/remove-checkpoint": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/restart-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/restore-normal-backup": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/restore-secure-backup": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/rollback-checkpoint": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/save": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/secure-backup": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/set-checkpoint": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/set-file": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/shutdown-appliance": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/ssh": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/tcp-connection-test": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/terminal": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/test-connectivity": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/unquiesce-appliance": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/unquiesce-domain": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/unquiesce-service": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/xor": "*",
+   "mast/linux/add-address": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-authorized-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-group-member": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-hosts-entry": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-route": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/add-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/allow-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/apply-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/backup": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/change-password": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-connectivity": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-credentials": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-paths": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-crypto": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/compare-hosts": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/copy-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/create-dir": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-address": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-authorized-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-firewall-rule": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-group-member": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-hosts-entry": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-route": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/del-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/deploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/disable-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/disable-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/enable-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/enable-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/fetch-logs": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/flush-dns-cache": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/force-change-password": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-diag-info": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-directory": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-interfaces": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-network": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-status": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/index-changes": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/install-helper": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/install-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-authorized-keys": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-files": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-hosts-entries": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-packages": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-services": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-users": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/lock-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/postdeploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/predeploy": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/reboot": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/remove-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/restart-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/restore": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/rotate-login-key": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-file": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-shell": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/set-user-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/shutdown": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/start-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/stop-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/tcp-connection-test": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/terminal": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/unlock-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/update-package": [
+    "lx1",
+    "lx3"
+   ]
+  }
+ },
+ "u-auditor": {
+  "x": {
+   "mast/datapower/cert-audit": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/cert-file-audit": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/check-connectivity": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/check-credentials": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/collect-crypto": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/collect-index": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/collect-status": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/display-ethernet-interface": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/display-routing-table": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-config": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-encrypted-filesystem": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-filestore": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-network": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-status": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-temporary-filesystem": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-checkpoints": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-domains": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-groups": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-host-aliases": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-objects": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-probes": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-rbm-fallback": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-secondary-addresses": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-static-hosts": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-static-routes": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-users": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/object-audit": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/tcp-connection-test": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/test-connectivity": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/xor": "*",
+   "mast/linux/check-connectivity": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-credentials": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-crypto": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/compare-hosts": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-interfaces": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-network": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-status": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/index-changes": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-authorized-keys": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-files": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-hosts-entries": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-packages": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-services": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-users": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/tcp-connection-test": [
+    "lx1",
+    "lx3"
+   ]
+  }
+ },
+ "u-datapower-operator": {
+  "x": {
+   "mast/core/crypto-exceptions": "*",
+   "mast/core/crypto-inventory": [
+    "dp1",
+    "dp3",
+    "lx1",
+    "lx3"
+   ],
+   "mast/core/crypto-probe": [
+    "dp1",
+    "dp3",
+    "lx1",
+    "lx3"
+   ],
+   "mast/core/crypto-rules": "*",
+   "mast/core/export-status": "*",
+   "mast/core/follow-job": "*",
+   "mast/core/list-jobs": "*",
+   "mast/core/list-kinds": "*",
+   "mast/core/list-monitoring": "*",
+   "mast/core/list-plugins": "*",
+   "mast/core/list-schedules": "*",
+   "mast/core/list-status": "*",
+   "mast/core/list-workers": "*",
+   "mast/core/show-job": "*",
+   "mast/core/show-status": "*",
+   "mast/core/show-target": "*",
+   "mast/core/status-history": "*"
+  }
+ },
+ "u-datapower-reader": {
+  "x": {
+   "mast/core/crypto-exceptions": "*",
+   "mast/core/crypto-rules": "*",
+   "mast/core/export-status": "*",
+   "mast/core/follow-job": "*",
+   "mast/core/list-jobs": "*",
+   "mast/core/list-kinds": "*",
+   "mast/core/list-monitoring": "*",
+   "mast/core/list-plugins": "*",
+   "mast/core/list-schedules": "*",
+   "mast/core/list-status": "*",
+   "mast/core/list-workers": "*",
+   "mast/core/show-job": "*",
+   "mast/core/show-status": "*",
+   "mast/core/show-target": "*",
+   "mast/core/status-history": "*"
+  }
+ },
+ "u-linux-accounts": {
+  "x": {
+   "mast/core/crypto-exceptions": "*",
+   "mast/core/crypto-rules": "*",
+   "mast/core/export-status": "*",
+   "mast/core/follow-job": "*",
+   "mast/core/list-jobs": "*",
+   "mast/core/list-kinds": "*",
+   "mast/core/list-monitoring": "*",
+   "mast/core/list-plugins": "*",
+   "mast/core/list-schedules": "*",
+   "mast/core/list-status": "*",
+   "mast/core/list-workers": "*",
+   "mast/core/show-job": "*",
+   "mast/core/show-status": "*",
+   "mast/core/show-target": "*",
+   "mast/core/status-history": "*",
+   "mast/linux/check-connectivity": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-credentials": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-crypto": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/compare-hosts": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-interfaces": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-network": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-status": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/index-changes": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-authorized-keys": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-files": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-hosts-entries": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-packages": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-services": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-users": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/tcp-connection-test": [
+    "lx1",
+    "lx3"
+   ]
+  }
+ },
+ "u-linux-files": {
+  "x": {
+   "mast/core/crypto-exceptions": "*",
+   "mast/core/crypto-rules": "*",
+   "mast/core/export-status": "*",
+   "mast/core/follow-job": "*",
+   "mast/core/list-jobs": "*",
+   "mast/core/list-kinds": "*",
+   "mast/core/list-monitoring": "*",
+   "mast/core/list-plugins": "*",
+   "mast/core/list-schedules": "*",
+   "mast/core/list-status": "*",
+   "mast/core/list-workers": "*",
+   "mast/core/show-job": "*",
+   "mast/core/show-status": "*",
+   "mast/core/show-target": "*",
+   "mast/core/status-history": "*",
+   "mast/linux/check-connectivity": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-credentials": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-crypto": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/compare-hosts": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-interfaces": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-network": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-status": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/index-changes": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-authorized-keys": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-files": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-hosts-entries": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-packages": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-services": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-users": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/tcp-connection-test": [
+    "lx1",
+    "lx3"
+   ]
+  }
+ },
+ "u-linux-network": {
+  "x": {
+   "mast/core/crypto-exceptions": "*",
+   "mast/core/crypto-rules": "*",
+   "mast/core/export-status": "*",
+   "mast/core/follow-job": "*",
+   "mast/core/list-jobs": "*",
+   "mast/core/list-kinds": "*",
+   "mast/core/list-monitoring": "*",
+   "mast/core/list-plugins": "*",
+   "mast/core/list-schedules": "*",
+   "mast/core/list-status": "*",
+   "mast/core/list-workers": "*",
+   "mast/core/show-job": "*",
+   "mast/core/show-status": "*",
+   "mast/core/show-target": "*",
+   "mast/core/status-history": "*",
+   "mast/linux/check-connectivity": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-credentials": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-crypto": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/compare-hosts": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-interfaces": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-network": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-status": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/index-changes": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-authorized-keys": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-files": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-hosts-entries": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-packages": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-services": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-users": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/tcp-connection-test": [
+    "lx1",
+    "lx3"
+   ]
+  }
+ },
+ "u-linux-operator": {
+  "x": {
+   "mast/core/crypto-exceptions": "*",
+   "mast/core/crypto-inventory": [
+    "dp1",
+    "dp3",
+    "lx1",
+    "lx3"
+   ],
+   "mast/core/crypto-probe": [
+    "dp1",
+    "dp3",
+    "lx1",
+    "lx3"
+   ],
+   "mast/core/crypto-rules": "*",
+   "mast/core/export-status": "*",
+   "mast/core/follow-job": "*",
+   "mast/core/list-jobs": "*",
+   "mast/core/list-kinds": "*",
+   "mast/core/list-monitoring": "*",
+   "mast/core/list-plugins": "*",
+   "mast/core/list-schedules": "*",
+   "mast/core/list-status": "*",
+   "mast/core/list-workers": "*",
+   "mast/core/show-job": "*",
+   "mast/core/show-status": "*",
+   "mast/core/show-target": "*",
+   "mast/core/status-history": "*"
+  }
+ },
+ "u-linux-packages": {
+  "x": {
+   "mast/core/crypto-exceptions": "*",
+   "mast/core/crypto-rules": "*",
+   "mast/core/export-status": "*",
+   "mast/core/follow-job": "*",
+   "mast/core/list-jobs": "*",
+   "mast/core/list-kinds": "*",
+   "mast/core/list-monitoring": "*",
+   "mast/core/list-plugins": "*",
+   "mast/core/list-schedules": "*",
+   "mast/core/list-status": "*",
+   "mast/core/list-workers": "*",
+   "mast/core/show-job": "*",
+   "mast/core/show-status": "*",
+   "mast/core/show-target": "*",
+   "mast/core/status-history": "*",
+   "mast/linux/check-connectivity": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-credentials": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-crypto": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/compare-hosts": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-interfaces": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-network": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-status": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/index-changes": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-authorized-keys": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-files": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-hosts-entries": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-packages": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-services": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-users": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/tcp-connection-test": [
+    "lx1",
+    "lx3"
+   ]
+  }
+ },
+ "u-linux-reader": {
+  "x": {
+   "mast/core/crypto-exceptions": "*",
+   "mast/core/crypto-rules": "*",
+   "mast/core/export-status": "*",
+   "mast/core/follow-job": "*",
+   "mast/core/list-jobs": "*",
+   "mast/core/list-kinds": "*",
+   "mast/core/list-monitoring": "*",
+   "mast/core/list-plugins": "*",
+   "mast/core/list-schedules": "*",
+   "mast/core/list-status": "*",
+   "mast/core/list-workers": "*",
+   "mast/core/show-job": "*",
+   "mast/core/show-status": "*",
+   "mast/core/show-target": "*",
+   "mast/core/status-history": "*"
+  }
+ },
+ "u-operator": {
+  "x": {
+   "mast/core/crypto-exceptions": "*",
+   "mast/core/crypto-rules": "*",
+   "mast/core/export-status": "*",
+   "mast/core/follow-job": "*",
+   "mast/core/list-fleets": "*",
+   "mast/core/list-jobs": "*",
+   "mast/core/list-kinds": "*",
+   "mast/core/list-monitoring": "*",
+   "mast/core/list-plugins": "*",
+   "mast/core/list-schedules": "*",
+   "mast/core/list-status": "*",
+   "mast/core/list-targets": "*",
+   "mast/core/list-workers": "*",
+   "mast/core/show-job": "*",
+   "mast/core/show-status": "*",
+   "mast/core/show-target": "*",
+   "mast/core/status-history": "*"
+  }
+ },
+ "u-viewer": {
+  "x": {
+   "mast/datapower/cert-audit": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/cert-file-audit": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/check-connectivity": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/check-credentials": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/collect-crypto": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/collect-index": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/collect-status": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/display-ethernet-interface": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/display-routing-table": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-config": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-encrypted-filesystem": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-filestore": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-network": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-status": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/get-temporary-filesystem": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-checkpoints": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-domains": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-groups": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-host-aliases": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-objects": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-probes": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-rbm-fallback": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-secondary-addresses": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-static-hosts": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-static-routes": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/list-users": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/object-audit": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/tcp-connection-test": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/test-connectivity": [
+    "dp1",
+    "dp3"
+   ],
+   "mast/datapower/xor": "*",
+   "mast/linux/check-connectivity": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-credentials": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/check-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-crypto": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/collect-index": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/compare-hosts": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-group": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-package": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-port": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-service": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/find-user": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-firewall": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-interfaces": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-network": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/get-status": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/index-changes": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-authorized-keys": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-files": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-groups": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-hosts-entries": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-packages": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-services": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-updates": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/list-users": [
+    "lx1",
+    "lx3"
+   ],
+   "mast/linux/tcp-connection-test": [
+    "lx1",
+    "lx3"
+   ]
+  }
+ }
+}

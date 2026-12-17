@@ -151,11 +151,28 @@ class TestANewDatabase(SchemaCase):
             name: sorted(m.tables) for name, m in installed.items()})
         self.assertEqual(db.revision(), db.HEAD)
 
-    def test_the_seeded_sets(self):
+    def test_the_seeded_roles(self):
         from mast import permissions
-        self.assertEqual({s.name for s in permissions.list_sets()} >=
-                         {"viewer", "operator", "admin"}, True)
-        self.assertEqual(permissions.get_group("admin").sets, ("admin",))
+        self.assertEqual(
+            {s.name for s in permissions.list_sets() if s.managed},
+            {"mast-viewer", "mast-operator", "mast-privileged",
+             "mast-auditor", "mast-admin"})
+        self.assertEqual(permissions.get_group("admin").sets, ("mast-admin",))
+        self.assertEqual(
+            {g.name for g in permissions.list_groups()},
+            {"viewer", "operator", "privileged", "auditor", "admin"})
+
+    def test_a_new_home_has_what_an_upgraded_one_has(self):
+        """Revision 0018 is the same for a new home and an old one: the
+        tables of the plugin groups are gone, and the roles are bound."""
+        db.engine()
+        self.assertNotIn("plugin_groups", self.tables())
+        columns = {c["name"] for c in inspect(self.plain()).get_columns(
+            "group_permission_sets")}
+        self.assertEqual(columns, {"group_id", "set_id", "scope",
+                                   "providers"})
+        self.assertIn("managed", {c["name"] for c in inspect(
+            self.plain()).get_columns("permission_sets")})
 
     def test_the_heads_are_those_of_the_scripts(self):
         from alembic.config import Config
