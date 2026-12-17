@@ -196,11 +196,14 @@ Each launcher replaces itself with the Python process, so systemd,
 
 ## Windows
 
-`mast.bat daemon install` installs `mastd` as a Windows service, and
-`mast.bat daemon start` starts it. `mast.bat daemon install /?` lists the options,
-for example the account that runs the service and whether it starts
-with Windows. The service hosts the web GUI, a worker and the
-scheduler.
+Run `mast.bat daemon install` as an administrator to install `mastd` as a
+Windows service, then run `mast.bat daemon start`. The service hosts the
+web GUI, a worker and the scheduler. `mast.bat daemon --help` lists the
+actions and options, including the account that runs the service and
+whether it starts with Windows. `mast.bat daemon status` reports whether
+the service is installed and running and exits with 0 when it runs.
+To run the web GUI and worker without a service, run `mast.bat web` and
+`mast.bat worker` in two terminals.
 
 ## The scheduler
 
