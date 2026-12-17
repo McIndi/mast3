@@ -168,7 +168,8 @@ class UpgradeCase(SchemaCase):
                     updated_by=by, updated_at=now))
             for name in groups:
                 connection.execute(GROUPS.insert().values(
-                    name=name, description="The old " + name))
+                    name=name, description=CORE_SETS[name][0]
+                    if name in CORE_SETS else "The old " + name))
             ids = {n: connection.execute(sa.select(SETS.c.id).where(
                 SETS.c.name == n)).scalar() for n in sets}
             gids = {n: connection.execute(sa.select(GROUPS.c.id).where(
@@ -356,6 +357,15 @@ class TestUpgradeToRoles(UpgradeCase):
         self.assertEqual(found["privileged"].members, ())
         # The new group has the role for every plugin
         self.assertEqual(found["privileged"].bindings, ())
+
+    def test_a_stock_group_has_the_description_of_its_role(self):
+        self.run_upgrade()
+        found = {g.name: g for g in permissions.list_groups()}
+        self.assertNotIn("needs a set", found["operator"].description)
+        self.assertIn("plugins that change targets",
+                      found["operator"].description)
+        self.assertIn("run every command of every plugin",
+                      found["admin"].description)
 
     def test_the_groups_of_the_plugins_are_bound_to_their_plugin(self):
         self.run_upgrade()

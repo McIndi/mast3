@@ -306,6 +306,24 @@ def _audit(connection, group, **detail):
         session.close()
 
 
+def _old_descriptions():
+    """The descriptions that 0001 and 0011 gave to the stock groups."""
+    seed = _earlier("0001_core").SEED
+    found = {name: seed[name][0] for name in ("viewer", "operator", "admin")}
+    found["auditor"] = _earlier("0011_auditor").DESCRIPTION
+    return found
+
+
+def _describe(connection, group, group_id, role):
+    """A stock group that still has its old description gets that of its
+    role: the old text of the operator said that a plugin needs a set."""
+    if connection.execute(sa.select(_groups.c.description).where(
+            _groups.c.id == group_id)).scalar() == _old_descriptions().get(
+            group):
+        connection.execute(_groups.update().where(
+            _groups.c.id == group_id).values(description=ROLES[role][0]))
+
+
 def _core_groups(connection, role_ids, old):
     for group, (role, providers) in CORE_GROUPS.items():
         group_id = _id(connection, _groups, group)
@@ -330,6 +348,7 @@ def _core_groups(connection, role_ids, old):
                 _links.c.group_id == group_id,
                 _links.c.set_id == attached[name]))
         _link(connection, group_id, role_ids[role], providers)
+        _describe(connection, group, group_id, role)
         _audit(connection, group, bound=[{
             "set": role, "providers": providers}], detached=detached,
             kept=kept)
