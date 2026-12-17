@@ -377,7 +377,7 @@ class TestUpgradeToRoles(UpgradeCase):
         self.run_upgrade()
         found = {s.name for s in permissions.list_sets()}
         for name in ("operator", "admin", "auditor", "datapower-operator",
-                     "linux-reader", "linux-operator"):
+                     "linux-operator"):
             with self.subTest(set=name):
                 self.assertNotIn(name, found)
         # The viewer is still the set of a group of the admin's own
@@ -386,8 +386,9 @@ class TestUpgradeToRoles(UpgradeCase):
 
     def test_the_old_sets_of_the_linux_groups_become_sets_of_the_admin(self):
         self.run_upgrade()
-        for name in ("linux-files", "linux-accounts", "linux-packages",
-                     "linux-network"):
+        # And the reader of Linux, whose set reads what the viewer does not
+        for name in ("linux-reader", "linux-files", "linux-accounts",
+                     "linux-packages", "linux-network"):
             with self.subTest(set=name):
                 found = permissions.get_set(name)
                 self.assertFalse(found.managed)

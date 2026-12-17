@@ -23,7 +23,6 @@ MAST has run in large financial services and healthcare DataPower estates for ov
    ./mast-python contrib/gen-cert.py
    ./mast users add-first-admin -u NAME
    ./mast login -u NAME
-   ./mast groups add-member -n datapower-operator -u NAME
    ```
 
 3. Add your appliances and a stored credential for them, and run a

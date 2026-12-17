@@ -16,6 +16,7 @@ it in the diff of that file.
 When the test fails on purpose (a permission changed), regenerate it:
 
     python tools/permref.py --matrix > mast/testsuite/data/permission_matrix.json
+    python tools/permref.py > docs/permissions.md
 """
 import importlib.util
 import json
@@ -65,6 +66,23 @@ class TestMatrix(unittest.TestCase):
                         ([], []),
                         "{} {}: (gained, lost) differs from the pinned "
                         "matrix".format(name, key))
+
+    def test_the_reference_is_the_one_that_is_generated(self):
+        path = os.path.join(ROOT, "docs", "permissions.md")
+        if not os.path.exists(path):
+            self.skipTest("no docs folder")
+        with open(path, encoding="utf-8", newline="") as stream:
+            written = stream.read().replace("\r\n", "\n")
+        # In a process of its own: the tests have the conformance plugin
+        import subprocess
+        import sys
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("MAST_HOME", "MAST_TEST_CONFORMANCE")}
+        made = subprocess.run([sys.executable, TOOL], capture_output=True,
+                              text=True, env=env, check=True, cwd=ROOT)
+        self.assertEqual(written, made.stdout.replace("\r\n", "\n"),
+                         "docs/permissions.md is out of date: python "
+                         "tools/permref.py > docs/permissions.md")
 
     def test_it_covers_every_command_of_core_and_the_two_plugins(self):
         self.assertEqual(self.found["commands"], 295)

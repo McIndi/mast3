@@ -381,8 +381,10 @@ def _plugin_groups(connection, role_ids):
 
 # The groups whose old set stays attached: it is a set of the admin's own
 # from now on (linux-files and the others: the roles do not have what it
-# gives)
-_STAYS = ("linux-files", "linux-accounts", "linux-packages", "linux-network")
+# gives; the readers: they read files and logs, which the viewer does not,
+# as their access is sensitive)
+_STAYS = ("datapower-reader", "linux-reader", "linux-files",
+          "linux-accounts", "linux-packages", "linux-network")
 
 
 def _tidy(connection):

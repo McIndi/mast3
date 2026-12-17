@@ -183,6 +183,15 @@ check it for findings. See [Linux hosts](./operations.html#linux-hosts).
 on all targets, on some fleets or on single targets. The command line, the
 web UI, the API and the schedules all make the same decision. People see
 only the targets and fleets that you let them see.
+* **Five roles.** `mast-viewer`, `mast-operator`, `mast-privileged`,
+`mast-auditor` and `mast-admin` are permission sets that MAST keeps up to
+date from the commands that are installed. Every command has an access
+(read, sensitive, change or privileged) that decides which role has it.
+A group has a role for a fleet or some targets, and for some plugins,
+with `mast groups grant`. A plugin no longer brings groups: it brings
+templates of sets (`mast permissions templates`), and installing one
+grants nothing. See [Permission sets and
+groups](./operations.html#permission-sets-and-groups).
 * **Which permission to grant.** The page of each target and fleet has a
 **Permissions** view: what one can do with it, the rule that allows it,
 and the groups that have it.
@@ -309,6 +318,45 @@ was waited for twice.
 Upgrade as from one 4.x version to the next: take a backup, then follow
 [Upgrades](./operations.html#upgrades). Read the section of each version
 after yours.
+
+### After 4.0.0-rc4: the roles
+
+Revision `0018` replaces the groups of the plugins with roles. Back up
+before `mast upgrade-db`.
+
+* **Five roles** keep up to date with the installed commands, and the
+groups `viewer`, `operator`, `privileged`, `auditor` and `admin` have
+the role of their name. A new group `privileged` has the commands whose
+access is `privileged` (the terminals, the helper of a Linux host, the
+rotation of its login key). Nobody edits a role.
+* **Plugins no longer make groups**, and the table `plugin_groups` is
+gone. A group that a plugin made and that has a member, or a single
+sign-on mapping, stays and keeps its name and its members; it has the
+roles for its plugin. `datapower-reader` and `linux-reader` have
+`mast-viewer` for their plugin. `datapower-operator` and
+`linux-operator` have `mast-operator` and `mast-privileged` for it, and
+their old sets are gone. `datapower-reader`, `linux-reader`,
+`linux-files`, `linux-accounts`, `linux-packages` and `linux-network`
+keep their old set, which is now yours: it gives what the roles do not
+(the readers read files and logs, which the viewer role does not; the
+plugin gives the other four as templates). A set that an admin changed
+stays as it was. A group that a plugin made and that has no member and
+no mapping is removed. Nobody loses a right that they had.
+* **Check the groups of your users.** The group `operator` has the role
+for core alone, as it had no plugin before. `mast groups list` shows
+each group with its roles, the fleet or targets, and the plugins. The
+single sign-on mappings are unchanged.
+* **Commands that read secrets move to the operator role.** `get-file`,
+`copy-directory`, `export`, `normal-backup`, `fetch-logs` and
+`get-error-reports` of DataPower, and `get-file`, `get-directory`,
+`fetch-logs`, `backup`, `get-diag-info` and `check-paths` of Linux, have
+the access `sensitive`: a viewer does not run them.
+* **Every group change is in the audit trail**: `core.roles.migrate` for
+each group that the upgrade changed, `core.role.sync` when MAST changes a
+role, and `core.group.grant` with the scope and the plugins.
+* **In a plugin:** `Manifest.groups`, `Group` and `SEE_ALL` are gone;
+use `Manifest.templates` and `SetTemplate`. Each command should say its
+`access`; `mast plugins check` warns about one that does not.
 
 ### 4.0.0-rc4
 
@@ -487,13 +535,6 @@ after them. Before, only some DataPower commands had it, and a Linux job
 had none. A job that exchanged nothing with a target says so, instead of
 an empty file. Passwords, private keys, password hashes and the contents
 of files are redacted. Plugins add to it with `mast.jobs.transcript`.
-* **linux-reader no longer takes the file reads from other groups.** It
-denied `get-file`, `get-directory`, `fetch-logs`, `backup` and
-`get-diag-info`, and a denial wins over every allow: a user of
-linux-reader who was also in linux-files or linux-operator could not run
-them, and a schedule of theirs that backs up hosts failed. linux-reader
-now allows its read commands by name and leaves those out. An upgrade
-brings the set up to date, unless an admin changed it.
 * **Restore a backup from the page of its target.** The new Backups tab
 of a target lists the backups that MAST took of it, with Download and
 Restore; Restore opens the restore command with the backup chosen on the
@@ -509,15 +550,6 @@ lists it. A plugin without them works as before.
 on by default (`overwrite_files`, `overwrite_objects`,
 `rewrite_local_ip`, `import_domain`) said what the `--no-` flag does,
 which read backwards on the form of the web UI.
-* **Group descriptions follow their plugin.** A newer version of a plugin
-brought the description of its permission set up to date, but not the
-description of its group, so `linux-operator` and `linux-reader` showed
-the text of an older version. Now the group's description follows too,
-unless an admin changed it (`mast groups update`). Revision `0016` keeps
-the text that the plugin last gave each group. A home made before it
-takes the newer text once, if its audit trail still has the whole
-history of the group and shows no change of its description by an admin.
-A group whose history was pruned keeps its text.
 * **Who sees what.** A target shows only for a rule on
 `mast/core/list-targets` that covers it, and a fleet only for one on
 `mast/core/list-fleets`. The upgrade gives the rules without a scope the

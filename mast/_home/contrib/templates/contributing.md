@@ -87,12 +87,12 @@ The dependencies come from `uv.lock`, and the Python runtime is the python-build
 | DataPower | `plugins/mast-datapower/mast_datapower/datapower` | `DataPower` talks to one appliance through its XML management interface (SOMA and AMP) and SSH. `Environment` is a group of appliances. The SOMA spec files are in `plugins/mast-datapower/mast_datapower/_home/etc`. |
 | Who the target is | `mast/trust.py` | Every connection that can carry a password checks the identity of the endpoint first: its TLS certificate (by a certificate authority or a pin) or its SSH host key (a pin), as the trust of the endpoint in the registry says, and refuses an endpoint whose pin must be reviewed. `preview` reads a certificate or host key for `mast targets pin`. |
 | The DataPower plugin | `plugins/mast-datapower` (the distribution `mcindi-mast-datapower`, the package `mast_datapower`) | Its manifest (`plugin.py`), its one `Cli` (`provider.py`) and the list of its modules (`commands.py`). Each module registers its commands in a category of that `Cli`: `accounts`, `backups`, `crypto`, `deployment`, `developer`, `network`, `status`, `system`, `terminal`. Its views of the web UI are in `views.py`. |
-| The Linux plugin | `plugins/mast-linux` (the distribution `mcindi-mast-linux`, the package `mast_linux`) | Its manifest (`plugin.py`: the kind `linux` and its groups), its commands (`commands.py` lists their modules), the SSH connection and its fixed operations (`host.py`), and the root helper (`helper/mast-helper`, called by `privileged.py`): nothing else runs on a host. The host index is `index.py`. A stored SSH key reaches a command only in memory (`mast.cli.results.current_identity`). |
+| The Linux plugin | `plugins/mast-linux` (the distribution `mcindi-mast-linux`, the package `mast_linux`) | Its manifest (`plugin.py`: the kind `linux` and its templates), its commands (`commands.py` lists their modules), the SSH connection and its fixed operations (`host.py`), and the root helper (`helper/mast-helper`, called by `privileged.py`): nothing else runs on a host. The host index is `index.py`. A stored SSH key reaches a command only in memory (`mast.cli.results.current_identity`). |
 | The crypto inventory | `mast/crypto`, `plugins/mast-datapower/mast_datapower/crypto`, `plugins/mast-linux/mast_linux/crypto.py` | Core has the framework (`mast crypto ...`, the records, the writer, the rules, the posture, the probe, the export and the Crypto page); each plugin has its collector, its rule pack and its native rules. |
 | Shared pieces of commands | `plugins/mast-datapower/mast_datapower/plugin_utils` | `params` (the appliance options and the widgets of the web form), `results` (the results that DataPower commands return), `steps` (perform an action on each appliance), `choices` (the choice lists of the web forms). |
 | The web UI | `mast/web` | The Flask application (`create_app`), served by CherryPy (`server`). The login and the check of the session (`auth`), the CSRF token, the session key and the security headers (`security`), the JSON API (`api`, `catalog`, `uploads`), the pages (`page`, `pages`) and their templates and scripts. |
 | The registry | `mast/registry` | The targets (a base kind, attributes, extensions, a revision) and the fleets (of one kind), and the trust of each endpoint, in the job database. `resolve` turns the names that users type into registered targets; `accepts` says whether a command takes a target. `files` imports and exports the configuration files of MAST 3.15.2. `mast targets` and `mast fleets` are `mast/registry/cli.py`. |
-| Permissions | `mast/permissions` | Permission sets (rules of a path, `r`/`w`/`x` allowed or denied, and a scope of targets or fleets, kept by id) and groups of users; `decide` and `check_command` say whether a user may do something and which rules decide. `mast permissions` and `mast groups` are `cli.py`; the API is `mast/web/permissions.py`. |
+| Permissions | `mast/permissions` | Permission sets (rules of a path, `r`/`w`/`x` allowed or denied, and a scope of targets or fleets, kept by id) and groups of users; `decide` and `check_command` say whether a user may do something and which rules decide. The roles are `roles.py`: `sync_roles` makes them from the commands that are installed. `mast permissions` and `mast groups` are `cli.py`; the API is `mast/web/permissions.py`. |
 | Stored credentials | `mast/credentials` | The credential store (`store`: encrypted with `MultiFernet`, bound to targets and fleets, with the uses and the audit trail), its keys (`keys`, a `KeyProvider`), and the test of a credential (`testing`). `mast.jobs.queue.submit` checks a job with a stored credential; `mast.jobs.runner` opens it just before the command runs, the only caller of `store._open`. `mast credentials` is `mast/credentials/cli.py`. |
 | The audit trail | `mast/audit` | `record()` writes an event of the actor of the context (`acting`: set by `mast.main`, the web request in `mast.web.app` and the job runner) in the transaction of its change, chained by hash under the lock of `audit_head`; `verify`, `prune` (the retention), `find`, `get` and `export`. `models` has the tables, `cli` is `mast audit`, and `sinks` sends the events to syslog and webhooks (`deliver`, each minute from the scheduler of a worker). A function that changes something calls `record()` with its session: it gets no principal of its own. |
 | The client for pipelines | `mast/remote.py`, `mast/_options.py` | `mast remote run`: a client of `/api/v1` that has no MAST home, so it imports nothing that reads the configuration. It makes its options from what the server says of a command, with the code that `mast.cli.params` uses. It never sends a job twice. |
@@ -182,10 +182,15 @@ capabilities, so a new kind with `collect-crypto` is in
 `mast crypto inventory` at once.
 * `pages` are its pages of the web UI (see "Adding a page to the web
 UI").
-* `groups` are the groups of users that it defines (`mast.plugins.Group`),
-each with the rules of a permission set over its own commands
-(`mast/PROVIDER/NAME`, scope all targets or none). MAST makes them
-without members; admins put users in them. Name them `PROVIDER-...`.
+* `templates` are the permission sets that it offers
+(`mast.plugins.SetTemplate`): rules over its own commands
+(`mast/PROVIDER/NAME`, scope all targets) that an admin copies into a
+set of their own (`mast permissions add --template NAME`), for a team
+that the roles of MAST do not fit. A plugin makes no group, and
+installing it grants nothing: each command has an `access` (`read`,
+`sensitive`, `change` or `privileged`), and the roles `mast-viewer`,
+`mast-operator`, `mast-privileged` and `mast-admin` have it by that.
+Name templates `PROVIDER-...`.
 * `migrations` are its tables (`mast.plugins.Migrations`): the
 `package:directory` of its Alembic scripts, whose `env.py` calls
 `mast.jobs.schemas.run_env(PROVIDER)`, the names of the tables that it

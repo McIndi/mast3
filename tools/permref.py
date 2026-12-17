@@ -269,9 +269,9 @@ def _temporary_home():
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if "MAST_HOME" not in os.environ and "mast.config" not in sys.modules:
+        _temporary_home()
     if "--matrix" in argv:
-        if "MAST_HOME" not in os.environ and "mast.config" not in sys.modules:
-            _temporary_home()
         sys.stdout.write(json.dumps(matrix(), indent=1, sort_keys=True) + "\n")
     else:
         sys.stdout.write(reference())

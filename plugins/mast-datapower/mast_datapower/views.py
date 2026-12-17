@@ -21,7 +21,7 @@ so each needs the command that reads the same from the appliance, as
 the Linux plugin does: Users needs datapower.list-users, Groups
 datapower.list-groups, Checkpoints datapower.list-checkpoints, and
 Findings and Changes datapower.collect-index. A viewer of core alone
-does not see them; the datapower-reader set has them. Nothing logs in
+does not see them; the role mast-viewer for the plugin has them. Nothing logs in
 to an appliance.
 
 `VIEWS` and `ACTIONS` (`Manifest.views` and `Manifest.actions`) are

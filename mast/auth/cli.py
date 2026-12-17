@@ -97,7 +97,7 @@ class Add(UserParams):
     group: list[str] = Option(complete="group",
         default_factory=list, short="g",
         help="A group to put the user in (mast groups list): viewer, "
-             "operator, admin, datapower-reader, ... Give it again for "
+             "operator, privileged, auditor, admin, ... Give it again for "
              "each. Without one, the user may do nothing yet.")
 
 
@@ -243,7 +243,7 @@ class AddService(UserParams):
     group: list[str] = Option(complete="group",
         default_factory=list, short="g",
         help="A group to put it in (mast groups list), such as "
-             "datapower-reader. Give it again for each.")
+             "operator. Give it again for each.")
     print_token: bool = Option(
         False, help="Print the token instead of writing the token file, "
                     "for a service on another host. It is shown only "
