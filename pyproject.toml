@@ -158,6 +158,6 @@ include-package-data = false
 "mast.crypto" = ["templates/*", "static/*"]
 "mast.terminal" = ["templates/*", "static/*"]
 # The CycloneDX schemas, for the tests
-"mast.testsuite" = ["data/*/*"]
+"mast.testsuite" = ["data/*/*", "data/*.json"]
 # The file that the conformance plugin of the tests gives a home
 "mast.testsuite.conformance" = ["_home/**/*"]
