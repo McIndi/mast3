@@ -519,7 +519,7 @@ class SetTemplate(object):
 
     A template of a permission set that a plugin gives: rules over its
     own commands that an admin may want for a team (`mast permissions
-    add-set --template NAME -n SET`). MAST copies it into a set of the
+    add --template NAME -n SET`). MAST copies it into a set of the
     admin's own, which the admin may change. Installing a plugin grants
     nothing: its commands go to the roles of MAST by their `access`
     (`mast.permissions.roles`), and a template adds only what the roles

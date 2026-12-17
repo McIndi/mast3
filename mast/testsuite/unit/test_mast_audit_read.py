@@ -157,7 +157,7 @@ class TestTheAuditorGroup(SqliteCase):
     def test_it_is_made_with_viewer(self):
         db.engine()
         group = permissions.get_group("auditor")
-        self.assertEqual(set(group.sets), {"viewer", "auditor"})
+        self.assertEqual(set(group.sets), {"mast-auditor"})
         users.add("audrey", PASSWORD, ["auditor"])
         for command, allowed in (("core.read-audit", True),
                                  ("core.export-audit", True),

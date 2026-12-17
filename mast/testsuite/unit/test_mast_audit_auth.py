@@ -193,17 +193,17 @@ class TestPermissions(Case):
         self.assertEqual(found[4][4], {"user": "bob"})
 
 
-class TestThePluginGroups(SqliteCase):
-    def test_a_group_that_a_plugin_brings_is_recorded(self):
+class TestTheRoles(SqliteCase):
+    def test_the_roles_that_the_plugins_add_to_are_recorded(self):
         db.engine()
         with audit.acting("alice", source="web"):
             permissions.list_groups()
-        found = [e for e in trail() if e[1] == "group:conformance-operator"]
+        found = [e for e in trail()
+                 if e[:2] == ("core.role.sync", "permission-set:mast-operator")]
         self.assertEqual(len(found), 1)
-        self.assertEqual(found[0][:4], ("core.group.add",
-                                        "group:conformance-operator", "ok",
-                                        "mast"))
-        self.assertEqual(found[0][4]["plugin"], "conformance")
+        self.assertEqual(found[0][3], "mast")
+        self.assertTrue(any(p.startswith("mast/conformance/")
+                            for p in found[0][4]["added"]), found[0][4])
 
 
 class TestDenials(Case):

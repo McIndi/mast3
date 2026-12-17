@@ -38,14 +38,13 @@ OTHER = "another long password"
 
 
 # The groups that give what each role of MAST 3.x and of the first 4.0
-# homes gave: an operator also runs the commands of the plugins (the
-# group PROVIDER-operator of each plugin that has one) and uses the
+# homes gave: an operator also runs the commands of every plugin (the
+# group test-plugins has the three roles for every plugin) and uses the
 # stored credentials
 _ROLE_GROUPS = {
     "viewer": ["viewer", "test-readers"],
-    "operator": ["viewer", "operator", "conformance-operator",
-                 "test-operators"],
-    "admin": ["viewer", "operator", "admin", "conformance-operator",
+    "operator": ["viewer", "operator", "test-plugins", "test-operators"],
+    "admin": ["viewer", "operator", "admin", "test-plugins",
               "test-operators"],
 }
 
@@ -53,7 +52,8 @@ _ROLE_GROUPS = {
 def as_role(role):
     """
     The groups of the old role `role`, for a test: `users.add(name,
-    password, as_role("operator"))`. The group test-operators (`x` on
+    password, as_role("operator"))`. The group test-plugins (the roles
+    mast-viewer, mast-operator and mast-privileged for every plugin), test-operators (`x` on
     every stored credential, and the commands of the plugins of the
     tests, on every target) and test-readers (`r` on those commands:
     reading their jobs) are made when they are first needed.
@@ -79,18 +79,14 @@ def as_role(role):
                  "allow": ["r", "w", "x"], "scope": {"all": True}}
                 for provider in TEST_PROVIDERS])
             permissions.add_group("test-operators", sets=["test-operators"])
-    if "conformance-operator" in groups:
-        groups = groups + _plugin_operators()
+    if "test-plugins" in groups:
+        try:
+            permissions.get_group("test-plugins")
+        except permissions.UnknownName:
+            permissions.add_group("test-plugins")
+            for role in ("mast-viewer", "mast-operator", "mast-privileged"):
+                permissions.grant("test-plugins", role)
     return list(groups)
-
-
-def _plugin_operators():
-    """The operator groups of the installed plugins but the conformance
-    plugin's (datapower-operator...), as the tests of a plugin need."""
-    from mast import plugins
-    return sorted(g.name for provider, manifest in plugins.manifests().items()
-                  if provider != "conformance" for g in manifest.groups
-                  if g.name == provider + "-operator")
 
 
 # The providers of the commands that the tests register
@@ -177,12 +173,16 @@ class TestAuthorize(SqliteCase):
         self.assertFalse(auth.may(auth.Principal("nobody"), "read"))
 
     def test_submit_and_credentials(self):
-        self.assertFalse(auth.may(self.viewer, "submit"))
+        # A viewer runs the commands that read, of every plugin
+        self.assertTrue(auth.may(self.viewer, "submit"))
         self.assertTrue(auth.may(self.operator, "submit"))
         self.assertTrue(auth.may(self.operator, "submit",
                                  command="conformance.add-item", targets=["dp1"]))
+        self.assertTrue(auth.may(self.viewer, "submit",
+                                 command="conformance.list-items",
+                                 targets=["dp1"]))
         self.assertFalse(auth.may(self.viewer, "submit",
-                                  command="conformance.list-items",
+                                  command="conformance.add-item",
                                   targets=["dp1"]))
         self.assertTrue(auth.may(self.admin, "use-credential",
                                  resource="dp-admin", targets=["dp1"]))

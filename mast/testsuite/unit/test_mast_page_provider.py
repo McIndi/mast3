@@ -56,12 +56,6 @@ class TestProviderPages(PluginCase):
         self.assertTrue(self.may(fiona, "conformance"))
         self.assertFalse(self.may(fiona, "linux"))
 
-    def test_the_pages_of_the_plugins_ask_for_their_provider(self):
-        from mast_datapower import views
-        from mast_linux import index_page
-        self.assertEqual(views.page.requires, "provider:datapower")
-        self.assertEqual(index_page.page.requires, "provider:linux")
-
     def test_an_unknown_provider_is_refused_not_an_error(self):
         vera = self.as_user("vera", roles=["viewer"])
         with self.assertRaises(auth.Forbidden):

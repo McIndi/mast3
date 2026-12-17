@@ -119,7 +119,7 @@ class TestWebPagesInABrowser(PagesCase):
         page = self.page_of("admin", 1366)
         page.goto(self.base + "/admin/permissions#sets")
         page.wait_for_load_state("networkidle")
-        row = page.locator('[data-set-rows] tr[data-set="conformance-reader"]')
+        row = page.locator('[data-set-rows] tr[data-set="mast-operator"]')
         lines = row.locator("td.font-monospace > div")
         total = lines.count()
         self.assertGreater(total, 5)

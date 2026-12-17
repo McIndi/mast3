@@ -127,6 +127,9 @@ class TestPages(ViewsCase):
                 self.assertIn("js/views.js", page)
 
     def test_no_views_no_tab(self):
+        # A viewer of core alone has no command of a plugin, so no view
+        from mast import permissions
+        permissions.grant("viewer", "mast-viewer", providers=[])
         client = self.client_of("viewer")
         page = client.get("/targets/dp1").get_data(as_text=True)
         self.assertNotIn("data-views", page)

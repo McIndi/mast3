@@ -76,7 +76,7 @@ targets) and the plugins whose commands it gets (`rules_of`). A group
 that an admin adds has the roles and the sets of the admin; the prefix
 `mast-` is the roles' alone. A plugin gives templates of sets
 (`mast.plugins.SetTemplate`), which an admin copies into a set of their
-own (`mast permissions add-set --template`).
+own (`mast permissions add --template`).
 
 These rules decide what every user may do: `mast.jobs.auth.authorize`
 asks `decide` and `check_command` for every action of MAST.
@@ -503,7 +503,7 @@ def _editable(record):
             "{} is a role of MAST: its rules follow the commands that are "
             "installed, and an admin cannot change them. Give a group the "
             "role (mast groups grant), and a set of your own for more or "
-            "for less (mast permissions add-set).".format(record.name))
+            "for less (mast permissions add).".format(record.name))
 
 
 def _set_view(session, record):

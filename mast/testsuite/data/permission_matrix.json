@@ -1,5 +1,5 @@
 {
- "commands": 294,
+ "commands": 295,
  "profiles": {
   "admin": {
    "actions": [
@@ -75,6 +75,7 @@
     "mast/core/list-kinds",
     "mast/core/list-monitoring",
     "mast/core/list-permission-sets",
+    "mast/core/list-permission-templates",
     "mast/core/list-plugins",
     "mast/core/list-schedules",
     "mast/core/list-status",
@@ -371,6 +372,7 @@
     "mast/core/list-kinds",
     "mast/core/list-monitoring",
     "mast/core/list-permission-sets",
+    "mast/core/list-permission-templates",
     "mast/core/list-plugins",
     "mast/core/list-schedules",
     "mast/core/list-status",
@@ -646,6 +648,7 @@
     "mast/core/list-kinds",
     "mast/core/list-monitoring",
     "mast/core/list-permission-sets",
+    "mast/core/list-permission-templates",
     "mast/core/list-plugins",
     "mast/core/list-schedules",
     "mast/core/list-status",
@@ -1045,8 +1048,10 @@
   "privileged": {
    "actions": [],
    "pages": [
+    "datapower",
     "fleets",
     "jobs",
+    "linux-index",
     "overview",
     "targets",
     "terminal"

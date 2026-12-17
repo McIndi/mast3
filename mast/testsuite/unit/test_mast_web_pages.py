@@ -52,6 +52,11 @@ class PagesCase(WebCase):
              "scope": lab}])
         permissions.add_group("lab-team", sets=["lab-team"])
         permissions.add_member("lab-team", "bob")
+        # Reads the targets, and has no plugin: no command to run
+        users.add("cora", PASSWORD, [], temporary=False)
+        permissions.add_group("core-viewers")
+        permissions.grant("core-viewers", "mast-viewer", providers=[])
+        permissions.add_member("core-viewers", "cora")
 
     def client_of(self, user):
         client = self.app.test_client()
@@ -107,10 +112,10 @@ class TestErrorPages(PagesCase):
 class TestRunACommand(PagesCase):
 
     def test_a_user_who_may_run_nothing_sees_why(self):
-        page = self.client_of("viewer").get("/targets/dp1").get_data(
+        page = self.client_of("cora").get("/targets/dp1").get_data(
             as_text=True)
         self.assertIn("data-no-commands", page)
-        self.assertIn("conformance-reader", page)
+        self.assertIn("mast-operator", page)
         self.assertNotIn("data-run-command", page)
         # Not an admin: no link to Admin -> Users
         self.assertNotIn('href="/admin/users">Admin', page)

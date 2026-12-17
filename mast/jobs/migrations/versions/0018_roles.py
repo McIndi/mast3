@@ -293,6 +293,10 @@ def _unedited(connection, set_id, frozen):
 def _audit(connection, group, **detail):
     from sqlalchemy.orm import Session
     from mast import audit
+    # A new home has no user: it has nothing to report, as its groups
+    # were never changed
+    if not connection.execute(sa.text("SELECT 1 FROM users")).first():
+        return
     session = Session(bind=connection)
     try:
         audit.record("core.roles.migrate", "group:" + group,

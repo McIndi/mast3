@@ -67,7 +67,7 @@ class TestMatrix(unittest.TestCase):
                         "matrix".format(name, key))
 
     def test_it_covers_every_command_of_core_and_the_two_plugins(self):
-        self.assertEqual(self.found["commands"], 294)
+        self.assertEqual(self.found["commands"], 295)
         self.assertEqual(sorted(self.found["profiles"]), sorted(
             ["viewer", "operator", "privileged", "auditor", "admin"]))
 
@@ -82,8 +82,8 @@ class TestMatrix(unittest.TestCase):
                 self.assertLessEqual(set(viewer[key]), set(operator[key]))
                 self.assertLessEqual(set(operator[key]), set(admin[key]))
         # The admin runs every command, and changes every one
-        self.assertEqual(len(admin["x"]), 294)
-        self.assertEqual(len(admin["w"]), 294)
+        self.assertEqual(len(admin["x"]), 295)
+        self.assertEqual(len(admin["w"]), 295)
 
     def test_a_viewer_never_changes_anything(self):
         self.assertEqual(self.profile("viewer")["w"], [])
@@ -122,8 +122,8 @@ class TestMatrix(unittest.TestCase):
 
     def test_the_pages_of_the_five_roles(self):
         for name, pages in (
-                ("privileged", ["fleets", "jobs", "overview", "targets",
-                                "terminal"]),
+                ("privileged", ["datapower", "fleets", "jobs", "linux-index",
+                                "overview", "targets", "terminal"]),
                 ("viewer", ["crypto", "datapower", "fleets", "jobs",
                             "linux-index", "overview", "targets"])):
             with self.subTest(role=name):

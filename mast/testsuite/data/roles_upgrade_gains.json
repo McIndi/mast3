@@ -1686,6 +1686,7 @@
  },
  "u-auditor": {
   "x": {
+   "mast/core/list-permission-templates": "*",
    "mast/datapower/cert-audit": [
     "dp1",
     "dp3"

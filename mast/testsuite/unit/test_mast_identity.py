@@ -347,7 +347,7 @@ class TestMastUsersService(IdentityCase):
     def test_add_service_rotate_and_revoke(self):
         status, out, err = self.run_cli(
             "add-service", "-u", "nightly",
-            "-g", "conformance-reader")
+            "-g", "viewer")
         self.assertEqual(status, 0, err)
         path = identity.service_token_file("nightly")
         self.assertIn(path, out)
@@ -357,7 +357,7 @@ class TestMastUsersService(IdentityCase):
         self.assertNotIn(first, out)
         self.assertEqual(tokens.authenticate(first).name, "nightly")
         self.assertIn("nightly", permissions.get_group(
-            "conformance-reader").members)
+            "viewer").members)
         status, out, _ = self.run_cli("list")
         self.assertIn("service", out)
         status, out, _ = self.run_cli("rotate-token", "-u", "nightly")
@@ -524,12 +524,11 @@ class TestFirstAdmin(IdentityCase):
                                     typed=[PASSWORD, PASSWORD])
         self.assertEqual(status, 0, err)
         self.assertIn("mast login -u ada", out)
-        self.assertIn("conformance-operator", out)
+        self.assertIn("in admin.", out)
         found = users.get("ada")
         # The admin chose the password: no change at the first login
         self.assertFalse(found.must_change)
-        self.assertEqual(permissions.groups_of("ada"),
-                         ["admin", "operator", "viewer"])
+        self.assertEqual(permissions.groups_of("ada"), ["admin"])
         # Once there is one, it is refused, even with a token
         status, _, err = self.mast("users", "add-first-admin", "-u", "eve",
                                   typed=[PASSWORD, PASSWORD])

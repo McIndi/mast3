@@ -42,6 +42,10 @@ def grant(user, name, rules, groups=()):
 
 class IdentityCase(JobsCase):
 
+    def revoke_otto(self):
+        for group in ("test-operators", "test-plugins"):
+            permissions.remove_member(group, "otto")
+
     def setUp(self):
         super().setUp()
         fast_hashes(self)
@@ -119,7 +123,7 @@ class TestReading(IdentityCase):
         # otto runs the commands of the tests, but may read no jobs: no
         # core.list-jobs, no r (a review found its command line saying
         # "may not" while the job ran, and a retry running it twice)
-        permissions.remove_member("test-operators", "otto")
+        self.revoke_otto()
         for group in permissions.groups_of("otto"):
             permissions.remove_member(group, "otto")
         grant("otto", "runner", [{"path": "mast/test/*", "allow": ["w", "x"],
@@ -169,7 +173,7 @@ class TestRecheck(IdentityCase):
 
     def test_a_queued_job_whose_rights_were_revoked(self):
         job_id = self.queued()
-        permissions.remove_member("test-operators", "otto")
+        self.revoke_otto()
         self.assertEqual(self.execute(job_id), jobs.FAILED)
         info = jobs.get(job_id)
         self.assertIn("may no longer run", info.error)
@@ -214,7 +218,7 @@ class TestRecheck(IdentityCase):
         thread.start()
         self.addCleanup(thread.join, 15)
         self.assertTrue(wait_for(lambda: sent == ["dp1"]))
-        permissions.remove_member("test-operators", "otto")
+        self.revoke_otto()
         time.sleep(0.5)
         blocked["dp1"].set()
         thread.join(5)
@@ -229,7 +233,7 @@ class TestRecheck(IdentityCase):
                 "UPDATE jobs SET run_as = NULL, permission_path = NULL, "
                 "effect = NULL WHERE id = :id"), {"id": job_id})
         self.assertIsNone(queue.recheck(job_id))
-        permissions.remove_member("test-operators", "otto")
+        self.revoke_otto()
         self.assertIn("may no longer run", queue.recheck(job_id))
 
 

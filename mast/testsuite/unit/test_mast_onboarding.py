@@ -560,6 +560,8 @@ class TestRoutes(WebCase):
                                   {"step": "index", "credential": "lab-read"}).status_code, 404)
 
     def test_a_viewer_changes_nothing(self):
+        # A viewer of core alone: the steps are commands of a plugin
+        permissions.grant("viewer", "mast-viewer", providers=[])
         self.login("viewer")
         self.assertEqual(self.api("post", "/targets/dp1/setup/run",
                                   {"step": "index", "credential": "lab-read"}).status_code, 403)

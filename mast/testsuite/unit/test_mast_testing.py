@@ -38,7 +38,8 @@ class TestPluginCase(PluginCase):
 
     def test_a_command_runs_as_a_job_and_is_recorded(self):
         self.register_target("w1", "device")
-        reader = self.as_user("rita", groups=["conformance-reader"])
+        reader = self.as_user("rita", roles=["viewer"],
+                             providers=["conformance"])
         self.assertEqual(reader, Principal("rita"))
         result, job = self.run_command("conformance.list-items",
                                        user=reader, appliances=["w1"])
@@ -50,7 +51,8 @@ class TestPluginCase(PluginCase):
 
     def test_a_reader_cannot_change(self):
         self.register_target("w1", "device")
-        reader = self.as_user("rita", groups=["conformance-reader"])
+        reader = self.as_user("rita", roles=["viewer"],
+                             providers=["conformance"])
         with self.assertRaises(Forbidden):
             self.run_command("conformance.add-item", user=reader,
                              appliances=["w1"], item="x")

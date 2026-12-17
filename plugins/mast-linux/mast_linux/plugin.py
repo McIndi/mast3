@@ -169,7 +169,7 @@ NETWORK_CHANGES = ("add-address", "del-address", "add-route", "del-route",
                    "disable-firewall")
 
 # What an admin may want for a team and the roles do not give: a part of
-# mast-operator (`mast permissions add-set --template linux-files -n
+# mast-operator (`mast permissions add --template linux-files -n
 # NAME --fleet FLEET`)
 TEMPLATES = (
     SetTemplate(

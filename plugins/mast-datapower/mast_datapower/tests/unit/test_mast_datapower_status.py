@@ -722,7 +722,10 @@ class TestRevision0003(MigrationCase):
         from mast import permissions
         from mast.auth import users
         users.add("dp-poller", "secret-password-1", [])
-        permissions.add_member("datapower-reader", "dp-poller")
+        permissions.add_group("dp-readers")
+        permissions.grant("dp-readers", "mast-viewer",
+                          providers=["datapower"])
+        permissions.add_member("dp-readers", "dp-poller")
         with db.engine().begin() as connection:
             connection.execute(text(
                 "UPDATE schedules SET run_as = 'dp-poller', params = "
