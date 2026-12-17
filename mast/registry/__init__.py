@@ -311,6 +311,11 @@ def _value(kind, attribute, value):
     if attribute.choices and value not in attribute.choices:
         raise InvalidValue("{} is one of {}, not {!r}".format(
             label, ", ".join(str(c) for c in attribute.choices), value))
+    if attribute.validate is not None:
+        try:
+            attribute.validate(value)
+        except ValueError as exc:
+            raise InvalidValue("{}: {}".format(label, exc)) from exc
     return value
 
 
