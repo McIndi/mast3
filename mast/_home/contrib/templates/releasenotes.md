@@ -312,6 +312,8 @@ after yours.
 
 ### 4.0.0-rc4
 
+* The container images include Debian's fix for CVE-2026-150246 in
+  `login.defs` and `passwd`.
 * The quick start of the README and the Getting Started guide use a
 stored credential (`mast credentials add`, which asks for the password)
 instead of `-c username:password`, which leaves the password in the
