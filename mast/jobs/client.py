@@ -190,8 +190,12 @@ def _show_end(info, result, interrupted):
         _out(result.text)
     if info.status == SUCCEEDED:
         return 0
+    # Only a traceback is shown here. The requests of the history are
+    # in `mast jobs show --history`, and a refusal of the trust layer
+    # (nothing was sent) has none
     if info.status == FAILED and not returned \
-            and result is not None and result.history:
+            and result is not None and result.history \
+            and "Traceback (most recent call last)" in result.history:
         _note(result.history.rstrip())
     _note("The job {} {}{}".format(
         info.id[:8], info.status, ": " + info.error if info.error else "."))

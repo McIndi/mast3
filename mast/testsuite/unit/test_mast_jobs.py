@@ -65,6 +65,7 @@ class Work(Params):
         default_factory=list, short="c", secret=True, widget="credentials")
     seconds: float = Option(0.0, help="How long to work")
     fail: bool = Option(False, help="Raise an exception")
+    refuse: bool = Option(False, help="Raise PinMismatch")
     exit_status: int | None = Option(None, help="Call sys.exit")
     steps: int = Option(0, help="How many steps to report")
 
@@ -236,6 +237,9 @@ def make_cli():
                 ("stdout", b"\xff\xfe binary"), ("exit status", 0)])
         if params.fail:
             raise RuntimeError("the appliance said no")
+        if params.refuse:
+            from mast import trust
+            raise trust.PinMismatch("dp1", "00" * 32, "5a" * 32, "soma")
         return Text("talked", history="the old history of the requests")
 
     @cli.command("encode", queued=False, effect="change")
@@ -920,6 +924,19 @@ class TestRunner(JobsCase):
         history = jobs.result(job_id).history
         self.assertIn("dp1 SOMA", history)
         self.assertIn("The error that ended the job:\nTraceback", history)
+
+    def test_a_refusal_of_the_trust_layer_has_no_traceback(self):
+        job_id = submit("dp1", command="test.talk", refuse=True)
+        jobs.run_next("w1")
+        info = jobs.get(job_id)
+        self.assertEqual(info.status, jobs.FAILED)
+        self.assertIn("The certificate of dp1 changed", info.error)
+        self.assertIn("mast targets pin -n dp1 -e soma", info.error)
+        self.assertNotIn("PinMismatch", info.error)
+        history = jobs.result(job_id).history
+        # What was recorded stays for an admin; there is no traceback
+        self.assertIn("dp1 SOMA", history)
+        self.assertNotIn("Traceback", history)
 
     def test_a_job_that_sent_nothing_says_so(self):
         from mast.jobs import transcript
@@ -1818,6 +1835,21 @@ class TestCommandLine(CliCase):
         self.assertEqual(out, "working on dp1\n")
         self.assertIn("Traceback", err)
         self.assertIn("failed: RuntimeError: the appliance said no", err)
+        self.assertEqual(self.only_job().status, jobs.FAILED)
+
+    def test_a_refusal_of_the_trust_layer_is_one_line(self):
+        status, out, err = self.run_cli("talk", "-a", "dp1", "--refuse")
+        self.assertEqual(status, 1)
+        self.assertNotIn("Traceback", err)
+        self.assertNotIn("request:", err)
+        self.assertNotIn("PinMismatch", err)
+        lines = err.strip().splitlines()
+        self.assertEqual(len(lines), 1, err)
+        self.assertRegex(
+            lines[0], r"^The job \w{8} failed: The certificate "
+                      r"of dp1 changed \(expected 0+, got (5a)+\)\. An "
+                      r"admin must check it and pin again: mast targets pin "
+                      r"-n dp1 -e soma$")
         self.assertEqual(self.only_job().status, jobs.FAILED)
 
     def test_bad_options_do_not_make_a_job(self):
