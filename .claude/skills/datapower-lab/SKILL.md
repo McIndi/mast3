@@ -27,14 +27,14 @@ Only the person running the lab can accept that license. If you are an agent, ne
 1. `.claude/skills/datapower-lab/scripts/lab.sh build --accept-datapower-license`: makes the development home (`mast-setup --development-mode`, so it runs whatever is checked out), creates and starts `mast-lab-dp1` (11.0.0.3) and `mast-lab-dp2` (10.6.4.0) on loopback-only ports, waits until each XML management port answers (up to 5 minutes), then:
    - registers them (`mast targets add -k datapower`) and pins their certificates (`mast targets pin --yes`),
    - makes the fleet `lab` (`mast fleets add -k datapower`),
-   - makes the first admin, the service account `labops` (`mast users add-first-admin --service`), in the group `datapower-operator` too: run MAST as it with `./mast --as labops ...` in the home,
+   - makes the first admin, the service account `labops` (`mast users add-first-admin --service`), in the group `admin` (the role `mast-admin` runs every command of every plugin): run MAST as it with `./mast --as labops ...` in the home,
    - stores two credentials: `lab-admin` (may change the appliances) and `lab-read` (a DataPower user that may only read), and tests `lab-read`,
    - polls the status of the fleet `lab` every 5 minutes with `lab-read` (`mast monitoring set`),
    - then does what `lab.sh linux` does (below), and seeds the crypto of every target (`lab.sh seed-crypto`, see Crypto inventory and probe).
 
    `build` can run again: it skips each registration step that an earlier run finished. Options can come before or after the command.
-2. `lab.sh up --accept-datapower-license` starts the appliances and mastd (web UI on http://127.0.0.1:5088). For the web UI, a person adds a user: `./mast --as labops users add -u NAME -g viewer -g operator -g admin -g datapower-operator` (it reads the password interactively).
-3. `lab.sh linux` starts and registers only the Linux hosts, and needs no DataPower license (the home must exist): it builds the image `localhost/mast-lab-linux`, starts `mast-lab-linux1` and `mast-lab-linux2`, registers them (`-k linux`) and pins their host keys, makes the fleet `lab-linux`, stores the credential `lab-linux` (user `mast`), puts `labops` in `linux-reader`, tests the credential, and polls the fleet every 5 minutes.
+2. `lab.sh up --accept-datapower-license` starts the appliances and mastd (web UI on http://127.0.0.1:5088). For the web UI, a person adds a user: `./mast --as labops users add -u NAME -g viewer` (it reads the password interactively), then gives the group what it needs: `./mast --as labops groups grant -n viewer -s mast-viewer --provider datapower` limits a group to a plugin, and `groups grant -n NEWGROUP -s mast-operator --fleet lab --provider datapower` makes an operator of the fleet `lab`.
+3. `lab.sh linux` starts and registers only the Linux hosts, and needs no DataPower license (the home must exist): it builds the image `localhost/mast-lab-linux`, starts `mast-lab-linux1` and `mast-lab-linux2`, registers them (`-k linux`) and pins their host keys, makes the fleet `lab-linux`, stores the credential `lab-linux` (user `mast`), tests the credential, and polls the fleet every 5 minutes.
 4. `lab.sh seed-crypto` makes the crypto artifacts of every target again.
 5. `lab.sh status`, `lab.sh down` (nothing is lost), `lab.sh destroy` (removes the containers and the home).
 
