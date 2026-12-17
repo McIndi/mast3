@@ -124,8 +124,15 @@ def _is_module(name):
     import mast
     path = os.path.join(os.path.dirname(mast.__file__),
                         *name.split(".")[1:])
-    return os.path.isfile(path + ".py") or os.path.isfile(
-        os.path.join(path, "__init__.py"))
+    folder, last = os.path.split(path)
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return False
+    # Match the case too: a case-insensitive filesystem has Params.py
+    # for params.py, and mast.cli.Params is a class, not a module.
+    return last + ".py" in names or (last in names and os.path.isfile(
+        os.path.join(path, "__init__.py")))
 
 
 def imports_of(folder):
@@ -149,7 +156,7 @@ def imports_of(folder):
                     tree = ast.parse(source.read(), path)
             except (SyntaxError, UnicodeDecodeError, OSError):
                 continue
-            where = os.path.relpath(path, folder)
+            where = os.path.relpath(path, folder).replace(os.sep, "/")
             for node in ast.walk(tree):
                 modules = []
                 if isinstance(node, ast.Import):
