@@ -7,7 +7,7 @@ else of the plugin: it names the commands (and the rest) as
 """
 from importlib.metadata import PackageNotFoundError, version
 
-from mast.plugins import SEE_ALL, Attribute, Group, Kind, Manifest$tables_import
+from mast.plugins import Attribute, Kind, Manifest$tables_import
 
 try:
     __version__ = version("$distribution")
@@ -27,22 +27,6 @@ KIND = Kind(
                   help="The port of the API of the device."),
     ))
 
-# The commands that only read: the reader runs them. Add a command here
-# when it only reads
-READ_COMMANDS = ("list-targets",)
-
-GROUPS = (
-    Group("$provider-reader",
-          "Run the $title commands that only read, on every target.",
-          tuple({"path": "mast/$provider/" + name, "allow": ["r", "x"],
-                 "scope": {"all": True}} for name in READ_COMMANDS)
-          + SEE_ALL),
-    Group("$provider-operator",
-          "Run every $title command, on every target.",
-          ({"path": "mast/$provider/*", "allow": ["r", "w", "x"],
-            "scope": {"all": True}},) + SEE_ALL),
-)
-
 manifest = Manifest(
     provider="$provider",
     title="$title",
@@ -50,7 +34,6 @@ manifest = Manifest(
     api=1,
     core=CORE,
     commands="$package.commands:cli",
-    kinds=(KIND,),
-    groups=GROUPS,$tables_manifest
+    kinds=(KIND,),$tables_manifest
     tests="$package.tests",
 )

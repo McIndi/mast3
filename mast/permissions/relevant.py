@@ -110,20 +110,10 @@ class Need(object):
 
 def _group_rules():
     """{group: [Match]}: the rules of the sets of each group, as the
-    rules of a user who is only in that group."""
-    sets = {found.name: found for found in permissions.list_sets()}
-    found = {}
-    for group in permissions.list_groups():
-        matches = []
-        for set_name in group.sets:
-            info = sets.get(set_name)
-            if info is None:
-                continue
-            matches.extend(Match(set=set_name, groups=(group.name,),
-                                 index=index, rule=rule)
-                           for index, rule in enumerate(info.rules))
-        found[group.name] = matches
-    return found
+    rules of a user who is only in that group (with the scope and the
+    plugins of its roles)."""
+    return {group.name: permissions.group_rules(group.name)
+            for group in permissions.list_groups()}
 
 
 def _allowed(user, capabilities, path, where, rules, label):

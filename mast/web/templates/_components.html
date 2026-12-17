@@ -200,9 +200,8 @@
 {#- Where the Run a command button would be, for a user who may run no
     command: why, and who can change that -#}
 {% macro no_commands() -%}
-{% set groups = command_groups() %}
 {% set admin = may("core.add-group-member") %}
-<span class="small text-body-secondary text-nowrap" data-no-commands>You may run no command yet{{ ui_help("An admin adds you to a group that grants commands" ~ (", such as " ~ groups[:3]|join(" or ") if groups else "") ~ ". The Permissions view of a target says which rule and which groups give each command on it." ~ (" You are an admin: add yourself (or the user) to one in Admin → Users." if admin else ""), "Run a command") }}{% if admin %} <a href="/admin/users">Admin → Users</a>{% endif %}</span>
+<span class="small text-body-secondary text-nowrap" data-no-commands>You may run no command yet{{ ui_help("An admin adds you to a group that has the role mast-operator (or mast-privileged, for a shell) for the plugin and the targets that you need. The Permissions view of a target says which rule and which groups give each command on it." ~ (" You are an admin: add yourself (or the user) to one in Admin → Users." if admin else ""), "Run a command") }}{% if admin %} <a href="/admin/users">Admin → Users</a>{% endif %}</span>
 {%- endmacro %}
 
 {#- The relevant permissions of a target or a fleet (what is "target" or

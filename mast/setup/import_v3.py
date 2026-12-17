@@ -29,9 +29,11 @@ and start 3.x again.
 What is imported, if the source has it:
 
 * the users, with their passwords (the same hashes) and their groups:
-a 3.x role becomes the 4.0 group of the same name, with the DataPower
-group that has its commands (`datapower-reader` for a viewer,
-`datapower-operator` for an operator or an admin);
+a 3.x role becomes the 4.0 group of the same name (an admin has every
+command of every plugin, a viewer those that only read), and an operator
+is also in `datapower-operator`, which the import makes if it is not
+there: the roles `mast-operator` and `mast-privileged`, for the plugin
+datapower;
 * the appliances, as targets of the kind `datapower`, with their ports,
 SOMA settings, and the trust of SOMA (its mode, its CA bundle, its pin)
 and the pinned host key of SSH;
@@ -70,10 +72,9 @@ __all__ = ["REVISION", "RELEASED", "ImportRefused", "Plan", "read", "plan", "app
 REVISION = "0011"
 # That of the released 3.x, which has only jobs. The rest is in files
 RELEASED = "0001"
-# The DataPower group that has the commands of each 3.x role
-_PLUGIN_GROUPS = {"viewer": "datapower-reader",
-                  "operator": "datapower-operator",
-                  "admin": "datapower-operator"}
+# The DataPower group that has the commands of each 3.x role: the groups
+# viewer and admin have them already (mast.permissions.roles)
+_PLUGIN_GROUPS = {"operator": "datapower-operator"}
 
 
 # What the import reads of a 3.x database
@@ -468,6 +469,20 @@ def _spec_file(row):
         path)
 
 
+def _datapower_operators():
+    """Make the group `datapower-operator` (the roles `mast-operator` and
+    `mast-privileged` for the plugin datapower), unless it is there."""
+    from mast import permissions
+    name = _PLUGIN_GROUPS["operator"]
+    if name in {g.name for g in permissions.list_groups()}:
+        return
+    permissions.add_group(
+        name, "Run every DataPower command, also those that change the "
+        "appliances and open a shell, on every appliance.")
+    for role in ("mast-operator", "mast-privileged"):
+        permissions.grant(name, role, providers=["datapower"])
+
+
 def _plan(source):
     """`(Plan, rows, key file)` of the source: what `plan` gives, and the
     rows that 4.0 takes, which `apply` imports."""
@@ -588,7 +603,9 @@ def apply(source, principal=None):
     principal = principal or SYSTEM
     done, rows, key_file = _plan(source)
     _fresh(rows)
-    permissions.sync_plugin_groups()
+    permissions.sync_roles()
+    if any(row["role"] in _PLUGIN_GROUPS for row in rows["users"]):
+        _datapower_operators()
     known_groups = {g.name for g in permissions.list_groups()}
     for row in rows["users"]:
         groups = [g for g in (row["role"], _PLUGIN_GROUPS.get(row["role"]))

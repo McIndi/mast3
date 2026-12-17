@@ -68,3 +68,63 @@ class TestMatrix(unittest.TestCase):
 
     def test_it_covers_every_command_of_core_and_the_two_plugins(self):
         self.assertEqual(self.found["commands"], 294)
+        self.assertEqual(sorted(self.found["profiles"]), sorted(
+            ["viewer", "operator", "privileged", "auditor", "admin"]))
+
+    def profile(self, name):
+        return self.found["profiles"][name]
+
+    def test_the_roles_nest(self):
+        viewer, operator, admin = (self.profile(n) for n in (
+            "viewer", "operator", "admin"))
+        for key in ("x", "w", "actions", "pages"):
+            with self.subTest(key=key):
+                self.assertLessEqual(set(viewer[key]), set(operator[key]))
+                self.assertLessEqual(set(operator[key]), set(admin[key]))
+        # The admin runs every command, and changes every one
+        self.assertEqual(len(admin["x"]), 294)
+        self.assertEqual(len(admin["w"]), 294)
+
+    def test_a_viewer_never_changes_anything(self):
+        self.assertEqual(self.profile("viewer")["w"], [])
+        self.assertEqual(self.profile("auditor")["w"], [])
+
+    def test_the_privileged_commands_are_in_two_roles_only(self):
+        from mast.jobs import registry
+        privileged = {c.path for p in ("datapower", "linux")
+                      for c in registry.commands(p)
+                      if c.access == "privileged"}
+        self.assertEqual(privileged, {
+            "mast/datapower/terminal", "mast/datapower/ssh",
+            "mast/linux/terminal", "mast/linux/install-helper",
+            "mast/linux/rotate-login-key"})
+        for name, entry in self.found["profiles"].items():
+            for capability in ("x", "w"):
+                with self.subTest(role=name, capability=capability):
+                    has = privileged & set(entry[capability])
+                    if name in ("privileged", "admin"):
+                        self.assertEqual(has, privileged)
+                    else:
+                        self.assertEqual(has, set())
+
+    def test_the_sensitive_commands_are_for_the_operator_and_not_the_viewer(
+            self):
+        from mast.jobs import registry
+        sensitive = {c.path for p in ("datapower", "linux")
+                     for c in registry.commands(p)
+                     if c.access == "sensitive"}
+        self.assertEqual(len(sensitive), 12)
+        self.assertEqual(sensitive & set(self.profile("viewer")["x"]), set())
+        self.assertEqual(sensitive & set(self.profile("auditor")["x"]),
+                         set())
+        self.assertEqual(sensitive & set(self.profile("operator")["x"]),
+                         sensitive)
+
+    def test_the_pages_of_the_five_roles(self):
+        for name, pages in (
+                ("privileged", ["fleets", "jobs", "overview", "targets",
+                                "terminal"]),
+                ("viewer", ["crypto", "datapower", "fleets", "jobs",
+                            "linux-index", "overview", "targets"])):
+            with self.subTest(role=name):
+                self.assertEqual(self.profile(name)["pages"], pages)

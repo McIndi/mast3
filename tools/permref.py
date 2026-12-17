@@ -32,11 +32,9 @@ PROVIDERS = ("core", "datapower", "linux")
 # add others of their own)
 PAGES = ("overview", "targets", "fleets", "crypto", "datapower",
          "linux-index", "jobs", "terminal", "admin")
-# The groups that MAST makes (the tests add others of their own)
-BUILT_IN = ("viewer", "operator", "auditor", "admin", "datapower-reader",
-            "datapower-operator", "linux-reader", "linux-operator",
-            "linux-files", "linux-accounts", "linux-packages",
-            "linux-network")
+# The roles of MAST, each as a group that has only it, for every plugin and
+# every target
+BUILT_IN = ("viewer", "operator", "privileged", "auditor", "admin")
 # The one fake target of a decision, with no fleet
 WHERE = (0, ())
 
@@ -68,8 +66,18 @@ def _action_capability(doc):
 
 
 def profiles():
-    """The profiles of the matrix: name -> the groups of one user."""
-    return {name: [name] for name in BUILT_IN}
+    """The profiles of the matrix: name -> the groups of one user. Each
+    is the role of that name (mast-NAME) given to a group of its own,
+    with no scope and every plugin, since the groups that MAST makes
+    have been given what they are given."""
+    from mast import permissions
+    found = {}
+    for name in BUILT_IN:
+        group = "matrix-" + name
+        permissions.add_group(group, "The role mast-" + name)
+        permissions.grant(group, "mast-" + name)
+        found[name] = [group]
+    return found
 
 
 def matrix():
@@ -245,9 +253,25 @@ def _pages(sets):
     return out
 
 
+def _temporary_home():
+    """Make a home in a temporary folder and use it: the matrix needs the
+    files of a home (its configuration), and no more."""
+    import atexit
+    import shutil
+    folder = tempfile.mkdtemp(prefix="mast-permref-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    from mast import setup
+    home = os.path.join(folder, "mast_home")
+    setup.install(home, record=False)
+    os.environ["MAST_HOME"] = home
+    os.chdir(home)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if "--matrix" in argv:
+        if "MAST_HOME" not in os.environ and "mast.config" not in sys.modules:
+            _temporary_home()
         sys.stdout.write(json.dumps(matrix(), indent=1, sort_keys=True) + "\n")
     else:
         sys.stdout.write(reference())
@@ -255,5 +279,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    os.environ.setdefault("MAST_HOME", os.getcwd() + os.sep)
     sys.exit(main())

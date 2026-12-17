@@ -26,12 +26,11 @@ except PackageNotFoundError:
 # its distribution's dependency
 CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
-    SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
-    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor, Action,
+    Endpoint, Kind, Manifest, Metric, Migrations, Monitor, Action,
     Task, View)
 
-__all__ = ["manifest", "DATAPOWER", "GROUPS", "MONITOR", "READ_COMMANDS"]
+__all__ = ["manifest", "DATAPOWER", "MONITOR"]
 
 # A port that is not set is the standard port of DataPower. Another
 # setting that is not set takes the default of [global] in
@@ -73,38 +72,6 @@ DATAPOWER = Kind(
         Endpoint("soma", "tls", "soma_port", "XML management interface"),
         Endpoint("ssh", "ssh", "ssh_port", "SSH"),
     ))
-
-# The commands whose effect is read (a test keeps this list and the
-# effects of the commands the same)
-READ_COMMANDS = (
-    "cert-audit", "cert-file-audit", "check-connectivity",
-    "check-credentials", "collect-crypto", "collect-index", "collect-status",
-    "copy-directory", "display-ethernet-interface", "display-routing-table",
-    "export", "fetch-logs", "get-config", "get-encrypted-filesystem",
-    "get-error-reports", "get-file", "get-filestore", "get-network",
-    "get-status", "get-temporary-filesystem", "list-checkpoints",
-    "list-domains",
-    "list-groups", "list-host-aliases", "list-objects", "list-probes",
-    "list-rbm-fallback", "list-secondary-addresses", "list-static-hosts",
-    "list-static-routes", "list-users", "normal-backup", "object-audit",
-    "tcp-connection-test", "test-connectivity", "xor",
-)
-
-# The groups of users of the plugin: MAST makes them without members
-GROUPS = (
-    Group("datapower-reader",
-          "Run the DataPower commands that only read, on every appliance. "
-          "Some of them read secrets: get-file, normal-backup and export "
-          "download files and configuration.",
-          tuple({"path": "mast/datapower/" + name, "allow": ["r", "x"],
-                 "scope": {"all": True}} for name in READ_COMMANDS)
-          + SEE_ALL),
-    Group("datapower-operator",
-          "Run every DataPower command, also those that change the "
-          "appliances, on every appliance.",
-          ({"path": "mast/datapower/*", "allow": ["r", "w", "x"],
-            "scope": {"all": True}},) + SEE_ALL),
-)
 
 # The status of an appliance, for the status monitoring of core
 # (mast_datapower.status.monitor reads it). A fleet is polled with mast
@@ -299,7 +266,6 @@ manifest = Manifest(
     core=CORE,
     commands="mast_datapower.commands:cli",
     kinds=(DATAPOWER,),
-    groups=GROUPS,
     migrations=Migrations(
         "mast_datapower:migrations",
         tables=("crypto_cert_cache", "datapower_index_snapshots"),

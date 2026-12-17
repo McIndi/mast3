@@ -278,7 +278,7 @@ def add_mapping(provider_group, group):
             not provider_group.isprintable():
         raise permissions.PermissionError(
             "A group of the identity provider has 1 to 255 characters.")
-    permissions.sync_plugin_groups()
+    permissions.sync_roles()
     with db.session() as session:
         group_id = permissions._group(session, group).id
         if session.scalars(select(SsoGroupMap.id).where(
@@ -518,7 +518,7 @@ def sign_in(issuer, subject, name, groups):
     if not isinstance(subject, str) or not 1 <= len(subject) <= 255:
         raise OidcError("The identity provider gave no valid subject (sub).")
     groups = sorted(set(groups))
-    permissions.sync_plugin_groups()
+    permissions.sync_roles()
     try:
         info, refused = _sign_in(issuer, subject, name, groups)
     except IntegrityError:
