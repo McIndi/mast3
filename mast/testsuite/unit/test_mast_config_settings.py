@@ -126,6 +126,7 @@ class TestSet(HomeCase):
                       text)
         self.assertTrue(text.endswith("\n\n[database]\nurl = sqlite:///x.db\n"))
 
+    @unittest.skipUnless(os.name == "posix", "POSIX permissions")
     def test_a_new_local_file_is_private(self):
         settings.set_option("xor", "global", "key", "xyz")
         mode = stat.S_IMODE(os.stat(os.path.join(

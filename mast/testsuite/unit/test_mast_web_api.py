@@ -1060,7 +1060,7 @@ class TestAdminSupport(ApiCase):
         self.addCleanup(shutil.rmtree, home, ignore_errors=True)
         os.makedirs(os.path.join(home, "var", "log", "mast"))
         with open(os.path.join(home, "var", "log", "mast", "a.log"),
-                  "w") as out:
+                  "w", newline="") as out:
             out.write("token=abc123\n")
         patcher = mock.patch("mast.config.MAST_HOME", home)
         patcher.start()

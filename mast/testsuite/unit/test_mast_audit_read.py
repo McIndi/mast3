@@ -123,7 +123,9 @@ class TestTheCommandLine(SqliteCase):
         code, out, err = run("export", "--out", path, "-u", "alice")
         self.assertEqual(code, 0, err)
         self.assertEqual(len(open(path).read().splitlines()), 2)
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        if os.name == "posix":
+            # No POSIX modes on Windows: the file has the access list of its folder
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
         code, _, err = run("export", "--out", path)
         self.assertEqual(code, 1)
         self.assertIn("exists already", err)

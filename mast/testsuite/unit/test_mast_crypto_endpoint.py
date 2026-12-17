@@ -155,7 +155,9 @@ class TestCollector(EndpointCase):
 
     def test_a_closed_port_is_a_failed_snapshot(self):
         self.server.stop()
-        result = endpoint.collect_endpoint(targets=["port1"], timeout=2)
+        # Windows tries a refused connection again for about 2 seconds
+        # before it gives up: a timeout of 2 can end first ("timed out")
+        result = endpoint.collect_endpoint(targets=["port1"], timeout=10)
         self.assertEqual(result.outcomes(), [False])
         snapshot = self.snapshot()
         self.assertFalse(snapshot.ok)

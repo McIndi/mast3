@@ -165,7 +165,9 @@ class TestWebhook(SinkCase):
         self.assertEqual([e["object"] for e in self.hook.events()],
                          ["user:a", "user:b", "user:c"])
         path = sinks.secret_path("siem")
-        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        if os.name == "posix":
+            # No POSIX modes on Windows: the file has the access list of its folder
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         key = open(path, "rb").read().strip()
         for body, signature in zip(self.hook.bodies, self.hook.signatures):
             self.assertEqual(signature, "sha256=" + hmac.new(
