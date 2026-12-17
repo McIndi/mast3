@@ -5,20 +5,42 @@
 # file of its distribution has the terms and the Additional Use Grant.
 #
 # Copyright 2015-2026, McIndi Solutions, All rights reserved.
-"""
-The container runtime of the integration tests (podman or docker,
-`MAST_TEST_CONTAINER_RUNTIME`), for the containers of the plugins:
-DataPower's (`mast_datapower.tests.integration.container`) and the
-Linux host (`mast_linux.tests.integration.linux_container`).
+"""Set up optional infrastructure for integration tests.
+
+`MAST_TEST_STRICT_INTEGRATION=1` requires the infrastructure. The
+container tests use podman or docker, or the runtime named by
+`MAST_TEST_CONTAINER_RUNTIME`.
 """
 import os
 import shutil
+import unittest
 
-__all__ = ["ContainerUnavailable", "find_runtime"]
+__all__ = [
+    "ContainerUnavailable", "find_runtime", "integration_unavailable",
+    "strict_integration",
+]
 
 
 class ContainerUnavailable(Exception):
-    """The integration tests cannot start a DataPower container."""
+    """The integration tests cannot start a container."""
+
+
+def strict_integration():
+    """_function_: `mast.testsuite.integration.runtime.strict_integration()`
+
+    Return whether the integration tests require their infrastructure.
+    """
+    return os.environ.get("MAST_TEST_STRICT_INTEGRATION") == "1"
+
+
+def integration_unavailable(reason):
+    """_function_: `mast.testsuite.integration.runtime.integration_unavailable(reason)`
+
+    Fail if the infrastructure is required. Otherwise, skip the test.
+    """
+    if strict_integration():
+        raise AssertionError(str(reason))
+    raise unittest.SkipTest(str(reason))
 
 
 def find_runtime():

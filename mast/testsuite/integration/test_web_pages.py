@@ -12,7 +12,8 @@ error in the console, no request that fails other than the 403 and 404
 that a page expects, no page that scrolls sideways, and Run a command
 offering only what each user may run.
 
-It needs Playwright and its Firefox, and skips without them:
+It needs Playwright and its Firefox. Local runs skip without them
+unless `MAST_TEST_STRICT_INTEGRATION=1` is set:
 
     uv run --with playwright playwright install firefox
     uv run --with playwright pytest mast/testsuite/integration/test_web_pages.py
@@ -21,10 +22,10 @@ The web UI runs in this process (as the unit tests make it), on a free
 port of 127.0.0.1."""
 import re
 import threading
-import unittest
 
 from werkzeug.serving import make_server
 
+from mast.testsuite.integration.runtime import integration_unavailable
 from mast.testsuite.unit.test_mast_web_pages import PAGES, PagesCase
 from mast.testsuite.unit.web_helpers import PASSWORD
 
@@ -46,10 +47,11 @@ WIDER = """() => {
 WIDTHS = (1366, 390)
 
 
-@unittest.skipIf(sync_playwright is None, "Playwright is not installed")
 class TestWebPagesInABrowser(PagesCase):
 
     def setUp(self):
+        if sync_playwright is None:
+            integration_unavailable("Playwright is not installed")
         super().setUp()
         self.app.config["SESSION_COOKIE_SECURE"] = False
         self.server = make_server("127.0.0.1", 0, self.app, threaded=True)
@@ -58,12 +60,12 @@ class TestWebPagesInABrowser(PagesCase):
                                   daemon=True)
         thread.start()
         self.addCleanup(self.server.shutdown)
-        self.playwright = sync_playwright().start()
-        self.addCleanup(self.playwright.stop)
         try:
+            self.playwright = sync_playwright().start()
+            self.addCleanup(self.playwright.stop)
             self.browser = self.playwright.firefox.launch()
         except Exception as exc:  # pragma: no cover - no browser
-            self.skipTest("No Firefox for Playwright: {}".format(exc))
+            integration_unavailable("Cannot start Playwright Firefox: {}".format(exc))
         self.addCleanup(self.browser.close)
 
     def page_of(self, user, width):

@@ -32,8 +32,9 @@ import unittest
 import zipfile
 
 from mast_datapower.datapower import DataPower
+from mast.testsuite.integration.runtime import (
+    ContainerUnavailable, integration_unavailable)
 from mast_datapower.tests.integration.container import (
-    ContainerUnavailable,
     DataPowerContainer,
     PASSWORD,
     SOMA_PORT,
@@ -59,8 +60,8 @@ class ContainerTestCase(unittest.TestCase):
                 cls.container.start()
             else:
                 cls.container = shared_container()
-        except ContainerUnavailable as e:
-            raise unittest.SkipTest(str(e))
+        except (ContainerUnavailable, OSError) as exc:
+            integration_unavailable(exc)
         cls.addClassCleanup(cls._release_container)
         cls.dp = cls.container.datapower()
         cls.workdir = tempfile.mkdtemp(prefix="mast-test-")
