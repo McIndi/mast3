@@ -26,7 +26,7 @@ cli = _provider.section("accounts")
 
 
 @logged("mast_datapower.accounts")
-@cli.command('list-groups', effect="read", group='users/groups',
+@cli.command('list-groups', effect="read", access="read", group='users/groups',
              exclusive=False)
 def list_groups(params: ApplianceParams):
     """Display a list of all configured user groups on the specified
@@ -60,7 +60,7 @@ class AddGroup(SaveConfigParams):
 
 
 @logged("mast_datapower.accounts")
-@cli.command('add-group', effect="change", group='users/groups')
+@cli.command('add-group', effect="change", access="change", group='users/groups')
 def add_group(params: AddGroup):
     """Adds a user group to the specified appliances."""
     logger = make_logger("mast.accounts")
@@ -85,7 +85,7 @@ class DelGroup(SaveConfigParams):
 
 
 @logged("mast_datapower.accounts")
-@cli.command('del-group', effect="change", group='users/groups')
+@cli.command('del-group', effect="change", access="change", group='users/groups')
 def del_group(params: DelGroup):
     """Removes a user group from the specified appliances."""
     logger = make_logger("mast.accounts")
@@ -105,7 +105,7 @@ def del_group(params: DelGroup):
 
 
 @logged("mast_datapower.accounts")
-@cli.command('list-users', effect="read", group='users/groups',
+@cli.command('list-users', effect="read", access="read", group='users/groups',
              exclusive=False)
 def list_users(params: ApplianceParams):
     """Lists the users on the specified appliances as well as a list
@@ -145,7 +145,7 @@ class AddUser(SaveConfigParams):
 
 
 @logged("mast_datapower.accounts")
-@cli.command('add-user', effect="change", group='users/groups')
+@cli.command('add-user', effect="change", access="change", group='users/groups')
 def add_user(params: AddUser):
     """Adds a user to the specified appliances.
 
@@ -180,7 +180,7 @@ class UserParams(SaveConfigParams):
 
 
 @logged("mast_datapower.accounts")
-@cli.command('del-user', effect="change", group='users/groups')
+@cli.command('del-user', effect="change", access="change", group='users/groups')
 def del_user(params: UserParams):
     """Removes a user from the specified appliances."""
     logger = make_logger("mast.accounts")
@@ -209,7 +209,7 @@ class ChangePassword(UserParams):
 
 
 @logged("mast_datapower.accounts")
-@cli.command('change-password', effect="change", group='users/groups')
+@cli.command('change-password', effect="change", access="change", group='users/groups')
 def change_password(params: ChangePassword):
     """Changes the specified user's password to the specified password."""
     logger = make_logger("mast.accounts")
@@ -229,7 +229,7 @@ def change_password(params: ChangePassword):
 
 
 @logged("mast_datapower.accounts")
-@cli.command('force-change-password', effect="change", group='users/groups')
+@cli.command('force-change-password', effect="change", access="change", group='users/groups')
 def force_change_password(params: UserParams):
     """Forces a user to change their password on their next login."""
     logger = make_logger("mast.accounts")
@@ -249,7 +249,7 @@ def force_change_password(params: UserParams):
 
 
 @logged("mast_datapower.accounts")
-@cli.command('list-rbm-fallback', effect="read", group='users/groups',
+@cli.command('list-rbm-fallback', effect="read", access="read", group='users/groups',
              exclusive=False)
 def list_rbm_fallback_users(params: ApplianceParams):
     """Lists the current RBM Fallback Users for the specified appliances,
@@ -274,7 +274,7 @@ as well as the fallback users which are common to all appliances."""
 
 
 @logged("mast_datapower.accounts")
-@cli.command('add-rbm-fallback', effect="change", group='users/groups')
+@cli.command('add-rbm-fallback', effect="change", access="change", group='users/groups')
 def add_rbm_fallback(params: UserParams):
     """Adds a user to the the RBM Fallback users."""
     logger = make_logger("mast.accounts")
@@ -294,7 +294,7 @@ def add_rbm_fallback(params: UserParams):
 
 
 @logged("mast_datapower.accounts")
-@cli.command('del-rbm-fallback', effect="change", group='users/groups')
+@cli.command('del-rbm-fallback', effect="change", access="change", group='users/groups')
 def del_rbm_fallback(params: UserParams):
     """Removes a user from the the RBM Fallback users."""
     logger = make_logger("mast.accounts")

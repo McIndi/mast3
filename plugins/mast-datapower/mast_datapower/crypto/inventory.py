@@ -698,7 +698,7 @@ def child_params(target, options):
     return found
 
 
-@_datapower.command("collect-crypto", effect="read", group="inventory",
+@_datapower.command("collect-crypto", effect="read", access="read", group="inventory",
                     exclusive=False,
                     passive=True)
 def inventory_appliance(params: CollectCrypto):

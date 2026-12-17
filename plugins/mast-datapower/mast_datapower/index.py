@@ -312,7 +312,7 @@ class CollectIndex(ApplianceParams):
     pass
 
 
-@_datapower.command("collect-index", effect="read", group="auditing",
+@_datapower.command("collect-index", effect="read", access="read", group="auditing",
                     exclusive=False, passive=True)
 def collect_index(params: CollectIndex):
     """Read the index of each appliance and keep it as a snapshot: its

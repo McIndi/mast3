@@ -59,7 +59,7 @@ def _yes(value):
     return "y" if value else "n"
 
 
-@accounts.command("list-users", effect="read", exclusive=False,
+@accounts.command("list-users", effect="read", access="read", exclusive=False,
                   group="users")
 def list_users(params: LinuxParams):
     """The users of each host: uid, groups, shell, home, and the state of
@@ -77,7 +77,7 @@ unknown."""
                           "password", "changed (day)"))
 
 
-@accounts.command("list-groups", effect="read", exclusive=False,
+@accounts.command("list-groups", effect="read", access="read", exclusive=False,
                   group="groups")
 def list_groups(params: LinuxParams):
     """The groups of each host, with their members."""
@@ -103,7 +103,7 @@ class AddUser(User):
     no_home: bool = Option(False, help="Do not make its home directory.")
 
 
-@accounts.command("add-user", effect="change", group="users")
+@accounts.command("add-user", effect="change", access="change", group="users")
 def add_user(params: AddUser):
     """Add a user to each host, with no password: set one with
 change-password, or give it an SSH key with add-authorized-key."""
@@ -123,7 +123,7 @@ class DelUser(User):
                                            "too.")
 
 
-@accounts.command("del-user", effect="change", group="users")
+@accounts.command("del-user", effect="change", access="change", group="users")
 def del_user(params: DelUser):
     """Remove a user from each host. Root (uid 0) and the user of MAST
 are refused."""
@@ -136,7 +136,7 @@ are refused."""
                          refresh=GROUPS)
 
 
-@accounts.command("lock-user", effect="change", group="users")
+@accounts.command("lock-user", effect="change", access="change", group="users")
 def lock_user(params: User):
     """Lock the password of a user on each host: it can no longer log in
 with it (an SSH key still works: remove its keys too). Root and the
@@ -148,7 +148,7 @@ user of MAST are refused."""
                          ("user", "done"), change=True, refresh=USERS)
 
 
-@accounts.command("unlock-user", effect="change", group="users")
+@accounts.command("unlock-user", effect="change", access="change", group="users")
 def unlock_user(params: User):
     """Unlock the password of a user on each host. A privileged account
 is refused unless the host allows it (allow_privileged_accounts yes in
@@ -168,7 +168,7 @@ class ChangePassword(User):
              "chpasswd, never on a command line.")
 
 
-@accounts.command("change-password", effect="change", group="users")
+@accounts.command("change-password", effect="change", access="change", group="users")
 def change_password(params: ChangePassword):
     """Set the password of a user on each host. A privileged account (uid
 0, the user of MAST, a member of a privileged group, a user with sudo
@@ -185,7 +185,7 @@ yes in /etc/mast-helper.conf)."""
         params.user), change, ("user", "done"), change=True, refresh=USERS)
 
 
-@accounts.command("force-change-password", effect="change", group="users")
+@accounts.command("force-change-password", effect="change", access="change", group="users")
 def force_change_password(params: User):
     """Make a user change its password at its next login, on each
 host."""
@@ -200,7 +200,7 @@ class SetShell(User):
     shell: str = Option(short="s", help="The absolute path of the shell.")
 
 
-@accounts.command("set-shell", effect="change", group="users")
+@accounts.command("set-shell", effect="change", access="change", group="users")
 def set_shell(params: SetShell):
     """Change the shell of a user on each host (/sbin/nologin keeps it
 from logging in)."""
@@ -212,7 +212,7 @@ from logging in)."""
         params.user), change, ("user", "shell"), change=True, refresh=USERS)
 
 
-@accounts.command("list-authorized-keys", effect="read", exclusive=False,
+@accounts.command("list-authorized-keys", effect="read", access="read", exclusive=False,
                   group="users")
 def list_authorized_keys(params: User):
     """The SSH keys that may log in as a user, on each host: line,
@@ -232,7 +232,7 @@ class AddKey(User):
                            "(ssh-ed25519 AAAA... comment).")
 
 
-@accounts.command("add-authorized-key", effect="change", group="users")
+@accounts.command("add-authorized-key", effect="change", access="change", group="users")
 def add_authorized_key(params: AddKey):
     """Let an SSH key log in as a user, on each host (it is added to
 ~/.ssh/authorized_keys once)."""
@@ -254,7 +254,7 @@ class DelKey(User):
                         "line in authorized_keys (list-authorized-keys).")
 
 
-@accounts.command("del-authorized-key", effect="change", group="users")
+@accounts.command("del-authorized-key", effect="change", access="change", group="users")
 def del_authorized_key(params: DelKey):
     """Remove an SSH key of a user, on each host, root too. The keys of
 the user of MAST are refused."""
@@ -277,7 +277,7 @@ class AddGroup(Group):
     gid: str = Option("", help="Its gid. The default is the next free one.")
 
 
-@accounts.command("add-group", effect="change", group="groups")
+@accounts.command("add-group", effect="change", access="change", group="groups")
 def add_group(params: AddGroup):
     """Add a group to each host."""
     def add(host, target, login):
@@ -289,7 +289,7 @@ def add_group(params: AddGroup):
                          refresh=GROUPS)
 
 
-@accounts.command("del-group", effect="change", group="groups")
+@accounts.command("del-group", effect="change", access="change", group="groups")
 def del_group(params: Group):
     """Remove a group from each host. A group that is the primary group of
 a user, or has gid 0, is refused."""
@@ -305,7 +305,7 @@ class Member(User):
     group: str = Option(complete="linux.group", short="g", help="The name of the group.")
 
 
-@accounts.command("add-group-member", effect="change", group="groups")
+@accounts.command("add-group-member", effect="change", access="change", group="groups")
 def add_group_member(params: Member):
     """Add a user to a group, on each host."""
     def add(host, target, login):
@@ -317,7 +317,7 @@ def add_group_member(params: Member):
         refresh=GROUPS)
 
 
-@accounts.command("del-group-member", effect="change", group="groups")
+@accounts.command("del-group-member", effect="change", access="change", group="groups")
 def del_group_member(params: Member):
     """Take a user out of a group, on each host."""
     def remove(host, target, login):
@@ -336,7 +336,7 @@ class UserGroups(User):
              "become exactly these. None takes it out of all of them.")
 
 
-@accounts.command("set-user-groups", effect="change", group="groups")
+@accounts.command("set-user-groups", effect="change", access="change", group="groups")
 def set_user_groups(params: UserGroups):
     """Make the supplementary groups of a user exactly the ones given, on
 each host: it joins those it is not in, and leaves the others (its
@@ -397,7 +397,7 @@ def _new_key(name, username):
 _COMMENT = "mast-login-key:{}"
 
 
-@accounts.command("rotate-login-key", effect="change", group="users",
+@accounts.command("rotate-login-key", effect="change", access="privileged", group="users",
                   own_login=True)
 def rotate_login_key(params: RotateLoginKey):
     """Give the stored SSH key credential of the job a new key, on every

@@ -93,7 +93,7 @@ class Import(ApplianceParams):
 
 
 @logged("mast_datapower.developer")
-@cli.command('import', effect="change", group='services/objects')
+@cli.command('import', effect="change", access="change", group='services/objects')
 def _import(params: Import):
     """Import a service/object into the specified appliances"""
     logger = make_logger("mast.developer")
@@ -177,7 +177,7 @@ class Export(ApplianceParams):
 
 
 @logged("mast_datapower.developer")
-@cli.command('export', effect="read", group='services/objects')
+@cli.command('export', effect="read", access="sensitive", group='services/objects')
 def export(params: Export):
     """Exports a service or object to be used to import into another
 domain or appliance"""
@@ -231,7 +231,7 @@ class ListProbes(ApplianceParams):
 
 
 @logged("mast_datapower.developer")
-@cli.command('list-probes', effect="read", group='services/objects',
+@cli.command('list-probes', effect="read", access="read", group='services/objects',
              exclusive=False)
 def list_probes(params: ListProbes):
     """Lists all enabled probes in all specified domains"""

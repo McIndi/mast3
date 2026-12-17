@@ -297,7 +297,7 @@ class Backup(LinuxParams):
                           help="Where to write the backups.")
 
 
-@backups.command("backup", effect="read", exclusive=False, group="backups")
+@backups.command("backup", effect="read", access="sensitive", exclusive=False, group="backups")
 def backup(params: Backup):
     """Write a backup of each host to out_dir (HOST-TIME.tar.gz): the
 files under its backup_paths (or --path), read as root, with no path of
@@ -328,7 +328,7 @@ class Restore(LinuxParams):
     force: bool = Option(False, help="Restore a backup of another host.")
 
 
-@backups.command("restore", effect="change", group="backups")
+@backups.command("restore", effect="change", access="change", group="backups")
 def restore(params: Restore):
     """Restore a backup on each host: its manifest is checked first (the
 SHA-256 of each file, no link, nothing outside /), then its files are
@@ -454,7 +454,7 @@ def _postdeploy(host, target, bundle):
     return len(bundle.get("services", []))
 
 
-@deployment.command("predeploy", effect="change", group="deployment")
+@deployment.command("predeploy", effect="change", access="change", group="deployment")
 def predeploy(params: Bundle):
     """Back up, to out_dir, the files of each host that a deployment
 bundle will replace (HOST-TIME-predeploy.tar.gz; restore puts them
@@ -474,7 +474,7 @@ class Deploy(Bundle):
         False, help="Run the three steps: predeploy, deploy and postdeploy.")
 
 
-@deployment.command("deploy", effect="change", group="deployment")
+@deployment.command("deploy", effect="change", access="change", group="deployment")
 def deploy(params: Deploy):
     """Install the packages of a deployment bundle on each host, then put
 its files, each with its mode, owner and group. With --all, back up the
@@ -497,7 +497,7 @@ path of the deny list is refused."""
                          change=True, refresh=("packages", "services"))
 
 
-@deployment.command("postdeploy", effect="change", group="deployment")
+@deployment.command("postdeploy", effect="change", access="change", group="deployment")
 def postdeploy(params: Bundle):
     """Restart the services that a deployment bundle names, on each
 host."""

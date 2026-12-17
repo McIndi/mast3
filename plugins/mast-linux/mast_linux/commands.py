@@ -103,7 +103,7 @@ def _status_of(host):
             memory]
 
 
-@cli.command("get-status", effect="read", exclusive=False)
+@cli.command("get-status", effect="read", access="read", exclusive=False)
 def get_status(params: LinuxParams):
     """The status of each host: its OS (/etc/os-release), its kernel,
     how long it has run, its load averages and its memory. A host that
@@ -121,7 +121,7 @@ def get_status(params: LinuxParams):
                   "problem"), rows)
 
 
-@cli.command("get-network", effect="read", exclusive=False)
+@cli.command("get-network", effect="read", access="read", exclusive=False)
 def get_network(params: LinuxParams):
     """The network of each host now: its IP addresses, its main routing
     tables (ip addr and ip route) and the ports where it listens
@@ -142,7 +142,7 @@ def get_network(params: LinuxParams):
     return NetworkResult(found, problems)
 
 
-@cli.command("check-credentials", effect="read", exclusive=False)
+@cli.command("check-credentials", effect="read", access="read", exclusive=False)
 def check_credentials(params: LinuxParams):
     """Whether the credential logs in to each host over SSH, and
     whether the root helper of MAST is installed for its user (read with
@@ -199,7 +199,7 @@ def _helper_cell(found, username):
     return "installed ({})".format(version)
 
 
-@cli.command("collect-crypto", effect="read", group="inventory",
+@cli.command("collect-crypto", effect="read", access="read", group="inventory",
              exclusive=False, passive=True)
 def collect_crypto(params: LinuxParams):
     """Read the crypto inventory of each host and keep it as a snapshot:
@@ -243,7 +243,7 @@ mode and size. mast crypto inventory runs this for each Linux host."""
                   "problem"), rows)
 
 
-@cli.command("terminal", effect="change", exclusive=False, passive=True,
+@cli.command("terminal", effect="change", access="privileged", exclusive=False, passive=True,
              internal=True)
 def terminal(params: Terminal):
     """A session of the Terminal page of the web UI on Linux hosts: its

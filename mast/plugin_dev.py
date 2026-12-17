@@ -442,6 +442,23 @@ def _surface(provider):
                  "public".format(len(found)))
 
 
+def _access(provider):
+    from mast.jobs import registry
+    commands = registry.commands(provider)
+    missing = sorted(c.name for c in commands if c.access is None)
+    if missing:
+        return Check(
+            "access", WARN, "{} of {} commands declare no access: {}{}".format(
+                len(missing), len(commands), ", ".join(missing[:5]),
+                ", ..." if len(missing) > 5 else ""),
+            "give each command access=\"read\", \"sensitive\", \"change\" "
+            "or \"privileged\" in its decorator: until then a command that "
+            "reads is sensitive and one that changes is change, and the "
+            "managed roles of MAST grant it that way")
+    return Check("access", OK, "{} commands, each with its access".format(
+        len(commands)))
+
+
 def run_checks(provider):
     """
     _function_: `mast.plugin_dev.run_checks(provider)`
@@ -453,7 +470,7 @@ def run_checks(provider):
     if found[0].result == FAIL:
         return found
     for check in (_manifest_alone, _core_requirement, _migrations,
-                  _fixtures, _surface):
+                  _access, _fixtures, _surface):
         try:
             found.append(check(provider))
         except Exception as exc:
@@ -551,6 +568,7 @@ def describe(provider):
                    "extends": kind.extends} for kind in manifest.kinds],
         "commands": [{"id": command.id, "path": command.path,
                       "effect": command.effect,
+                      "access": command.access_level,
                       "targets": list(command.targets or ())}
                      for command in commands],
         "groups": [{"name": group.name, "description": group.description,

@@ -61,7 +61,7 @@ class InstallHelper(LinuxParams):
              "and only it, as root.")
 
 
-@admin.command("install-helper", effect="change", group="helper")
+@admin.command("install-helper", effect="change", access="privileged", group="helper")
 def install_helper(params: InstallHelper):
     """Install the root helper of MAST on each host
 (/usr/local/libexec/mast-helper), and a sudoers rule that lets --user run
@@ -122,7 +122,7 @@ def _stat_rows(text):
 STAT_HEADER = ("path", "type", "owner", "group", "mode", "size", "modified")
 
 
-@files.command("list-files", effect="read", exclusive=False, group="files")
+@files.command("list-files", effect="read", access="read", exclusive=False, group="files")
 def list_files(params: Path):
     """The files of a directory on each host: type, owner, group, mode,
 size and when each was changed. A file of the deny list is shown as
@@ -141,7 +141,7 @@ class GetFile(Path):
                           help="Where to write the files.")
 
 
-@files.command("get-file", effect="read", exclusive=False, group="files")
+@files.command("get-file", effect="read", access="sensitive", exclusive=False, group="files")
 def get_file(params: GetFile):
     """Copy a file of each host to out_dir, as
 HOST-TIME-NAME. A file of the deny list, or one that holds a private
@@ -162,7 +162,7 @@ key, is refused."""
                          ("path", "bytes", "written to"))
 
 
-@files.command("get-directory", effect="read", exclusive=False,
+@files.command("get-directory", effect="read", access="sensitive", exclusive=False,
                group="files")
 def get_directory(params: GetFile):
     """Copy a directory of each host, with what is under it, to out_dir as
@@ -204,7 +204,7 @@ class SetFile(LinuxParams):
     group: str = Option("", complete="linux.group", help="Its group, as for the owner.")
 
 
-@files.command("set-file", effect="change", group="files")
+@files.command("set-file", effect="change", access="change", group="files")
 def set_file(params: SetFile):
     """Put a file on each host, at path: written to a new file in the same
 directory, then moved over the old one, so that a reader never sees
@@ -228,7 +228,7 @@ class CopyFile(LinuxParams):
         short="d", help="Where to copy it: a path, or a directory.")
 
 
-@files.command("copy-file", effect="change", group="files")
+@files.command("copy-file", effect="change", access="change", group="files")
 def copy_file(params: CopyFile):
     """Copy a file to another path on each host, with its owner, group and
 mode."""
@@ -243,7 +243,7 @@ mode."""
                          STAT_HEADER, change=True)
 
 
-@files.command("del-file", effect="change", group="files")
+@files.command("del-file", effect="change", access="change", group="files")
 def del_file(params: Path):
     """Remove a file (not a directory) from each host."""
     path = _absolute(params.path)
@@ -261,7 +261,7 @@ class CreateDir(Path):
     group: str = Option("", complete="linux.group", help="Its group.")
 
 
-@files.command("create-dir", effect="change", group="files")
+@files.command("create-dir", effect="change", access="change", group="files")
 def create_dir(params: CreateDir):
     """Make a directory on each host, with its parents."""
     path = _absolute(params.path)
@@ -328,7 +328,7 @@ def _path_owner(text):
     return text, ""
 
 
-@files.command("check-paths", effect="read", exclusive=False, group="files")
+@files.command("check-paths", effect="read", access="sensitive", exclusive=False, group="files")
 def check_paths(params: CheckPaths):
     """Who the root helper would write each path as, on each host, and
 changes nothing: "as root" where root alone can change every directory on
