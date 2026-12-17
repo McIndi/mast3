@@ -304,7 +304,7 @@ def __getattr__(name):
     if not _PAGE:
         from mast.web.views import plugin_page
         _PAGE.append(plugin_page(
-            "datapower", "DataPower appliances", 21, "core.list-status",
+            "datapower", "DataPower appliances", 21, "provider:datapower",
             help="The views of every appliance that you may see: what the "
                  "status polls read (domains, services, objects down), the "
                  "appliance index (users, groups, checkpoints, changes, "

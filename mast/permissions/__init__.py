@@ -1403,15 +1403,21 @@ def check_command(user, command_id, targets=()):
             for name in names for capability in needed]
 
 
-def may_run_any(user):
+def may_run_any(user, provider=None):
     """
-    _function_: `mast.permissions.may_run_any(user)`
+    _function_: `mast.permissions.may_run_any(user, provider=None)`
 
     Return True if a rule of the user allows `x` on the commands of a
     plugin, or on a command of core that runs as a job on targets (mast
     crypto inventory), on some targets: whether the user may run
     anything at all (for the web UI, before it knows the command).
+    With `provider`, only the commands of that plugin count: whether the
+    page of the plugin is for the user. A role that a group has for other
+    plugins gives no rule here.
     """
+    if provider is not None:
+        return any(_runs_commands(match.rule, provider=provider)
+                   for match in rules_of(user))
     core = _core_job_paths()
     return any(_runs_commands(match.rule, core) for match in rules_of(user))
 
@@ -1425,12 +1431,15 @@ def _core_job_paths():
             and not getattr(command, "internal", False)]
 
 
-def _runs_commands(rule, core=()):
+def _runs_commands(rule, core=(), provider=None):
     """True if `rule` lets one run a command of a plugin on some targets,
-    or one of the commands of core whose paths are `core`."""
+    or one of the commands of core whose paths are `core`. With
+    `provider`, a command of that plugin alone."""
     if "x" not in rule.allow or rule.scope is None:
         return False
     root = rule.path.split("/")[1]
+    if provider is not None:
+        return root == provider
     if root == "core":
         return any(path_matches(rule.path, path) for path in core)
     return root not in RESOURCE_ROOTS
