@@ -80,6 +80,8 @@ EOF
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 REPO="${MAST_REPO:-$(cd "$SCRIPTS/../../../.." && pwd)}"
 HOME_DIR="${MAST_LAB_HOME:-$HOME/mast-lab/home}"
+# An absolute path: lab_mast changes directory, which a relative one would not survive
+case "$HOME_DIR" in /*|[A-Za-z]:*) ;; *) HOME_DIR="$PWD/$HOME_DIR" ;; esac
 MARKER="$HOME_DIR/.mast-lab"
 MAST="$HOME_DIR/mast"
 WINDOWS=false
