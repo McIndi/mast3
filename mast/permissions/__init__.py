@@ -109,7 +109,7 @@ __all__ = [
     "unscoped_listing", "allowed_targets",
     "allowed_target_ids", "decide_resource", "resource_of",
     "unused_capabilities", "TARGET_PATH",
-    "FLEET_PATH", "CREDENTIAL_PATH", "RESOURCE_PATHS",
+    "FLEET_PATH", "CREDENTIAL_PATH", "RESOURCE_PATHS", "ALL_PLUGINS",
 ]
 
 # The paths whose rules say which targets and which fleets a user sees in
@@ -119,6 +119,10 @@ LIST_TARGETS = "mast/core/list-targets"
 LIST_FLEETS = "mast/core/list-fleets"
 
 CAPABILITIES = ("r", "w", "x")
+
+# The value of `providers` (`grant`) that gives every plugin: None keeps
+# the plugins that the group has
+ALL_PLUGINS = "all"
 
 # Actions of core that are not commands, and have a path mast/core/NAME
 CORE_ACTIONS = {
@@ -846,7 +850,7 @@ def _binding_scope(scope):
 
 
 def _binding_providers(providers):
-    if providers is None:
+    if providers is None or providers == ALL_PLUGINS:
         return None
     if isinstance(providers, str) or not all(
             isinstance(p, str) for p in providers):
@@ -872,7 +876,10 @@ def grant(group, set_name, scope=None, providers=None):
     [names]}`) is where the group has it, in place of every target, and
     `providers` (a list of the names of plugins; `[]` is core alone) are
     the plugins whose commands it has, in place of all. Granting a set
-    that the group has already changes how it has it.
+    that the group has already keeps how it has it, unless `scope` or
+    `providers` is given: that one changes. To widen, give `scope` as
+    `{"all": True}` (every target) or `providers` as `ALL_PLUGINS`
+    (every plugin); None never widens.
     """
     sync_roles()
     with db.session() as session:
@@ -885,27 +892,33 @@ def _grant(session, group, record, set_name, scope=None, providers=None):
     """`grant` in the transaction `session`: it checks the scope, the
     plugins and the set before it writes."""
     scope_ids = _binding_scope(scope)
-    providers = _binding_providers(providers)
+    given_providers = _binding_providers(providers)
     found = _set(session, set_name)
-    if (scope_ids is not None or providers is not None) and \
+    if (scope_ids is not None or given_providers is not None) and \
             set_name not in roles.BINDABLE:
         raise InvalidRule(
             "A scope and plugins go with {}, not with {}.".format(
                 ", ".join(roles.BINDABLE), set_name))
     row = session.get(GroupPermissionSet, (record.id, found.id))
+    if row is not None:
+        # Not given is not "all": the group keeps what it has
+        if scope is None:
+            scope_ids = row.scope
+        if providers is None:
+            given_providers = row.providers
     detail = {"set": set_name}
     if scope_ids is not None:
         detail["scope"] = _scope_names(scope_ids)
-    if providers is not None:
-        detail["providers"] = providers
+    if given_providers is not None:
+        detail["providers"] = given_providers
     if row is None:
         session.add(GroupPermissionSet(
             group_id=record.id, set_id=found.id, scope=scope_ids,
-            providers=providers))
+            providers=given_providers))
         audit.record("core.group.grant", "group:" + group,
                      session=session, **detail)
-    elif (row.scope, row.providers) != (scope_ids, providers):
-        row.scope, row.providers = scope_ids, providers
+    elif (row.scope, row.providers) != (scope_ids, given_providers):
+        row.scope, row.providers = scope_ids, given_providers
         audit.record("core.group.grant", "group:" + group,
                      session=session, rebound=True, **detail)
     session.flush()

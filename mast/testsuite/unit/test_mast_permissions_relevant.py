@@ -91,7 +91,8 @@ class TestRelevant(PermissionsCase):
         self.assertEqual(found["mast/conformance/list-items"].groups,
                          ("admin", "auditor"))
         permissions.grant("viewer", "mast-viewer", providers=["conformance"])
-        permissions.grant("operator", "mast-operator", providers=None)
+        permissions.grant("operator", "mast-operator",
+                          providers=permissions.ALL_PLUGINS)
         found = by_path(relevant.for_target("dp1"))
         reader = found["mast/conformance/list-items"].groups
         for group in ("viewer", "operator", "admin"):

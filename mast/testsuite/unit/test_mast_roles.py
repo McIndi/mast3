@@ -467,16 +467,53 @@ class TestBindings(RolesCase):
             "providers": ["conformance", "test"]}])
         self.assertEqual(found.sets, ("mast-operator",))
 
-    def test_granting_again_changes_the_binding(self):
+    def test_granting_again_changes_only_what_is_given(self):
         self.group("ops", "mast-operator", scope={"fleets": ["lab"]})
         permissions.grant("ops", "mast-operator", providers=[])
         found = permissions.get_group("ops")
         self.assertEqual(found.json()["bindings"], [{
-            "set": "mast-operator", "scope": None, "providers": []}])
+            "set": "mast-operator", "scope": {"fleets": ["lab"]},
+            "providers": []}])
         self.assertEqual(found.sets, ("mast-operator",))
         again = len(self.events("core.group.grant"))
         permissions.grant("ops", "mast-operator", providers=[])
         self.assertEqual(len(self.events("core.group.grant")), again)
+
+    def test_granting_again_with_nothing_given_does_not_widen(self):
+        self.group("ops", "mast-operator", scope={"fleets": ["lab"]},
+                   providers=["conformance"])
+        user = self.person("otto", "ops")
+        before = len(self.events("core.group.grant"))
+        permissions.grant("ops", "mast-operator")
+        self.assertEqual(permissions.get_group("ops").json()["bindings"], [{
+            "set": "mast-operator", "scope": {"fleets": ["lab"]},
+            "providers": ["conformance"]}])
+        self.assertEqual(len(self.events("core.group.grant")), before)
+        self.assertFalse(self.can(user, "w", path(CHANGE), "dp3"))
+        # The same for a group that is changed with its sets
+        permissions.change_group("ops", sets=["mast-operator"])
+        self.assertEqual(permissions.get_group("ops").json()["bindings"], [{
+            "set": "mast-operator", "scope": {"fleets": ["lab"]},
+            "providers": ["conformance"]}])
+
+    def test_granting_again_widens_only_when_it_says_so(self):
+        self.group("ops", "mast-operator", scope={"fleets": ["lab"]},
+                   providers=["conformance"])
+        permissions.grant("ops", "mast-operator", scope={"all": True})
+        self.assertEqual(permissions.get_group("ops").json()["bindings"], [{
+            "set": "mast-operator", "scope": None,
+            "providers": ["conformance"]}])
+        permissions.grant("ops", "mast-operator",
+                          providers=permissions.ALL_PLUGINS)
+        found = permissions.get_group("ops")
+        self.assertEqual(found.json()["bindings"], [])
+        self.assertEqual(found.sets, ("mast-operator",))
+
+    def test_a_first_grant_with_nothing_given_is_all(self):
+        self.group("ops", "mast-operator")
+        found = permissions.get_group("ops")
+        self.assertEqual(found.json()["bindings"], [])
+        self.assertEqual(found.sets, ("mast-operator",))
 
     def test_the_grant_is_audited_with_its_scope_and_plugins(self):
         self.group("ops", "mast-operator", scope={"fleets": ["lab"]},
@@ -485,10 +522,11 @@ class TestBindings(RolesCase):
         self.assertEqual(found[0].object, "group:ops")
         self.assertEqual(found[0].detail["scope"], {"fleets": ["lab"]})
         self.assertEqual(found[0].detail["providers"], ["conformance"])
-        permissions.grant("ops", "mast-operator")
+        permissions.grant("ops", "mast-operator", scope={"all": True})
         rebound = self.events("core.group.grant", rebound=True)
         self.assertEqual(len(rebound), 1)
         self.assertNotIn("scope", rebound[0].detail)
+        self.assertEqual(rebound[0].detail["providers"], ["conformance"])
 
     def test_a_revoked_role_is_gone_with_its_binding(self):
         self.group("ops", "mast-operator", scope={"fleets": ["lab"]})

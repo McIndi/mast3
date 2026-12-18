@@ -516,9 +516,34 @@ class TestCommandLine(PermissionsCase):
                          ({"fleets": ["lab"]}, ("conformance",)))
         code, out, _ = self.run_cli("groups", "grant", "-n", "lab-ops",
                                     "-s", "mast-operator", "--core-only")
-        self.assertIn("mast-operator (plugins: core only)", out)
+        # The fleet that the group has stays
+        self.assertIn("mast-operator (plugins: core only; fleets: lab)", out)
         code, out, _ = self.run_cli("groups", "show", "-n", "lab-ops")
         self.assertIn("core only", out)
+
+    def test_a_grant_again_widens_only_with_a_flag(self):
+        self.run_cli("groups", "add", "-n", "lab-ops")
+        self.run_cli("groups", "grant", "-n", "lab-ops", "-s",
+                     "mast-operator", "--fleet", "lab", "--provider",
+                     "conformance")
+        code, out, err = self.run_cli("groups", "grant", "-n", "lab-ops",
+                                      "-s", "mast-operator")
+        self.assertEqual(code, 0, err)
+        found, = permissions.get_group("lab-ops").bindings
+        self.assertEqual((found.scope, found.providers),
+                         ({"fleets": ["lab"]}, ("conformance",)))
+        code, out, err = self.run_cli(
+            "groups", "grant", "-n", "lab-ops", "-s", "mast-operator",
+            "--all-targets", "--all-plugins")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(permissions.get_group("lab-ops").bindings, ())
+        for args in (("--all-targets", "--fleet", "lab"),
+                     ("--all-plugins", "--core-only")):
+            with self.subTest(args=args):
+                code, _, err = self.run_cli(
+                    "groups", "grant", "-n", "lab-ops", "-s",
+                    "mast-operator", *args)
+                self.assertEqual(code, 1)
 
     def test_a_role_asks_for_one_scope_and_one_list_of_plugins(self):
         self.run_cli("groups", "add", "-n", "lab-ops")
