@@ -82,11 +82,27 @@ REPO="${MAST_REPO:-$(cd "$SCRIPTS/../../../.." && pwd)}"
 HOME_DIR="${MAST_LAB_HOME:-$HOME/mast-lab/home}"
 MARKER="$HOME_DIR/.mast-lab"
 MAST="$HOME_DIR/mast"
+WINDOWS=false
+# A home made on Windows (Git Bash) has mast.bat and python/X/python.exe
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) MAST="$HOME_DIR/mast.bat"; WINDOWS=true ;;
+esac
 # The command line acts for a user of MAST: the lab's service account
 # labops, its first admin, which build makes (its token file is in
 # etc/local/tokens of the home)
 LAB_USER=labops
-lab_mast() { "$MAST" --as "$LAB_USER" "$@"; }
+lab_mast() {
+  if ! $WINDOWS; then "$MAST" --as "$LAB_USER" "$@"; return; fi
+  # On Windows, call the Python of the home, not mast.bat: cmd.exe cuts
+  # an argument at a newline (cert_sources has one path per line). The
+  # MSYS variables stop Git Bash from turning cert_sources=/etc/ssl/lab
+  # into a Windows path.
+  local python
+  python=$(ls "$HOME_DIR"/python/*/python.exe | head -1)
+  (cd "$HOME_DIR" && MAST_HOME="$(cygpath -w "$HOME_DIR")\\" \
+    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' \
+    "$python" -m mast --as "$LAB_USER" "$@")
+}
 WEB_PORT=5088
 
 # Refuse a folder that is not a lab home, so build cannot write into
@@ -226,7 +242,9 @@ linux_register() {
 # run made.
 seed_crypto() {
   local python args=(--image "$LINUX_IMAGE")
-  python=$(ls "$HOME_DIR"/python/*/bin/python3 2>/dev/null | head -1)
+  # bin/python3 on Linux and macOS, python.exe on Windows
+  python=$(ls "$HOME_DIR"/python/*/bin/python3 \
+    "$HOME_DIR"/python/*/python.exe 2>/dev/null | head -1 || true)
   if [ -z "$python" ]; then
     echo "No Python in the lab home $HOME_DIR" >&2; exit 4
   fi
@@ -304,7 +322,7 @@ case "$COMMAND" in
   build)
     require_license
     require_lab_home
-    if [ ! -x "$MAST" ]; then
+    if [ ! -f "$MAST" ]; then
       (cd "$REPO" && uv run --locked python mast-setup --development-mode \
         --home "$HOME_DIR")
       mkdir -p "$HOME_DIR/etc/local"
@@ -368,7 +386,7 @@ case "$COMMAND" in
     echo "Web UI: http://127.0.0.1:$WEB_PORT"
     ;;
   linux)
-    if [ ! -f "$MARKER" ] || [ ! -x "$MAST" ]; then
+    if [ ! -f "$MARKER" ] || [ ! -f "$MAST" ]; then
       echo "No lab home at $HOME_DIR: run lab.sh build first." >&2; exit 4
     fi
     linux_up
@@ -379,7 +397,7 @@ case "$COMMAND" in
     fi
     ;;
   seed-crypto)
-    if [ ! -f "$MARKER" ] || [ ! -x "$MAST" ]; then
+    if [ ! -f "$MARKER" ] || [ ! -f "$MAST" ]; then
       echo "No lab home at $HOME_DIR: run lab.sh build first." >&2; exit 4
     fi
     seed_crypto
