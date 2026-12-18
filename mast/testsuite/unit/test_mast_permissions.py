@@ -516,9 +516,34 @@ class TestCommandLine(PermissionsCase):
                          ({"fleets": ["lab"]}, ("conformance",)))
         code, out, _ = self.run_cli("groups", "grant", "-n", "lab-ops",
                                     "-s", "mast-operator", "--core-only")
-        self.assertIn("mast-operator (plugins: core only)", out)
+        # The fleet that the group has stays
+        self.assertIn("mast-operator (plugins: core only; fleets: lab)", out)
         code, out, _ = self.run_cli("groups", "show", "-n", "lab-ops")
         self.assertIn("core only", out)
+
+    def test_a_grant_again_widens_only_with_a_flag(self):
+        self.run_cli("groups", "add", "-n", "lab-ops")
+        self.run_cli("groups", "grant", "-n", "lab-ops", "-s",
+                     "mast-operator", "--fleet", "lab", "--provider",
+                     "conformance")
+        code, out, err = self.run_cli("groups", "grant", "-n", "lab-ops",
+                                      "-s", "mast-operator")
+        self.assertEqual(code, 0, err)
+        found, = permissions.get_group("lab-ops").bindings
+        self.assertEqual((found.scope, found.providers),
+                         ({"fleets": ["lab"]}, ("conformance",)))
+        code, out, err = self.run_cli(
+            "groups", "grant", "-n", "lab-ops", "-s", "mast-operator",
+            "--all-targets", "--all-plugins")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(permissions.get_group("lab-ops").bindings, ())
+        for args in (("--all-targets", "--fleet", "lab"),
+                     ("--all-plugins", "--core-only")):
+            with self.subTest(args=args):
+                code, _, err = self.run_cli(
+                    "groups", "grant", "-n", "lab-ops", "-s",
+                    "mast-operator", *args)
+                self.assertEqual(code, 1)
 
     def test_a_role_asks_for_one_scope_and_one_list_of_plugins(self):
         self.run_cli("groups", "add", "-n", "lab-ops")
@@ -620,6 +645,25 @@ class TestApi(WebCase):
                          204)
         self.assertEqual(self.call("DELETE", "/permission-sets/lab-reader")
                          .status_code, 204)
+
+    def test_a_binding_widens_only_when_it_says_so(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        bound = {"set": "mast-operator", "scope": {"fleets": ["lab"]},
+                 "providers": ["conformance"]}
+        self.assertEqual(self.call("POST", "/groups", {
+            "name": "lab-ops", "bindings": [bound]}).status_code, 201)
+        # Nothing given keeps the binding
+        answer = self.call("PATCH", "/groups/lab-ops", {"bindings": [
+            {"set": "mast-operator", "scope": None, "providers": None}]})
+        self.assertEqual(answer.get_json()["bindings"], [bound])
+        # What the form says is all: every target and every plugin
+        answer = self.call("PATCH", "/groups/lab-ops", {"bindings": [
+            {"set": "mast-operator", "scope": {"all": True},
+             "providers": "all"}]})
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(answer.get_json()["bindings"], [])
 
     def test_a_group_added_with_its_members(self):
         self.login("admin")

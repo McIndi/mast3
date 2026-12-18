@@ -626,7 +626,7 @@ A page is in the menu, and opens, when the user may run at least one of the acti
 | `mast/core/remove-group` | change | CLI/admin page | mast-admin | Remove a group. Its users and permission sets stay. |
 | `mast/core/list-groups` | read | CLI/admin page | mast-admin, mast-auditor | List the groups, their permission sets and members. |
 | `mast/core/show-group` | read | CLI/admin page | mast-admin, mast-auditor | Show a group. |
-| `mast/core/grant-permission-set` | change | CLI/admin page | mast-admin | Give a group a permission set. For mast-viewer, mast-operator and mast-privileged, say where (--fleet or -t, in place of every target) and which plugins (--provider, or --core-only): `mast groups grant -n lab-ops -s mast-operator --fleet lab --provider linux`. To change how a group has a role, grant it again. |
+| `mast/core/grant-permission-set` | change | CLI/admin page | mast-admin | Give a group a permission set. For mast-viewer, mast-operator and mast-privileged, say where (--fleet or -t, in place of every target) and which plugins (--provider, or --core-only): `mast groups grant -n lab-ops -s mast-operator --fleet lab --provider linux`. To change how a group has a role, grant it again with the new scope or plugins: what you leave out stays as it is. To widen a group that has a role, say so: --all-targets or --all-plugins. |
 | `mast/core/revoke-permission-set` | change | CLI/admin page | mast-admin | Take a permission set from a group. |
 | `mast/core/add-group-member` | change | CLI/admin page | mast-admin | Put a user in a group. |
 | `mast/core/remove-group-member` | change | CLI/admin page | mast-admin | Take a user out of a group. |

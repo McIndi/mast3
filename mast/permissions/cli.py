@@ -472,6 +472,12 @@ class GrantSet(GroupSet):
              "place of every plugin (repeat it for more).")
     core_only: bool = Option(
         False, help="For a role: the commands of core alone, no plugin.")
+    all_targets: bool = Option(
+        False, help="For a role that the group has already: every target "
+                    "again, in place of its fleets or targets.")
+    all_plugins: bool = Option(
+        False, help="For a role that the group has already: every plugin "
+                    "again, in place of the ones that it has.")
 
 
 @groups_cli.command("grant", effect="change", id="grant-permission-set")
@@ -480,14 +486,25 @@ def grant(params: GrantSet):
     mast-privileged, say where (--fleet or -t, in place of every target)
     and which plugins (--provider, or --core-only): `mast groups grant
     -n lab-ops -s mast-operator --fleet lab --provider linux`. To change
-    how a group has a role, grant it again."""
+    how a group has a role, grant it again with the new scope or plugins:
+    what you leave out stays as it is. To widen a group that has a role,
+    say so: --all-targets or --all-plugins."""
     if params.fleet and params.target:
         _fail("Give --fleet or -t, not both.", "mast groups")
     if params.provider and params.core_only:
         _fail("Give --provider or --core-only, not both.", "mast groups")
+    if params.all_targets and (params.fleet or params.target):
+        _fail("Give --all-targets or --fleet or -t, not both.",
+              "mast groups")
+    if params.all_plugins and (params.provider or params.core_only):
+        _fail("Give --all-plugins or --provider or --core-only, not "
+              "both.", "mast groups")
     scope = ({"fleets": params.fleet} if params.fleet else
-             {"targets": params.target} if params.target else None)
-    providers = [] if params.core_only else (params.provider or None)
+             {"targets": params.target} if params.target else
+             {"all": True} if params.all_targets else None)
+    providers = (
+        [] if params.core_only else params.provider or
+        (permissions.ALL_PLUGINS if params.all_plugins else None))
     return Text("Updated " + _show_group(_gdo(
         permissions.grant, params.name, params.set, scope=scope,
         providers=providers)))

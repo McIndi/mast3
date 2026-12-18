@@ -57,7 +57,7 @@ function ruleText(rule) {
 function bindingText(binding) {
     const parts = [];
     if (binding.providers !== null) parts.push("plugins " + (binding.providers.join(" ") || "none"));
-    if (binding.scope) {
+    if (binding.scope && !binding.scope.all) {
         const key = Object.keys(binding.scope)[0];
         parts.push(key + " " + binding.scope[key].join(" "));
     }
@@ -70,7 +70,10 @@ function bindingText(binding) {
 function parseBindings(text) {
     return text.split(";").map((part) => part.trim()).filter(Boolean).map((part) => {
         const [set, ...pairs] = part.split(/\s+/);
-        const binding = {set: set, scope: null, providers: null};
+        // The text is the whole binding: what it leaves out is every
+        // target and every plugin, said so (null would keep what the
+        // group has)
+        const binding = {set: set, scope: {all: true}, providers: "all"};
         for (const pair of pairs) {
             const at = pair.indexOf("=");
             const key = at < 0 ? pair : pair.slice(0, at);
@@ -85,7 +88,7 @@ function parseBindings(text) {
             if (key === "providers") {
                 binding.providers = value.trim() === "none" ? [] : list;
             } else {
-                if (binding.scope) throw new Error("The binding of " + set + " has a scope already: use fleets= or targets=, not both.");
+                if (!binding.scope.all) throw new Error("The binding of " + set + " has a scope already: use fleets= or targets=, not both.");
                 binding.scope = {[key]: list};
             }
         }
@@ -95,11 +98,11 @@ function parseBindings(text) {
 
 function bindingField(binding) {
     const pairs = [binding.set];
-    if (binding.scope) {
+    if (binding.scope && !binding.scope.all) {
         const key = Object.keys(binding.scope)[0];
         pairs.push(key + "=" + binding.scope[key].join(","));
     }
-    if (binding.providers !== null) pairs.push("providers=" + (binding.providers.join(",") || "none"));
+    if (binding.providers !== null && binding.providers !== "all") pairs.push("providers=" + (binding.providers.join(",") || "none"));
     return pairs.join(" ");
 }
 

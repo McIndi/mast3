@@ -255,6 +255,7 @@ def _bindings(body):
             for v in value):
         raise permissions.InvalidRule(
             "bindings is a list of {set, scope, providers}")
+    # None keeps how a group has a set; {"all": true} and "all" widen it
     for v in value:
         # A key with a typo must not make the widest binding
         unknown = sorted(set(v) - {"set", "scope", "providers"})
@@ -263,7 +264,9 @@ def _bindings(body):
                 "A binding has set, scope and providers, not {}.".format(
                     ", ".join(unknown)))
     return [{"set_name": v["set"], "scope": v.get("scope"),
-             "providers": _list(v.get("providers"), "providers")}
+             "providers": v.get("providers")
+             if v.get("providers") == permissions.ALL_PLUGINS
+             else _list(v.get("providers"), "providers")}
             for v in value]
 
 
