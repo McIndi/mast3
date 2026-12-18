@@ -19,7 +19,8 @@ working on every 4.x release.
     class TestWidgets(PluginCase):
         def test_a_reader_lists_and_cannot_reset(self):
             self.register_target("w1", "widget", "192.0.2.10")
-            reader = self.as_user("rita", groups=["acme-reader"])
+            reader = self.as_user("rita", roles=["viewer"],
+                                  providers=["acme"])
             result, job = self.run_command("acme.list-ports", user=reader,
                                            appliances=["w1"])
             self.assertEqual(job.status, "succeeded")
@@ -51,6 +52,8 @@ the `conftest.py` of the plugin (`mast plugins new` writes one). The
 tests never write to a home that is in use.
 """
 import atexit
+import hashlib
+import json
 import os
 import shutil
 import sys
@@ -215,26 +218,65 @@ class PluginCase(unittest.TestCase):
         return registry.fleet_add(name, kind, members=list(members),
                                   production=production)
 
-    def as_user(self, name, groups=()):
+    def as_user(self, name, groups=(), roles=(), providers=None,
+                scope=None):
         """
-        _method_: `mast.testing.PluginCase.as_user(self, name,
-        groups=())`
+        _method_: `mast.testing.PluginCase.as_user(self, name, groups=(),
+        roles=(), providers=None, scope=None)`
 
-        Add the user `name` (if it is not there) in `groups` (the groups
-        of the plugins are made when MAST first reads them: `acme-reader`,
-        `acme-operator`), and return its `Principal`, for `run_command`.
+        Add the user `name` (if it is not there) in `groups`, and with
+        the `roles` of MAST (`viewer`, `operator`, `privileged`,
+        `auditor`, `admin`), and return its `Principal`, for
+        `run_command`. `providers` (a list of the names of plugins, `[]`
+        for core alone; the default is every plugin) and `scope`
+        (`{"fleets": [...]}` or `{"targets": [...]}`; the default is
+        every target) are what the user has of the roles `viewer`,
+        `operator` and `privileged`: `as_user("rita", roles=["operator"],
+        providers=["acme"])` may run the commands of acme that change
+        its targets, and read.
         """
         import secrets
         from mast import permissions
         from mast.auth import users
         self._cheap_hashes()
-        permissions.sync_plugin_groups()
+        permissions.sync_roles()
+        for role in roles:
+            groups = list(groups) + [self._role_group(
+                role, providers, scope)]
         try:
             users.get(name)
         except users.UserNotFound:
             users.add(name, secrets.token_urlsafe(24), list(groups),
                       temporary=False)
         return Principal(users.normalize(name))
+
+    def _role_group(self, role, providers, scope):
+        """The group that has `role` for these plugins and this scope,
+        made when it is first needed."""
+        from mast import permissions
+        from mast.permissions import roles
+        if role not in roles.GROUPS.values():
+            raise ValueError("{!r} is not a role of MAST: {}".format(
+                role, ", ".join(roles.GROUPS.values())))
+        full = roles.PREFIX + role
+        if providers is None and scope is None:
+            return role
+        # A name from the providers and the scope would be too long, or
+        # not lower case, or the same for two lists: a short hash of
+        # them is none of these
+        key = json.dumps(
+            [None if providers is None else sorted(providers),
+             scope and {k: sorted(v) for k, v in scope.items()}],
+            sort_keys=True, default=lambda v: sorted(v) if isinstance(
+                v, (set, frozenset)) else str(v))
+        name = "{}-{}".format(
+            role, hashlib.sha256(key.encode()).hexdigest()[:12])
+        try:
+            permissions.get_group(name)
+        except permissions.UnknownName:
+            permissions.add_group(name, "{} for a test: {}".format(role, key))
+            permissions.grant(name, full, scope=scope, providers=providers)
+        return name
 
     def run_command(self, command, user=None, **params):
         """

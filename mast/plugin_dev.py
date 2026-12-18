@@ -442,6 +442,23 @@ def _surface(provider):
                  "public".format(len(found)))
 
 
+def _access(provider):
+    from mast.jobs import registry
+    commands = registry.commands(provider)
+    missing = sorted(c.name for c in commands if c.access is None)
+    if missing:
+        return Check(
+            "access", WARN, "{} of {} commands declare no access: {}{}".format(
+                len(missing), len(commands), ", ".join(missing[:5]),
+                ", ..." if len(missing) > 5 else ""),
+            "give each command access=\"read\", \"sensitive\", \"change\" "
+            "or \"privileged\" in its decorator: until then a command that "
+            "reads is sensitive and one that changes is change, and the "
+            "managed roles of MAST grant it that way")
+    return Check("access", OK, "{} commands, each with its access".format(
+        len(commands)))
+
+
 def run_checks(provider):
     """
     _function_: `mast.plugin_dev.run_checks(provider)`
@@ -453,7 +470,7 @@ def run_checks(provider):
     if found[0].result == FAIL:
         return found
     for check in (_manifest_alone, _core_requirement, _migrations,
-                  _fixtures, _surface):
+                  _access, _fixtures, _surface):
         try:
             found.append(check(provider))
         except Exception as exc:
@@ -530,8 +547,8 @@ def describe(provider):
 
     What the loaded plugin `provider` gives an installation, for a
     person who decides whether to install it: its kinds, its commands
-    (and whether each changes its targets), its groups and their rules,
-    and its tables. Call it in a MAST home.
+    (with their effect and access), its templates of permission sets and
+    their rules, and its tables. Call it in a MAST home.
     """
     from mast import plugins
     from mast.jobs import registry
@@ -551,11 +568,12 @@ def describe(provider):
                    "extends": kind.extends} for kind in manifest.kinds],
         "commands": [{"id": command.id, "path": command.path,
                       "effect": command.effect,
+                      "access": command.access_level,
                       "targets": list(command.targets or ())}
                      for command in commands],
-        "groups": [{"name": group.name, "description": group.description,
-                    "rules": [dict(rule) for rule in group.rules]}
-                   for group in manifest.groups],
+        "templates": [{"name": item.name, "description": item.description,
+                       "rules": [dict(rule) for rule in item.rules]}
+                      for item in manifest.templates],
         "tables": list(migrations.tables) if migrations else [],
         "migrations_head": migrations.head if migrations else None,
         "pages": len(manifest.pages or ()),
@@ -749,8 +767,7 @@ def new_parser():
         prog="mast plugins new",
         description="Make ./mast-PROVIDER, a new plugin of MAST that "
         "passes its own tests and `mast plugins check` at once: its "
-        "manifest (a kind of target, the groups PROVIDER-reader and "
-        "PROVIDER-operator), a command that reads (list-targets), its "
+        "manifest (a kind of target), a command that reads (list-targets), its "
         "tests with mast.testing, and a CI workflow. It needs no MAST "
         "home and no network.")
     parser.add_argument("provider", help="The name of the plugin: its "

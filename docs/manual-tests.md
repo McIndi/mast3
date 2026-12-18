@@ -149,9 +149,10 @@ enough), the web UI in a browser. On Windows, use the `.bat` launchers.
     #    Admin -> Credentials: add "collector", purpose collect, bound to
     #    dp1, and Test: works yes, can change no.
 
-    # 4. Admin -> Users: add olga in viewer, operator and
-    #    datapower-operator, and give a group of theirs x on the credential
-    #    collector. In another browser (or a private window) log in as
+    # 4. Admin -> Users: add olga in viewer, and a group
+    #    of hers that has the role mast-operator for datapower (mast groups
+    #    grant -s mast-operator --provider datapower), with x on the
+    #    credential collector. In another browser (or a private window) log in as
     #    olga. Targets -> dp1 -> Run a command -> get-status: the credential
     #    collector in the target bar, a provider, Run. The Jobs page shows the job live, then its result.
 
@@ -211,7 +212,7 @@ address and ports), with SSH on. Pin both (`mast targets pin -n NAME`).
     # mast datapower ssh -a dp-a --credential NAME: a job datapower.terminal with each
     # line; the credential's Uses list it.
     # Phone width, dark theme: tabs, one pane at a time.
-    # Linux: two hosts in the target bar (a user in linux-operator), Open
+    # Linux: two hosts in the target bar (a user in a group that has mast-privileged for linux), Open
     # session: two panes with the prompt user@host:~$. "uname -a" goes to
     # both; "sudo -k; sudo true" asks for a password (a password field,
     # ******** in the job). A dp and a Linux host together: refused (one
@@ -424,7 +425,6 @@ DataPower takes a few minutes to start. Inside the client container:
     # Use the address that podman inspect printed
     /opt/mast/mast users add-first-admin -u alice
     /opt/mast/mast login -u alice
-    /opt/mast/mast groups add-member -n datapower-operator -u alice
     /opt/mast/mast targets add -n dp1 -k datapower -A <address>
     /opt/mast/mast fleets add -n lab -k datapower -m dp1
     MAST_CREDS=admin:admin

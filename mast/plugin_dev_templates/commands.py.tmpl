@@ -15,7 +15,8 @@ class TargetParams(Params):
         help="The targets and fleets of the kind $provider.")
 
 
-@cli.command("list-targets", effect="read", exclusive=False)
+@cli.command("list-targets", effect="read", access="read",
+             exclusive=False)
 def list_targets(params: TargetParams):
     """List the targets that you give, with their address and the port
     of their API. It reads only the registry of MAST."""

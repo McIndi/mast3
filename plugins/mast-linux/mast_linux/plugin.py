@@ -25,12 +25,11 @@ except PackageNotFoundError:
 # its distribution's dependency
 CORE = ">=4.0.0.dev0,<5"
 from mast.plugins import (
-    SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
-    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor, Action,
-    Task, View)
+    Endpoint, Kind, Manifest, Metric, Migrations, Monitor, Action,
+    SetTemplate, Task, View)
 
-__all__ = ["manifest", "LINUX", "GROUPS", "MONITOR"]
+__all__ = ["manifest", "LINUX", "TEMPLATES", "MONITOR"]
 
 # The default of file_deny (mast_linux.privileged.DEFAULT_DENY)
 FILE_DENY = "\n".join((
@@ -140,24 +139,19 @@ def _all(path, allow):
             "scope": {"all": True}}
 
 
+def _listing():
+    # So that the members of a set see the hosts in the lists
+    return ({"path": "mast/core/list-targets", "allow": ["x"],
+             "scope": {"all": True}},
+            {"path": "mast/core/list-fleets", "allow": ["x"],
+             "scope": {"all": True}})
+
+
 # The reads that can show the content of any file of a host (L3 of
-# docs/design/mast-4.x-linux.md): not for linux-reader
+# docs/design/mast-4.x-linux.md): their access is sensitive, so that
+# mast-operator has them and mast-viewer has not
 FILE_READS = ("get-file", "get-directory", "fetch-logs", "backup",
               "get-diag-info", "check-paths")
-
-# The other reads: what linux-reader may run. Each is allowed by name, so
-# that the file reads are only left out of linux-reader, not denied: a
-# deny would take them from a user of linux-reader who is also in
-# linux-files or linux-operator (a test checks that the two lists are
-# every command of the plugin that reads)
-READ_COMMANDS = ("check-connectivity", "check-credentials", "check-index",
-                 "collect-crypto", "collect-index", "compare-hosts",
-                 "find-group", "find-package", "find-port", "find-service",
-                 "find-user", "get-firewall", "get-interfaces", "get-network",
-                 "get-status", "index-changes", "list-authorized-keys",
-                 "list-files", "list-groups", "list-hosts-entries",
-                 "list-packages", "list-services", "list-updates",
-                 "list-users", "tcp-connection-test")
 
 FILE_CHANGES = ("set-file", "copy-file", "del-file", "create-dir", "restore",
                 "predeploy", "deploy", "postdeploy")
@@ -174,34 +168,30 @@ NETWORK_CHANGES = ("add-address", "del-address", "add-route", "del-route",
                    "allow-port", "del-firewall-rule", "enable-firewall",
                    "disable-firewall")
 
-GROUPS = (
-    Group("linux-reader",
-          "Run the Linux commands that only read, on every host, but those "
-          "that show the content of files (get-file, get-directory, "
-          "fetch-logs, backup, get-diag-info).",
-          (_all("*", "r"),) + tuple(_all(name, "x")
-                                    for name in READ_COMMANDS) + SEE_ALL),
-    Group("linux-files",
-          "Read and change the files of every host (but those of the deny "
-          "list), back them up and restore them, and deploy.",
-          tuple(_all(name, "rx") for name in FILE_READS) +
-          tuple(_all(name, "rwx") for name in FILE_CHANGES) + SEE_ALL),
-    Group("linux-accounts",
-          "Change the users, groups and SSH keys of every host.",
-          tuple(_all(name, "rwx") for name in ACCOUNT_CHANGES) + SEE_ALL),
-    Group("linux-packages",
-          "Install, remove and update the packages of every host, and "
-          "start, stop and enable its services.",
-          tuple(_all(name, "rwx") for name in PACKAGE_CHANGES) + SEE_ALL),
-    Group("linux-network",
-          "Change the addresses, routes, /etc/hosts and firewall of every "
-          "host.",
-          tuple(_all(name, "rwx") for name in NETWORK_CHANGES) + SEE_ALL),
-    Group("linux-operator",
-          "Run every Linux command on every host, the changes too, and "
-          "open a terminal on it (the Terminal page): a shell that can "
-          "change anything.",
-          (_all("*", "rwx"),) + SEE_ALL),
+# What an admin may want for a team and the roles do not give: a part of
+# mast-operator (`mast permissions add --template linux-files -n
+# NAME --fleet FLEET`)
+TEMPLATES = (
+    SetTemplate(
+        "linux-files",
+        "Read and change the files of every host (but those of the deny "
+        "list), back them up and restore them, and deploy.",
+        tuple(_all(name, "rx") for name in FILE_READS) +
+        tuple(_all(name, "rwx") for name in FILE_CHANGES) + _listing()),
+    SetTemplate(
+        "linux-accounts",
+        "Change the users, groups and SSH keys of every host.",
+        tuple(_all(name, "rwx") for name in ACCOUNT_CHANGES) + _listing()),
+    SetTemplate(
+        "linux-packages",
+        "Install, remove and update the packages of every host, and "
+        "start, stop and enable its services.",
+        tuple(_all(name, "rwx") for name in PACKAGE_CHANGES) + _listing()),
+    SetTemplate(
+        "linux-network",
+        "Change the addresses, routes, /etc/hosts and firewall of every "
+        "host.",
+        tuple(_all(name, "rwx") for name in NETWORK_CHANGES) + _listing()),
 )
 
 # The status of a host, for the status monitoring of core
@@ -346,7 +336,7 @@ manifest = Manifest(
     # Its configuration: linux.conf
     home="mast_linux",
     kinds=(LINUX,),
-    groups=GROUPS,
+    templates=TEMPLATES,
     # The host index (mast_linux.index, mast_linux.models.TABLES). It
     # needs only targets.id of core
     migrations=Migrations(

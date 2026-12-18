@@ -234,7 +234,8 @@ def authorize(principal, action, command=None, targets=(), owner=None,
 
     * `principal`: The `Principal` that asks.
     * `action`: A command id, or `"read"`, `"submit"`, `"cancel"` or
-    `"use-credential"`.
+    `"use-credential"`, or `"provider:NAME"` (any command of the plugin
+    NAME, on some targets).
     * `command`: For `"submit"`, the id of the command of the job.
     * `targets`: The names of the targets and fleets that it is for.
     * `owner`: For `"cancel"`, the name of the principal that submitted
@@ -254,6 +255,13 @@ def authorize(principal, action, command=None, targets=(), owner=None,
         if permissions.may_run_any(principal.acts_for):
             return None
         return _check_command(principal, "core.list-jobs", ())
+    if action.startswith("provider:"):
+        # A page of a plugin: any command of the plugin, on some targets
+        provider = action[len("provider:"):]
+        if permissions.may_run_any(principal.acts_for, provider):
+            return None
+        raise Denied("{} may not run any command of {}".format(
+            principal.name, provider))
     if action == "submit":
         if command is None:
             if permissions.may_run_any(principal.acts_for):

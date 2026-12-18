@@ -46,13 +46,13 @@ authority is better.
 
 Every page of the web GUI needs a login, and so does the command line.
 Add the first admin in `$MAST_HOME` (on Windows, `mast.bat users`); it
-asks for a password. Then log in on the command line, and give yourself
-the commands of DataPower:
+asks for a password. The first admin is in the group `admin`, whose role
+`mast-admin` runs every command of every plugin. Log in on the command
+line:
 
     :::bash
     ./mast users add-first-admin -u NAME
     ./mast login -u NAME
-    ./mast groups add-member -n datapower-operator -u NAME
 
 Then open the web GUI and log in. The Operator's Guide explains the
 permission sets and groups, service accounts for cron jobs and
@@ -326,12 +326,13 @@ restrictions about making changes in our qa and prod environments.
 # A Linux host
 
 With the Linux plugin, a Linux host is a target too. Add it, compare and
-pin its SSH host key, and give yourself the commands that only read:
+pin its SSH host key. The first admin has every Linux command already; to
+let someone else read the host, give their group the role `mast-viewer`
+for the plugin (`mast groups grant -n GROUP -s mast-viewer --provider linux`):
 
     :::bash
     $ ./mast targets add -n web1 -k linux -A web1.example.com
     $ ./mast targets pin -n web1 -e ssh
-    $ ./mast groups add-member -n linux-reader -u NAME
     $ ./mast credentials add -n web-reader -u USER -p collect -b web1
     $ ./mast linux get-status -a web1 --credential web-reader
 

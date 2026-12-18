@@ -28,8 +28,8 @@
 #   lab.sh destroy   remove the containers and the home
 #
 # MAST runs as the service account labops (mast --as labops), the first
-# admin of the home, in the groups admin, datapower-operator and
-# linux-reader.
+# admin of the home, in the group admin: the role mast-admin has every
+# command of every plugin that is installed.
 #
 # Options may come before or after the command. build can run again:
 # it skips what is registered already.
@@ -190,10 +190,6 @@ linux_up() {
 # Register the Linux hosts, their fleet lab-linux and the credential
 # lab-linux, and poll the status of both fleets
 linux_register() {
-  if ! lab_mast groups list | grep -E '^linux-reader[[:space:]]' | grep -qw "$LAB_USER"
-  then
-    lab_mast groups add-member -n linux-reader -u "$LAB_USER"
-  fi
   for line in "${LINUX_HOSTS[@]}"; do
     read -r name ssh _ <<<"$line"
     if ! lab_mast targets show -n "$name" >/dev/null 2>&1; then
@@ -314,7 +310,6 @@ case "$COMMAND" in
     # Each step below is skipped when an earlier build did it
     if [ ! -f "$HOME_DIR/etc/local/tokens/$LAB_USER.token" ]; then
       "$MAST" users add-first-admin -u "$LAB_USER" --service
-      lab_mast groups add-member -n datapower-operator -u "$LAB_USER"
     fi
     appliances_up
     for line in "${APPLIANCES[@]}"; do

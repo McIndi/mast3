@@ -121,7 +121,7 @@ class TestCheck(unittest.TestCase):
                  if c["name"] != "public surface"],
                 [("loads", "ok"), ("manifest imports", "ok"),
                  ("core = requirement", "ok"), ("migrations", "ok"),
-                 ("fixtures", "ok")], provider)
+                 ("access", "ok"), ("fixtures", "ok")], provider)
 
     def test_the_public_modules(self):
         done = mast("plugins", "check", "--public")

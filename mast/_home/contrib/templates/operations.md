@@ -766,9 +766,9 @@ credential:
     the appliance, as the Linux tabs do: Users needs
     `datapower.list-users`, Groups `datapower.list-groups`,
     Checkpoints `datapower.list-checkpoints`, and Changes and Findings
-    `datapower.collect-index`. The set `datapower-reader` has them; a
-    viewer of core, who may only read the status, does not see these
-    tabs.
+    `datapower.collect-index`. The role `mast-viewer` for the plugin has
+    them; a viewer of core alone, who may only read the status, does not
+    see these tabs.
 
 ## The crypto inventory
 
@@ -1303,7 +1303,8 @@ the root helper of MAST (below).
     ./mast targets pin -n web1 -e ssh          # after you compare the key
     ./mast credentials add -n web-key -u ops -t ssh-key \
         --key-file ~/.ssh/mast_ops -p collect -b web1
-    ./mast groups add-member -n linux-reader -u alice
+    ./mast groups grant -n web-readers -s mast-viewer --provider linux
+    ./mast groups add-member -n web-readers -u alice
     ./mast linux get-status -a web1 --credential web-key
     ./mast credentials test -n web-key -a web1
 
@@ -1492,16 +1493,21 @@ There is no allow list: any other path can be read and changed by a
 user that has the command.
 
 **Who may change what.** The commands of the plugin are under
-`mast/linux/`. The groups of the plugin split them: `linux-reader`
-reads (status, lists, the index) but no file, `linux-files` adds the
-file commands, `linux-accounts` users and groups, `linux-packages`
-packages and services, `linux-network` addresses, routes, hosts entries
-and the firewall, and `linux-operator` has all of them. A change stops
-at the first host that fails, and the hosts after it are not
-attempted, as on DataPower.
+`mast/linux/`. Their access decides the role: `mast-viewer` reads
+(status, lists, the index) but no file or log, `mast-operator` adds
+the commands that read files and logs, and those that change the host,
+and `mast-privileged` has the shell, the install of the helper and the
+rotation of the login key. The plugin also gives templates (`mast
+permissions templates`) for a part of the operator role:
+`linux-files` (the file commands), `linux-accounts` (users, groups and
+SSH keys), `linux-packages` (packages and services) and `linux-network`
+(addresses, routes, hosts entries and the firewall). Copy one into a set
+of your own for a team (`mast permissions add -n NAME --template
+linux-files --fleet web`). A change stops at the first host that fails,
+and the hosts after it are not attempted, as on DataPower.
 
-`linux-files`, `linux-packages` and `linux-accounts` are equal to root
-on the host, whatever the helper does. A user with them can write a
+The file, account and package commands are equal to root on the host,
+whatever the helper does. A user with them can write a
 file that root runs (in `/etc/cron.d`, a systemd unit, a profile
 script), install a package whose scripts run as root, or set the
 password or the key of an account that can become root. Give them only
@@ -1579,7 +1585,8 @@ the old key.
 `self-keys-del` unless that key stays), and acts only on the user that
 runs sudo. A `deny` line in `/etc/mast-helper.conf` for the
 `authorized_keys` of the user of MAST stops the rotation on that host.
-* It needs the command (group `linux-accounts`) and the right to
+* It needs the command (the role `mast-privileged`, or the template
+`linux-accounts`) and the right to
 replace the credential (`core.replace-credential`, `w` on
 `mast/credentials/NAME`). A credential for collecting can rotate
 its own key too: this command changes nothing else on the hosts.
@@ -1986,9 +1993,10 @@ pane has **Download transcript** and, when it lost its connection,
 **Reconnect**. A reload of the page attaches to its session again.
 
 * **Who:** a terminal can change anything, so it needs the command of
-the shell of the kind: `datapower.terminal` for appliances (the group
-`datapower-operator`), `linux.terminal` for Linux hosts (the group
-`linux-operator`); the page is for the users who may run one of them.
+the shell of the kind: `datapower.terminal` for appliances,
+`linux.terminal` for Linux hosts. Both have the access `privileged`, so
+they are in the role `mast-privileged` (and in `mast-admin`), and not in
+the operator role; the page is for the users who may run one of them.
 A user types a user name and a password in the target bar, or chooses a
 stored credential that they may use, of purpose `change` (a password,
 or an SSH key for a Linux host), bound to every target and only on
@@ -2060,13 +2068,13 @@ admin chose their own; any other new user's password is temporary, and
 they choose their own at the first login. A password has at least 12
 characters and is not the user name.
 
-There are no roles: what a user may do is the permission sets of their
-groups (see "Permission sets and groups"). Give a new user their groups
-when you add them, or later with `mast groups`:
+What a user may do is the permission sets of their groups, and the
+roles that a group has (see "Permission sets and groups"). Give a new
+user their groups when you add them, or later with `mast groups`:
 
     :::bash
-    ./mast users add -u bob -g viewer -g datapower-reader
-    ./mast groups add-member -n datapower-operator -u bob
+    ./mast users add -u bob -g viewer
+    ./mast groups add-member -n lab-ops -u bob
     ./mast users list
     ./mast users set-password -u bob            # add -t to make it temporary
     ./mast users disable -u bob                 # and enable
@@ -2211,7 +2219,7 @@ add-service` makes one, puts it in groups and writes its token to
 read. Then `mast --as NAME` is all it takes:
 
     :::bash
-    ./mast users add-service -u nightly -g datapower-reader -g nightly-creds
+    ./mast users add-service -u nightly -g nightly-backups -g nightly-creds
     # in the crontab of the owner of the home:
     0 2 * * * /opt/mast/mast --as nightly datapower normal-backup -a lab ...
 
@@ -2380,6 +2388,56 @@ commands and resources, given to *groups* of users. Every check of MAST
 asks them: the command line, the web UI and its API, the job queue,
 the schedules, the stored credentials and the terminal.
 
+MAST makes five **roles** for you. They are permission sets that MAST
+keeps up to date: each follows the commands that are installed, so a
+newer plugin or a new plugin needs no change by an admin. Nobody edits a
+role (`mast permissions update` and the web UI refuse it); you give a
+group a role, and write sets of your own for what the roles do not give.
+Every command has an *access*: `read` (it only reads), `sensitive` (it
+reads, but may read secrets: `get-file`, `fetch-logs`, a backup),
+`change` (it changes the target) or `privileged` (a shell, or a step
+that gives MAST access to a host).
+
+| Role | What it gives |
+|---|---|
+| `mast-viewer` | The non-secret views of core, and the commands of the plugins whose access is `read`, on the targets that its group has it for |
+| `mast-operator` | What the viewer has, cancelling one's own jobs, the crypto inventory and the TLS probe, and the commands of the plugins whose access is `sensitive` or `change` |
+| `mast-privileged` | The commands of the plugins whose access is `privileged`: the terminals, and installing the helper of a host or rotating its login key |
+| `mast-auditor` | The audit trail and the lists of users, groups, permission sets, credentials and configuration, with what the viewer has |
+| `mast-admin` | All of core on every target, and every command of every plugin that is installed |
+
+`mast groups list` shows the groups that MAST makes: `viewer`,
+`operator`, `privileged`, `auditor` and `admin`, each with the role of
+its name. A user in `admin` runs every command, so the first admin
+needs no other group. A group has a role for *where* and for *which
+plugins*; only `mast-viewer`, `mast-operator` and `mast-privileged` take
+both:
+
+    :::bash
+    # The operators of the fleet lab, for DataPower only
+    ./mast groups add -n lab-ops
+    ./mast groups grant -n lab-ops -s mast-operator --fleet lab --provider datapower
+    # The viewers of core alone: no plugin
+    ./mast groups add -n core-viewers
+    ./mast groups grant -n core-viewers -s mast-viewer --core-only
+    ./mast groups add-member -n lab-ops -u alice
+    ./mast groups show -n lab-ops
+
+`--fleet` and `-t` (a target) narrow the role in place of every target;
+`--provider` (once for each plugin) narrows it in place of every
+plugin, and `--core-only` takes the plugins away. Grant the role again
+to change how a group has it. The stock `operator` group has the role
+for core alone, so a user in it runs no command of a plugin: give a
+group of your own the role for the plugin, or put the user in `admin`.
+`mast users add -g operator` does not give DataPower. The web UI does
+the same on Admin → Permissions: the field "Where and which plugins" of
+a group takes `mast-operator fleets=lab providers=datapower`, separated
+by semicolons for more than one role (`providers=none` is core alone).
+
+Each change is in the audit trail: `core.role.sync`
+when MAST changes a role because a plugin was installed or updated, and
+`core.group.grant` with the scope and the plugins of the role.
+
 A path names a command or a resource, and its last segment may end in
 `*`:
 
@@ -2455,8 +2513,9 @@ the user sees. A rule on those paths without a scope shows nothing, and
 `add-rule` warns. Rules on commands or on `read-status` do not show a
 target: give a set that runs commands on a fleet a `list-targets` rule
 for the same fleet. A target that you do not see is not found, as if it
-did not exist. The sets `viewer` and `admin`, and the groups of the
-plugins, see every target and fleet. What runs does not change: a job
+did not exist. The roles `mast-viewer`, `mast-operator`, `mast-auditor`
+and `mast-admin` see every target and fleet that their group has them
+for. What runs does not change: a job
 or a schedule is decided by the rules of its command.
 
     :::bash
@@ -2475,28 +2534,27 @@ or a schedule is decided by the rules of its command.
 `mast permissions add -f FILE` reads a set from JSON:
 `{"description": ..., "rules": [{"path": "mast/datapower/list-*",
 "allow": ["r", "x"], "scope": {"fleets": ["lab"]}}]}`. `check` says
-whether a user may do something and which rules decide it. MAST makes
-the sets and groups `viewer` (the non-secret views of core, and the
-CBOM export), `operator` (cancel one's own jobs, and take the crypto
-inventory and probe TLS on every target) and `admin` (all of core on
-every target: identities, permissions, targets, fleets, credentials,
-schedules, jobs); they can be changed. A command of core needs `x` on
-its path, and `w` too if it changes something: `mast users add` needs
-`mast/core/add-user`, and so does adding a user in the web UI. A plugin's commands are granted only by a set that names
-them. A plugin defines groups of its own with such sets, which MAST
-makes without members: put the users in them after setup or after
-installing the plugin. DataPower has `datapower-reader` (the commands
-that only read, on every appliance; some read secrets, such as
-`get-file`) and `datapower-operator` (every DataPower command):
+whether a user may do something and which rules decide it. A command of
+core needs `x` on its path, and `w` too if it changes something: `mast
+users add` needs `mast/core/add-user`, and so does adding a user in the
+web UI. A command of a plugin is granted by a role (by its access), or
+by a set that names it.
+
+A plugin gives **templates** for what the roles do not: parts of the
+operator role, such as the files of the Linux hosts. `mast permissions
+templates` lists them. A template is copied into a set of your own,
+for a fleet if you say so, and then it is yours to change; a newer
+version of the plugin does not change the copy:
 
     :::bash
-    ./mast groups add-member -n datapower-operator -u alice
+    ./mast permissions templates
+    ./mast permissions add -n web-files --template linux-files --fleet web
+    ./mast groups add -n web-files -s web-files
+    ./mast groups add-member -n web-files -u alice
 
-A newer version of a plugin updates the set of its group, unless an
-admin changed that set; a group that an admin removed is not made
-again. A user who runs jobs with a stored credential also needs `x` on
-it (`mast/credentials/NAME`) for every target of the job, which a
-plugin's group cannot know:
+A user who runs jobs with a stored credential also needs `x` on it
+(`mast/credentials/NAME`) for every target of the job, which no role of
+a plugin gives:
 
     :::bash
     ./mast permissions add -n nightly-creds
@@ -2517,7 +2575,7 @@ with each thing that one can do with it (see it in the lists, read its
 status and its crypto inventory, each command that takes its kind, its
 terminal, each stored credential bound to it), the most specific rule
 that allows it, the groups that grant it today, and whether you (or, for
-an admin, another user) may. Add the user to one of those groups, or
+an admin, another user) may. Give the user's group a role that covers it, or
 copy the rule, as JSON for the editor of Admin → Permissions or as a
 line of `mast permissions add-rule`, and widen a segment to `*` to cover
 more (`mast/linux/*` for every Linux command). The command line has the

@@ -20,7 +20,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from mast import permissions, plugins, registry
 from mast.auth import users
@@ -545,22 +545,27 @@ class TestWhoReads(StatusCase):
 
     def test_a_new_home_and_an_upgrade_let_a_viewer_read_every_status(self):
         from mast.jobs import schemas
-        from mast.permissions.models import PermissionSet
         added = {"mast/core/read-status", "mast/core/list-status",
                  "mast/core/show-status", "mast/core/status-history",
                  "mast/core/export-status", "mast/core/list-monitoring"}
         self.assertLessEqual(added, {r.path for r in permissions.get_set(
-            "viewer").rules})
+            "mast-viewer").rules})
         # A home of rc2: back to 0007, with the viewer set of then
         from mast.testsuite.unit.test_mast_schemas import downgrade_core
         downgrade_core("0007", db.engine())
         with db.session() as session:
-            found = session.scalars(select(PermissionSet).where(
-                PermissionSet.name == "viewer")).one()
-            self.assertFalse(added & {r["path"] for r in found.rules})
+            rules = session.execute(text(
+                "SELECT rules FROM permission_sets WHERE name = 'viewer'"
+            )).scalar_one()
+            if isinstance(rules, str):
+                rules = json.loads(rules)
+            self.assertFalse(added & {r["path"] for r in rules})
             # An admin may have changed the set: that is kept
-            found.rules = found.rules + [
-                {"path": "mast/core/list-jobs", "deny": ["x"]}]
+            session.execute(text(
+                "UPDATE permission_sets SET rules = :rules "
+                "WHERE name = 'viewer'"), {"rules": json.dumps(
+                    rules + [{"path": "mast/core/list-jobs",
+                              "deny": ["x"]}])})
         schemas.upgrade(db.engine())
         rules = permissions.get_set("viewer").rules
         self.assertLessEqual(added, {r.path for r in rules})
@@ -1251,6 +1256,8 @@ class TestTheApi(WebCase):
         self.assertIn('data-target="dev1"', html)
         self.assertIn('data-is-a="device"', html)
         self.client.get("/logout")
+        # A viewer of core alone runs no command of a plugin
+        permissions.grant("viewer", "mast-viewer", providers=[])
         self.login("viewer")
         html = self.client.get("/targets").get_data(as_text=True)
         self.assertNotIn('data-actions-for="targets"', html)

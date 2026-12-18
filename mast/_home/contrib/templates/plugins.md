@@ -22,7 +22,8 @@ A plugin can:
 * give commands, which run as jobs in the queue, with the permissions,
   the schedules, the stored credentials and the web form that every
   command has;
-* define groups of users with permission sets over its commands;
+* give each command an access, which decides the role of MAST that has
+  it, and give templates of permission sets;
 * keep tables of its own in the database, with their migrations and
   their retention;
 * collect the crypto inventory of its targets for `mast crypto
@@ -52,9 +53,9 @@ plugins check` at once:
 | File | What it is |
 |---|---|
 | `pyproject.toml` | The distribution `mast-acme`, its entry point, and the range of `mcindi-mast` of the MAST that made it |
-| `mast_acme/plugin.py` | The manifest: the kind `acme`, the groups `acme-reader` and `acme-operator`, and `tests` |
+| `mast_acme/plugin.py` | The manifest: the kind `acme`, and `tests` |
 | `mast_acme/commands.py` | A `Cli` with one command that reads, `list-targets` |
-| `mast_acme/tests/unit/test_acme.py` | Its tests, with `mast.testing`: it loads, its command runs as a job and is in the audit trail, and a user without its groups may not run it |
+| `mast_acme/tests/unit/test_acme.py` | Its tests, with `mast.testing`: it loads, its command runs as a job and is in the audit trail, and a viewer may read but not change |
 | `conftest.py` | Imports `mast.testing` first, so the tests make a MAST home of their own |
 | `.github/workflows/tests.yml` | The check and the tests with the oldest and the newest MAST of its range |
 | `.github/workflows/release.yml` | On a tag `vVERSION`: `mast plugins package`, attestations, and a release with every file |
@@ -66,7 +67,7 @@ the first migration, and `Migrations` in the manifest. There is no
 
 A provider is lower-case letters and digits. It is also the name of the
 kind, the root of the commands (`mast acme ...`) and the start of the
-permission paths (`mast/acme/...`), of the groups and of the actions of
+permission paths (`mast/acme/...`), of the templates and of the actions of
 the audit trail (`acme.widget.reset`).
 
 Then make it yours, a step at a time, and run `mast plugins check` and
@@ -74,8 +75,9 @@ the tests after each one:
 
 1. Give the kind the attributes of a target, and its credential types
 (see The manifest).
-2. Write the commands (see Commands). Put each command that only reads
-in `READ_COMMANDS`, so that the reader group gets it.
+2. Write the commands (see Commands). Give each one its `access`
+(`read`, `sensitive`, `change` or `privileged`), so that the right role
+of MAST has it.
 3. Add status monitoring, a terminal, the crypto inventory or pages if
 you need them. The sections below show each one.
 
@@ -119,7 +121,7 @@ template, a data file) fails here, not on the machine of a user.
 wheel and of every package that it needs, as installed.
 5. It writes `NAME-VERSION.plugin.json`: what the plugin gives an
 installation (its kinds, its commands and which of them change their
-targets, its groups and their rules, its tables) and the results of the
+targets, their access, its templates, its tables) and the results of the
 checks. Give it to the admins who decide whether to install the plugin.
 6. It writes `SHA256SUMS` of these files.
 
@@ -169,7 +171,7 @@ and imports the commands, pages and the rest only when it needs them.
 # The manifest
 
     :::python
-    from mast.plugins import Attribute, Endpoint, Group, Kind, Manifest
+    from mast.plugins import Attribute, Endpoint, Kind, Manifest, SetTemplate
 
     WIDGET = Kind(
         "widget", "Acme widget",
@@ -184,12 +186,9 @@ and imports the commands, pages and the rest only when it needs them.
         api=1, core=">=4.0,<5",
         commands="acme_mast.commands:cli",
         kinds=(WIDGET,),
-        groups=(
-            Group("acme-reader", "Read every widget.", (
-                {"path": "mast/acme/list-*", "allow": ["r", "x"],
-                 "scope": {"all": True}},)),
-            Group("acme-operator", "Run every Acme command.", (
-                {"path": "mast/acme/*", "allow": ["r", "w", "x"],
+        templates=(
+            SetTemplate("acme-resets", "Reset the widgets of a team.", (
+                {"path": "mast/acme/reset", "allow": ["r", "w", "x"],
                  "scope": {"all": True}},)),
         ),
         tests="acme_mast.tests")
@@ -204,7 +203,7 @@ and imports the commands, pages and the rest only when it needs them.
   the plugin that ran it.
 * `monitors` lets MAST poll the status of your kinds (see "Status
   monitoring").
-* `kinds`, `groups`, `migrations`, `retention`, `rule_packs`,
+* `kinds`, `templates`, `migrations`, `retention`, `rule_packs`,
   `collectors`, `choices`, `status`, `pages`, `home` and `tests` are
   described in the Contributor's Guide.
 
@@ -410,8 +409,8 @@ internal one that raises when it is run (`internal=True, passive=True,
 exclusive=False`), so that it is never offered or scheduled:
 
     :::python
-    @cli.command("terminal", effect="change", exclusive=False,
-                 passive=True, internal=True)
+    @cli.command("terminal", effect="change", access="privileged",
+                 exclusive=False, passive=True, internal=True)
     def terminal(params: TerminalParams):
         """A session of the Terminal page on Acme devices."""
         raise RuntimeError("only the web server records it")
@@ -442,7 +441,8 @@ says what it does:
             help="The name of a stored credential.")
 
 
-    @cli.command("list-ports", effect="read", exclusive=False)
+    @cli.command("list-ports", effect="read", access="read",
+                 exclusive=False)
     def list_ports(params: WidgetParams):
         """The ports of each widget."""
         rows = []
@@ -458,6 +458,15 @@ says what it does:
   commands that read, and also commands with `own_login=True`: they
   change nothing but the login of that credential on its targets
   (`mast linux rotate-login-key`).
+* `access` is `read`, `sensitive`, `change` or `privileged`, and decides
+  which role of MAST has the command: the viewer has `read`; the
+  operator also has `sensitive` (it reads, and may read secrets: files,
+  logs, backups) and `change`; the role `mast-privileged` has
+  `privileged` (a shell, or a step that gives MAST access to a host).
+  The admin has all. A command that reads has the access `read` or
+  `sensitive`, and a command that changes has `change` or
+  `privileged`; `mast plugins check` warns about a command with no
+  access. Choose `sensitive` when the output can hold a secret.
 * `targets` names the kinds that a command accepts (a kind of another
   plugin too), or `needs` the capabilities of the targets. A parameter
   with `target=True` holds targets and fleets; core resolves fleets and
@@ -526,7 +535,7 @@ public modules:
     class TestWidgets(PluginCase):
         def test_a_reader_lists_and_may_not_reset(self):
             self.register_target("w1", "acme", "192.0.2.10", api_port=8443)
-            reader = self.as_user("rita", groups=["acme-reader"])
+            reader = self.as_user("rita", roles=["viewer"])
             result, job = self.run_command("acme.list-targets",
                                            user=reader, appliances=["w1"])
             self.assertEqual(job.status, "succeeded", job.error)
@@ -545,8 +554,11 @@ head), a folder (`self.tmp`), and a key for the stored credentials.
 * `register_target(name, kind, address=None, **attributes)` and
 `register_fleet(name, kind, members)` register targets and fleets. Use
 an address that is reserved for documentation (192.0.2.x).
-* `as_user(name, groups)` adds a user in the groups of core and of the
-plugins, and returns it for `run_command`.
+* `as_user(name, groups=(), roles=(), providers=None, scope=None)` adds
+a user in the groups of core, and with the roles `viewer`, `operator`,
+`privileged`, `auditor` or `admin`, for the plugins in `providers` (every
+plugin by default) and the targets or fleets of `scope`, and returns it
+for `run_command`.
 * `run_command(id, user=None, **params)` runs a command as a job, as a
 worker runs it: the permissions, the stored credential, the worker and
 the result. It returns the result and the job, and raises `Forbidden`
@@ -595,11 +607,12 @@ oldest versions of your own dependencies.
   plugin loads, the imports of its manifest, `core` against
   `mcindi-mast`, the migrations and the fixtures), and checks the wheel.
 * Read `NAME-VERSION.plugin.json`: the commands that change their
-  targets, and the rules of each group, are what you mean.
-* The commands that change have `effect="change"`, and only the
-  commands that read are in the reader group.
+  targets, and the access of each command, are what you mean.
+* The commands that change have `effect="change"` and the access
+  `change`; a command that reads secrets has the access `sensitive`,
+  and a shell has `privileged`. Only the others are in the viewer role.
 * `mast permissions check` gives the expected answer for a user of each
-  of your groups.
+  role.
 * The tests pass with the oldest and the newest MAST of your range, and
   `mast selftest -u` passes in an installation with your plugin.
 

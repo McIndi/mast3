@@ -310,7 +310,7 @@ class LinuxCase(PluginCase):
     def setUp(self):
         super().setUp()
         self.as_user(ADMIN.name, ["admin"])
-        self.as_user("olga", ["viewer", "operator"])
+        self.as_user("olga", ["viewer", "operator"], roles=["operator"])
         self.key = ssh_key()
         self.server = SSHServer(authorized=public_base64(self.key))
         self.addCleanup(self.server.stop)
@@ -513,8 +513,11 @@ class TestStoredKeyJobs(LinuxCase):
 
     def setUp(self):
         super().setUp()
-        # The Linux commands are in the group of the plugin
-        permissions.add_member("linux-reader", "alice")
+        # The Linux commands that read are the viewer role for linux
+        permissions.add_group("linux-readers")
+        permissions.grant("linux-readers", "mast-viewer",
+                          providers=["linux"])
+        permissions.add_member("linux-readers", "alice")
         self.pin()
         store.create("web-key", "ops", type=store.SSH_KEY,
                      private_key=self.key, bindings=["web1"],
@@ -586,24 +589,25 @@ class TestStoredKeyJobs(LinuxCase):
         with self.assertRaises(store.InvalidValue):
             store.rebind("web-key", ["web1", "dp9"], principal=ADMIN)
 
-    def test_the_group_of_the_plugin(self):
-        group = permissions.get_group("linux-reader")
-        self.assertEqual(group.sets, ("linux-reader",))
+    def test_the_viewer_role_for_the_plugin(self):
+        group = permissions.get_group("linux-readers")
+        self.assertEqual(group.sets, ("mast-viewer",))
         self.assertEqual(group.members, ("alice",))
-        permissions.add_member("linux-reader", "olga")
+        permissions.add_member("linux-readers", "olga")
         decision = permissions.check_command("olga", "linux.get-status",
                                              ["web1"])
         self.assertTrue(all(d.allowed for d in decision))
         self.assertTrue(Principal("olga"))
 
-    def test_the_reader_leaves_out_the_file_reads_without_denying_them(self):
+    def test_the_viewer_leaves_out_the_sensitive_reads_without_denying_them(
+            self):
         from mast.jobs import registry as commands
-        from mast_linux.plugin import FILE_READS, READ_COMMANDS
-        reads = {c.name for c in commands.commands("linux")
-                 if c.effect == "read"}
-        self.assertEqual(set(READ_COMMANDS) | set(FILE_READS), reads)
-        self.assertFalse(set(READ_COMMANDS) & set(FILE_READS))
-        permissions.add_member("linux-reader", "olga")
+        sensitive = {c.name for c in commands.commands("linux")
+                     if c.access == "sensitive"}
+        self.assertEqual(sensitive, {
+            "get-file", "get-directory", "fetch-logs", "backup",
+            "get-diag-info", "check-paths"})
+        permissions.add_member("linux-readers", "olga")
         for command, allowed in (("linux.get-status", True),
                                  ("linux.get-file", False),
                                  ("linux.backup", False)):
@@ -612,8 +616,12 @@ class TestStoredKeyJobs(LinuxCase):
                                      permissions.check_command(
                                          "olga", command, ["web1"])),
                                  allowed)
-        # Also in a group that may back up: linux-reader takes nothing
-        permissions.add_member("linux-files", "olga")
+        # A set that is copied from the template of the plugin may back up:
+        # the viewer takes nothing from it
+        template = permissions.template("linux-files")
+        permissions.add_set("files", list(template.rules))
+        permissions.add_group("files-group", sets=["files"])
+        permissions.add_member("files-group", "olga")
         for command in ("linux.backup", "linux.get-file"):
             with self.subTest(command=command, also="linux-files"):
                 self.assertTrue(all(d.allowed for d in

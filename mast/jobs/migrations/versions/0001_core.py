@@ -10,8 +10,8 @@
 of docs/design/mast-4.0.md): the job queue, the users and their tokens,
 the targets and fleets, the permission sets and groups, the stored
 credentials, the crypto inventory (core's from step 8) and the record of
-the tables of the plugins. It seeds the permission sets and groups of
-mast.permissions.SEED.
+the tables of the plugins. It seeds the permission sets and groups viewer,
+operator and admin (SEED, below).
 
 The tables are those of a database of a development build of 4.0 at
 revision 4007 of the old scripts, which mast.jobs.schemas takes over as
@@ -437,9 +437,64 @@ def upgrade():
     _seed()
 
 
+# The permission sets and groups of a new 4.0 home as this revision made
+# them. They are written out here, not read from mast.permissions: a
+# migration must not change when the code does.
+def _rules(*items):
+    return [dict(item) for item in items]
+
+
+SEED = {
+    "viewer": ("Read the non-secret operational views of core: the jobs, "
+               "the workers, the schedules, the targets and fleets, the "
+               "plugins and the crypto posture.", _rules(*(
+                   {"path": "mast/core/" + name, "allow": ["r", "x"]}
+                   for name in ("list-jobs", "show-job", "follow-job",
+                                "list-workers", "list-schedules",
+                                "show-target", "list-plugins",
+                                "list-kinds", "crypto-posture",
+                                "crypto-rules", "crypto-exceptions",
+                                "crypto-export", "list-status",
+                                "show-status", "status-history",
+                                "export-status", "list-monitoring")),
+                   {"path": "mast/core/read-status", "allow": ["r"],
+                    "scope": {"all": True}},
+                   # Which targets and fleets the lists show (P1)
+                   {"path": "mast/core/list-targets", "allow": ["x"],
+                    "scope": {"all": True}},
+                   {"path": "mast/core/list-fleets", "allow": ["x"],
+                    "scope": {"all": True}},
+                   {"path": "mast/core/crypto-inventory", "allow": ["r"],
+                    "scope": {"all": True}},
+                   {"path": "mast/core/crypto-probe", "allow": ["r"],
+                    "scope": {"all": True}},
+                   {"path": "mast/targets/*", "allow": ["r"]},
+                   {"path": "mast/fleets/*", "allow": ["r"]})),
+    "operator": ("Cancel the jobs that one submitted, and take the crypto "
+                 "inventory and probe the TLS of every target. Running the "
+                 "commands of a plugin needs a set that names them.", _rules(
+                     {"path": "mast/core/cancel-own-job", "allow": ["x"]},
+                     {"path": "mast/core/crypto-inventory", "allow": ["x"],
+                      "scope": {"all": True}},
+                     {"path": "mast/core/crypto-probe", "allow": ["x"],
+                      "scope": {"all": True}})),
+    "admin": ("Manage the identities, the permissions, the targets, the "
+              "fleets, the credentials, the schedules and the jobs of "
+              "core, read every job, and schedule work that runs as any "
+              "user.", _rules(
+                  {"path": "mast/core/*", "allow": ["r", "w", "x"],
+                   "scope": {"all": True}},
+                  {"path": "mast/credentials/*", "allow": ["r", "w", "x"],
+                   "scope": {"all": True}},
+                  {"path": "mast/targets/*", "allow": ["r", "w", "x"],
+                   "scope": {"all": True}},
+                  {"path": "mast/fleets/*", "allow": ["r", "w", "x"],
+                   "scope": {"all": True}},
+                  {"path": "mast/users/*", "allow": ["x"]})),
+}
+
+
 def _seed():
-    # Imported here: what this migration seeds
-    from mast.permissions import SEED
     now = datetime.now(timezone.utc)
     sets = sa.table("permission_sets", sa.column("id", sa.Integer),
                     sa.column("name", sa.String),

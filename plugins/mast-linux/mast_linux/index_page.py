@@ -18,15 +18,14 @@ in to a host.
 import flask
 
 from mast.web.page import Page
-from mast_linux.views import VIEWS
 
 __all__ = ["page"]
 
 # The page is core's views_page.html, as for every plugin page of views
 blueprint = flask.Blueprint("linux_index", __name__)
 
-# A user who may see any view gets the page
-_COMMANDS = tuple(sorted({view.requires for view in VIEWS}))
+# A user who may run a command of the plugin gets the page
+_REQUIRES = "provider:linux"
 
 HELP = ("What MAST knows of each Linux host from the snapshots of its "
         "index: the users, groups, packages, services, ports and firewall, "
@@ -69,4 +68,4 @@ def index_page():
 
 
 page = Page(name="linux-index", title="Linux hosts", order=22,
-            requires=_COMMANDS, blueprint=blueprint)
+            requires=_REQUIRES, blueprint=blueprint)

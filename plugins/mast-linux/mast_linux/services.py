@@ -34,7 +34,7 @@ PACKAGES = ("packages", "services")
 PACKAGE_SECONDS = 1800
 
 
-@services.command("list-services", effect="read", exclusive=False,
+@services.command("list-services", effect="read", access="read", exclusive=False,
                   group="services")
 def list_services(params: LinuxParams):
     """The services of each host: whether each starts at boot, and its
@@ -63,31 +63,31 @@ def _service_command(params, action, verb):
                          ("service", "done"), change=True, refresh=SERVICES)
 
 
-@services.command("start-service", effect="change", group="services")
+@services.command("start-service", effect="change", access="change", group="services")
 def start_service(params: Service):
     """Start a service on each host."""
     return _service_command(params, "start", "Starting")
 
 
-@services.command("stop-service", effect="change", group="services")
+@services.command("stop-service", effect="change", access="change", group="services")
 def stop_service(params: Service):
     """Stop a service on each host. SSH is refused."""
     return _service_command(params, "stop", "Stopping")
 
 
-@services.command("restart-service", effect="change", group="services")
+@services.command("restart-service", effect="change", access="change", group="services")
 def restart_service(params: Service):
     """Restart a service on each host."""
     return _service_command(params, "restart", "Restarting")
 
 
-@services.command("enable-service", effect="change", group="services")
+@services.command("enable-service", effect="change", access="change", group="services")
 def enable_service(params: Service):
     """Make a service start at boot on each host, and start it now."""
     return _service_command(params, "enable", "Enabling")
 
 
-@services.command("disable-service", effect="change", group="services")
+@services.command("disable-service", effect="change", access="change", group="services")
 def disable_service(params: Service):
     """Keep a service from starting at boot on each host, and stop it now.
 SSH is refused."""
@@ -102,13 +102,13 @@ def _power(params, action):
                          ("done",), change=True)
 
 
-@services.command("reboot", effect="change", group="power")
+@services.command("reboot", effect="change", access="change", group="power")
 def reboot(params: LinuxParams):
     """Reboot each host, a few seconds after the command ends."""
     return _power(params, "reboot")
 
 
-@services.command("shutdown", effect="change", group="power")
+@services.command("shutdown", effect="change", access="change", group="power")
 def shutdown(params: LinuxParams):
     """Power off each host, a few seconds after the command ends. MAST
 cannot start it again."""
@@ -118,7 +118,7 @@ cannot start it again."""
 # Packages
 # ========
 
-@packages.command("list-packages", effect="read", exclusive=False,
+@packages.command("list-packages", effect="read", access="read", exclusive=False,
                   group="packages")
 def list_packages(params: LinuxParams):
     """The packages installed on each host: name, version, architecture
@@ -130,7 +130,7 @@ and source. Needs the root helper."""
                          ("package", "version", "arch", "source"))
 
 
-@packages.command("list-updates", effect="read", exclusive=False,
+@packages.command("list-updates", effect="read", access="read", exclusive=False,
                   group="packages")
 def list_updates(params: LinuxParams):
     """The updates that each host can install, and which are for security
@@ -177,21 +177,21 @@ def _package_command(params, action, verb):
                          refresh=PACKAGES)
 
 
-@packages.command("install-package", effect="change", group="packages")
+@packages.command("install-package", effect="change", access="change", group="packages")
 def install_package(params: Packages):
     """Install packages on each host (apt, dnf or apk), with no
 prompt."""
     return _package_command(params, "install", "Installing")
 
 
-@packages.command("remove-package", effect="change", group="packages")
+@packages.command("remove-package", effect="change", access="change", group="packages")
 def remove_package(params: Packages):
     """Remove packages from each host. A package that MAST needs on the
 host (openssh-server, sudo, the shell of the helper) is refused."""
     return _package_command(params, "remove", "Removing")
 
 
-@packages.command("update-package", effect="change", group="packages")
+@packages.command("update-package", effect="change", access="change", group="packages")
 def update_package(params: Packages):
     """Update packages that are installed on each host, to their newest
 version or to package=version."""
@@ -205,7 +205,7 @@ class ApplyUpdates(LinuxParams):
                     "none of its own.")
 
 
-@packages.command("apply-updates", effect="change", group="packages")
+@packages.command("apply-updates", effect="change", access="change", group="packages")
 def apply_updates(params: ApplyUpdates):
     """Install every update on each host (dnf upgrade, apt-get upgrade,
 apk upgrade), with no prompt; it keeps the configuration files that an

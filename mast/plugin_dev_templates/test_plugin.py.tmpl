@@ -16,7 +16,8 @@ class TestPlugin(PluginCase):
     def test_a_reader_lists_the_targets(self):
         self.register_target("dev1", "$provider", "192.0.2.10",
                              api_port=8443)
-        reader = self.as_user("rita", groups=["$provider-reader"])
+        reader = self.as_user("rita", roles=["viewer"],
+                             providers=["$provider"])
         result, job = self.run_command("$provider.list-targets",
                                        user=reader, appliances=["dev1"])
         self.assertEqual(job.status, "succeeded", job.error)
@@ -25,11 +26,11 @@ class TestPlugin(PluginCase):
         # Every job that a person submits is in the audit trail
         self.assert_audited("core.job.submit", "job:" + job.id)
 
-    def test_a_user_without_the_group_may_not(self):
+    def test_a_user_without_a_role_for_it_may_not(self):
         self.register_target("dev1", "$provider")
-        viewer = self.as_user("victor", groups=["viewer"])
+        nobody = self.as_user("victor", roles=["viewer"], providers=[])
         with self.assertRaises(self.Forbidden):
-            self.run_command("$provider.list-targets", user=viewer,
+            self.run_command("$provider.list-targets", user=nobody,
                              appliances=["dev1"])
 
     def test_the_fixtures_hold_no_secret(self):

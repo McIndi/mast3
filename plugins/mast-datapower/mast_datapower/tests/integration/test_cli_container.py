@@ -101,9 +101,7 @@ class CLITestCase(ContainerTestCase):
         Every command of the tests uses its token file."""
         cls._saved_token_file = os.environ.pop("MAST_TOKEN_FILE", None)
         cls._saved_token = os.environ.pop("MAST_TOKEN", None)
-        for argv in (["users", "add-first-admin", "-u", "ci", "--service"],
-                     ["--as", "ci", "groups", "add-member", "-n",
-                      "datapower-operator", "-u", "ci"]):
+        for argv in (["users", "add-first-admin", "-u", "ci", "--service"],):
             proc = cls._run_core(*argv)
             if proc.returncode != 0:
                 raise AssertionError("mast {} failed:\n{}".format(

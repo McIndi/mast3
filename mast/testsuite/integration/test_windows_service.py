@@ -90,9 +90,7 @@ class TestWindowsService(unittest.TestCase):
         token_file = os.path.join(local, "tokens", "ci.token")
         if not os.path.exists(token_file):
             for argv in (("users", "add-first-admin", "-u", "ci",
-                          "--service"),
-                         ("--as", "ci", "groups", "add-member", "-n",
-                          "datapower-operator", "-u", "ci")):
+                          "--service"),):
                 out = cls.run_mast("mast.bat", *argv)
                 if out.returncode != 0:
                     raise AssertionError("mast {} failed:\n{}".format(

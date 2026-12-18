@@ -83,18 +83,24 @@ class TestRelevant(PermissionsCase):
     def test_the_groups_that_grant_each(self):
         found = by_path(relevant.for_target("dp1"))
         self.assertIn("viewer", found["mast/core/list-targets"].groups)
-        self.assertIn("conformance-reader",
-                      found["mast/core/list-targets"].groups)
-        # auditor has the set viewer
+        # The roles nest: the operator and the auditor have the viewer's
         self.assertEqual(found["mast/core/read-status"].groups,
-                         ("admin", "auditor", "viewer"))
+                         ("admin", "auditor", "operator", "viewer"))
+        # The viewer of these tests has core alone; the auditor and the admin
+        # have every plugin
+        self.assertEqual(found["mast/conformance/list-items"].groups,
+                         ("admin", "auditor"))
+        permissions.grant("viewer", "mast-viewer", providers=["conformance"])
+        permissions.grant("operator", "mast-operator",
+                          providers=permissions.ALL_PLUGINS)
+        found = by_path(relevant.for_target("dp1"))
         reader = found["mast/conformance/list-items"].groups
-        self.assertIn("conformance-reader", reader)
-        self.assertIn("conformance-operator", reader)
-        self.assertNotIn("viewer", reader)
-        # A command that changes: not the reader
-        self.assertNotIn("conformance-reader",
-                         found["mast/conformance/add-item"].groups)
+        for group in ("viewer", "operator", "admin"):
+            self.assertIn(group, reader)
+        # A command that changes: not the viewer
+        change = found["mast/conformance/add-item"].groups
+        self.assertIn("operator", change)
+        self.assertNotIn("viewer", change)
         # A path that no set grants
         permissions.add_set("nothing", [])
         self.assertEqual(relevant.grants_of(
@@ -262,9 +268,6 @@ class TestRelevant(PermissionsCase):
                                 "allow": ["x"], "scope": {"all": True}}],
                      "carol")
         self.assertFalse(permissions.may_run_any("carol"))
-        groups = permissions.command_groups()
-        self.assertIn("conformance-reader", groups)
-        self.assertNotIn("viewer", groups)
 
     def test_one_function_decides_each_list(self):
         from mast.crypto import posture
@@ -313,7 +316,7 @@ class TestCommandLine(PermissionsCase):
                               r"--allow x -t dp1 +.*viewer.* +yes")
         self.assertRegex(out, r"Run mast conformance add-item +"
                               r"mast/conformance/add-item --allow wx -t dp1 "
-                              r"+.*conformance-operator.* +no")
+                              r"+admin +no")
         code, out, err = self.run_cli(fleets, "permissions", "-n", "lab",
                                       "-o", "json")
         self.assertEqual(code, 0, err)

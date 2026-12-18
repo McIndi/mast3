@@ -109,10 +109,11 @@ file that holds a PEM private key, as the crypto collector does: no key
 leaves a host through the file commands. Backups (LX7) are the one
 exception, and are handled as secrets.
 
-The commands that read files are still `effect="read"` (D16), but the
-seeded group `linux-reader` no longer covers them: it gets a deny rule
-for `get-file`, `get-directory`, `fetch-logs`, `backup` and
-`get-diag-info`. The new group `linux-files` grants them.
+The commands that read files are still `effect="read"` (D16), but their
+access is `sensitive`, so the role `mast-viewer` does not have them:
+`get-file`, `get-directory`, `fetch-logs`, `backup`, `get-diag-info` and
+`check-paths`. The role `mast-operator` and the template `linux-files`
+grant them.
 
 The same rule holds for the index: what needs root (the state of a
 password) comes from the helper as a summary, never as the file.
@@ -325,11 +326,13 @@ to LX12.
   with a newer helper says that the host needs it reinstalled.
 * New attributes of the kind: `file_deny` (with its default list),
   `backup_paths` and `confirm_seconds`.
-* `linux-operator` covers `mast/linux/*` with `r`, `w` and `x`. New
-  groups narrow it: `linux-files` (the file commands and backups),
+* The roles cover `mast/linux/*` by access: `mast-operator` has the
+  commands that read files and the commands that change a host, and
+  `mast-privileged` the terminal and the helper. Templates narrow the
+  operator: `linux-files` (the file commands and backups),
   `linux-accounts` (users and groups), `linux-packages` (packages and
-  services) and `linux-network` (addresses, routes, the firewall).
-  `linux-reader` loses the reads of files (L3).
+  services) and `linux-network` (addresses, routes, the firewall). The
+  viewer has no read of files (L3).
 * The changes to the three documents of L6.
 
 Done when: a change on a host without the helper fails with the fix in

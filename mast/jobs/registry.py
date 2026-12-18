@@ -39,7 +39,7 @@ from mast import plugins, roots
 
 __all__ = ["register", "unregister", "ensure", "resolve", "command_id",
            "providers", "commands", "cli_for", "clis", "missing",
-           "leave_out", "unavailable", "accepted_kinds", "reset",
+           "leave_out", "unavailable", "accepted_kinds", "reset", "generation",
            "UnknownCommand", "RegistrationError"]
 
 CORE = roots.CORE
@@ -53,6 +53,8 @@ _index = None
 # The commands that accept only kinds that are not installed: id ->
 # (command, reason)
 _unavailable = {}
+# Changes each time the commands may be different (generation())
+_generation = 0
 
 
 class UnknownCommand(Exception):
@@ -115,8 +117,21 @@ def reset():
 
 
 def _invalidate():
-    global _index
+    global _index, _generation
     _index = None
+    _generation += 1
+
+
+def generation():
+    """
+    _function_: `mast.jobs.registry.generation()`
+
+    A number that changes whenever the commands that are registered may
+    have changed (a plugin was registered or left out): what is made
+    from the commands (`mast.permissions.sync_roles`) is made again
+    when it changes.
+    """
+    return _generation
 
 
 def _core_clis():

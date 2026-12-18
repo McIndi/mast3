@@ -688,8 +688,8 @@ class TestProbe(PluginCase):
     def test_who_may_probe_a_port_that_is_no_target(self):
         # A review found any operator probing any host:port from MAST
         from mast.jobs.auth import Denied
-        otto = self.as_user("otto", ["viewer", "operator",
-                                     "datapower-operator"])
+        otto = self.as_user("otto", ["viewer", "operator"],
+                            roles=["operator"])
         ada = self.as_user("ada", ["admin"])
         nets = probe_module.allowed_networks(
             "10.20.0.0/16, 192.0.2.10:8443, [::1]:443")

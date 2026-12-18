@@ -111,8 +111,9 @@ class Page(object):
     * `order`: Its place in the navigation; lower comes first.
     * `requires`: What a user must be allowed to see it: an action of
     `mast.jobs.auth.authorize`, such as a command id
-    (`datapower.terminal`, `core.list-users`) or `read` (the jobs), or
-    a tuple of them, of which any one is enough.
+    (`datapower.terminal`, `core.list-users`), `read` (the jobs) or
+    `provider:NAME` (any command of the plugin NAME), or a tuple of
+    them, of which any one is enough.
     * `blueprint`: The `flask.Blueprint` with its routes.
     * `nav`: Its sub-pages, as `(title, path)` pairs.
     * `own_checks`: The endpoints (`blueprint.function`) of the page

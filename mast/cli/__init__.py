@@ -59,6 +59,7 @@ from pydantic import ValidationError
 
 __all__ = [
     "Cli", "Command", "Params", "Option", "READ", "CHANGE", "EFFECTS",
+    "SENSITIVE", "PRIVILEGED", "ACCESSES", "default_access",
     "Result", "Text", "Table", "say", "captured", "listening",
     "checkpoint", "guarded", "uninterrupted",
     "SUCCEEDED", "PARTIAL", "FAILED",
@@ -72,6 +73,27 @@ __all__ = [
 READ = "read"
 CHANGE = "change"
 EFFECTS = (READ, CHANGE)
+
+# The access of a command: which managed role of MAST has it
+# (mast.permissions.roles). `read` only reads what any viewer may see,
+# `sensitive` reads what can hold a secret or a lot of data (a file, a
+# backup, a log), `change` changes a target or MAST, and `privileged`
+# opens a shell or changes how MAST itself gets into its hosts. A command
+# that does not declare it is `sensitive` if it reads and `change` if it
+# changes: a command is never granted to a viewer by default.
+SENSITIVE = "sensitive"
+PRIVILEGED = "privileged"
+ACCESSES = (READ, SENSITIVE, CHANGE, PRIVILEGED)
+
+
+def default_access(effect):
+    """
+    _function_: `mast.cli.default_access(effect)`
+
+    The access of a command that declares none: `sensitive` for a command
+    that only reads, `change` for one that changes (see `ACCESSES`).
+    """
+    return CHANGE if effect == CHANGE else SENSITIVE
 
 
 def params_model(fn):
@@ -121,6 +143,11 @@ class Command(object):
     * `effect`: `read` or `change` (see `EFFECTS`): whether the command
     changes a target or MAST. A command that reads secrets (`get-file`)
     still only reads. `None` only for a `Cli` without a provider.
+    * `access`: `read`, `sensitive`, `change` or `privileged` (see
+    `ACCESSES`): which managed role has the command. `read` and
+    `sensitive` go with `effect="read"`, `change` and `privileged` with
+    `effect="change"`. `None` if the command does not declare it: then
+    `access_level` is the default (`default_access`).
     * `targets`: The kinds of target that the command accepts, such as
     `("datapower",)`. It also accepts every kind that extends one of
     them (see `mast.plugins.Kind`). A plugin may name the kinds of other
@@ -161,9 +188,10 @@ class Command(object):
     def __init__(self, name, fn, category, model, parser, exclusive=True,
                  locks=None, queued=True, passive=False, internal=False,
                  group=None, provider=None, id_name=None, interactive=False,
-                 effect=None, targets=(), needs=(), own_login=False):
+                 effect=None, targets=(), needs=(), own_login=False,
+                 access=None):
         _check_declarations(name, exclusive, passive, effect, targets, needs,
-                            own_login)
+                            own_login, access)
         self.name = name
         self.key = fn.__name__
         self.category = category
@@ -173,6 +201,7 @@ class Command(object):
         self.exclusive = exclusive
         self.locks = locks
         self.effect = effect
+        self.access = access
         self.targets = tuple(targets)
         self.needs = tuple(needs)
         self.queued = queued
@@ -190,6 +219,12 @@ class Command(object):
         if self.provider is None:
             return None
         return "{}.{}".format(self.provider, self.id_name)
+
+    @property
+    def access_level(self):
+        """The access of the command: what it declares, or the default
+        for its effect (`default_access`)."""
+        return self.access or default_access(self.effect)
 
     @property
     def path(self):
@@ -265,7 +300,7 @@ class Command(object):
 
 
 def _check_declarations(name, exclusive, passive, effect, targets, needs,
-                        own_login=False):
+                        own_login=False, access=None):
     """Raise `ValueError` for declarations of a command that can never
     be right."""
     if own_login and effect != CHANGE:
@@ -279,6 +314,16 @@ def _check_declarations(name, exclusive, passive, effect, targets, needs,
     if effect is not None and effect not in EFFECTS:
         raise ValueError("{}: the effect is one of {}, not {!r}".format(
             name, ", ".join(EFFECTS), effect))
+    if access is not None:
+        if access not in ACCESSES:
+            raise ValueError("{}: the access is one of {}, not {!r}".format(
+                name, ", ".join(ACCESSES), access))
+        if effect is not None and (access in (READ, SENSITIVE)) != (
+                effect == READ):
+            raise ValueError(
+                "{}: the access {} does not go with the effect {} (read and "
+                "sensitive go with read, change and privileged with "
+                "change)".format(name, access, effect))
     if isinstance(targets, str) or not all(
             _plugins.is_name(kind) for kind in targets):
         raise ValueError(
@@ -457,7 +502,7 @@ class Cli(object):
                          exclusive=True, locks=None, queued=None,
                          passive=False, internal=False, group=None, id=None,
                          interactive=False, effect=None, targets=None,
-                         needs=(), own_login=False):
+                         needs=(), own_login=False, access=None):
         """
         _method_: `mast.cli.Cli.create_subparser(self, fn)`
 
@@ -477,7 +522,7 @@ class Cli(object):
         * `id`: The canonical name of the command, if it is not `name`.
         Only core gives one (see `Command.id_name`).
         * `exclusive`, `locks`, `queued`, `passive`, `internal`,
-        `effect`, `targets`, `needs`, `own_login`: See `Command`.
+        `effect`, `access`, `targets`, `needs`, `own_login`: See `Command`.
         """
         if not name:
             name = fn.__name__
@@ -490,7 +535,7 @@ class Cli(object):
             raise ValueError("the command {} is already defined".format(name))
         # Before the parser is made: a refused command leaves nothing
         _check_declarations(name, exclusive, passive, effect, targets, needs,
-                            own_login)
+                            own_login, access)
         if id is not None and self.provider is None:
             raise ValueError("{}: only a Cli with a provider gives ids".format(
                 name))
@@ -517,7 +562,8 @@ class Cli(object):
                           locks, queued, passive, internal, group=group,
                           provider=self.provider, id_name=id,
                           interactive=interactive, effect=effect,
-                          targets=targets, needs=needs, own_login=own_login)
+                          targets=targets, needs=needs, own_login=own_login,
+                          access=access)
         if self.main is None:
             _parser.describe = command.describe
         self.commands[name] = command
@@ -542,7 +588,7 @@ class Cli(object):
     def command(self, name=None, category=None, exclusive=True,
                 locks=None, queued=None, passive=False, internal=False,
                 group=None, id=None, interactive=False, effect=None,
-                targets=None, needs=(), own_login=False):
+                targets=None, needs=(), own_login=False, access=None):
         """
         _method_: `mast.cli.Cli.command(self)`
 
@@ -559,6 +605,9 @@ class Cli(object):
         * `id`: The canonical name, if it is not `name` (core only).
         * `effect`: `"read"` or `"change"`. Every command of a provider
         gives it. See `Command`.
+        * `access`: `"read"`, `"sensitive"`, `"change"` or `"privileged"`:
+        which managed role has the command. A plugin gives it for every
+        command (`mast plugins check`). See `Command`.
         * `targets`: The kinds of target that the command accepts. The
         default is the `targets` of the `Cli`; give `()` for a command
         that acts on no target. See `Command`.
@@ -587,7 +636,7 @@ class Cli(object):
             return self.create_subparser(
                 fn, name, category, exclusive, locks, queued, passive,
                 internal, group, id, interactive, effect, targets, needs,
-                own_login)
+                own_login, access)
         return inner
 
     def run(self, argv=None):

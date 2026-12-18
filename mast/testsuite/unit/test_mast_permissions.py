@@ -76,6 +76,8 @@ class PermissionsCase(SqliteCase):
         registry.add("dp3", "device")
         registry.fleet_add("lab", "device", members=["dp1", "dp2"])
         users.add("alice", PASSWORD, as_role("viewer"))
+        # The viewer of these tests reads core alone: what a rule adds shows
+        permissions.grant("viewer", "mast-viewer", providers=[])
 
     def user_in(self, set_name, rules, user="alice"):
         permissions.add_set(set_name, rules)
@@ -140,17 +142,13 @@ class TestRules(PermissionsCase):
                 change()
 
     def test_the_seeded_groups(self):
-        # The groups test-* are those of the tests (as_role)
-        # Those of core, of the conformance plugin, and of any plugin that
-        # is installed
-        from mast import plugins
-        others = [g.name for provider, manifest in plugins.manifests().items()
-                  if provider != "conformance" for g in manifest.groups]
+        # The groups test-* are those of the tests (as_role). The groups
+        # of core have the roles of MAST; a plugin brings no group
         self.assertEqual([g.name for g in permissions.list_groups()
                           if not g.name.startswith("test-")],
-                         sorted(["admin", "auditor", "conformance-operator",
-                                 "conformance-reader", "operator", "viewer"]
-                                + others))
+                         ["admin", "auditor", "operator", "privileged",
+                          "viewer"])
+        self.assertEqual(permissions.get_group("admin").sets, ("mast-admin",))
         self.assertEqual([g for g in permissions.groups_of("alice")
                           if not g.startswith("test-")], ["viewer"])
         permissions.set_groups("alice", ["admin", "viewer"])
@@ -158,13 +156,6 @@ class TestRules(PermissionsCase):
         with self.assertRaises(permissions.UnknownName):
             permissions.set_groups("alice", ["operator", "nothing"])
         self.assertEqual(permissions.groups_of("alice"), ["admin", "viewer"])
-        # Installing a plugin grants nothing: no seeded set names one,
-        # and the groups of the plugin have no members
-        for name in ("viewer", "operator", "admin"):
-            for rule in permissions.get_set(name).rules:
-                self.assertNotIn("device", rule.path)
-        for name in ["conformance-reader", "conformance-operator"] + others:
-            self.assertEqual(permissions.get_group(name).members, ())
 
 
 class TestDecisions(PermissionsCase):
@@ -273,242 +264,13 @@ class TestDecisions(PermissionsCase):
             with self.subTest(path=path):
                 self.assertTrue(permissions.decide(
                     "root", "w", path, target).allowed)
-        # A plugin command is not core
-        self.assertFalse(permissions.decide(
+        # The admin has every plugin that is installed; the operator of
+        # core alone has none of them
+        self.assertTrue(permissions.decide(
             "root", "x", "mast/conformance/add-item", "dp1").allowed)
-
-
-class TestPluginGroups(PermissionsCase):
-    """A plugin defines groups with the rules of their sets; MAST makes
-    them without members, and an admin puts users in them."""
-
-    def test_the_groups_of_a_plugin(self):
-        reader = permissions.get_group("conformance-reader")
-        self.assertEqual((reader.sets, reader.members),
-                         (("conformance-reader",), ()))
-        permissions.add_member("conformance-reader", "alice")
-        for command, allowed in (("conformance.list-items", True),
-                                 ("conformance.get-status", True),
-                                 ("conformance.add-item", False)):
-            with self.subTest(command=command):
-                self.assertEqual(all(d.allowed for d in
-                                     permissions.check_command(
-                                         "alice", command, ["lab"])),
-                                 allowed)
-        permissions.add_member("conformance-operator", "alice")
-        self.assertTrue(all(d.allowed for d in permissions.check_command(
-            "alice", "conformance.add-item", ["dp3"])))
-
-    def test_the_reader_has_exactly_the_commands_that_read(self):
-        from mast.testsuite.conformance.plugin import READ_COMMANDS
-        from mast.jobs import registry as commands
-        self.assertEqual(
-            sorted(READ_COMMANDS),
-            sorted(c.name for c in commands.commands("conformance")
-                   if c.effect == "read"))
-
-    def test_what_an_admin_does_stays(self):
-        # Removed: not made again
-        permissions.remove_group("conformance-reader")
-        permissions.remove_set("conformance-reader")
-        permissions._synced.clear()
-        self.assertEqual(permissions.sync_plugin_groups(), [])
-        with self.assertRaises(permissions.UnknownName):
-            permissions.get_group("conformance-reader")
-        # Changed: a newer version of the plugin does not undo it
-        permissions.update_set("conformance-operator", [
-            {"path": "mast/conformance/*", "allow": ["r", "x"],
-             "scope": {"all": True}}], principal="alice")
-        permissions._synced.clear()
-        permissions.sync_plugin_groups()
-        self.assertEqual(permissions.get_set("conformance-operator")
-                         .rules[0].allow, ("r", "x"))
-
-    def test_a_newer_version_of_the_plugin(self):
-        from mast.plugins import Group
-        from mast.testsuite.unit.test_mast_commands import (
-            PluginsCase, fake_plugin)
-        first, name = fake_plugin("acme", ("look", "reboot"))
-        import sys
-        sys.modules[name].manifest = permissions_manifest(
-            sys.modules[name].manifest, Group(
-                "acme-users", "Look",
-                ({"path": "mast/acme/look", "allow": ["x"]},)))
-        PluginsCase.use(self, first)
-        self.assertIn("acme-users", [g.name for g in
-                                     permissions.list_groups()])
-        # The plugin grants more in its next version
-        sys.modules[name].manifest = permissions_manifest(
-            sys.modules[name].manifest, Group(
-                "acme-users", "Look and reboot",
-                ({"path": "mast/acme/*", "allow": ["x"]},)))
-        from mast import plugins
-        plugins.reset()
-        found = permissions.get_set("acme-users")
-        self.assertEqual((found.description, found.rules[0].path),
-                         ("Look and reboot", "mast/acme/*"))
-
-    def acme(self, description):
-        # Install, or update, a plugin acme with the group acme-users
-        import sys
-        from mast import plugins
-        from mast.plugins import Group
-        from mast.testsuite.unit.test_mast_commands import (
-            PluginsCase, fake_plugin)
-        if not hasattr(self, "_acme"):
-            self._acme = fake_plugin("acme", ("look", "reboot"))
-            first, name = self._acme
-            sys.modules[name].manifest = permissions_manifest(
-                sys.modules[name].manifest, Group(
-                    "acme-users", description,
-                    ({"path": "mast/acme/look", "allow": ["x"]},)))
-            PluginsCase.use(self, first)
-        else:
-            name = self._acme[1]
-            sys.modules[name].manifest = permissions_manifest(
-                sys.modules[name].manifest, Group(
-                    "acme-users", description,
-                    ({"path": "mast/acme/look", "allow": ["x"]},)))
-            plugins.reset()
-        return permissions.get_group("acme-users").description
-
-    def test_the_group_follows_a_newer_version(self):
-        self.assertEqual(self.acme("Look"), "Look")
-        self.assertEqual(self.acme("Look at the widgets"),
-                         "Look at the widgets")
-        self.assertEqual(permissions.get_set("acme-users").description,
-                         "Look at the widgets")
-        events = [e for e in audit.find(action="core.group.update")
-                  if e.object == "group:acme-users"]
-        self.assertEqual(events[0].detail.get("description"),
-                         "Look at the widgets")
-
-    def test_what_an_admin_writes_on_a_group_stays(self):
-        self.acme("Look")
-        permissions.update_group("acme-users", "Our lookers")
-        self.assertEqual(self.acme("Look at the widgets"), "Our lookers")
-        # The set still follows the plugin
-        self.assertEqual(permissions.get_set("acme-users").description,
-                         "Look at the widgets")
-        self.assertEqual(self.acme("Look at everything"), "Our lookers")
-
-    def stale(self):
-        # A home older than revision 0016: the plugin's text on the
-        # group is not known, and the set has the newer text already
-        from mast.permissions.models import PluginGroup
-        with db.session() as session:
-            row = session.get(PluginGroup, "acme-users")
-            row.description = None
-            row.kept_by_admin = False
-
-    def test_a_stale_group_of_an_older_home(self):
-        self.acme("Look")
-        self.stale()
-        # A new process (the cache of the sync is per process)
-        permissions._synced.clear()
-        self.assertEqual(self.acme("Look at the widgets"),
-                         "Look at the widgets")
-        # Its set had the newer text before the group: still brought up
-        self.acme("Look")
-        self.stale()
-        with db.session() as session:
-            from mast.permissions.models import PermissionSet
-            session.scalars(select(PermissionSet).where(
-                PermissionSet.name == "acme-users")).one().description = \
-                "Look at the widgets"
-        permissions._synced.clear()
-        self.assertEqual(self.acme("Look at the widgets"),
-                         "Look at the widgets")
-
-    def test_a_stale_group_that_an_admin_changed(self):
-        self.acme("Look")
-        permissions.update_group("acme-users", "Our lookers")
-        self.stale()
-        permissions._synced.clear()
-        self.assertEqual(self.acme("Look at the widgets"), "Our lookers")
-        # From now on the plugin's text is known: still the admin's
-        self.assertEqual(self.acme("Look at everything"), "Our lookers")
-
-    def test_an_admins_text_that_a_plugin_happens_to_use(self):
-        self.acme("Look")
-        permissions.update_group("acme-users", "Look at the widgets")
-        self.assertEqual(self.acme("Look at the widgets"),
-                         "Look at the widgets")
-        self.assertEqual(self.acme("Look at everything"),
-                         "Look at the widgets")
-
-    def test_a_stale_admins_text_that_a_plugin_happens_to_use(self):
-        self.acme("Look")
-        permissions.update_group("acme-users", "Look at the widgets")
-        self.stale()
-        permissions._synced.clear()
-        self.assertEqual(self.acme("Look at the widgets"),
-                         "Look at the widgets")
-        self.assertEqual(self.acme("Look at everything"),
-                         "Look at the widgets")
-
-    def test_a_stale_group_whose_history_was_pruned(self):
-        # The audit trail no longer has the event that made the group:
-        # an admin may have changed it in what was pruned, so it stays
-        from sqlalchemy import delete
-        from mast.audit.models import AuditEvent
-        self.acme("Look")
-        self.stale()
-        with db.session() as session:
-            session.execute(delete(AuditEvent).where(
-                AuditEvent.action == "core.group.add",
-                AuditEvent.object == "group:acme-users"))
-        permissions._synced.clear()
-        self.assertEqual(self.acme("Look at the widgets"), "Look")
-        # From now on the plugin's text is known, and the group's differs
-        self.assertEqual(self.acme("Look at everything"), "Look")
-
-    def test_a_stale_group_that_an_admin_made_again(self):
-        # Removed, and made again by an admin with their own text
-        self.acme("Look")
-        permissions.remove_group("acme-users")
-        permissions.add_group("acme-users", "Our lookers",
-                              sets=["acme-users"])
-        self.stale()
-        permissions._synced.clear()
-        self.assertEqual(self.acme("Look at the widgets"), "Our lookers")
-
-    keep_conformance = True
-
-    def test_bad_groups_leave_the_plugin_out(self):
-        from mast import plugins
-        from mast.plugins import Group
-        from mast.testsuite.unit.test_mast_commands import (
-            PluginsCase, fake_plugin)
-        import sys
-        cases = {
-            "acme": Group("other-users", "x",
-                          ({"path": "mast/acme/look", "allow": ["x"]},)),
-            "bolt": Group("bolt-users", "x",
-                          ({"path": "mast/conformance/add-item", "allow": ["x"]},)),
-            "coil": Group("coil-users", "x",
-                          ({"path": "mast/coil/look", "allow": ["x"],
-                            "scope": {"fleets": ["lab"]}},)),
-            "dial": Group("dial-users", "x",
-                          ({"path": "mast/dial/look", "allow": ["q"]},)),
-        }
-        entry_points = []
-        for provider, group in cases.items():
-            entry_point, name = fake_plugin(provider)
-            sys.modules[name].manifest = permissions_manifest(
-                sys.modules[name].manifest, group)
-            entry_points.append(entry_point)
-        PluginsCase.use(self, *entry_points)
-        for provider in cases:
-            with self.subTest(provider=provider):
-                self.assertEqual(plugins.failure(provider).problem,
-                                 plugins.INVALID)
-
-
-def permissions_manifest(manifest, group):
-    """The manifest with the groups (group,)."""
-    import dataclasses
-    return dataclasses.replace(manifest, groups=(group,))
+        users.add("olga", PASSWORD, ["operator"])
+        self.assertFalse(permissions.decide(
+            "olga", "x", "mast/conformance/add-item", "dp1").allowed)
 
 
 class TestDecisionsPostgres(PostgresMixin, TestDecisions):
@@ -596,9 +358,11 @@ class TestWhoSeesWhat(PermissionsCase):
         self.assertEqual(self.names(permissions.visible_fleets("alice"),
                                     fleets=True), ["lab"])
         self.assertIsNone(permissions.visible_target_ids(None))
-        # The groups of a plugin see what they may run
+        # A role for a plugin sees what it may run
         users.add("carol", PASSWORD, [])
-        permissions.add_member("conformance-reader", "carol")
+        permissions.add_group("readers")
+        permissions.grant("readers", "mast-viewer", providers=["conformance"])
+        permissions.add_member("readers", "carol")
         self.assertEqual(self.names(permissions.visible_targets("carol")),
                          ["dp1", "dp2", "dp3"])
 
@@ -737,7 +501,94 @@ class TestCommandLine(PermissionsCase):
                 self.assertEqual(code, 1)
                 self.assertIn(message, err)
         code, out, _ = self.run_cli("list")
-        self.assertRegex(out, r"lab-reader +3 +lab-ops +Read the lab")
+        self.assertRegex(out, r"lab-reader +set +3 +lab-ops +Read the lab")
+
+    def test_a_role_for_a_fleet_and_some_plugins(self):
+        self.run_cli("groups", "add", "-n", "lab-ops")
+        code, out, err = self.run_cli(
+            "groups", "grant", "-n", "lab-ops", "-s", "mast-operator",
+            "--fleet", "lab", "--provider", "conformance")
+        self.assertEqual(code, 0, err)
+        self.assertIn("mast-operator (plugins: conformance; fleets: lab)",
+                      out)
+        found, = permissions.get_group("lab-ops").bindings
+        self.assertEqual((found.scope, found.providers),
+                         ({"fleets": ["lab"]}, ("conformance",)))
+        code, out, _ = self.run_cli("groups", "grant", "-n", "lab-ops",
+                                    "-s", "mast-operator", "--core-only")
+        # The fleet that the group has stays
+        self.assertIn("mast-operator (plugins: core only; fleets: lab)", out)
+        code, out, _ = self.run_cli("groups", "show", "-n", "lab-ops")
+        self.assertIn("core only", out)
+
+    def test_a_grant_again_widens_only_with_a_flag(self):
+        self.run_cli("groups", "add", "-n", "lab-ops")
+        self.run_cli("groups", "grant", "-n", "lab-ops", "-s",
+                     "mast-operator", "--fleet", "lab", "--provider",
+                     "conformance")
+        code, out, err = self.run_cli("groups", "grant", "-n", "lab-ops",
+                                      "-s", "mast-operator")
+        self.assertEqual(code, 0, err)
+        found, = permissions.get_group("lab-ops").bindings
+        self.assertEqual((found.scope, found.providers),
+                         ({"fleets": ["lab"]}, ("conformance",)))
+        code, out, err = self.run_cli(
+            "groups", "grant", "-n", "lab-ops", "-s", "mast-operator",
+            "--all-targets", "--all-plugins")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(permissions.get_group("lab-ops").bindings, ())
+        for args in (("--all-targets", "--fleet", "lab"),
+                     ("--all-plugins", "--core-only")):
+            with self.subTest(args=args):
+                code, _, err = self.run_cli(
+                    "groups", "grant", "-n", "lab-ops", "-s",
+                    "mast-operator", *args)
+                self.assertEqual(code, 1)
+
+    def test_a_role_asks_for_one_scope_and_one_list_of_plugins(self):
+        self.run_cli("groups", "add", "-n", "lab-ops")
+        for args, message in (
+                (("--fleet", "lab", "-t", "dp1"), "--fleet or -t"),
+                (("--provider", "conformance", "--core-only"),
+                 "--provider or --core-only"),
+                (("--fleet", "nothing"), "no fleet"),
+                (("--provider", "nothing"), "nothing")):
+            with self.subTest(args=args):
+                code, _, err = self.run_cli(
+                    "groups", "grant", "-n", "lab-ops", "-s", "mast-viewer",
+                    *args)
+                self.assertEqual(code, 1)
+                self.assertIn(message, err)
+        code, _, err = self.run_cli(
+            "groups", "grant", "-n", "lab-ops", "-s", "mast-admin",
+            "--fleet", "lab")
+        self.assertEqual(code, 1, err)
+
+    def test_a_set_from_a_template_for_a_fleet(self):
+        code, out, err = self.run_cli("templates")
+        self.assertEqual(code, 0, err)
+        self.assertIn("conformance-operator", out)
+        code, out, err = self.run_cli(
+            "add", "-n", "lab-conformance", "--template",
+            "conformance-operator", "--fleet", "lab")
+        self.assertEqual(code, 0, err)
+        rules = permissions.get_set("lab-conformance").json()["rules"]
+        self.assertTrue(rules)
+        self.assertTrue(all(r.get("scope") in (None, {"fleets": ["lab"]})
+                            for r in rules), [r.get("scope") for r in rules])
+        self.assertTrue(any(r.get("scope") == {"fleets": ["lab"]}
+                            for r in rules))
+        for args, message in (
+                (("--template", "nothing"), "nothing"),
+                (("--template", "conformance-reader", "-f", "x.json"),
+                 "not both"),
+                (("--fleet", "lab"), "--fleet goes with --template")):
+            with self.subTest(args=args):
+                code, _, err = self.run_cli("add", "-n", "other", *args)
+                self.assertEqual(code, 1)
+                self.assertIn(message, err)
+        code, _, err = self.run_cli("add", "-n", "mast-mine")
+        self.assertEqual(code, 1)
 
     def test_an_unscoped_list_rule_warns(self):
         self.run_cli("add", "-n", "lists")
@@ -795,10 +646,29 @@ class TestApi(WebCase):
         self.assertEqual(self.call("DELETE", "/permission-sets/lab-reader")
                          .status_code, 204)
 
+    def test_a_binding_widens_only_when_it_says_so(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        bound = {"set": "mast-operator", "scope": {"fleets": ["lab"]},
+                 "providers": ["conformance"]}
+        self.assertEqual(self.call("POST", "/groups", {
+            "name": "lab-ops", "bindings": [bound]}).status_code, 201)
+        # Nothing given keeps the binding
+        answer = self.call("PATCH", "/groups/lab-ops", {"bindings": [
+            {"set": "mast-operator", "scope": None, "providers": None}]})
+        self.assertEqual(answer.get_json()["bindings"], [bound])
+        # What the form says is all: every target and every plugin
+        answer = self.call("PATCH", "/groups/lab-ops", {"bindings": [
+            {"set": "mast-operator", "scope": {"all": True},
+             "providers": "all"}]})
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(answer.get_json()["bindings"], [])
+
     def test_a_group_added_with_its_members(self):
         self.login("admin")
         answer = self.call("POST", "/groups", {
-            "name": "auditors", "sets": ["viewer"],
+            "name": "auditors", "sets": ["mast-viewer"],
             "members": ["viewer", "operator"]})
         self.assertEqual(answer.status_code, 201, answer.get_json())
         self.assertEqual(sorted(answer.get_json()["members"]),
@@ -811,6 +681,124 @@ class TestApi(WebCase):
         self.assertIn("no user nobody", answer.get_json()["error"])
         self.assertNotIn("ghosts",
                          [g.name for g in permissions.list_groups()])
+
+    def test_a_group_with_a_binding_and_a_set_from_a_template(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        answer = self.call("GET", "/permission-templates")
+        self.assertEqual(answer.status_code, 200)
+        names = {t["name"] for t in answer.get_json()["templates"]}
+        self.assertIn("conformance-operator", names)
+        answer = self.call("POST", "/permission-sets", {
+            "name": "lab-conformance", "template": "conformance-operator",
+            "fleets": ["lab"]})
+        self.assertEqual(answer.status_code, 201, answer.get_json())
+        self.assertTrue(any(r["scope"] == {"fleets": ["lab"]}
+                            for r in answer.get_json()["rules"]))
+        answer = self.call("POST", "/groups", {
+            "name": "lab-ops", "bindings": [{
+                "set": "mast-operator", "scope": {"fleets": ["lab"]},
+                "providers": ["conformance"]}]})
+        self.assertEqual(answer.status_code, 201, answer.get_json())
+        self.assertEqual(answer.get_json()["bindings"], [{
+            "set": "mast-operator", "scope": {"fleets": ["lab"]},
+            "providers": ["conformance"]}])
+        answer = self.call("PATCH", "/groups/lab-ops", {"bindings": [{
+            "set": "mast-operator", "scope": None, "providers": []}]})
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(answer.get_json()["bindings"][0]["providers"], [])
+        for body in ({"bindings": [{"set": "mast-admin", "providers": []}]},
+                     {"bindings": "mast-viewer"}):
+            with self.subTest(body=body):
+                self.assertEqual(self.call("PATCH", "/groups/lab-ops",
+                                           body).status_code, 422)
+        self.assertEqual(self.call("PATCH", "/permission-sets/mast-viewer",
+                                   {"description": "x"}).status_code, 422)
+
+    def test_a_wrong_binding_changes_nothing(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        self.assertEqual(self.call("POST", "/groups", {
+            "name": "lab-ops", "members": ["operator"]}).status_code, 201)
+        before = self.call("GET", "/groups/lab-ops").get_json()
+        for binding in ({"set": "mast-operator",
+                         "scope": {"fleets": ["nowhere"]}},
+                        {"set": "mast-operator", "providers": ["nothing"]},
+                        {"set": "no-such-set"}):
+            with self.subTest(binding=binding):
+                answer = self.call("PATCH", "/groups/lab-ops", {
+                    "description": "new", "sets": ["mast-operator"],
+                    "members": [], "bindings": [binding]})
+                self.assertIn(answer.status_code, (404, 422))
+                after = self.call("GET", "/groups/lab-ops").get_json()
+                self.assertEqual(after, before)
+                self.assertEqual(after["sets"], [])
+        # The same body in a POST makes no group
+        answer = self.call("POST", "/groups", {
+            "name": "other", "sets": ["mast-operator"], "bindings": [{
+                "set": "mast-viewer", "scope": {"fleets": ["nowhere"]}}]})
+        self.assertEqual(answer.status_code, 422)
+        self.assertEqual(self.call("GET", "/groups/other").status_code, 404)
+
+    def test_a_valid_patch_gives_the_role_as_it_is_bound(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        self.call("POST", "/groups", {"name": "lab-ops"})
+        answer = self.call("PATCH", "/groups/lab-ops", {
+            "sets": ["mast-operator"], "bindings": [{
+                "set": "mast-operator", "scope": {"fleets": ["lab"]},
+                "providers": []}]})
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(answer.get_json()["bindings"], [{
+            "set": "mast-operator", "scope": {"fleets": ["lab"]},
+            "providers": []}])
+        # Granted once, and only as it is bound
+        from mast import audit
+        found = [e for e in audit.find(action="core.group.grant", limit=100)
+                 if e.object == "group:lab-ops"]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].detail["scope"], {"fleets": ["lab"]})
+
+    def test_a_binding_with_a_key_that_is_not_known_is_refused(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        self.call("POST", "/groups", {"name": "lab-ops"})
+        for binding in ({"set": "mast-operator", "provider": ["linux"]},
+                        {"set": "mast-operator", "fleets": ["lab"]},
+                        {"set": "mast-operator", "scope": {"fleet": ["lab"]}},
+                        {"set": "mast-operator", "scope": {"fleets": []}}):
+            with self.subTest(binding=binding):
+                for method, path, body in (
+                        ("PATCH", "/groups/lab-ops", {"bindings": [binding]}),
+                        ("POST", "/groups", {"name": "new",
+                                             "bindings": [binding]})):
+                    answer = self.call(method, path, body)
+                    self.assertEqual(answer.status_code, 422, answer.get_json())
+        self.assertEqual(self.call("GET", "/groups/lab-ops").get_json()
+                         ["bindings"], [])
+        self.assertEqual(self.call("GET", "/groups/new").status_code, 404)
+
+    def test_an_empty_list_of_bindings_unbinds_a_set_that_is_kept(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        self.call("POST", "/groups", {"name": "lab-ops", "bindings": [{
+            "set": "mast-operator", "scope": {"fleets": ["lab"]},
+            "providers": []}]})
+        # Without bindings, a list of sets leaves the binding as it is
+        answer = self.call("PATCH", "/groups/lab-ops",
+                           {"sets": ["mast-operator"]})
+        self.assertEqual(len(answer.get_json()["bindings"]), 1)
+        # The form sends the sets and the bindings it shows
+        answer = self.call("PATCH", "/groups/lab-ops", {
+            "sets": ["mast-operator"], "bindings": []})
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(answer.get_json()["sets"], ["mast-operator"])
+        self.assertEqual(answer.get_json()["bindings"], [])
 
     def test_only_an_admin(self):
         for role in ("operator", "viewer"):

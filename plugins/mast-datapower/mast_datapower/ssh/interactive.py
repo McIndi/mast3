@@ -239,7 +239,7 @@ class _Recorder(object):
             pass
 
 
-@cli.command("ssh", effect="change", group="terminal", queued=False,
+@cli.command("ssh", effect="change", access="privileged", group="terminal", queued=False,
              interactive=True)
 def main(params: SSH):
     """An interactive SSH session with one or more DataPower appliances:

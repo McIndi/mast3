@@ -51,7 +51,7 @@ __all__ = [
 
 CORE = "core"
 # The newest revision of the tables of core, in mast/jobs/migrations
-CORE_HEAD = "0017"
+CORE_HEAD = "0018"
 CORE_LOCATION = "mast.jobs:migrations"
 
 # The tables of core
@@ -62,7 +62,7 @@ CORE_TABLES = frozenset((
     "targets", "target_extensions", "target_trust", "fleets",
     "fleet_members",
     "permission_sets", "user_groups", "group_permission_sets",
-    "group_members", "plugin_groups",
+    "group_members",
     "credentials", "credential_bindings", "credential_uses", "audit_events",
     "audit_head", "audit_sinks",
     "crypto_snapshots", "crypto_exceptions",

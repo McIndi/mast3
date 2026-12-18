@@ -268,20 +268,19 @@ In `$MAST_HOME` (on Windows, `mast.bat` for `./mast` and `mast-python.bat` for `
         :::bash
         ./mast-python contrib/gen-cert.py --altName mast.example.com
 
-2. Add the first admin, log in, and give yourself the commands of DataPower. It asks
-for the password:
+2. Add the first admin and log in. It asks for the password. The first admin
+has every command of every plugin:
 
         :::bash
         ./mast users add-first-admin -u NAME
         ./mast login -u NAME
-        ./mast groups add-member -n datapower-operator -u NAME
 
     Then add a second, **break-glass** admin, and seal its password: an
     admin who forgets their password can only be helped by another admin
     (see "Recovery" in the Operator's Guide):
 
         :::bash
-        ./mast users add -u breakglass -g viewer -g operator -g admin
+        ./mast users add -u breakglass -g admin
 
 3. Add the appliances (targets of the kind `datapower`) and the fleets. If you come
 from MAST 3.x, import them instead (see "Upgrading from MAST 3.x"):

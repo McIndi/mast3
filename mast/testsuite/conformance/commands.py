@@ -101,7 +101,7 @@ def _problem(target, password):
     return ""
 
 
-@cli.command("list-items", effect="read", exclusive=False)
+@cli.command("list-items", effect="read", access="read", exclusive=False)
 def list_items(params: DeviceParams):
     """The items of each device."""
     rows = []
@@ -112,7 +112,7 @@ def list_items(params: DeviceParams):
     return _Rows(("target", "items", "problem"), rows)
 
 
-@cli.command("get-status", category="status", effect="read",
+@cli.command("get-status", category="status", effect="read", access="read",
              exclusive=False)
 def get_status(params: DeviceParams):
     """The status of each device, which is kept for the Targets page."""
@@ -138,7 +138,7 @@ class CredentialChecks(Table):
         return [row[1] == "yes" for row in self.rows]
 
 
-@cli.command("check-credentials", effect="read", exclusive=False)
+@cli.command("check-credentials", effect="read", access="read", exclusive=False)
 def check_credentials(params: DeviceParams):
     """Whether the credential logs in to each device."""
     rows = []
@@ -150,7 +150,7 @@ def check_credentials(params: DeviceParams):
     return CredentialChecks(rows)
 
 
-@cli.command("test-connectivity", effect="read", exclusive=False)
+@cli.command("test-connectivity", effect="read", access="read", exclusive=False)
 def test_connectivity(params: DeviceParams):
     """Whether each device answers on its management API and on SSH: a
     column of yes or no for each, as DataPower's (no column works)."""
@@ -162,7 +162,7 @@ def test_connectivity(params: DeviceParams):
     return _Rows(("appliance", "api", "firmware", "ssh", "problem"), rows)
 
 
-@cli.command("add-item", effect="change")
+@cli.command("add-item", effect="change", access="change")
 def add_item(params: ItemParams):
     """Add an item to each device (it changes nothing)."""
     for target, password in _devices(params):
@@ -191,7 +191,7 @@ def _mark(log, what, job, device):
             os.close(fd)
 
 
-@cli.command("hold", effect="change")
+@cli.command("hold", effect="change", access="change")
 def hold(params: HoldParams):
     """Hold each device for a while, one after the other, and write in
     `log` when (for the chaos tests: mast/testsuite/chaos)."""
@@ -210,7 +210,7 @@ def hold(params: HoldParams):
     return Text("Held")
 
 
-@cli.command("collect-crypto", effect="read", group="inventory",
+@cli.command("collect-crypto", effect="read", access="read", group="inventory",
              exclusive=False, passive=True)
 def collect_crypto(params: DeviceParams):
     """Keep a snapshot of the crypto inventory of each device: one
@@ -235,7 +235,7 @@ class Nothing(Params):
     pass
 
 
-@cli.command("greet", effect="read", targets=())
+@cli.command("greet", effect="read", access="read", targets=())
 def greet(params: Nothing):
     """Say hello: a command of no target, which talks to nothing."""
     return Text(GREETING)
@@ -245,7 +245,7 @@ class Words(Params):
     words: str = Option("", short="s", help="What to say back.")
 
 
-@cli.command("echo", effect="read", targets=(), queued=False)
+@cli.command("echo", effect="read", access="read", targets=(), queued=False)
 def echo(params: Words):
     """Say the words back, in this process: it is never a job."""
     return Text(params.words)
@@ -256,7 +256,7 @@ class Backup(DeviceParams):
                           help="Where to write the backups.")
 
 
-@cli.command("backup", effect="read")
+@cli.command("backup", effect="read", access="sensitive")
 def backup(params: Backup):
     """Write a backup of each device to out_dir (a file of one line)."""
     os.makedirs(params.out_dir, exist_ok=True)
@@ -278,7 +278,7 @@ class PutFile(DeviceParams):
                           help="The file to put on the devices.")
 
 
-@cli.command("put-file", effect="change")
+@cli.command("put-file", effect="change", access="change")
 def put_file(params: PutFile):
     """Put an uploaded file on each device (it changes nothing)."""
     for target, password in _devices(params):
@@ -296,7 +296,7 @@ class Terminal(Params):
         help="The stored credential of the session, if it has one.")
 
 
-@cli.command("terminal", effect="change", exclusive=False, passive=True,
+@cli.command("terminal", effect="change", access="privileged", exclusive=False, passive=True,
              internal=True)
 def terminal(params: Terminal):
     """A session of the Terminal page on devices or hosts. The web

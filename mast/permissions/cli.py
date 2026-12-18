@@ -15,13 +15,17 @@ groups of users (see `mast.permissions`).
 `mast permissions`:
 
 * `add`, `update`, `remove`, `list`, `show`: The permission sets. A set
-is given as a JSON file (`-f`), or built rule by rule.
+is given as a JSON file (`-f`), as a template of a plugin (`--template`,
+for a fleet with `--fleet`), or built rule by rule. The roles of MAST
+(`mast-viewer`, ...) are listed and shown, and nobody changes them.
+* `templates`: The templates of sets that the plugins give.
 * `add-rule`, `remove-rule`: One rule of a set.
 * `check`: Whether a user may do something, and the rules that decide.
 * `effective`: Every rule that applies to a user.
 
 `mast groups`: `add`, `update`, `remove`, `list`, `show`, `grant` and
-`revoke` (a permission set), `add-member` and `remove-member` (a user).
+`revoke` (a permission set: for a role, where and for which plugins),
+`add-member` and `remove-member` (a user).
 
 Whoever can run these on the MAST host can read the database, so they
 need no login; they are an admin.
@@ -83,6 +87,9 @@ def _show_set(found):
     if not found.rules:
         lines.append("  no rules")
     lines.append("  groups: {}".format(" ".join(found.groups) or "none"))
+    if found.managed:
+        lines.append("  a role of MAST: its rules follow the commands that "
+                     "are installed, and nobody changes them")
     return "\n".join(lines)
 
 
@@ -98,6 +105,14 @@ class AddSet(SetParams):
              "with \"rules\" (and \"description\"). A rule is {\"path\": "
              "\"mast/datapower/list-*\", \"allow\": [\"r\", \"x\"], "
              "\"scope\": {\"fleets\": [\"lab\"]}}.")
+    template: str | None = Option(
+        None, complete="template",
+        help="Copy the rules of a template that a plugin gives (mast "
+             "permissions templates), to change them after.")
+    fleet: list[str] = Option(
+        complete="fleet", default_factory=list,
+        help="With --template: the fleet that the rules apply to, in "
+             "place of every target (repeat it for more).")
 
 
 def _read(path):
@@ -112,6 +127,19 @@ def _read(path):
     if isinstance(data, dict) and isinstance(data.get("rules"), list):
         return data["rules"], data.get("description")
     _fail("{} is a list of rules, or an object with \"rules\".".format(path))
+
+
+def _from_template(name, fleets):
+    """(rules, description) of the template `name`, with the scope of
+    `fleets` in place of all targets."""
+    found = _do(permissions.template, name)
+    rules = []
+    for rule in found.rules:
+        rule = dict(rule)
+        if fleets and rule.get("scope") == {"all": True}:
+            rule["scope"] = {"fleets": list(fleets)}
+        rules.append(rule)
+    return rules, found.description
 
 
 def _unused(rules):
@@ -134,7 +162,16 @@ def add_set(params: AddSet):
     """Add a permission set, with the rules of a JSON file or none (add
     them with add-rule). It grants nothing until a group has it (mast
     groups grant)."""
-    rules, description = _read(params.file) if params.file else ([], None)
+    if params.template and params.file:
+        _fail("Give --template or -f, not both.")
+    if params.fleet and not params.template:
+        _fail("--fleet goes with --template: a rule of a file has its own "
+              "scope.")
+    if params.template:
+        rules, description = _from_template(params.template, params.fleet)
+    else:
+        rules, description = _read(params.file) if params.file \
+            else ([], None)
     return Text("Added " + _show_set(_do(
         permissions.add_set, params.name, rules,
         params.description or description or "",
@@ -169,10 +206,23 @@ def remove_set(params: SetParams):
 
 @permissions_cli.command("list", effect="read", id="list-permission-sets")
 def list_sets(params: Params):
-    """List the permission sets."""
-    return Table(("Name", "Rules", "Groups", "Description"),
-                 [(s.name, len(s.rules), " ".join(s.groups), s.description)
+    """List the permission sets: the roles of MAST, and those of the
+    admins."""
+    return Table(("Name", "Kind", "Rules", "Groups", "Description"),
+                 [(s.name, "role" if s.managed else "set", len(s.rules),
+                   " ".join(s.groups), s.description)
                   for s in permissions.list_sets()])
+
+
+@permissions_cli.command("templates", effect="read",
+                         id="list-permission-templates")
+def list_templates(params: Params):
+    """List the templates of permission sets that the plugins give:
+    rules to copy into a set of your own (mast permissions add
+    --template NAME -n SET)."""
+    return Table(("Name", "Plugin", "Rules", "Description"),
+                 [(t.name, t.provider, len(t.rules), t.description)
+                  for t in permissions.templates()])
 
 
 @permissions_cli.command("show", effect="read", id="show-permission-set")
@@ -325,10 +375,28 @@ class GroupParams(Params):
     name: str = Option(complete="group", short="n", help="The name of the group.")
 
 
+def _binding_text(binding):
+    """How a group has a role: `mast-operator (datapower; fleet lab)`."""
+    parts = []
+    if binding.providers is not None:
+        parts.append("plugins: " + (", ".join(binding.providers)
+                                    or "core only"))
+    if binding.scope:
+        key = next(iter(binding.scope))
+        parts.append("{}: {}".format(key, " ".join(binding.scope[key])))
+    return "{} ({})".format(binding.set, "; ".join(parts))
+
+
+def _sets_text(found):
+    bound = {b.set: b for b in found.bindings}
+    return " ".join(_binding_text(bound[name]) if name in bound else name
+                    for name in found.sets) or "none"
+
+
 def _show_group(found):
     return "{}{}\n  sets: {}\n  members: {}".format(
         found.name, ": " + found.description if found.description else "",
-        " ".join(found.sets) or "none", " ".join(found.members) or "none")
+        _sets_text(found), " ".join(found.members) or "none")
 
 
 def _gdo(change, *args, **kwargs):
@@ -375,7 +443,7 @@ def remove_group(params: GroupParams):
 def list_groups(params: Params):
     """List the groups, their permission sets and members."""
     return Table(("Name", "Sets", "Members", "Description"),
-                 [(g.name, " ".join(g.sets), " ".join(g.members),
+                 [(g.name, _sets_text(g), " ".join(g.members),
                    g.description) for g in permissions.list_groups()])
 
 
@@ -386,14 +454,60 @@ def show_group(params: GroupParams):
 
 
 class GroupSet(GroupParams):
-    set: str = Option(short="s", help="The permission set.")
+    set: str = Option(complete="set", short="s", help="The permission set.")
+
+
+class GrantSet(GroupSet):
+    fleet: list[str] = Option(
+        complete="fleet", default_factory=list,
+        help="For a role: the fleet that the group has it for, in place of "
+             "every target (repeat it for more).")
+    target: list[str] = Option(
+        complete="target", default_factory=list, short="t",
+        help="For a role: the target that the group has it for (repeat it "
+             "for more).")
+    provider: list[str] = Option(
+        default_factory=list,
+        help="For a role: the plugin whose commands the group has, in "
+             "place of every plugin (repeat it for more).")
+    core_only: bool = Option(
+        False, help="For a role: the commands of core alone, no plugin.")
+    all_targets: bool = Option(
+        False, help="For a role that the group has already: every target "
+                    "again, in place of its fleets or targets.")
+    all_plugins: bool = Option(
+        False, help="For a role that the group has already: every plugin "
+                    "again, in place of the ones that it has.")
 
 
 @groups_cli.command("grant", effect="change", id="grant-permission-set")
-def grant(params: GroupSet):
-    """Give a group a permission set."""
+def grant(params: GrantSet):
+    """Give a group a permission set. For mast-viewer, mast-operator and
+    mast-privileged, say where (--fleet or -t, in place of every target)
+    and which plugins (--provider, or --core-only): `mast groups grant
+    -n lab-ops -s mast-operator --fleet lab --provider linux`. To change
+    how a group has a role, grant it again with the new scope or plugins:
+    what you leave out stays as it is. To widen a group that has a role,
+    say so: --all-targets or --all-plugins."""
+    if params.fleet and params.target:
+        _fail("Give --fleet or -t, not both.", "mast groups")
+    if params.provider and params.core_only:
+        _fail("Give --provider or --core-only, not both.", "mast groups")
+    if params.all_targets and (params.fleet or params.target):
+        _fail("Give --all-targets or --fleet or -t, not both.",
+              "mast groups")
+    if params.all_plugins and (params.provider or params.core_only):
+        _fail("Give --all-plugins or --provider or --core-only, not "
+              "both.", "mast groups")
+    scope = ({"fleets": params.fleet} if params.fleet else
+             {"targets": params.target} if params.target else
+             {"all": True} if params.all_targets else None)
+    providers = (
+        [] if params.core_only else params.provider or
+        (permissions.ALL_PLUGINS if params.all_plugins else None))
     return Text("Updated " + _show_group(_gdo(
-        permissions.grant, params.name, params.set)))
+        permissions.grant, params.name, params.set, scope=scope,
+        providers=providers)))
 
 
 @groups_cli.command("revoke", effect="change", id="revoke-permission-set")

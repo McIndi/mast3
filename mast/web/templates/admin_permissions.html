@@ -44,7 +44,7 @@
 <div data-effective-answer aria-live="polite"></div>
 {% endcall %}
 
-{% call ui.tab_panel("groups", help="A group gives its members the permission sets that it has. A user is in any number of groups. The groups of a plugin are made for its kinds of target.") %}
+{% call ui.tab_panel("groups", help="A group gives its members the permission sets that it has. A user is in any number of groups. The roles of MAST (mast-viewer, mast-operator, mast-privileged, mast-auditor, mast-admin) follow the commands that are installed; for the first three, say where and for which plugins.") %}
 <div class="d-flex justify-content-end mb-2"><button class="btn btn-sm btn-outline-primary" type="button" data-group-add>Add a group</button></div>
 {{ ui.table(["Group", "Description", "Permission sets", "Members", ""], body="data-group-rows", name="groups", filter=true) }}
 {% call ui.drawer("group-editor", "Group", help="Choose the permission sets of the group and its members.") %}
@@ -61,6 +61,11 @@
     <div class="col-12 col-sm-6 col-lg-3">
         <label class="form-label small" for="g-sets">Permission sets</label>
         <input class="form-control form-control-sm" id="g-sets" name="sets" data-complete="set" data-complete-many placeholder="viewer, backups">
+    </div>
+    <div class="col-12 col-lg-6">
+        <label class="form-label small" for="g-bindings">Where and which plugins</label>
+        <input class="form-control form-control-sm" id="g-bindings" name="bindings" placeholder="mast-operator fleets=lab providers=linux; mast-viewer providers=none">
+        <div class="form-text">For mast-viewer, mast-operator and mast-privileged, separated by semicolons: <code>fleets=</code> or <code>targets=</code> in place of every target, <code>providers=</code> the plugins (<code>none</code>: core alone).</div>
     </div>
     <div class="col-12 col-sm-6 col-lg-2">
         <label class="form-label small" for="g-members">Members</label>

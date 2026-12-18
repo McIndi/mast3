@@ -12,11 +12,10 @@ The manifest of the conformance plugin (see `mast.testsuite.conformance`).
 It imports nothing else of the plugin.
 """
 from mast.plugins import (
-    SEE_ALL,
     COLLECT_CRYPTO, COLLECT_STATUS, TEST_CREDENTIALS, Attribute, Collector,
-    Endpoint, Group, Kind, Manifest, Metric, Migrations, Monitor, Task)
+    Endpoint, Kind, Manifest, Metric, Migrations, Monitor, SetTemplate, Task)
 
-__all__ = ["manifest", "DEVICE", "HOST", "GROUPS", "READ_COMMANDS",
+__all__ = ["manifest", "DEVICE", "HOST", "TEMPLATES", "READ_COMMANDS",
            "PROVIDER"]
 
 PROVIDER = "conformance"
@@ -71,16 +70,25 @@ HOST = Kind(
 READ_COMMANDS = ("backup", "check-credentials", "collect-crypto", "echo",
                  "get-status", "greet", "list-items", "test-connectivity")
 
-GROUPS = (
-    Group("conformance-reader",
-          "Run the conformance commands that only read, on every device.",
-          tuple({"path": "mast/conformance/" + name, "allow": ["r", "x"],
-                 "scope": {"all": True}} for name in READ_COMMANDS)
-          + SEE_ALL),
-    Group("conformance-operator",
-          "Run every conformance command, on every device.",
-          ({"path": "mast/conformance/*", "allow": ["r", "w", "x"],
-            "scope": {"all": True}},) + SEE_ALL),
+_LISTING = (
+    {"path": "mast/core/list-targets", "allow": ["x"],
+     "scope": {"all": True}},
+    {"path": "mast/core/list-fleets", "allow": ["x"],
+     "scope": {"all": True}},
+)
+
+TEMPLATES = (
+    SetTemplate(
+        "conformance-reader",
+        "Run the conformance commands that only read, on every device.",
+        tuple({"path": "mast/conformance/" + name, "allow": ["r", "x"],
+               "scope": {"all": True}} for name in READ_COMMANDS)
+        + _LISTING),
+    SetTemplate(
+        "conformance-operator",
+        "Run every conformance command, on every device.",
+        ({"path": "mast/conformance/*", "allow": ["r", "w", "x"],
+          "scope": {"all": True}},) + _LISTING),
 )
 
 manifest = Manifest(
@@ -91,7 +99,7 @@ manifest = Manifest(
     core=">=4.0.0.dev0,<5",
     commands="mast.testsuite.conformance.commands:cli",
     kinds=(DEVICE, HOST),
-    groups=GROUPS,
+    templates=TEMPLATES,
     migrations=Migrations(
         "mast.testsuite.conformance:migrations",
         tables=("conformance_readings",), head="0001", core="0001"),

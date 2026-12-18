@@ -461,5 +461,67 @@ class TestListOptionHelp(unittest.TestCase):
         self.assertEqual(repeats, [])
 
 
+class TestAccess(unittest.TestCase):
+    """The access of a command: which managed role has it."""
+
+    def command(self, **declared):
+        cli = Cli()
+
+        @cli.command("thing", **declared)
+        def thing(params: Greet):
+            """A thing."""
+
+        return cli.commands["thing"]
+
+    def test_an_undeclared_access_fails_closed(self):
+        from mast.cli import SENSITIVE, CHANGE, default_access
+        self.assertEqual(self.command(effect="read").access_level, SENSITIVE)
+        self.assertEqual(self.command(effect="change").access_level, CHANGE)
+        self.assertIsNone(self.command(effect="read").access)
+        self.assertEqual(default_access("read"), SENSITIVE)
+        self.assertEqual(default_access("change"), CHANGE)
+
+    def test_a_declared_access_is_kept(self):
+        for effect, access in (("read", "read"), ("read", "sensitive"),
+                               ("change", "change"),
+                               ("change", "privileged")):
+            with self.subTest(access=access):
+                found = self.command(effect=effect, access=access)
+                self.assertEqual(found.access, access)
+                self.assertEqual(found.access_level, access)
+
+    def test_an_access_that_does_not_go_with_the_effect_is_refused(self):
+        for effect, access in (("read", "change"), ("read", "privileged"),
+                               ("change", "read"),
+                               ("change", "sensitive")):
+            with self.subTest(effect=effect, access=access):
+                with self.assertRaises(ValueError):
+                    self.command(effect=effect, access=access)
+        with self.assertRaises(ValueError):
+            self.command(effect="read", access="admin")
+
+    def test_every_command_of_the_plugins_declares_its_access(self):
+        from collections import Counter
+        from mast.jobs import registry
+        found = {}
+        for provider in ("datapower", "linux", "conformance"):
+            if provider in registry.providers():
+                found[provider] = registry.commands(provider)
+        for provider, commands in found.items():
+            with self.subTest(provider=provider):
+                self.assertEqual(
+                    [c.id for c in commands if c.access is None], [])
+        if "datapower" in found:
+            self.assertEqual(
+                Counter((c.effect, c.access) for c in found["datapower"]),
+                {("read", "read"): 30, ("read", "sensitive"): 6,
+                 ("change", "change"): 64, ("change", "privileged"): 2})
+        if "linux" in found:
+            self.assertEqual(
+                Counter((c.effect, c.access) for c in found["linux"]),
+                {("read", "read"): 25, ("read", "sensitive"): 6,
+                 ("change", "change"): 44, ("change", "privileged"): 3})
+
+
 if __name__ == "__main__":
     unittest.main()

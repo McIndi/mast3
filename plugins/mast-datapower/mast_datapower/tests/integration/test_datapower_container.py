@@ -645,9 +645,13 @@ class TestTerminal(ContainerTestCase):
         from mast import registry
         registry.add("dp-term", "datapower", "127.0.0.1")
         # A user of MAST who may run the commands of DataPower
+        from mast import permissions
         from mast.auth import users
+        permissions.add_group("integration-ops")
+        for role in ("mast-viewer", "mast-operator", "mast-privileged"):
+            permissions.grant("integration-ops", role)
         users.add("integration", "a long test password",
-                  ["viewer", "operator", "datapower-operator"])
+                  ["integration-ops"])
         session = manager.open(owner, Principal("integration"), Shell,
                                [registry.by_name("dp-term")],
                                credentials=[USERNAME + ":" + PASSWORD])

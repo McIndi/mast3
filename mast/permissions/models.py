@@ -13,12 +13,13 @@ The tables of the permission sets and the groups, in the job database.
 
 * `PermissionSet`: A named list of rules (see `mast.permissions`). The
 scopes of its rules hold the ids of targets and fleets, not their
-names.
+names. A `managed` set is a role of MAST (`mast.permissions.roles`):
+MAST makes its rules, and nobody edits them.
 * `UserGroup`: A named group of users.
-* `GroupPermissionSet`: A permission set that a group has.
+* `GroupPermissionSet`: A permission set that a group has: with a
+`scope` (targets or fleets) and `providers` when the set is a role that
+acts on targets.
 * `GroupMember`: A user in a group.
-* `PluginGroup`: A group that a plugin defines and MAST made once, so
-that it is not made again after an admin removed it.
 
 A change to these tables needs a migration in
 `mast/jobs/migrations/versions`.
@@ -31,7 +32,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from mast.jobs.models import Base, UTCDateTime
 
 __all__ = ["PermissionSet", "UserGroup", "GroupPermissionSet",
-           "GroupMember", "PluginGroup"]
+           "GroupMember"]
 
 
 class PermissionSet(Base):
@@ -44,6 +45,9 @@ class PermissionSet(Base):
     rules: Mapped[list] = mapped_column(JSON)
     updated_by: Mapped[str] = mapped_column(String(200))
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    # A role of MAST (mast-viewer, ...): its rules follow the commands
+    managed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false())
 
 
 class UserGroup(Base):
@@ -63,6 +67,14 @@ class GroupPermissionSet(Base):
     set_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("permission_sets.id", ondelete="CASCADE"),
         primary_key=True, index=True)
+    # What a role is bound to for the group: {"targets": [ids]} or
+    # {"fleets": [ids]} in place of all targets, or None for all
+    scope: Mapped[dict | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True)
+    # The plugins whose commands the role gives the group: a list of
+    # providers ([] is core only), or None for every installed plugin
+    providers: Mapped[list | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True)
 
 
 class GroupMember(Base):
@@ -74,18 +86,3 @@ class GroupMember(Base):
     user_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True, index=True)
-
-
-class PluginGroup(Base):
-    __tablename__ = "plugin_groups"
-
-    name: Mapped[str] = mapped_column(String(64), primary_key=True)
-    provider: Mapped[str] = mapped_column(String(64))
-    made_at: Mapped[datetime] = mapped_column(UTCDateTime)
-    # The description that the plugin last gave the group; None before
-    # revision 0016, and for a group that an admin had made already
-    description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # An admin made or changed the group's description: it no longer
-    # follows the plugin
-    kept_by_admin: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default=false())

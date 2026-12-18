@@ -33,7 +33,7 @@ class Terminal(Params):
         help="The stored credential of the session, if it has one.")
 
 
-@cli.command("terminal", effect="change", group="terminal", exclusive=False,
+@cli.command("terminal", effect="change", access="privileged", group="terminal", exclusive=False,
              passive=True,
              internal=True)
 def terminal(params: Terminal):

@@ -65,7 +65,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 __all__ = ["View", "Action", "Table", "views", "actions",
-           "SEE_ALL", "Manifest", "Kind", "Group", "Collector", "Monitor", "Metric",
+           "Manifest", "Kind", "SetTemplate", "Collector", "Monitor", "Metric",
            "Migrations", "Failure", "GROUP", "API", "APIS",
            "CORE_KINDS", "CORE_COLLECTORS", "COLLECT_CRYPTO", "COLLECT_STATUS",
            "TEST_CREDENTIALS", "ROLLUPS", "monitors", "monitor_of",
@@ -512,35 +512,28 @@ class Monitor(object):
         return None
 
 
-# The rules that let the members of a group see every target and every
-# fleet in the lists (`mast.permissions.visible_targets`): a group of a
-# plugin adds them to its rules, so that its members see what they may
-# run
-SEE_ALL = (
-    {"path": "mast/core/list-targets", "allow": ["x"],
-     "scope": {"all": True}},
-    {"path": "mast/core/list-fleets", "allow": ["x"],
-     "scope": {"all": True}},
-)
-
-
 @dataclass(frozen=True)
-class Group(object):
+class SetTemplate(object):
     """
-    _class_: `mast.plugins.Group(name, description, rules)`
+    _class_: `mast.plugins.SetTemplate(name, description, rules)`
 
-    A group of users that a plugin defines, with the rules of a
-    permission set of the same name (see `mast.permissions`). MAST makes
-    the group without members: installing a plugin grants nothing, and
-    an admin puts users in its groups.
+    A template of a permission set that a plugin gives: rules over its
+    own commands that an admin may want for a team (`mast permissions
+    add --template NAME -n SET`). MAST copies it into a set of the
+    admin's own, which the admin may change. Installing a plugin grants
+    nothing: its commands go to the roles of MAST by their `access`
+    (`mast.permissions.roles`), and a template adds only what the roles
+    do not give, such as the file changes of a host and nothing more.
 
     * `name`: A lower-case name that starts with the provider and a
-    hyphen (`datapower-operator`).
-    * `description`: What its users may do.
+    hyphen (`linux-accounts`).
+    * `description`: What a user of the set may do.
     * `rules`: Dicts `{"path", "allow", "deny", "scope"}`. A path is one
-    of the plugin's own (`mast/PROVIDER/NAME`, which may end in `*`),
-    and a scope is None or `{"all": True}`: a plugin knows no target of
-    an installation.
+    of the plugin's own (`mast/PROVIDER/NAME`, which may end in `*`) or
+    `mast/core/list-targets` and `mast/core/list-fleets` (so that the
+    members see the targets), and a scope is None or `{"all": True}`: a
+    plugin knows no target of an installation. The admin gives the
+    scope of the copy (`--fleet`).
     """
     name: str
     description: str
@@ -578,7 +571,7 @@ class Migrations(object):
 class Manifest(object):
     """
     _class_: `mast.plugins.Manifest(provider, title, version, api, core,
-    commands, kinds=(), pages=(), groups=())`
+    commands, kinds=(), pages=(), templates=())`
 
     What a plugin is, without its code.
 
@@ -594,8 +587,8 @@ class Manifest(object):
     * `kinds`: The `Kind`s of target that it gives: base kinds, and
     extensions of its own kinds or of those of other plugins. Its
     commands may accept these and the kinds of other plugins.
-    * `groups`: The `Group`s of users that it defines, each with the
-    rules of a permission set over its own commands.
+    * `templates`: The `SetTemplate`s that it gives: rules of permission
+    sets over its own commands, which an admin copies.
     * `pages`: `module:attribute` of each `mast.web.page.Page` that it
     adds to the web UI. The web UI loads them only while the plugin is
     used (see `mast.web.page`).
@@ -648,7 +641,7 @@ class Manifest(object):
     commands: str
     kinds: tuple = field(default=())
     pages: tuple = field(default=())
-    groups: tuple = field(default=())
+    templates: tuple = field(default=())
     migrations: Migrations = None
     retention: str = None
     rule_packs: tuple = field(default=())
@@ -770,43 +763,46 @@ _ATTRIBUTE_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _LAST = re.compile(r"^[A-Za-z0-9_.:@\[\]-]*\*?$")
 
 
-def _groups_problem(manifest):
-    """What is wrong with the groups of a manifest, or None."""
-    if isinstance(manifest.groups, (str, Group)) or not all(
-            isinstance(group, Group) for group in manifest.groups):
-        return "its groups are not a tuple of mast.plugins.Group"
-    names = [group.name for group in manifest.groups]
+_LISTING = ("mast/core/list-targets", "mast/core/list-fleets")
+
+
+def _templates_problem(manifest):
+    """What is wrong with the templates of a manifest, or None."""
+    if isinstance(manifest.templates, (str, SetTemplate)) or not all(
+            isinstance(item, SetTemplate) for item in manifest.templates):
+        return "its templates are not a tuple of mast.plugins.SetTemplate"
+    names = [item.name for item in manifest.templates]
     if len(names) != len(set(names)):
-        return "it defines one group twice"
+        return "it defines one template twice"
     prefix = manifest.provider + "-"
     own = "mast/{}/".format(manifest.provider)
-    for group in manifest.groups:
-        if not is_name(group.name) or not group.name.startswith(prefix):
-            return "the group {!r} is not a lower-case name that starts " \
-                   "with {}".format(group.name, prefix)
-        if isinstance(group.rules, (str, dict)) or not group.rules:
-            return "the group {} has no rules".format(group.name)
-        for rule in group.rules:
+    for item in manifest.templates:
+        if not is_name(item.name) or not item.name.startswith(prefix):
+            return "the template {!r} is not a lower-case name that starts " \
+                   "with {}".format(item.name, prefix)
+        if isinstance(item.rules, (str, dict)) or not item.rules:
+            return "the template {} has no rules".format(item.name)
+        for rule in item.rules:
             if not isinstance(rule, dict) or \
                     set(rule) - {"path", "allow", "deny", "scope"}:
-                return "a rule of the group {} is not {{path, allow, deny, " \
-                       "scope}}".format(group.name)
-            if rule in SEE_ALL:
-                # The one rule of core that a group may have
-                continue
+                return "a rule of the template {} is not {{path, allow, " \
+                       "deny, scope}}".format(item.name)
             path = rule.get("path")
-            if not isinstance(path, str) or not path.startswith(own) or \
-                    not _LAST.match(path[len(own):]) or path == own:
-                return "the group {} has the path {!r}, which is not one of " \
-                       "the plugin's own ({}NAME) or of " \
-                       "mast.plugins.SEE_ALL".format(group.name, path, own)
-            given = list(rule.get("allow") or []) + list(rule.get("deny") or [])
+            if path not in _LISTING and (
+                    not isinstance(path, str) or not path.startswith(own)
+                    or not _LAST.match(path[len(own):]) or path == own):
+                return "the template {} has the path {!r}, which is not " \
+                       "one of the plugin's own ({}NAME) or of the lists " \
+                       "of targets and fleets".format(item.name, path, own)
+            given = list(rule.get("allow") or []) + \
+                list(rule.get("deny") or [])
             if not given or any(c not in ("r", "w", "x") for c in given):
-                return "a rule of the group {} allows or denies something " \
-                       "other than r, w and x".format(group.name)
+                return "a rule of the template {} allows or denies " \
+                       "something other than r, w and x".format(item.name)
             if rule.get("scope") not in (None, {"all": True}):
-                return "a rule of the group {} has a scope other than all " \
-                       "targets: a plugin knows no target".format(group.name)
+                return "a rule of the template {} has a scope other than " \
+                       "all targets: a plugin knows no target".format(
+                           item.name)
     return None
 
 
@@ -957,7 +953,7 @@ def _check(entry_point, manifest, distribution):
                 "{}".format(manifest.core, version),
                 "Install a version of {} for MAST {}, or a MAST {}.".format(
                     who, version, manifest.core))
-    problem = _kinds_problem(manifest) or _groups_problem(manifest) or \
+    problem = _kinds_problem(manifest) or _templates_problem(manifest) or \
         _migrations_problem(manifest)
     if problem:
         return (INVALID, problem, None)

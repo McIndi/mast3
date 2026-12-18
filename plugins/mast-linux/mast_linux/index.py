@@ -464,7 +464,7 @@ class FindUser(IndexParams):
                    "unknown.")
 
 
-@index.command("find-user", effect="read", exclusive=False, group="index")
+@index.command("find-user", effect="read", access="read", exclusive=False, group="index")
 def find_user(params: FindUser):
     """The hosts that have a user, from the index: its uid, its groups,
 whether it can become root, the state of its password and its
@@ -491,7 +491,7 @@ class FindGroup(IndexParams):
                                 help="Only the groups that have this user.")
 
 
-@index.command("find-group", effect="read", exclusive=False, group="index")
+@index.command("find-group", effect="read", access="read", exclusive=False, group="index")
 def find_group(params: FindGroup):
     """The hosts that have a group, and its members, from the index. It
 logs in to no host."""
@@ -514,7 +514,7 @@ class FindPackage(IndexParams):
                                         "version test: openssl<3.0.13.")
 
 
-@index.command("find-package", effect="read", exclusive=False,
+@index.command("find-package", effect="read", access="read", exclusive=False,
                group="index")
 def find_package(params: FindPackage):
     """The hosts that run a package, from the index, with a version test
@@ -536,7 +536,7 @@ class FindService(IndexParams):
                                           "(running, stopped, failed).")
 
 
-@index.command("find-service", effect="read", exclusive=False,
+@index.command("find-service", effect="read", access="read", exclusive=False,
                group="index")
 def find_service(params: FindService):
     """The hosts that have a service, from the index: whether it starts
@@ -610,7 +610,7 @@ class FindPort(IndexParams):
     protocol: str = Option("tcp", help="tcp or udp.")
 
 
-@index.command("find-port", effect="read", exclusive=False, group="index")
+@index.command("find-port", effect="read", access="read", exclusive=False, group="index")
 def find_port(params: FindPort):
     """The hosts that listen on a port or let it in through their
 firewall, from the index: where each listens, and what its firewall
@@ -693,7 +693,7 @@ def _since(text):
     return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
 
 
-@index.command("index-changes", effect="read", exclusive=False,
+@index.command("index-changes", effect="read", access="read", exclusive=False,
                group="index")
 def index_changes(params: IndexChanges):
     """What changed on each host between two snapshots of the index:
@@ -732,7 +732,7 @@ class CompareHosts(IndexParams):
     baseline: str = Option(short="b", help="The host to compare with.")
 
 
-@index.command("compare-hosts", effect="read", exclusive=False,
+@index.command("compare-hosts", effect="read", access="read", exclusive=False,
                group="index")
 def compare_hosts(params: CompareHosts):
     """The differences between each host and one host taken as the
@@ -888,7 +888,7 @@ def findings(target, snapshot, fleet=()):
     return out
 
 
-@index.command("check-index", effect="read", exclusive=False, group="index")
+@index.command("check-index", effect="read", access="read", exclusive=False, group="index")
 def check_index(params: IndexParams):
     """The findings of the rules of the index on the newest snapshot of
 each host: users with uid 0 or an empty or expired password, failed
@@ -930,7 +930,7 @@ firewall, and ports open to anyone. It logs in to no host."""
 # Collecting
 # ==========
 
-@index.command("collect-index", effect="read", exclusive=False,
+@index.command("collect-index", effect="read", access="read", exclusive=False,
                passive=True, group="inventory")
 def collect_index(params: LinuxParams):
     """Read the index of each host and keep it as a snapshot: its users

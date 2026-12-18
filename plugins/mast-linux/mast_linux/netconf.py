@@ -102,7 +102,7 @@ class Address(LinuxParams):
                                           "(10.0.0.5/24).")
 
 
-@network.command("add-address", effect="change", group="network")
+@network.command("add-address", effect="change", access="change", group="network")
 def add_address(params: Address):
     """Add an IP address to an interface of each host, now and at every
 boot (in the configuration of its network stack). It is undone unless
@@ -118,7 +118,7 @@ MAST can log in again after it."""
                          change=True)
 
 
-@network.command("del-address", effect="change", group="network")
+@network.command("del-address", effect="change", access="change", group="network")
 def del_address(params: Address):
     """Remove an IP address from an interface of each host. The address
 that MAST connects to is refused. If the configuration of the host has
@@ -161,7 +161,7 @@ def _route_args(params, add):
             params.metric or "-")
 
 
-@network.command("add-route", effect="change", group="network")
+@network.command("add-route", effect="change", access="change", group="network")
 def add_route(params: Route):
     """Add a static route to each host, now and at every boot. It is
 undone unless MAST can log in again after it."""
@@ -175,7 +175,7 @@ undone unless MAST can log in again after it."""
                                "kept by"), change=True)
 
 
-@network.command("del-route", effect="change", group="network")
+@network.command("del-route", effect="change", access="change", group="network")
 def del_route(params: Route):
     """Remove a route from each host. A route that MAST reaches the host
 through is refused."""
@@ -189,7 +189,7 @@ through is refused."""
         change=True)
 
 
-@network.command("get-interfaces", effect="read", exclusive=False,
+@network.command("get-interfaces", effect="read", access="read", exclusive=False,
                  group="network")
 def get_interfaces(params: LinuxParams):
     """The interfaces of each host: their state, MTU and MAC address,
@@ -216,7 +216,7 @@ with no privilege."""
 # /etc/hosts and DNS
 # ==================
 
-@network.command("list-hosts-entries", effect="read", exclusive=False,
+@network.command("list-hosts-entries", effect="read", access="read", exclusive=False,
                  group="network")
 def list_hosts_entries(params: LinuxParams):
     """The lines of /etc/hosts of each host: an address and its names."""
@@ -237,7 +237,7 @@ class HostsEntry(LinuxParams):
                              help="A name of the address (repeat it).")
 
 
-@network.command("add-hosts-entry", effect="change", group="network")
+@network.command("add-hosts-entry", effect="change", access="change", group="network")
 def add_hosts_entry(params: HostsEntry):
     """Add a line to /etc/hosts of each host: an address and its
 names."""
@@ -253,7 +253,7 @@ names."""
         address), act, ("address", "names"), change=True)
 
 
-@network.command("del-hosts-entry", effect="change", group="network")
+@network.command("del-hosts-entry", effect="change", access="change", group="network")
 def del_hosts_entry(params: HostsEntry):
     """Remove names of an address from /etc/hosts of each host, or every
 line of the address if no name is given."""
@@ -269,7 +269,7 @@ line of the address if no name is given."""
         address), act, ("address", "removed"), change=True)
 
 
-@network.command("flush-dns-cache", effect="change", group="network")
+@network.command("flush-dns-cache", effect="change", access="change", group="network")
 def flush_dns_cache(params: LinuxParams):
     """Empty the DNS cache of each host (systemd-resolved or nscd)."""
     def act(host, target, login):
@@ -287,7 +287,7 @@ class TCPTest(LinuxParams):
     timeout: int = Option(5, short="t", help="The seconds to wait.")
 
 
-@network.command("tcp-connection-test", effect="read", exclusive=False,
+@network.command("tcp-connection-test", effect="read", access="read", exclusive=False,
                  group="network")
 def tcp_connection_test(params: TCPTest):
     """Whether each host can open a TCP connection to remote_host on
@@ -310,7 +310,7 @@ class Ping(LinuxParams):
     count: int = Option(3, help="How many pings.")
 
 
-@network.command("check-connectivity", effect="read", exclusive=False,
+@network.command("check-connectivity", effect="read", access="read", exclusive=False,
                  group="network")
 def check_connectivity(params: Ping):
     """Whether each host can ping remote_host, and how long the answers
@@ -340,7 +340,7 @@ def _host_name(value):
 # The firewall
 # ============
 
-@firewall.command("get-firewall", effect="read", exclusive=False,
+@firewall.command("get-firewall", effect="read", access="read", exclusive=False,
                   group="firewall")
 def get_firewall(params: LinuxParams):
     """The firewall of each host: its backend (firewalld, ufw, nftables,
@@ -387,7 +387,7 @@ def _rule_args(params):
     return protocol, port, source, params.zone or "-"
 
 
-@firewall.command("allow-port", effect="change", group="firewall")
+@firewall.command("allow-port", effect="change", access="change", group="firewall")
 def allow_port(params: PortRule):
     """Let a port in through the firewall of each host, from anywhere or
 from a source, and keep it at boot. On nftables the firewall of MAST
@@ -405,7 +405,7 @@ after it."""
                          change=True, refresh=("firewall",))
 
 
-@firewall.command("del-firewall-rule", effect="change", group="firewall")
+@firewall.command("del-firewall-rule", effect="change", access="change", group="firewall")
 def del_firewall_rule(params: PortRule):
     """Remove a rule that allow-port made (the same port, protocol,
 source and zone) from the firewall of each host. The rule that lets
@@ -421,7 +421,7 @@ MAST in over SSH is refused."""
         change=True, refresh=("firewall",))
 
 
-@firewall.command("enable-firewall", effect="change", group="firewall")
+@firewall.command("enable-firewall", effect="change", access="change", group="firewall")
 def enable_firewall(params: LinuxParams):
     """Turn on the firewall of each host, letting SSH in from MAST first:
 firewalld or ufw if the host has one, else a table of MAST's own in
@@ -437,7 +437,7 @@ can log in again after it."""
                          refresh=("firewall",))
 
 
-@firewall.command("disable-firewall", effect="change", group="firewall")
+@firewall.command("disable-firewall", effect="change", access="change", group="firewall")
 def disable_firewall(params: LinuxParams):
     """Turn off the firewall of each host (firewalld, ufw, or the table
 of MAST in nftables)."""
@@ -463,7 +463,7 @@ class Logs(LinuxParams):
                           help="Where to write the logs.")
 
 
-@logs.command("fetch-logs", effect="read", exclusive=False, group="logs")
+@logs.command("fetch-logs", effect="read", access="sensitive", exclusive=False, group="logs")
 def fetch_logs(params: Logs):
     """Copy the logs of each host to out_dir (HOST-TIME.log): the
 journal, or /var/log/messages where there is no journal, for one
@@ -490,7 +490,7 @@ class Diag(LinuxParams):
                           help="Where to write the archives.")
 
 
-@logs.command("get-diag-info", effect="read", exclusive=False, group="logs")
+@logs.command("get-diag-info", effect="read", access="sensitive", exclusive=False, group="logs")
 def get_diag_info(params: Diag):
     """Write one archive for a support case of each host to out_dir
 (HOST-TIME-diag.tar.gz): its OS, uptime, disks, memory, addresses,

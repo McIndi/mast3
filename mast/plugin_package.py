@@ -17,8 +17,8 @@ versions of `Manifest.core`.
 1.6) of the wheel and of the packages that it needs, as they are
 installed here.
 5. `NAME-VERSION.plugin.json`: what the plugin gives an installation (its
-kinds, its commands and whether each changes its targets, its groups
-and their rules, its tables) and the results of the checks, for the
+kinds, its commands with their access, its templates of permission
+sets, its tables) and the results of the checks, for the
 person who decides whether to install it.
 6. `SHA256SUMS` of these files.
 """
@@ -474,9 +474,9 @@ def _summary(done):
     lines += ["  " + os.path.basename(path) for path in done.files]
     lines += ["",
               "It gives: {} kinds, {} commands ({} change their targets), "
-              "{} groups, {} tables.".format(
+              "{} templates, {} tables.".format(
                   len(d["kinds"]), len(d["commands"]), len(changes),
-                  len(d["groups"]), len(d["tables"]))]
+                  len(d["templates"]), len(d["tables"]))]
     for warning in done.warnings:
         lines.append("Warning: " + warning)
     lines += ["",

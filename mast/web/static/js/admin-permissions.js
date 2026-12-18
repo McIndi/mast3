@@ -53,11 +53,64 @@ function ruleText(rule) {
     return parts.join(" ");
 }
 
+// "mast-operator (fleets lab; plugins linux)" of a binding
+function bindingText(binding) {
+    const parts = [];
+    if (binding.providers !== null) parts.push("plugins " + (binding.providers.join(" ") || "none"));
+    if (binding.scope && !binding.scope.all) {
+        const key = Object.keys(binding.scope)[0];
+        parts.push(key + " " + binding.scope[key].join(" "));
+    }
+    return parts.length ? binding.set + " (" + parts.join("; ") + ")" : binding.set;
+}
+
+// "mast-operator fleets=lab providers=linux; ..." as the bindings of the API.
+// It throws for what it does not know: a key with a typo would give a
+// binding with no scope and no plugins, the widest one.
+function parseBindings(text) {
+    return text.split(";").map((part) => part.trim()).filter(Boolean).map((part) => {
+        const [set, ...pairs] = part.split(/\s+/);
+        // The text is the whole binding: what it leaves out is every
+        // target and every plugin, said so (null would keep what the
+        // group has)
+        const binding = {set: set, scope: {all: true}, providers: "all"};
+        for (const pair of pairs) {
+            const at = pair.indexOf("=");
+            const key = at < 0 ? pair : pair.slice(0, at);
+            const value = at < 0 ? "" : pair.slice(at + 1);
+            const list = names(value);
+            if (key !== "fleets" && key !== "targets" && key !== "providers") {
+                throw new Error("In the binding of " + set + ", " + JSON.stringify(pair) + " is not known. Use fleets=, targets= or providers=.");
+            }
+            if (!list.length) {
+                throw new Error("In the binding of " + set + ", " + key + "= has no value." + (key === "providers" ? " Write providers=none for the core alone." : ""));
+            }
+            if (key === "providers") {
+                binding.providers = value.trim() === "none" ? [] : list;
+            } else {
+                if (!binding.scope.all) throw new Error("The binding of " + set + " has a scope already: use fleets= or targets=, not both.");
+                binding.scope = {[key]: list};
+            }
+        }
+        return binding;
+    });
+}
+
+function bindingField(binding) {
+    const pairs = [binding.set];
+    if (binding.scope && !binding.scope.all) {
+        const key = Object.keys(binding.scope)[0];
+        pairs.push(key + "=" + binding.scope[key].join(","));
+    }
+    if (binding.providers !== null && binding.providers !== "all") pairs.push("providers=" + (binding.providers.join(",") || "none"));
+    return pairs.join(" ");
+}
+
 function drawGroups(groups) {
     groupRows.replaceChildren(...groups.map((group) => el("tr", {dataset: {group: group.name}},
         el("td", {className: "font-monospace"}, group.name),
         el("td", {className: "small"}, group.description || ""),
-        el("td", {}, refs("set", group.sets)),
+        el("td", {}, refs("set", group.sets), group.bindings.length ? el("div", {className: "small text-body-secondary"}, group.bindings.map(bindingText).join("; ")) : ""),
         el("td", {}, refs("user", group.members)),
         el("td", {className: "text-end text-nowrap"},
            button("Edit", () => {
@@ -66,6 +119,7 @@ function drawGroups(groups) {
                groupForm.elements.name.readOnly = true;
                groupForm.elements.description.value = group.description || "";
                groupForm.elements.sets.value = group.sets.join(", ");
+               groupForm.elements.bindings.value = group.bindings.map(bindingField).join("; ");
                groupForm.elements.members.value = group.members.join(", ");
                groupForm.querySelector("[data-group-save]").textContent = "Save";
                reveal(groupForm);
@@ -141,7 +195,16 @@ setForm.addEventListener("reset", () => resetForm(setForm, "[data-set-save]"));
 groupForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const f = groupForm.elements;
-    const body = {description: f.description.value, sets: names(f.sets.value), members: names(f.members.value)};
+    let bindings;
+    try {
+        bindings = parseBindings(f.bindings.value);
+    } catch (error) {
+        showError(errorBox, error);
+        return;
+    }
+    // The bindings of the form are all the bindings of the group: one that is
+    // not in them is removed, and the group has that set for every target
+    const body = {description: f.description.value, sets: names(f.sets.value), bindings, members: names(f.members.value)};
     const original = f.original.value;
     const done = original
         ? await act(api.patch("/groups/" + encodeURIComponent(original), body), "The group " + original + " was saved.")

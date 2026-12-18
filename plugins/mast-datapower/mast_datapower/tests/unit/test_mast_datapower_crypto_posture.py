@@ -35,7 +35,7 @@ T0 = datetime(2026, 11, 23, 18, 0, tzinfo=timezone.utc)
 D = "app1"
 OPERATOR = Principal("otto")
 # What an operator of DataPower has
-OPERATOR_GROUPS = ["viewer", "operator", "datapower-operator"]
+OPERATOR_GROUPS = ["viewer", "operator"]
 
 
 def obj(cls, name, attrs=None, state="enabled", plaintext=False,
@@ -98,7 +98,7 @@ class PostureCase(PluginCase):
     def setUp(self):
         super().setUp()
         self.as_user(ADMIN.name, ["admin"])
-        self.as_user(OPERATOR.name, OPERATOR_GROUPS)
+        self.as_user(OPERATOR.name, OPERATOR_GROUPS, roles=["operator"])
         if not self.pqc:
             baseline_only(self)
         registry.add("dp1", "datapower", "10.0.0.1")
@@ -673,7 +673,7 @@ class TestCommands(PostureCase):
 
     def test_exceptions_through_the_queue(self):
         self.as_user("ada", ["admin"])
-        self.as_user("otto", OPERATOR_GROUPS)
+        self.as_user("otto", OPERATOR_GROUPS, roles=["operator"])
         from mast.jobs.auth import Forbidden
         posture.evaluate(self.snapshot_id)
         job = jobs.submit("core.crypto-exception-add", {
@@ -794,6 +794,11 @@ class TestCryptoPage(WebCase):
                            headers={"X-CSRF-Token": self.token(client)})
 
     def as_role(self, role):
+        if role == "viewer":
+            # These tests ask what a viewer of core alone may not do: the
+            # viewer of every plugin runs the commands of DataPower that read
+            from mast import permissions
+            permissions.grant("viewer", "mast-viewer", providers=[])
         client = self.app.test_client()
         self.login(role, client=client)
         return client
@@ -894,6 +899,7 @@ class TestCryptoPage(WebCase):
         self.assertIn("run the inventory", answer.get_json()["error"])
 
     def test_the_overview(self):
+        self.as_role("viewer")    # a viewer of core alone
         self.login("viewer")
         answer = self.call("GET", "/crypto/overview").get_json()
         rows = {a["name"]: a for a in answer["appliances"]}

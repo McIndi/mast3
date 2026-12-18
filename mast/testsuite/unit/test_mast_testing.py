@@ -38,7 +38,8 @@ class TestPluginCase(PluginCase):
 
     def test_a_command_runs_as_a_job_and_is_recorded(self):
         self.register_target("w1", "device")
-        reader = self.as_user("rita", groups=["conformance-reader"])
+        reader = self.as_user("rita", roles=["viewer"],
+                             providers=["conformance"])
         self.assertEqual(reader, Principal("rita"))
         result, job = self.run_command("conformance.list-items",
                                        user=reader, appliances=["w1"])
@@ -50,12 +51,33 @@ class TestPluginCase(PluginCase):
 
     def test_a_reader_cannot_change(self):
         self.register_target("w1", "device")
-        reader = self.as_user("rita", groups=["conformance-reader"])
+        reader = self.as_user("rita", roles=["viewer"],
+                             providers=["conformance"])
         with self.assertRaises(Forbidden):
             self.run_command("conformance.add-item", user=reader,
                              appliances=["w1"], item="x")
         self.assert_audited("core.permission.deny",
                             outcome="denied")
+
+    def test_a_scope_with_upper_case_or_many_names_makes_a_group(self):
+        names = ["Lab-{:02d}".format(n) for n in range(40)]
+        for name in names:
+            self.register_target(name, "device")
+        user = self.as_user("sam", roles=["viewer"],
+                            scope={"targets": names})
+        self.assertEqual(user, Principal("sam"))
+
+    def test_other_providers_or_scopes_are_other_groups(self):
+        for name in ("a_b", "a", "b"):
+            self.register_target(name, "device")
+        one = self._role_group("viewer", None, {"targets": ["a_b"]})
+        two = self._role_group("viewer", None, {"targets": ["a", "b"]})
+        three = self._role_group("viewer", ["conformance"],
+                                 {"targets": ["a", "b"]})
+        self.assertEqual(len({one, two, three}), 3)
+        # The same again is the same group
+        self.assertEqual(two, self._role_group(
+            "viewer", None, {"targets": ["b", "a"]}))
 
     def test_assert_audited_says_what_there_is(self):
         with self.assertRaises(AssertionError) as raised:

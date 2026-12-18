@@ -280,15 +280,6 @@ def create_app(server_conf=None, pages=None):
         return who is not None and jobs_auth.may(who, action)
     app.jinja_env.globals["may"] = may
 
-    # command_groups(): the groups that let their members run commands,
-    # for the note of a user who may run none (ui.no_commands)
-    def command_groups():
-        if "mast_command_groups" not in flask.g:
-            from mast import permissions
-            flask.g.mast_command_groups = permissions.command_groups()
-        return flask.g.mast_command_groups
-    app.jinja_env.globals["command_groups"] = command_groups
-
     # plugin_views(names, provider=None): the views of the plugins that
     # have rows for these targets and fleets (mast.web.views), for the
     # views macro

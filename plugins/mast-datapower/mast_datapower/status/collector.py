@@ -378,7 +378,7 @@ def poll(appliance, previous=None, now=None, delay=0.1,
     return values
 
 
-@cli.command("collect-status", effect="read", group="status", exclusive=False,
+@cli.command("collect-status", effect="read", access="read", group="status", exclusive=False,
              passive=True)
 def collect(params: Collect):
     """Ask the appliances for their status now, and keep it for mast

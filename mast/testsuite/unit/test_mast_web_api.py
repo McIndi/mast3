@@ -159,7 +159,7 @@ class TestApiAccess(ApiCase):
         self.login("operator")
         me = self.get("/me").get_json()
         self.assertEqual(me["name"], "operator")
-        self.assertIn("conformance-operator", me["groups"])
+        self.assertIn("operator", me["groups"])
         self.assertEqual(me["csrf_token"], self.token())
         self.assertEqual(core_pages(me), ["targets", "crypto", "jobs"])
         self.assertTrue(me["may"]["submit"])
@@ -765,6 +765,8 @@ class TestUploadsAndFiles(ApiCase):
                     uploads.path_for(bad, "operator")
 
     def test_a_viewer_cannot_upload(self):
+        # A viewer of core alone runs no command of a plugin
+        permissions.grant("viewer", "mast-viewer", providers=[])
         self.login("viewer")
         self.assertEqual(self.upload().status_code, 403)
 
@@ -856,6 +858,8 @@ class TestChoices(ApiCase):
                          {"choices": ["red", "green", "blue"]})
 
     def test_configured_needs_appliances_and_a_role_that_runs_commands(self):
+        # A viewer of core alone runs no command of a plugin
+        permissions.grant("viewer", "mast-viewer", providers=[])
         self.login("viewer")
         self.assertEqual(self.api_post(
             "/choices/configured:Item").status_code, 403)
@@ -1144,6 +1148,8 @@ class TestConnectivity(ApiCase):
         targets.add("bad2", "device", "10.0.0.12")
 
     def test_a_viewer_may_not(self):
+        # A viewer of core alone runs no command of a plugin
+        permissions.grant("viewer", "mast-viewer", providers=[])
         self.login("viewer")
         self.assertEqual(self.api_post("/connectivity", {
             "appliances": ["dp1"], "credentials": ["a:b"]}).status_code, 403)
@@ -1276,6 +1282,8 @@ class TestConnectivity(ApiCase):
                          "/targets?run=&appliance=dp1&from=abc")
         # A viewer runs nothing: no dialog
         self.client.get("/logout")
+        # A viewer of core alone runs no command of a plugin
+        permissions.grant("viewer", "mast-viewer", providers=[])
         self.login("viewer")
         page = self.client.get("/targets").get_data(as_text=True)
         self.assertNotIn("mast-command-dialog", page)

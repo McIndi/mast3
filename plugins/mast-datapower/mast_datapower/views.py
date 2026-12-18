@@ -21,7 +21,7 @@ so each needs the command that reads the same from the appliance, as
 the Linux plugin does: Users needs datapower.list-users, Groups
 datapower.list-groups, Checkpoints datapower.list-checkpoints, and
 Findings and Changes datapower.collect-index. A viewer of core alone
-does not see them; the datapower-reader set has them. Nothing logs in
+does not see them; the role mast-viewer for the plugin has them. Nothing logs in
 to an appliance.
 
 `VIEWS` and `ACTIONS` (`Manifest.views` and `Manifest.actions`) are
@@ -304,7 +304,7 @@ def __getattr__(name):
     if not _PAGE:
         from mast.web.views import plugin_page
         _PAGE.append(plugin_page(
-            "datapower", "DataPower appliances", 21, "core.list-status",
+            "datapower", "DataPower appliances", 21, "provider:datapower",
             help="The views of every appliance that you may see: what the "
                  "status polls read (domains, services, objects down), the "
                  "appliance index (users, groups, checkpoints, changes, "

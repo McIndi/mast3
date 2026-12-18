@@ -28,13 +28,14 @@ class TestManifest(unittest.TestCase):
             if new.startswith("datapower."):
                 self.assertIn(new, RULES, old)
 
-    def test_the_reader_has_exactly_the_commands_that_read(self):
-        from mast_datapower.plugin import READ_COMMANDS
+    def test_every_command_that_reads_has_an_access_that_reads(self):
         from mast.jobs import registry as commands
-        self.assertEqual(
-            sorted(READ_COMMANDS),
-            sorted(c.name for c in commands.commands("datapower")
-                   if c.effect == "read"))
+        for command in commands.commands("datapower"):
+            with self.subTest(command=command.name):
+                if command.effect == "read":
+                    self.assertIn(command.access, ("read", "sensitive"))
+                else:
+                    self.assertIn(command.access, ("change", "privileged"))
 
     def test_the_files_that_it_gives_a_home(self):
         from mast import setup
