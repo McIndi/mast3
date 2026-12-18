@@ -342,6 +342,13 @@ keep their old set, which is now yours: it gives what the roles do not
 plugin gives the other four as templates). A set that an admin changed
 stays as it was. A group that a plugin made and that has no member and
 no mapping is removed. Nobody loses a right that they had.
+* **A set with the name of a role is renamed.** Before the roles, an
+admin could make a set called `mast-admin` or any other role name. The
+upgrade keeps such a set as it was, with its rules and its groups, under
+the name plus `-custom` (`mast-admin-custom`, or `-custom-2` if that is
+taken), and writes a `core.roles.migrate` event for the rename. The role
+of that name is then made as a new set, which no group has. Look for the
+renamed set in `mast permissions list` if you made one.
 * **Check the groups of your users.** The group `operator` has the role
 for core alone, as it had no plugin before. `mast groups list` shows
 each group with its roles, the fleet or targets, and the plugins. The

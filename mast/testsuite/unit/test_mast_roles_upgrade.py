@@ -107,7 +107,7 @@ class UpgradeCase(SchemaCase):
         fast_hashes(self)
         self.write = bool(os.environ.get("MAST_WRITE_UPGRADE_GAINS"))
 
-    def build(self, drop=(), edit=True):
+    def build(self, drop=(), edit=True, custom=False):
         """Make the home at 0017: the targets and the users first, at the
         newest revision, then the permissions of the old revision."""
         for name, kind in TARGETS:
@@ -125,10 +125,10 @@ class UpgradeCase(SchemaCase):
         db.configure(None)
         engine = self.plain()
         downgrade_core("0017", engine)
-        self.world(engine, drop, edit)
+        self.world(engine, drop, edit, custom)
         self.engine = engine
 
-    def world(self, engine, drop, edit):
+    def world(self, engine, drop, edit, custom=False):
         now = datetime.now(timezone.utc)
         plugin = {name: rules for name, (rules, _)
                   in MIGRATION.OLD_PLUGIN_GROUPS.items()}
@@ -153,6 +153,14 @@ class UpgradeCase(SchemaCase):
         groups = {name: list(found) for name, found in OLD_GROUPS.items()
                   if name not in drop}
         groups["deployers"] = ["lab-deployers"]
+        if custom:
+            # A set of the admin that has the name of a role (add_set
+            # allowed it before the roles), with one narrow rule
+            sets["mast-admin"] = ("Mine", [
+                {"path": "mast/core/list-targets", "allow": ["x"],
+                 "scope": {"all": True}}], "alice")
+            groups["narrow"] = ["mast-admin"]
+            sets["mast-admin-custom"] = ("Taken", [], "alice")
         # A group of the admin's own that has a set of MAST
         groups["watchers"] = ["viewer"]
         self.old = {"sets": {n: v[1] for n, v in sets.items()},
@@ -424,6 +432,31 @@ class TestUpgradeToRoles(UpgradeCase):
             "u-datapower-reader", "w", "mast/datapower/del-file",
             "dp3").allowed)
 
+    def test_a_custom_set_with_the_name_of_a_role_is_not_the_role(self):
+        self.run_upgrade(custom=True)
+        role = permissions.get_set("mast-admin")
+        self.assertTrue(role.managed)
+        self.assertGreater(len(role.rules), 1)
+        self.assertEqual(role.groups, ("admin",))
+        # The group has the narrow rules through the set under a free
+        # name: mast-admin-custom was taken by another set of the admin
+        self.assertEqual(permissions.get_group("narrow").sets,
+                         ("mast-admin-custom-2",))
+        mine = permissions.get_set("mast-admin-custom-2")
+        self.assertFalse(mine.managed)
+        self.assertEqual([r.path for r in mine.rules],
+                         ["mast/core/list-targets"])
+        self.assertEqual(mine.updated_by, "alice")
+        self.assertEqual(permissions.get_set("mast-admin-custom").groups, ())
+        # The audit trail says it
+        found = [e for e in audit.find(action="core.roles.migrate",
+                                       limit=1000)
+                 if e.object == "permission-set:mast-admin"]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].detail["renamed_to"],
+                         "mast-admin-custom-2")
+        self.assertTrue(audit.verify().ok)
+
     def test_the_set_and_the_group_of_the_admin_are_not_touched(self):
         self.run_upgrade()
         self.assertEqual(permissions.get_group("deployers").sets,
@@ -514,6 +547,22 @@ class TestUpgradeToRoles(UpgradeCase):
         before = len(audit.find(limit=10000))
         self.assertEqual(schemas.upgrade(self.engine), {})
         self.assertEqual(len(audit.find(limit=10000)), before)
+
+    def test_the_downgrade_keeps_the_renamed_custom_set(self):
+        self.run_upgrade(custom=True)
+        permissions.list_sets()
+        db.configure(None)
+        downgrade_core("0017", self.plain())
+        with self.plain().connect() as connection:
+            names = {row[0] for row in connection.execute(
+                sa.select(SETS.c.name))}
+            linked = connection.execute(
+                sa.select(sa.func.count()).select_from(LINKS.join(
+                    SETS, SETS.c.id == LINKS.c.set_id)).where(
+                    SETS.c.name == "mast-admin-custom-2")).scalar()
+        self.assertIn("mast-admin-custom-2", names)
+        self.assertNotIn("mast-admin", names)
+        self.assertEqual(linked, 1)
 
     def test_the_downgrade_puts_the_old_sets_of_core_back(self):
         self.run_upgrade()

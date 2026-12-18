@@ -259,8 +259,34 @@ def _link(connection, group_id, set_id, providers=None):
             .values(providers=providers))
 
 
+def _free_name(connection, name):
+    """`name-custom`, or `name-custom-2` and so on, the first that no set
+    has."""
+    free, number = name + "-custom", 1
+    while _id(connection, _sets, free) is not None:
+        number += 1
+        free = "{}-custom-{}".format(name, number)
+    return free
+
+
+def _keep_custom(connection):
+    """A set that an admin made with the name of a role is not the role:
+    it gets a free name and stays as it was, with its rules and its groups."""
+    for name in ROLES:
+        row = connection.execute(sa.select(_sets.c.id).where(
+            _sets.c.name == name)).first()
+        if row is None:
+            continue
+        free = _free_name(connection, name)
+        connection.execute(_sets.update().where(_sets.c.id == row[0])
+                           .values(name=free, managed=False))
+        _audit_target(connection, "permission-set:" + name,
+                      renamed_to=free)
+
+
 def _roles(connection):
     """Make the roles, with the rules of core: {name: id}."""
+    _keep_custom(connection)
     found = {}
     now = datetime.now(timezone.utc)
     for name, (description, rules) in ROLES.items():
@@ -291,6 +317,10 @@ def _unedited(connection, set_id, frozen):
 
 
 def _audit(connection, group, **detail):
+    _audit_target(connection, "group:" + group, **detail)
+
+
+def _audit_target(connection, target, **detail):
     from sqlalchemy.orm import Session
     from mast import audit
     # A new home has no user: it has nothing to report, as its groups
@@ -299,7 +329,7 @@ def _audit(connection, group, **detail):
         return
     session = Session(bind=connection)
     try:
-        audit.record("core.roles.migrate", "group:" + group,
+        audit.record("core.roles.migrate", target,
                      session=session, principal="mast", **detail)
         session.flush()
     finally:
