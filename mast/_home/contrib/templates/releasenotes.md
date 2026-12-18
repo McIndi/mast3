@@ -367,6 +367,10 @@ use `Manifest.templates` and `SetTemplate`. Each command should say its
 
 ### 4.0.0-rc4
 
+* Run the fast unit tests with `uv run pytest -m unit` and the component
+  tests with `uv run pytest -m component`. `uv run pytest` runs both.
+  The contributing guide also lists the command for slow installer tests.
+
 * The browser tests check pages, job results, token management, and
   permissions in Firefox and Chromium. Set `MAST_TEST_BROWSER=chromium`
   to run the tests with Chromium.

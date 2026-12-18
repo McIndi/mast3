@@ -26,6 +26,8 @@ import os
 import shutil
 import tempfile
 
+pytest_plugins = ("mast.testsuite.tiers",)
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
 # The tests of core use the conformance plugin of their own
