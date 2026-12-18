@@ -367,6 +367,10 @@ use `Manifest.templates` and `SetTemplate`. Each command should say its
 
 ### 4.0.0-rc4
 
+* The browser tests check pages, job results, token management, and
+  permissions in Firefox and Chromium. Set `MAST_TEST_BROWSER=chromium`
+  to run the tests with Chromium.
+
 * The container images include Debian's fix for CVE-2026-150246 in
   `login.defs` and `passwd`.
 * On Windows, `mast.bat daemon --help` shows the service actions and
