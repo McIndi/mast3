@@ -35,6 +35,7 @@ commands of the plugins when MAST first reads the permissions
 The downgrade changes the tables back and puts the old sets of core
 back as they were seeded; it is for development homes: the groups of the
 plugins are not made again."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -320,20 +321,51 @@ def _audit(connection, group, **detail):
     _audit_target(connection, "group:" + group, **detail)
 
 
+_events = sa.table(
+    "audit_events", sa.column("id", sa.Integer),
+    sa.column("at", UTCDateTime), sa.column("principal", sa.String),
+    sa.column("source", sa.String), sa.column("address", sa.String),
+    sa.column("action", sa.String), sa.column("object", sa.String),
+    sa.column("outcome", sa.String), sa.column("detail", sa.JSON),
+    sa.column("prev_hash", sa.String), sa.column("hash", sa.String))
+_head = sa.table("audit_head", sa.column("id", sa.Integer),
+                 sa.column("hash", sa.String),
+                 sa.column("event_id", sa.Integer))
+
+
 def _audit_target(connection, target, **detail):
-    from sqlalchemy.orm import Session
-    from mast import audit
+    """Chain an event `core.roles.migrate` after the newest one. It does
+    not use mast.audit or its models: a migration must not change when
+    the code does. The hash is that of mast.audit.digest as of this
+    revision: sha256(prev_hash + the canonical JSON of the event)."""
     # A new home has no user: it has nothing to report, as its groups
     # were never changed
     if not connection.execute(sa.text("SELECT 1 FROM users")).first():
         return
-    session = Session(bind=connection)
-    try:
-        audit.record("core.roles.migrate", target,
-                     session=session, principal="mast", **detail)
-        session.flush()
-    finally:
-        session.close()
+    head = connection.execute(sa.select(_head.c.hash).where(
+        _head.c.id == 1)).first()
+    prev = head[0] if head else "0" * 64
+    at = datetime.now(timezone.utc)
+    # As the database gives it back, so that the hash is the same
+    detail = json.loads(json.dumps(detail, sort_keys=True))
+    text = json.dumps({
+        "at": at.isoformat(), "principal": "mast", "source": "system",
+        "address": None, "action": "core.roles.migrate",
+        "object": target[:255], "outcome": "ok", "detail": detail},
+        sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    digest = hashlib.sha256((prev + text).encode("ascii")).hexdigest()
+    connection.execute(_events.insert().values(
+        at=at, principal="mast", source="system", address=None,
+        action="core.roles.migrate", object=target[:255], outcome="ok",
+        detail=detail, prev_hash=prev, hash=digest))
+    event_id = connection.execute(sa.select(_events.c.id).where(
+        _events.c.hash == digest)).scalar()
+    if head:
+        connection.execute(_head.update().where(_head.c.id == 1).values(
+            hash=digest, event_id=event_id))
+    else:
+        connection.execute(_head.insert().values(
+            id=1, hash=digest, event_id=event_id))
 
 
 def _old_descriptions():
@@ -354,16 +386,36 @@ def _describe(connection, group, group_id, role):
             _groups.c.id == group_id).values(description=ROLES[role][0]))
 
 
+def _privileged(connection, role):
+    """The group of the role `mast-privileged`: `privileged` if there is
+    none of that name (or MAST made it, and it has the role), else
+    `privileged-managed` (or `privileged-managed-2` and so on): (name,
+    id)."""
+    name, number = "privileged", 1
+    while True:
+        group_id = _id(connection, _groups, name)
+        if group_id is None:
+            connection.execute(_groups.insert().values(
+                name=name, description=ROLES[role][0]))
+            return name, _id(connection, _groups, name)
+        if _attached(connection, group_id).get(role) is not None:
+            return name, group_id
+        number += 1
+        name = "privileged-managed" + (
+            "" if number == 2 else "-{}".format(number - 1))
+
+
 def _core_groups(connection, role_ids, old):
     for group, (role, providers) in CORE_GROUPS.items():
         group_id = _id(connection, _groups, group)
-        if group_id is None:
-            if group != "privileged":
-                # An admin removed it: not made again
-                continue
-            connection.execute(_groups.insert().values(
-                name=group, description=ROLES[role][0]))
-            group_id = _id(connection, _groups, group)
+        if group == "privileged":
+            # The name is new in this revision: a group that has it is
+            # the admin's own (a team that approves changes), and does
+            # not get the role. The managed group has a free name
+            group, group_id = _privileged(connection, role)
+        elif group_id is None:
+            # An admin removed it: not made again
+            continue
         attached = _attached(connection, group_id)
         detached, kept = [], []
         for name, rules in old.items():

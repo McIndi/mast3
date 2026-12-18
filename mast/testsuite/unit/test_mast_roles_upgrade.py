@@ -107,7 +107,7 @@ class UpgradeCase(SchemaCase):
         fast_hashes(self)
         self.write = bool(os.environ.get("MAST_WRITE_UPGRADE_GAINS"))
 
-    def build(self, drop=(), edit=True, custom=False):
+    def build(self, drop=(), edit=True, custom=False, approvers=False):
         """Make the home at 0017: the targets and the users first, at the
         newest revision, then the permissions of the old revision."""
         for name, kind in TARGETS:
@@ -125,10 +125,10 @@ class UpgradeCase(SchemaCase):
         db.configure(None)
         engine = self.plain()
         downgrade_core("0017", engine)
-        self.world(engine, drop, edit, custom)
+        self.world(engine, drop, edit, custom, approvers)
         self.engine = engine
 
-    def world(self, engine, drop, edit, custom=False):
+    def world(self, engine, drop, edit, custom=False, approvers=False):
         now = datetime.now(timezone.utc)
         plugin = {name: rules for name, (rules, _)
                   in MIGRATION.OLD_PLUGIN_GROUPS.items()}
@@ -163,6 +163,9 @@ class UpgradeCase(SchemaCase):
             sets["mast-admin-custom"] = ("Taken", [], "alice")
         # A group of the admin's own that has a set of MAST
         groups["watchers"] = ["viewer"]
+        if approvers:
+            # A group of the admin's own, with a name that is new
+            groups["privileged"] = ["lab-deployers"]
         self.old = {"sets": {n: v[1] for n, v in sets.items()},
                     "groups": groups, "members": {
                         user: [g for g in found if g in groups]
@@ -455,6 +458,26 @@ class TestUpgradeToRoles(UpgradeCase):
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].detail["renamed_to"],
                          "mast-admin-custom-2")
+        self.assertTrue(audit.verify().ok)
+
+    def test_a_group_of_the_admin_named_privileged_does_not_get_the_role(self):
+        self.build(approvers=True)
+        self.upgrade()
+        mine = permissions.get_group("privileged")
+        self.assertEqual(mine.sets, ("lab-deployers",))
+        managed = permissions.get_group("privileged-managed")
+        self.assertEqual(managed.sets, ("mast-privileged",))
+        groups = permissions.get_set("mast-privileged").groups
+        self.assertIn("privileged-managed", groups)
+        self.assertNotIn("privileged", groups)
+        self.assertTrue(audit.verify().ok)
+
+    def test_the_migration_does_not_use_the_live_audit_code(self):
+        from unittest import mock
+        self.build(custom=True)
+        with mock.patch("mast.audit.record", side_effect=AssertionError):
+            self.upgrade()
+        self.assertTrue(audit.find(action="core.roles.migrate", limit=5))
         self.assertTrue(audit.verify().ok)
 
     def test_the_set_and_the_group_of_the_admin_are_not_touched(self):
