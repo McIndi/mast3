@@ -52,6 +52,8 @@ the `conftest.py` of the plugin (`mast plugins new` writes one). The
 tests never write to a home that is in use.
 """
 import atexit
+import hashlib
+import json
 import os
 import shutil
 import sys
@@ -259,15 +261,20 @@ class PluginCase(unittest.TestCase):
         full = roles.PREFIX + role
         if providers is None and scope is None:
             return role
-        name = "-".join(
-            [role, "all" if providers is None else
-             "core" if not providers else "_".join(sorted(providers))]
-            + ([next(iter(scope))] + ["_".join(sorted(next(iter(
-                scope.values()))))] if scope else []))
+        # A name from the providers and the scope would be too long, or
+        # not lower case, or the same for two lists: a short hash of
+        # them is none of these
+        key = json.dumps(
+            [None if providers is None else sorted(providers),
+             scope and {k: sorted(v) for k, v in scope.items()}],
+            sort_keys=True, default=lambda v: sorted(v) if isinstance(
+                v, (set, frozenset)) else str(v))
+        name = "{}-{}".format(
+            role, hashlib.sha256(key.encode()).hexdigest()[:12])
         try:
             permissions.get_group(name)
         except permissions.UnknownName:
-            permissions.add_group(name, "{} for a test".format(role))
+            permissions.add_group(name, "{} for a test: {}".format(role, key))
             permissions.grant(name, full, scope=scope, providers=providers)
         return name
 

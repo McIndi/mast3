@@ -656,7 +656,8 @@ class TestAsUser(PluginCase):
         from mast import permissions as p
         self.assertEqual(
             sorted(g for g in (x.name for x in p.list_groups())
-                   if g.startswith("operator-")), ["operator-conformance"])
+                   if g.startswith("operator-")), [
+                       self._role_group("operator", ["conformance"], None)])
 
 
 if __name__ == "__main__":
