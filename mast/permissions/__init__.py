@@ -99,7 +99,7 @@ __all__ = [
     "InvalidRule", "UnknownName", "NameTaken", "Rule", "PermissionSetInfo",
     "GroupInfo", "Binding", "Match", "Decision", "check_path", "path_matches",
     "check_rule", "add_set", "update_set", "add_rule", "remove_rule",
-    "remove_set", "get_set", "list_sets", "add_group", "update_group",
+    "remove_set", "get_set", "list_sets", "add_group", "change_group", "update_group",
     "remove_group", "get_group", "list_groups", "grant", "revoke",
     "add_member", "remove_member", "groups_of", "rules_of", "decide",
     "check_command", "decide_at", "sync_roles", "may_run_any", "group_rules",
@@ -700,15 +700,20 @@ def _group_view(session, record):
                      members=tuple(members), bindings=bindings)
 
 
-def add_group(name, description="", sets=()):
+def add_group(name, description="", sets=(), bindings=()):
     """
     _function_: `mast.permissions.add_group(name, description="",
-    sets=())`
+    sets=(), bindings=())`
 
-    Add a group with these permission sets (names).
+    Add a group with these permission sets (names). `bindings` is a list
+    of `{"set_name", "scope", "providers"}` (see `grant`): the group has
+    that set as bound, and never without the binding. If one of the sets
+    or the bindings is wrong, no group is added.
     """
     sync_roles()
     _check_set_name(name)
+    bindings = list(bindings)
+    bound = {b["set_name"] for b in bindings}
     with db.session() as session:
         if session.scalars(select(UserGroup.id).where(
                 UserGroup.name == name)).first():
@@ -717,11 +722,15 @@ def add_group(name, description="", sets=()):
         session.add(record)
         session.flush()
         for set_name in sets:
-            session.add(GroupPermissionSet(
-                group_id=record.id, set_id=_set(session, set_name).id))
+            if set_name not in bound:
+                session.add(GroupPermissionSet(
+                    group_id=record.id, set_id=_set(session, set_name).id))
         session.flush()
         audit.record("core.group.add", "group:" + name, session=session,
-                     sets=list(sets), description=description or "")
+                     sets=[n for n in sets if n not in bound],
+                     description=description or "")
+        for binding in bindings:
+            _grant(session, name, record, **binding)
         return _group_view(session, record)
 
 
@@ -738,6 +747,52 @@ def update_group(name, description=None):
             record.description = description
         audit.record("core.group.update", "group:" + name, session=session,
                      description=description)
+        session.flush()
+        return _group_view(session, record)
+
+
+def change_group(name, description=None, sets=None, bindings=(),
+                 members=None):
+    """
+    _function_: `mast.permissions.change_group(name, description=None,
+    sets=None, bindings=(), members=None)`
+
+    Change a group in one transaction: if anything is wrong (a set, a
+    scope, a plugin or a user), the group stays as it was. A list of
+    `sets` or `members` replaces what the group has; `bindings` (see
+    `add_group`) gives a set as bound, or changes how the group has it. A
+    set that has a binding is given once, with it.
+    """
+    sync_roles()
+    bindings = list(bindings)
+    bound = {b["set_name"] for b in bindings}
+    if members is not None:
+        # Before the transaction: it reads in its own
+        current = set(get_group(name).members)
+        check_members(current ^ set(members))
+    with db.session() as session:
+        record = _group(session, name)
+        have = set(session.scalars(
+            select(PermissionSet.name).join(
+                GroupPermissionSet,
+                GroupPermissionSet.set_id == PermissionSet.id)
+            .where(GroupPermissionSet.group_id == record.id)))
+        if description is not None:
+            record.description = description
+            audit.record("core.group.update", "group:" + name,
+                         session=session, description=description)
+        if sets is not None:
+            for gone in have - set(sets) - bound:
+                _revoke(session, name, record, gone)
+            for new in set(sets) - have - bound:
+                _grant(session, name, record, new)
+        for binding in bindings:
+            _grant(session, name, record, **binding)
+        if members is not None:
+            for gone in current - set(members):
+                _remove_member(session, name, record, gone)
+            for new in set(members) - current:
+                _add_member(session, name, record, new)
         session.flush()
         return _group_view(session, record)
 
@@ -820,34 +875,40 @@ def grant(group, set_name, scope=None, providers=None):
     that the group has already changes how it has it.
     """
     sync_roles()
-    scope_ids = _binding_scope(scope)
-    providers = _binding_providers(providers)
     with db.session() as session:
         record = _group(session, group)
-        found = _set(session, set_name)
-        if (scope_ids is not None or providers is not None) and \
-                set_name not in roles.BINDABLE:
-            raise InvalidRule(
-                "A scope and plugins go with {}, not with {}.".format(
-                    ", ".join(roles.BINDABLE), set_name))
-        row = session.get(GroupPermissionSet, (record.id, found.id))
-        detail = {"set": set_name}
-        if scope_ids is not None:
-            detail["scope"] = _scope_names(scope_ids)
-        if providers is not None:
-            detail["providers"] = providers
-        if row is None:
-            session.add(GroupPermissionSet(
-                group_id=record.id, set_id=found.id, scope=scope_ids,
-                providers=providers))
-            audit.record("core.group.grant", "group:" + group,
-                         session=session, **detail)
-        elif (row.scope, row.providers) != (scope_ids, providers):
-            row.scope, row.providers = scope_ids, providers
-            audit.record("core.group.grant", "group:" + group,
-                         session=session, rebound=True, **detail)
-        session.flush()
+        _grant(session, group, record, set_name, scope, providers)
         return _group_view(session, record)
+
+
+def _grant(session, group, record, set_name, scope=None, providers=None):
+    """`grant` in the transaction `session`: it checks the scope, the
+    plugins and the set before it writes."""
+    scope_ids = _binding_scope(scope)
+    providers = _binding_providers(providers)
+    found = _set(session, set_name)
+    if (scope_ids is not None or providers is not None) and \
+            set_name not in roles.BINDABLE:
+        raise InvalidRule(
+            "A scope and plugins go with {}, not with {}.".format(
+                ", ".join(roles.BINDABLE), set_name))
+    row = session.get(GroupPermissionSet, (record.id, found.id))
+    detail = {"set": set_name}
+    if scope_ids is not None:
+        detail["scope"] = _scope_names(scope_ids)
+    if providers is not None:
+        detail["providers"] = providers
+    if row is None:
+        session.add(GroupPermissionSet(
+            group_id=record.id, set_id=found.id, scope=scope_ids,
+            providers=providers))
+        audit.record("core.group.grant", "group:" + group,
+                     session=session, **detail)
+    elif (row.scope, row.providers) != (scope_ids, providers):
+        row.scope, row.providers = scope_ids, providers
+        audit.record("core.group.grant", "group:" + group,
+                     session=session, rebound=True, **detail)
+    session.flush()
 
 
 def revoke(group, set_name):
@@ -859,14 +920,18 @@ def revoke(group, set_name):
     sync_roles()
     with db.session() as session:
         record = _group(session, group)
-        found = _set(session, set_name)
-        if session.execute(delete(GroupPermissionSet).where(
-                GroupPermissionSet.group_id == record.id,
-                GroupPermissionSet.set_id == found.id)).rowcount:
-            audit.record("core.group.revoke", "group:" + group,
-                         session=session, set=set_name)
-        session.flush()
+        _revoke(session, group, record, set_name)
         return _group_view(session, record)
+
+
+def _revoke(session, group, record, set_name):
+    found = _set(session, set_name)
+    if session.execute(delete(GroupPermissionSet).where(
+            GroupPermissionSet.group_id == record.id,
+            GroupPermissionSet.set_id == found.id)).rowcount:
+        audit.record("core.group.revoke", "group:" + group,
+                     session=session, set=set_name)
+    session.flush()
 
 
 def check_members(users):
@@ -901,13 +966,17 @@ def add_member(group, user):
     check_members([user])
     with db.session() as session:
         record = _group(session, group)
-        user_id = _user_id(session, user)
-        if session.get(GroupMember, (record.id, user_id)) is None:
-            session.add(GroupMember(group_id=record.id, user_id=user_id))
-            audit.record("core.group.add-member", "group:" + group,
-                         session=session, user=user)
-        session.flush()
+        _add_member(session, group, record, user)
         return _group_view(session, record)
+
+
+def _add_member(session, group, record, user):
+    user_id = _user_id(session, user)
+    if session.get(GroupMember, (record.id, user_id)) is None:
+        session.add(GroupMember(group_id=record.id, user_id=user_id))
+        audit.record("core.group.add-member", "group:" + group,
+                     session=session, user=user)
+    session.flush()
 
 
 def remove_member(group, user):
@@ -920,14 +989,18 @@ def remove_member(group, user):
     check_members([user])
     with db.session() as session:
         record = _group(session, group)
-        user_id = _user_id(session, user)
-        if session.execute(delete(GroupMember).where(
-                GroupMember.group_id == record.id,
-                GroupMember.user_id == user_id)).rowcount:
-            audit.record("core.group.remove-member", "group:" + group,
-                         session=session, user=user)
-        session.flush()
+        _remove_member(session, group, record, user)
         return _group_view(session, record)
+
+
+def _remove_member(session, group, record, user):
+    user_id = _user_id(session, user)
+    if session.execute(delete(GroupMember).where(
+            GroupMember.group_id == record.id,
+            GroupMember.user_id == user_id)).rowcount:
+        audit.record("core.group.remove-member", "group:" + group,
+                     session=session, user=user)
+    session.flush()
 
 
 def groups_of(user):

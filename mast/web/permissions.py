@@ -232,9 +232,8 @@ def add_group():
             permissions.check_members(members)
         found = permissions.add_group(
             str(body.get("name") or ""), str(body.get("description") or ""),
-            _list(body.get("sets"), "sets") or [])
-        for binding in _bindings(body):
-            found = permissions.grant(found.name, **binding)
+            _list(body.get("sets"), "sets") or [],
+            bindings=_bindings(body))
         for member in members:
             found = permissions.add_member(found.name, member)
     except Exception as exc:
@@ -304,25 +303,10 @@ def change_group(name):
         sets = _list(body.get("sets"), "sets")
         members = _list(body.get("members"), "members")
         bindings = _bindings(body)
-        found = permissions.get_group(name)
-        if members is not None:
-            # Before anything is changed
-            permissions.check_members(set(members) ^ set(found.members))
-        if body.get("description") is not None:
-            found = permissions.update_group(name, str(body["description"]))
-        if sets is not None:
-            for gone in set(found.sets) - set(sets):
-                permissions.revoke(name, gone)
-            for new in set(sets) - set(found.sets):
-                permissions.grant(name, new)
-        for binding in bindings:
-            permissions.grant(name, **binding)
-        if members is not None:
-            for gone in set(found.members) - set(members):
-                permissions.remove_member(name, gone)
-            for new in set(members) - set(found.members):
-                permissions.add_member(name, new)
-        found = permissions.get_group(name)
+        # One transaction: a wrong binding leaves the group as it was
+        found = permissions.change_group(
+            name, None if body.get("description") is None
+            else str(body["description"]), sets, bindings, members)
     except Exception as exc:
         return _failed(exc)
     _changed("Changed the group {}".format(name))

@@ -672,6 +672,52 @@ class TestApi(WebCase):
         self.assertEqual(self.call("PATCH", "/permission-sets/mast-viewer",
                                    {"description": "x"}).status_code, 422)
 
+    def test_a_wrong_binding_changes_nothing(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        self.assertEqual(self.call("POST", "/groups", {
+            "name": "lab-ops", "members": ["operator"]}).status_code, 201)
+        before = self.call("GET", "/groups/lab-ops").get_json()
+        for binding in ({"set": "mast-operator",
+                         "scope": {"fleets": ["nowhere"]}},
+                        {"set": "mast-operator", "providers": ["nothing"]},
+                        {"set": "no-such-set"}):
+            with self.subTest(binding=binding):
+                answer = self.call("PATCH", "/groups/lab-ops", {
+                    "description": "new", "sets": ["mast-operator"],
+                    "members": [], "bindings": [binding]})
+                self.assertIn(answer.status_code, (404, 422))
+                after = self.call("GET", "/groups/lab-ops").get_json()
+                self.assertEqual(after, before)
+                self.assertEqual(after["sets"], [])
+        # The same body in a POST makes no group
+        answer = self.call("POST", "/groups", {
+            "name": "other", "sets": ["mast-operator"], "bindings": [{
+                "set": "mast-viewer", "scope": {"fleets": ["nowhere"]}}]})
+        self.assertEqual(answer.status_code, 422)
+        self.assertEqual(self.call("GET", "/groups/other").status_code, 404)
+
+    def test_a_valid_patch_gives_the_role_as_it_is_bound(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        self.call("POST", "/groups", {"name": "lab-ops"})
+        answer = self.call("PATCH", "/groups/lab-ops", {
+            "sets": ["mast-operator"], "bindings": [{
+                "set": "mast-operator", "scope": {"fleets": ["lab"]},
+                "providers": []}]})
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(answer.get_json()["bindings"], [{
+            "set": "mast-operator", "scope": {"fleets": ["lab"]},
+            "providers": []}])
+        # Granted once, and only as it is bound
+        from mast import audit
+        found = [e for e in audit.find(action="core.group.grant", limit=100)
+                 if e.object == "group:lab-ops"]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].detail["scope"], {"fleets": ["lab"]})
+
     def test_only_an_admin(self):
         for role in ("operator", "viewer"):
             client = self.app.test_client()
