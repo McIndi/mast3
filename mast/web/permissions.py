@@ -233,7 +233,7 @@ def add_group():
         found = permissions.add_group(
             str(body.get("name") or ""), str(body.get("description") or ""),
             _list(body.get("sets"), "sets") or [],
-            bindings=_bindings(body))
+            bindings=_bindings(body) or [])
         for member in members:
             found = permissions.add_member(found.name, member)
     except Exception as exc:
@@ -245,15 +245,23 @@ def add_group():
 
 def _bindings(body):
     """The `bindings` of a body as the arguments of `permissions.grant`
-    (a name of a set, and the scope and the plugins of the role)."""
+    (a name of a set, and the scope and the plugins of the role). It is
+    `None` when the body has no `bindings`: they stay as they are."""
     value = body.get("bindings")
     if value is None:
-        return []
+        return None
     if not isinstance(value, list) or not all(
             isinstance(v, dict) and isinstance(v.get("set"), str)
             for v in value):
         raise permissions.InvalidRule(
             "bindings is a list of {set, scope, providers}")
+    for v in value:
+        # A key with a typo must not make the widest binding
+        unknown = sorted(set(v) - {"set", "scope", "providers"})
+        if unknown:
+            raise permissions.InvalidRule(
+                "A binding has set, scope and providers, not {}.".format(
+                    ", ".join(unknown)))
     return [{"set_name": v["set"], "scope": v.get("scope"),
              "providers": _list(v.get("providers"), "providers")}
             for v in value]
@@ -293,7 +301,10 @@ def change_group(name):
 
     `{description, sets, bindings, members}`; a list replaces what the
     group has. A binding (`{set, scope, providers}`, see POST) gives
-    the role of the binding, or changes how the group has it.
+    the role of the binding, or changes how the group has it. With
+    `bindings` in the body, it is every binding of the group: a set that
+    the group keeps and that is not in it loses its binding (the group has
+    it for every target and plugin). Without `bindings`, they stay.
 
     Exposed at: `/api/v1/groups/<name>` via PATCH
     """
