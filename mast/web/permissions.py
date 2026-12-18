@@ -254,8 +254,11 @@ def _bindings(body):
             for v in value):
         raise permissions.InvalidRule(
             "bindings is a list of {set, scope, providers}")
+    # None keeps how a group has a set; {"all": true} and "all" widen it
     return [{"set_name": v["set"], "scope": v.get("scope"),
-             "providers": _list(v.get("providers"), "providers")}
+             "providers": v.get("providers")
+             if v.get("providers") == permissions.ALL_PLUGINS
+             else _list(v.get("providers"), "providers")}
             for v in value]
 
 

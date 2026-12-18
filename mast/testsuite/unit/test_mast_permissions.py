@@ -646,6 +646,25 @@ class TestApi(WebCase):
         self.assertEqual(self.call("DELETE", "/permission-sets/lab-reader")
                          .status_code, 204)
 
+    def test_a_binding_widens_only_when_it_says_so(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        bound = {"set": "mast-operator", "scope": {"fleets": ["lab"]},
+                 "providers": ["conformance"]}
+        self.assertEqual(self.call("POST", "/groups", {
+            "name": "lab-ops", "bindings": [bound]}).status_code, 201)
+        # Nothing given keeps the binding
+        answer = self.call("PATCH", "/groups/lab-ops", {"bindings": [
+            {"set": "mast-operator", "scope": None, "providers": None}]})
+        self.assertEqual(answer.get_json()["bindings"], [bound])
+        # What the form says is all: every target and every plugin
+        answer = self.call("PATCH", "/groups/lab-ops", {"bindings": [
+            {"set": "mast-operator", "scope": {"all": True},
+             "providers": "all"}]})
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(answer.get_json()["bindings"], [])
+
     def test_a_group_added_with_its_members(self):
         self.login("admin")
         answer = self.call("POST", "/groups", {
