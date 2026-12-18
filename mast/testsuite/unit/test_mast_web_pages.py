@@ -14,22 +14,65 @@ when it may; and the editor of a rule of Admin -> Permissions. The
 browser crawl (console errors, narrow screens) is
 mast/testsuite/integration/test_web_pages.py."""
 import re
+from html import escape
+from urllib.parse import urlsplit
 
 from mast import permissions, registry
 from mast.auth import users
 from mast.testsuite.unit.web_helpers import PASSWORD, WebCase
 
-PAGES = ("/", "/overview", "/targets", "/targets/dp1", "/targets/dp3",
-         "/fleets", "/fleets/lab", "/jobs", "/crypto", "/terminal",
-         "/admin/users", "/admin/targets", "/admin/credentials",
-         "/admin/permissions", "/admin/schedules", "/admin/monitoring",
-         "/admin/plugins", "/admin/config", "/admin/support", "/targets/nothing", "/nothing",
-         # The wizard Add a target, new and going on with dp1
-         "/add-target", "/add-target?target=dp1",
-         "/add-target?target=dp1#identity", "/add-target?target=dp1#review",
-         # The views that load when they are shown
-         "/targets/dp1#crypto", "/fleets/lab#crypto",
-         "/crypto?target=dp1#findings")
+USERS = ("admin", "operator", "viewer", "bob")
+PAGES = {
+    "/": "Overview",
+    "/overview": "Overview",
+    "/targets": "Targets",
+    "/targets/dp1": "dp1",
+    "/targets/dp3": "dp3",
+    "/fleets": "Fleets",
+    "/fleets/lab": "Fleets",
+    "/jobs": "Jobs",
+    "/crypto": "Crypto",
+    "/terminal": "Terminal",
+    "/tokens": "My tokens",
+    "/docs/": "Documentation",
+    "/docs/getting-started.html": "Getting Started Guide",
+    "/admin/users": "Users",
+    "/admin/targets": "Targets",
+    "/admin/credentials": "Credentials",
+    "/admin/permissions": "Permissions",
+    "/admin/schedules": "Schedules",
+    "/admin/monitoring": "Monitoring",
+    "/admin/plugins": "Plugins",
+    "/admin/config": "Configuration",
+    "/admin/support": "Support",
+    "/admin/audit": "Audit",
+    "/targets/nothing": "Not found",
+    "/nothing": "Not found",
+    # The wizard, first for a new target and then for an existing one
+    "/add-target": "Add a target",
+    "/add-target?target=dp1": "Set up dp1",
+    "/add-target?target=dp1#identity": "Set up dp1",
+    "/add-target?target=dp1#review": "Set up dp1",
+    "/targets/dp1#crypto": "dp1",
+    "/fleets/lab#crypto": "Fleets",
+    "/crypto?target=dp1#findings": "Crypto",
+}
+REDIRECTS = {"/": "/overview", "/fleets": "/fleets/lab"}
+
+
+def expected_page(user, path):
+    """_function_: `mast.testsuite.unit.test_mast_web_pages.expected_page(user, path)`
+
+    Return the final HTTP status and heading for this test user.
+    """
+    if path in ("/targets/nothing", "/nothing") or (
+            path == "/targets/dp3" and user == "bob"):
+        return 404, "Not found"
+    if ((path.startswith("/admin/") or path == "/add-target") and user != "admin"
+            or path == "/terminal" and user in ("viewer", "bob")
+            or urlsplit(path).path == "/crypto" and user == "bob"):
+        return 403, "Not allowed"
+    return 200, PAGES[path]
 
 
 class PagesCase(WebCase):
@@ -67,14 +110,23 @@ class PagesCase(WebCase):
 class TestEveryPage(PagesCase):
 
     def test_no_page_fails_for_any_user(self):
-        for user in ("admin", "operator", "viewer", "bob"):
+        for user in USERS:
             client = self.client_of(user)
             for path in PAGES:
                 with self.subTest(user=user, path=path):
-                    answer = client.get(path)
-                    self.assertIn(answer.status_code, (200, 302, 403, 404))
-                    if answer.status_code in (403, 404):
-                        page = answer.get_data(as_text=True)
+                    status, heading = expected_page(user, path)
+                    answer = client.get(path, follow_redirects=True)
+                    self.assertEqual(answer.status_code, status)
+                    if path in REDIRECTS:
+                        redirect, = answer.history
+                        self.assertEqual(redirect.status_code, 302)
+                        self.assertEqual(redirect.location, REDIRECTS[path])
+                    else:
+                        self.assertEqual(answer.history, ())
+                    page = answer.get_data(as_text=True)
+                    self.assertRegex(page, r"(?s)<h1\b[^>]*>\s*"
+                                     + re.escape(escape(heading)) + r"\s*</h1>")
+                    if status in (403, 404):
                         self.assertIn('class="mast-app"', page)
                         self.assertIn("data-history-back", page)
 
