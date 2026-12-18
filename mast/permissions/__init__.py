@@ -755,7 +755,7 @@ def update_group(name, description=None):
         return _group_view(session, record)
 
 
-def change_group(name, description=None, sets=None, bindings=(),
+def change_group(name, description=None, sets=None, bindings=None,
                  members=None):
     """
     _function_: `mast.permissions.change_group(name, description=None,
@@ -765,10 +765,15 @@ def change_group(name, description=None, sets=None, bindings=(),
     scope, a plugin or a user), the group stays as it was. A list of
     `sets` or `members` replaces what the group has; `bindings` (see
     `add_group`) gives a set as bound, or changes how the group has it. A
-    set that has a binding is given once, with it.
+    set that has a binding is given once, with it. With `bindings` (even
+    an empty list), they are all the bindings of the group: a set that the
+    group keeps with a binding, and that is not in `bindings`, is unbound
+    (the group has it for every target and plugin). With `bindings=None`,
+    the bindings stay as they are.
     """
     sync_roles()
-    bindings = list(bindings)
+    unbind = bindings is not None
+    bindings = list(bindings or ())
     bound = {b["set_name"] for b in bindings}
     if members is not None:
         # Before the transaction: it reads in its own
@@ -790,6 +795,14 @@ def change_group(name, description=None, sets=None, bindings=(),
                 _revoke(session, name, record, gone)
             for new in set(sets) - have - bound:
                 _grant(session, name, record, new)
+        if unbind:
+            kept = have if sets is None else have & set(sets)
+            for set_name in sorted(kept - bound):
+                row = session.get(GroupPermissionSet, (
+                    record.id, _set(session, set_name).id))
+                if row.scope is not None or row.providers is not None:
+                    _grant(session, name, record, set_name,
+                           scope={"all": True}, providers=ALL_PLUGINS)
         for binding in bindings:
             _grant(session, name, record, **binding)
         if members is not None:

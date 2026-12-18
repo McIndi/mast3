@@ -762,6 +762,44 @@ class TestApi(WebCase):
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].detail["scope"], {"fleets": ["lab"]})
 
+    def test_a_binding_with_a_key_that_is_not_known_is_refused(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        self.call("POST", "/groups", {"name": "lab-ops"})
+        for binding in ({"set": "mast-operator", "provider": ["linux"]},
+                        {"set": "mast-operator", "fleets": ["lab"]},
+                        {"set": "mast-operator", "scope": {"fleet": ["lab"]}},
+                        {"set": "mast-operator", "scope": {"fleets": []}}):
+            with self.subTest(binding=binding):
+                for method, path, body in (
+                        ("PATCH", "/groups/lab-ops", {"bindings": [binding]}),
+                        ("POST", "/groups", {"name": "new",
+                                             "bindings": [binding]})):
+                    answer = self.call(method, path, body)
+                    self.assertEqual(answer.status_code, 422, answer.get_json())
+        self.assertEqual(self.call("GET", "/groups/lab-ops").get_json()
+                         ["bindings"], [])
+        self.assertEqual(self.call("GET", "/groups/new").status_code, 404)
+
+    def test_an_empty_list_of_bindings_unbinds_a_set_that_is_kept(self):
+        registry.add("dp1", "device")
+        registry.fleet_add("lab", "device", members=["dp1"])
+        self.login("admin")
+        self.call("POST", "/groups", {"name": "lab-ops", "bindings": [{
+            "set": "mast-operator", "scope": {"fleets": ["lab"]},
+            "providers": []}]})
+        # Without bindings, a list of sets leaves the binding as it is
+        answer = self.call("PATCH", "/groups/lab-ops",
+                           {"sets": ["mast-operator"]})
+        self.assertEqual(len(answer.get_json()["bindings"]), 1)
+        # The form sends the sets and the bindings it shows
+        answer = self.call("PATCH", "/groups/lab-ops", {
+            "sets": ["mast-operator"], "bindings": []})
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        self.assertEqual(answer.get_json()["sets"], ["mast-operator"])
+        self.assertEqual(answer.get_json()["bindings"], [])
+
     def test_only_an_admin(self):
         for role in ("operator", "viewer"):
             client = self.app.test_client()
