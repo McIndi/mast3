@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -781,13 +782,16 @@ class TestUploadsAndFiles(ApiCase):
             "file_in": token}})
         self.assertEqual(answer.status_code, 422)
 
-    def test_out_paths_are_chosen_by_the_server_and_downloaded(self):
+    def submit_copy(self):
         self.login("operator")
         token = self.upload(b"hello").get_json()["token"]
         answer = self.api_post("/jobs", {"command": "webtest.copy", "params": {
             "file_in": token, "out_file": "/etc/passwd", "out_dir": "/tmp"}})
         self.assertEqual(answer.status_code, 201)
-        job_id = answer.get_json()["job_id"]
+        return answer.get_json()["job_id"]
+
+    def test_out_paths_are_chosen_by_the_server_and_downloaded(self):
+        job_id = self.submit_copy()
         info = jobs.get(job_id)
         self.assertTrue(info.params["out_file"].startswith(
             catalog.job_dir(job_id)))
@@ -796,11 +800,6 @@ class TestUploadsAndFiles(ApiCase):
         self.assertTrue(info.params["file_in"].startswith(uploads.UPLOADS_DIR))
         jobs.run_next("w1")
         self.assertEqual(jobs.get(job_id).status, "succeeded")
-        # A link in out_dir is not followed into the zip
-        os.symlink(os.path.join(self.tmp, "secret"),
-                   os.path.join(info.params["out_dir"], "link.txt"))
-        with open(os.path.join(self.tmp, "secret"), "w") as fout:
-            fout.write("not for the zip")
         job = self.get("/jobs/" + job_id).get_json()
         names = sorted(f["name"] for f in job["files"])
         self.assertEqual(names, ["copy-{}.txt".format(job_id[:8]), "out.zip"])
@@ -812,9 +811,26 @@ class TestUploadsAndFiles(ApiCase):
         import zipfile
         with zipfile.ZipFile(io.BytesIO(archive.get_data())) as opened:
             self.assertEqual(opened.read("one.txt"), b"hello")
-            self.assertNotIn("link.txt", opened.namelist())
         self.assertEqual(self.get("/jobs/{}/files/passwd".format(job_id))
                          .status_code, 404)
+
+    @unittest.skipIf(sys.platform == "win32", "symlinks need privileges")
+    def test_the_output_archive_does_not_follow_symlinks(self):
+        import zipfile
+
+        job_id = self.submit_copy()
+        jobs.run_next("w1")
+        info = jobs.get(job_id)
+        self.assertEqual(info.status, "succeeded")
+        secret = os.path.join(self.tmp, "secret")
+        with open(secret, "w") as fout:
+            fout.write("not for the zip")
+        os.symlink(secret, os.path.join(info.params["out_dir"], "link.txt"))
+
+        archive = self.get("/jobs/{}/files/out.zip".format(job_id))
+        self.assertEqual(archive.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(archive.get_data())) as opened:
+            self.assertEqual(opened.namelist(), ["one.txt"])
 
     def test_backups_go_to_var_backups_and_are_downloaded(self):
         self.login("operator")
