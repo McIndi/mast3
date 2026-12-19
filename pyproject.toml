@@ -77,7 +77,7 @@ dev = [
 # pytest takes the root of the checkout as its root, whatever tests it
 # is given, so that conftest.py (the private home of the tests) applies
 # to the tests of the plugins too. With no arguments, it runs the unit
-# tests of core and of the plugins.
+# and component tests of core and of the plugins.
 [tool.ruff.lint]
 # Only the rules that find bugs (see the lint job of tests.yml): syntax
 # errors, undefined names, broken format strings, and misused
@@ -85,6 +85,12 @@ dev = [
 select = ["E9", "F50", "F52", "F63", "F7", "F82"]
 
 [tool.pytest.ini_options]
+strict_markers = true
+markers = [
+    "unit: isolated tests",
+    "component: tests of components working together",
+    "slow: tests with an opt-in build",
+]
 testpaths = [
     "mast/testsuite/unit", "mast/testsuite/regression",
     "mast/testsuite/build",

@@ -476,10 +476,26 @@ dependency is checked for known vulnerabilities on each pull request.
 
 # Tests
 
+Use `uv run pytest` to run the full default suite. Its test directories
+are listed in `pyproject.toml`. From the source checkout, you can also
+select a tier with pytest markers.
+
+| Run | Command |
+|---|---|
+| Fast unit tests, with no database, servers, subprocesses, or workers | `uv run pytest -m unit` |
+| Component tests, including tests that use SQLite, local servers, subprocesses, and workers | `uv run pytest -m component` |
+| Slow installer builds (opt in on Linux or macOS) | `MAST_SETUP_TEST_BUILD=true uv run pytest -m slow` |
+
+A test in the default suite belongs to one tier. The `slow` marker also
+applies to the opt-in installer tests in the component tier. When you add
+a test module or a class in a mixed module, classify it in
+`mast/testsuite/tiers.py`. Both tiers report the longest tests in CI.
+Use `--durations=15` to show them in a local run.
+
 | Tests | Where | Needs | Run |
 |---|---|---|---|
-| Unit and regression | `mast/testsuite/unit`, `mast/testsuite/regression` | Nothing | `uv run pytest mast/testsuite/unit mast/testsuite/regression` |
-| The tests of a plugin | `plugins/mast-*/mast_*/tests/unit` (and `integration`), in the package of the plugin (`Manifest.tests`), so that they come with it | Nothing (integration: as below) | `uv run pytest plugins/mast-linux/mast_linux/tests/unit` |
+| Core tests by directory | `mast/testsuite/unit`, `mast/testsuite/regression` | Nothing | `uv run pytest mast/testsuite/unit mast/testsuite/regression` |
+| Plugin tests by directory | `plugins/mast-*/mast_*/tests/unit` (and `integration`), in the package of the plugin (`Manifest.tests`), so that they come with it | Nothing (for integration, see below) | `uv run pytest plugins/mast-linux/mast_linux/tests/unit` |
 | The build tool | `mast/testsuite/build` | Nothing (the slow build tests need `MAST_SETUP_TEST_BUILD=true`) | `uv run pytest mast/testsuite/build` |
 | Against DataPower | `plugins/mast-datapower/mast_datapower/tests/integration` | podman or docker, and `MAST_TEST_DATAPOWER_ACCEPT_LICENSE=true` | `uv run pytest plugins/mast-datapower/mast_datapower/tests/integration` |
 | Against a Linux host | `plugins/mast-linux/mast_linux/tests/integration` | podman or docker (it builds an open-source image of Alpine, OpenSSH and NGINX) | `uv run pytest plugins/mast-linux/mast_linux/tests/integration` |
@@ -505,7 +521,10 @@ tests with `mast selftest --unit`.
 `docs/manual-tests.md` in the repository is a list of checks by hand, with two
 DataPower appliances.
 
-MAST supports Python 3.13 and newer. CI runs the unit tests on 3.13, 3.14 and 3.15, and the other tests on 3.15, the Python of the installer. To test on another version, give it to uv, for example `uv run --python 3.13 pytest mast/testsuite/unit`.
+MAST supports Python 3.13 and newer. CI runs both tiers on 3.13, 3.14 and
+3.15, and the installer and device tests use 3.15. To test one tier on
+another version, give the version to uv, as in
+`uv run --python 3.13 pytest -m unit`.
 
 The job queue tests run against SQLite. To run them against PostgreSQL too, set `MAST_TEST_JOBS_DB_URL` to an empty database that the tests may erase, for example `postgresql+psycopg://mast:mast@localhost/mast_test`. CI does this.
 

@@ -27,10 +27,34 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uvx ruff@0.17.6 check mast plugins
 
-  # The unit tests run on every Python that MAST supports (requires-python
-  # in pyproject.toml). The other jobs use the Python of the installer.
+  # Both test tiers run on every Python that MAST supports.
   unit:
     name: unit (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install MAST and its dependencies from uv.lock
+        run: uv sync --locked
+      - name: Run the unit tests
+        run: uv run --locked pytest -m unit --durations=15 --junitxml "$RUNNER_TEMP/unit.xml"
+      - name: Keep unit test results and durations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-results-${{ matrix.python }}
+          path: ${{ runner.temp }}/unit.xml
+
+  component:
+    name: component (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -67,10 +91,51 @@ jobs:
         run: uv sync --locked
       - name: Show the Python version of the tests
         run: uv run --locked python -VV
-      - name: Run the unit and regression tests
-        # The unit, regression and build tests of core and of the plugins
-        # (the testpaths of pyproject.toml)
-        run: uv run --locked pytest
+      - name: Run the component tests
+        run: uv run --locked pytest -m component --durations=15 --junitxml "$RUNNER_TEMP/component.xml"
+      - name: Keep component test results and durations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: component-results-${{ matrix.python }}
+          path: ${{ runner.temp }}/component.xml
+      - name: Verify default test collection is split into both tiers
+        if: matrix.python == '3.15'
+        run: |
+          for tier in default unit component; do
+            selection=()
+            if [[ "$tier" != default ]]; then selection=(-m "$tier"); fi
+            uv run --locked pytest --collect-only -qq "${selection[@]}" \
+              --export-test-nodeids "$RUNNER_TEMP/$tier.txt"
+          done
+          uv run --locked python - "$RUNNER_TEMP" <<'PY'
+          import sys
+          from pathlib import Path
+
+          directory = Path(sys.argv[1])
+          default, unit, component = (
+              set((directory / f"{tier}.txt").read_text(encoding="utf-8").splitlines())
+              for tier in ("default", "unit", "component")
+          )
+          missing = default - (unit | component)
+          extra = (unit | component) - default
+          overlap = unit & component
+          for label, node_ids in (("Missing", missing), ("Extra", extra), ("In both tiers", overlap)):
+              for node_id in sorted(node_ids):
+                  print(f"{label}: {node_id}")
+          if missing or extra or overlap:
+              raise SystemExit(1)
+          print(f"{len(unit)} unit + {len(component)} component = {len(default)} default tests")
+          PY
+      - name: Export test collections
+        if: always() && matrix.python == '3.15'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-collections
+          path: |
+            ${{ runner.temp }}/default.txt
+            ${{ runner.temp }}/unit.txt
+            ${{ runner.temp }}/component.txt
 
   # Check navigation and web workflows in Firefox and Chromium.
   # Playwright is a test dependency.
@@ -173,8 +238,8 @@ jobs:
         run: uv sync --frozen
       - name: Show the versions of the direct dependencies
         run: uv tree --frozen --depth 1
-      - name: Run the unit and regression tests
-        run: uv run --frozen pytest
+      - name: Run both test tiers
+        run: uv run --frozen pytest --durations=15
 
   # Builds the installer and a development home with ./mast-setup, as
   # the release does, so that a broken build fails on the pull request.
