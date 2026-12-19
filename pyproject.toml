@@ -67,6 +67,8 @@ dependencies = [
 dev = [
     "jsonschema>=4.26.0",
     "pytest>=9.0.0",
+    "pytest-cov>=7.0",
+    "coverage>=7.10",
     "mcindi-mast-datapower",
     "mcindi-mast-linux",
     "hypothesis>=6.100",
@@ -98,6 +100,21 @@ testpaths = [
     "plugins/mast-datapower/mast_datapower/tests/regression",
     "plugins/mast-linux/mast_linux/tests/unit",
 ]
+
+[tool.coverage.run]
+branch = true
+parallel = true
+patch = ["subprocess"]
+relative_files = true
+sigterm = true
+source_pkgs = ["mast", "mast_datapower", "mast_linux"]
+# Home templates and their copied files are outside the runtime packages.
+omit = ["*/testsuite/*", "*/tests/*", "*/_home/*"]
+
+[tool.coverage.paths]
+mast = ["mast", "*/mast"]
+mast_datapower = ["plugins/mast-datapower/mast_datapower", "*/mast_datapower"]
+mast_linux = ["plugins/mast-linux/mast_linux", "*/mast_linux"]
 
 [tool.uv.workspace]
 members = ["plugins/mast-datapower", "plugins/mast-linux"]

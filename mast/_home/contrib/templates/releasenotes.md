@@ -367,6 +367,9 @@ use `Manifest.templates` and `SetTemplate`. Each command should say its
 
 ### 4.0.0-rc4
 
+* CI publishes line and branch coverage reports for core, DataPower and
+  Linux. The contributing guide shows how to make the same reports locally.
+
 * Run the fast unit tests with `uv run pytest -m unit` and the component
   tests with `uv run pytest -m component`. `uv run pytest` runs both.
   The contributing guide also lists the command for slow installer tests.
