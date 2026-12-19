@@ -173,9 +173,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: [unit, component]
     if: always()
-    env:
-      COVERAGE_RCFILE: ${{ github.workspace }}/pyproject.toml
-      COVERAGE_FILE: ${{ runner.temp }}/.coverage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -201,6 +198,8 @@ jobs:
       - name: Write reports and check coverage floors
         if: always()
         env:
+          COVERAGE_RCFILE: ${{ github.workspace }}/pyproject.toml
+          COVERAGE_FILE: ${{ runner.temp }}/.coverage
           COMPLETE_RUN: >-
             ${{ needs.unit.result == 'success' && needs.component.result == 'success'
             && steps.unit-data.outcome == 'success' && steps.component-data.outcome == 'success' }}
