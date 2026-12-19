@@ -1,0 +1,127 @@
+name: resilience
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Integer seed to repeat a chaos workload"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  chaos:
+    name: chaos (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres]
+    env:
+      MAST_CHAOS: "1"
+      MAST_TEST_STRICT_INTEGRATION: "1"
+      MAST_TEST_CONTAINER_RUNTIME: docker
+      DATABASE: ${{ matrix.database }}
+      POSTGRES_CONTAINER: mast-chaos-postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.15"
+      - name: Install MAST and its dependencies from uv.lock
+        run: uv sync --locked
+      - name: Record the chaos seed
+        env:
+          MAST_CHAOS_ARTIFACT_DIR: ${{ runner.temp }}/resilience
+          REQUESTED_SEED: ${{ inputs.seed }}
+        run: |
+          uv run --locked python - <<'PY'
+          import os
+          import secrets
+          from pathlib import Path
+
+          raw = os.environ.get("REQUESTED_SEED")
+          seed = int(raw) if raw else secrets.randbits(64)
+          output = Path(os.environ["MAST_CHAOS_ARTIFACT_DIR"])
+          output.mkdir(parents=True, exist_ok=True)
+          (output / "seed.txt").write_text(f"{seed}\n", encoding="utf-8")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as github:
+              print(f"MAST_CHAOS_SEED={seed}", file=github)
+          print(f"MAST_CHAOS_SEED={seed}")
+          PY
+      - name: Run chaos and sustained load tests
+        env:
+          MAST_CHAOS_ARTIFACT_DIR: ${{ runner.temp }}/resilience
+        run: |
+          cleanup() {
+            if [[ "$DATABASE" == postgres ]]; then
+              timeout 15s docker unpause "$POSTGRES_CONTAINER" >/dev/null 2>&1 || true
+              timeout 15s docker rm -f "$POSTGRES_CONTAINER" >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+
+          selection='not Postgres'
+          if [[ "$DATABASE" == postgres ]]; then
+            timeout 120s docker run -d --name "$POSTGRES_CONTAINER" \
+              -e POSTGRES_USER=mast -e POSTGRES_PASSWORD=mast -e POSTGRES_DB=mast_test \
+              -p 127.0.0.1:5432:5432 postgres:17-alpine
+            timeout 45s bash -c '
+              until docker exec "$POSTGRES_CONTAINER" pg_isready -h 127.0.0.1 -U mast -d mast_test; do
+                sleep 1
+              done
+            '
+            export MAST_CHAOS_PG_CONTAINER="$POSTGRES_CONTAINER"
+            export MAST_TEST_JOBS_DB_URL='postgresql+psycopg://mast:mast@localhost:5432/mast_test'
+            selection=Postgres
+          fi
+
+          timeout --kill-after=30s 28m uv run --locked pytest -s -k "$selection" \
+            --junitxml "$MAST_CHAOS_ARTIFACT_DIR/junit.xml" mast/testsuite/chaos
+      - name: Clean up PostgreSQL
+        if: always() && matrix.database == 'postgres'
+        run: |
+          timeout 15s docker unpause "$POSTGRES_CONTAINER" >/dev/null 2>&1 || true
+          if timeout 15s docker container inspect "$POSTGRES_CONTAINER" >/dev/null 2>&1; then
+            timeout 15s docker rm -f "$POSTGRES_CONTAINER"
+          fi
+      - name: Keep the seed, tests, logs and load measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resilience-${{ matrix.database }}
+          path: ${{ runner.temp }}/resilience
+
+  hostile-input:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MAST_FUZZ: full
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.15"
+      - name: Install MAST and its dependencies from uv.lock
+        run: uv sync --locked
+      - name: Run the full hostile input tests
+        run: |
+          timeout --kill-after=30s 16m uv run --locked pytest \
+            --junitxml "$RUNNER_TEMP/hostile-input.xml" mast/testsuite/unit/test_mast_web_hostile_input.py
+      - name: Keep the hostile input results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hostile-input-results
+          path: ${{ runner.temp }}/hostile-input.xml
