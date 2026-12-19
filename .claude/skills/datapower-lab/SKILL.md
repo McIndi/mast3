@@ -86,4 +86,8 @@ Other tags worth testing when a change touches the management API: 10.6.6.0 (fir
 - A Linux host made by an earlier `lab.sh` publishes only SSH. `linux`, `up` and `build` make it again with the TLS port and pin its new host key; `up` and `build` also seed it again, after `linux` run `seed-crypto`.
 - The first status read of an appliance that was idle for a long time can time out (15 seconds); the next poll reads it.
 
+- On Windows (Git Bash), `lab.sh` uses `mast.bat` and the Python of the home. mast-setup needs `uv.exe` on the PATH: a shell function or script that runs `python -m uv` is not found. `lab.sh up` cannot start mastd unless it is installed as a Windows service (`mast.bat daemon install`, as an administrator); run `mast.bat web` and `mast.bat worker` in the home instead.
+- On Windows, give MAST a multi-line value (`cert_sources`) with the Python of the home, not `mast.bat`: cmd.exe cuts an argument at a newline and drops the rest of the command line.
+- The lab's DataPower password is `admin`, the same as the user name, so MAST masks every "admin" in the output (`********-state`). It is the masking at work, not a bug.
+
 Put new gotchas in this file.
