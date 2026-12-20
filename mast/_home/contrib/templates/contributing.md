@@ -528,6 +528,29 @@ another version, give the version to uv, as in
 
 The job queue tests run against SQLite. To run them against PostgreSQL too, set `MAST_TEST_JOBS_DB_URL` to an empty database that the tests may erase, for example `postgresql+psycopg://mast:mast@localhost/mast_test`. CI does this.
 
+## Coverage
+
+CI measures line and branch coverage on Python 3.15. The coverage job
+keeps HTML, XML and JSON reports. It checks both floors only when both
+tiers supply coverage data and the tests pass. The report covers the
+runtime packages of core, DataPower and Linux.
+
+Run these commands from a source checkout on Linux or macOS.
+
+    mkdir -p .dev
+    out=$(mktemp -d "$PWD/.dev/coverage-XXXXXX")
+    mkdir -p "$out/coverage-data-unit" "$out/coverage-data-component"
+    export COVERAGE_RCFILE="$PWD/pyproject.toml"
+    COVERAGE_FILE="$out/coverage-data-unit/.coverage" uv run coverage run -m pytest -m unit
+    COVERAGE_FILE="$out/coverage-data-component/.coverage" uv run coverage run -m pytest -m component
+    COVERAGE_FILE="$out/.coverage" uv run python tools/coverage_report.py "$out" "$out/report"
+
+For results comparable to CI, set `MAST_TEST_JOBS_DB_URL` for the
+component run. Add `--tests-failed` to the report command if a test run
+fails. Keep the data and configuration at absolute paths outside the
+temporary MAST home. Coverage records data when supported processes
+receive SIGTERM. A process killed with SIGKILL cannot save data.
+
 ## Integration tests
 
 The integration tests start a real IBM DataPower Gateway in a container, with podman or docker, and run MAST against it. IBM publishes "limited" images for non-production use. The image does not start until you accept the IBM license, so you must set a variable to run these tests:
