@@ -81,7 +81,7 @@ jobs:
           persist-credentials: false
       # setup-python runs ./mast-setup. The installer bundles its own
       # interpreter from python-build-standalone.
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
       # mast-setup installs the dependencies of uv.lock with uv.
