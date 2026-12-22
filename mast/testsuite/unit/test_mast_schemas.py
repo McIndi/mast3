@@ -42,9 +42,98 @@ ROGUE = Migrations(FIXTURE + "rogue", tables=("test_rogue",),
 NEEDS_CORE = {"datapower": "0003"}
 
 
+def undo_roles(target=None):
+    """What a test needs of the way back across revision 0018, which MAST
+    does not go (it refuses): the tables as revision 0017 has them, with
+    no data of the roles. The test makes the groups and sets that it
+    needs."""
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from mast.jobs.models import UTCDateTime
+    target = target if target is not None else db.engine()
+    if schemas.revisions(target).get(schemas.CORE) != "0018":
+        return
+    with target.begin() as connection:
+        ops = Operations(MigrationContext.configure(connection))
+        managed = [row[0] for row in connection.execute(sa.text(
+            "SELECT id FROM permission_sets WHERE managed"))]
+        for set_id in managed:
+            connection.execute(sa.text(
+                "DELETE FROM group_permission_sets WHERE set_id = :i"),
+                {"i": set_id})
+            connection.execute(sa.text(
+                "DELETE FROM permission_sets WHERE id = :i"), {"i": set_id})
+        ops.create_table(
+            "plugin_groups",
+            sa.Column("name", sa.String(64), primary_key=True),
+            sa.Column("provider", sa.String(64), nullable=False),
+            sa.Column("made_at", UTCDateTime, nullable=False),
+            sa.Column("description", sa.Text(), nullable=True),
+            sa.Column("kept_by_admin", sa.Boolean(), nullable=False,
+                      server_default=sa.false()))
+        with ops.batch_alter_table("group_permission_sets") as batch:
+            batch.drop_column("providers")
+            batch.drop_column("scope")
+        with ops.batch_alter_table("permission_sets") as batch:
+            batch.drop_column("managed")
+        # After the columns: a batch on SQLite copies the tables, and
+        # drops the links with the old ones
+        # The sets of core as the revisions before the roles made them,
+        # each on the group of its name (and the viewer on the auditor)
+        import importlib.util
+        import os
+        from datetime import datetime, timezone
+        here = os.path.join(os.path.dirname(os.path.abspath(
+            schemas.__file__)), "migrations", "versions")
+
+        def earlier(name):
+            spec = importlib.util.spec_from_file_location(
+                "mast_core_" + name, os.path.join(here, name + ".py"))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+        seed = earlier("0001_core").SEED
+        old = {name: (seed[name][0], seed[name][1])
+               for name in ("viewer", "operator", "admin")}
+        auditor = earlier("0011_auditor")
+        old["auditor"] = (auditor.DESCRIPTION, auditor.RULES)
+        now = datetime.now(timezone.utc)
+        for name, (description, rules) in old.items():
+            if connection.execute(sa.text(
+                    "SELECT id FROM permission_sets WHERE name = :n"),
+                    {"n": name}).scalar() is None:
+                connection.execute(sa.text(
+                    "INSERT INTO permission_sets (name, description, rules, "
+                    "updated_by, updated_at) VALUES (:n, :d, :r, 'mast', "
+                    ":t)").bindparams(sa.bindparam("r", type_=sa.JSON)),
+                    {"n": name, "d": description, "r": rules, "t": now})
+            for group, wanted in ((name, name), ("auditor", "viewer")):
+                if name != wanted or (group != name and name != "viewer"):
+                    continue
+                ids = [connection.execute(sa.text(
+                    "SELECT id FROM {} WHERE name = :n".format(table)),
+                    {"n": value}).scalar()
+                    for table, value in (("user_groups", group),
+                                         ("permission_sets", name))]
+                if None in ids or connection.execute(sa.text(
+                        "SELECT 1 FROM group_permission_sets WHERE "
+                        "group_id = :g AND set_id = :s"),
+                        {"g": ids[0], "s": ids[1]}).first():
+                    continue
+                connection.execute(sa.text(
+                    "INSERT INTO group_permission_sets (group_id, set_id) "
+                    "VALUES (:g, :s)"), {"g": ids[0], "s": ids[1]})
+        connection.execute(sa.text(
+            "UPDATE {} SET version_num = '0017'".format(
+                schemas.version_table(schemas.CORE))))
+
+
 def downgrade_core(revision, target=None):
     """Take core back to `revision`, after taking each plugin that needs a
-    newer core back to the revision before the one that needs it."""
+    newer core back to the revision before the one that needs it. Across
+    revision 0018 it is `undo_roles`."""
+    undo_roles(target)
     for name, found in schemas.plugin_migrations().items():
         if int(found.core) > int(revision):
             first = NEEDS_CORE.get(name, found.head)
@@ -372,6 +461,7 @@ class TestPluginTables(SchemaCase):
     def test_core_is_not_taken_below_what_a_plugin_needs(self):
         self.install(widgets=WIDGETS)
         db.engine()
+        undo_roles()
         status, out, err = self.mast_jobs("downgrade-db", "-r", "0000", "-y")
         self.assertEqual(status, 1)
         self.assertIn("needs revision 0001 of the tables of core", err)

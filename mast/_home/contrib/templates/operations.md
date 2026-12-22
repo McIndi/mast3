@@ -3018,7 +3018,10 @@ same holds for installing or removing a plugin.
 Take a backup of the database (and of `etc/local`) before an upgrade:
 going back to it is the simplest way. Keep the output of `./mast jobs
 upgrade-db --dry-run` from before the upgrade too: it has the revision
-of the tables of core and of each plugin. Without a backup:
+of the tables of core and of each plugin. Revision `0018` of core (the
+roles, from 4.0.0-rc4) has no way back in place: `downgrade-db` refuses
+to go back across it, before it changes any table, and the backup is the
+only way. For an older revision, without a backup:
 
 1. Stop the programs of MAST.
 2. With the **new** version (it has the migrations to undo), take the

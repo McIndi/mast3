@@ -319,10 +319,16 @@ Upgrade as from one 4.x version to the next: take a backup, then follow
 [Upgrades](./operations.html#upgrades). Read the section of each version
 after yours.
 
-### After 4.0.0-rc4: the roles
+### 4.0.0-rc4: the roles
 
-Revision `0018` replaces the groups of the plugins with roles. Back up
-before `mast upgrade-db`.
+Revision `0018` replaces the groups of the plugins with roles. **Back up
+the database and `etc/local` before `mast jobs upgrade-db`.** There is no
+way back in place. `mast jobs downgrade-db` refuses to go back across
+revision `0018`, before it changes any table of core or of a plugin. To go
+back, restore the backup of the database and of `etc/local`, and put back
+the packages of the older MAST. The refusal is a check in this version of
+`downgrade-db` and of the revision. It does not protect a database that a
+copy of MAST without this check upgraded.
 
 * **Five roles** keep up to date with the installed commands, and the
 groups `viewer`, `operator`, `privileged`, `auditor` and `admin` have
@@ -331,17 +337,123 @@ access is `privileged` (the terminals, the helper of a Linux host, the
 rotation of its login key). Nobody edits a role.
 * **Plugins no longer make groups**, and the table `plugin_groups` is
 gone. A group that a plugin made and that has a member, or a single
-sign-on mapping, stays and keeps its name and its members; it has the
-roles for its plugin. `datapower-reader` and `linux-reader` have
-`mast-viewer` for their plugin. `datapower-operator` and
-`linux-operator` have `mast-operator` and `mast-privileged` for it, and
-their old sets are gone. `datapower-reader`, `linux-reader`,
-`linux-files`, `linux-accounts`, `linux-packages` and `linux-network`
-keep their old set, which is now yours: it gives what the roles do not
-(the readers read files and logs, which the viewer role does not; the
-plugin gives the other four as templates). A set that an admin changed
-stays as it was. A group that a plugin made and that has no member and
-no mapping is removed. Nobody loses a right that they had.
+sign-on mapping, stays with its name and its members. This is the
+converted part: `datapower-reader` and `linux-reader` have `mast-viewer`
+for their plugin, and `datapower-operator` has `mast-operator` and
+`mast-privileged` for DataPower. A group that a plugin made and that has
+no member and no mapping is removed, with its old set if nobody saved it
+and an admin did not change its description. A group with a changed
+description is kept and the upgrade prints its name.
+* **A group gets a role by its name only if MAST made it.** The upgrade
+needs the record of the plugin, the set of the name of the group still
+attached, and the marker of MAST on that set (an admin who saves a set,
+also with the same rules or with a new description, puts their name
+there). A group that does not show this is left as it is, and the upgrade
+prints its name. Give it a role yourself with `mast groups grant`.
+* **The database cannot always tell who made a group.** It cannot tell a
+group that you deleted and made again with the name of a stock group and
+the set of that name from the original. It cannot tell a group of yours
+that has the name of a group of a plugin and the set that the plugin made
+from the group of the plugin. The upgrade treats them as made by MAST.
+After the upgrade, review the sets that are attached to each group, the
+effective rights of your users (`mast permissions effective -u USER`), and
+every group whose description you changed.
+* **Rights go away and more come.** We compared what each group may do
+before and after, from the rules and the commands of 4.0.0-rc3 to those
+of this version (4.0.0-rc1 gives the same, but for six status commands
+that it did not have):
+
+| Group | Plugin commands | Core views | Targets and fleets | Crypto | Goes away |
+|---|---|---|---|---|---|
+| `viewer` | 55 reads: 28 DataPower and 3 Linux that rc3 had, and 2 DataPower and 22 Linux new ones | none | none | none | `r` on `list-targets` and `list-fleets` (it still runs them) |
+| `operator` | none | jobs, workers, schedules, status, plugins, `read-status` | lists of targets and fleets, `r` on every target and fleet | posture, rules, exceptions, export, `r` on inventory and probe | nothing |
+| `admin` | every command of DataPower and Linux, with the terminals | none | none | none | nothing |
+| `datapower-operator` | the 4 new commands of DataPower only | as `operator`, and `cancel-own-job` | as `operator` | as `operator`, and `x` on inventory and probe | `w` on 34 read-only DataPower commands, and the rule `mast/datapower/*` (the role names each command) |
+| `datapower-reader` | the new `collect-index` and `get-network` | as `operator` | as `operator` | as `operator` | nothing |
+| `linux-reader` | 22 new Linux commands that only read | as `operator` | as `operator` | as `operator` | nothing |
+
+The new groups `auditor` and `privileged` have no member, so they give
+nobody anything.
+
+* **Retained sets are not the converted roles.** A retained set is a set
+that stays attached after the upgrade: `datapower-reader` and
+`linux-reader` keep theirs, because they read files and logs, which the
+viewer role does not. The upgrade also keeps a stock set that an admin
+attached to another group. It gives such a set, wherever it is attached,
+only the commands that 4.0.0-rc1 to rc3 had: the wildcard of
+`datapower-operator`, `linux-reader` and `linux-operator` becomes the list
+of the commands of that release (98 for DataPower, 3 for Linux). Through
+such a set, a group gets no `get-file`, no `fetch-logs` and no `backup`
+from the Linux sets, and none of the four new DataPower commands from the
+set `datapower-operator`. The limit is on the set only. Another
+membership can grant the same commands: a role, another set, a saved
+wildcard, or a second group of the same person. New commands come with the roles. The
+`linux-reader` group still gets the 22 new Linux reads of the viewer
+role. A set that an admin saved is not narrowed: a saved wildcard on Linux
+keeps all 28 new commands that run, and a saved wildcard on DataPower
+covers the new commands too. A saved `admin` set with the wildcard on core
+allows 30 new core commands when you come from rc1, and 21 when you come
+from rc3, `crypto-collect-endpoint` among them. The count is different
+again if you count actions. A saved `viewer`, `operator` or `admin` keeps its old rules, and
+its group gets no role. It gets no new core view and no command of a
+plugin from a role. What its own rules allow still applies: the saved
+`admin` set with the wildcard on core allows the new core commands.
+* **Known exception: the stock `admin` set on another group.** The
+upgrade takes the stock `admin` set off the group `admin` and gives that
+group `mast-admin`. It does not narrow the set where it stays on another
+group. A group other than `admin` that has the stock `admin` set keeps
+the wildcard `mast/core/*`, so it gains the new core commands: 30 from
+rc1, and 21 from rc3. It gets no new role, and the upgrade prints no
+warning for it. After the upgrade, check which groups have the set
+`admin` (`mast permissions show -n admin`, and `mast groups list`), and
+remove it from each group that should not have it.
+* **A set that an admin saved stays attached, and it still defeats a
+limit.** A set that gives all targets or all plugins makes a fleet limit
+on the role of its group useless. Before you rely on a limit, review
+every set that is attached: `mast groups list`, `mast permissions list`,
+`mast permissions show -n SET`, and `mast groups revoke -n GROUP -s SET`
+for a set that the roles now replace. A revoke takes everything that the
+set gives, also the rules that an admin added to it: read the set first.
+* **An auditor is converted only if nothing was taken away.** The role
+`mast-auditor` has the viewer in it. A group `auditor` gets the role only
+if it has the set `auditor` and the set `viewer`, both as MAST made them.
+If an admin took the set `viewer` off, or saved it with fewer rules, or
+saved the set `auditor`, the group is left as it is and the upgrade prints
+its name: the role would give back what the admin took away. Review such
+a group, and grant `mast-auditor` yourself if you want it to have the
+viewer too.
+* **To refuse a gain**, change the group after the upgrade. Each way
+below changes only the group that you name, and a person of two groups
+keeps what the other group gives. Do not use a deny rule for this: a deny
+wins over what another group gives to the same person.
+  * `viewer`, no plugin command: `mast groups grant -n viewer -s
+mast-viewer --core-only`.
+  * `admin`, no plugin command: make a set with the old rules of the set
+`admin` of the older MAST (`mast permissions add -n admin-rc3 -f FILE`),
+then `mast groups grant -n admin -s admin-rc3` and `mast groups revoke -n
+admin -s mast-admin`.
+  * `operator` and `datapower-operator`, back to the old rights: the same
+with their old rules, and `mast groups revoke` of `mast-operator` (and of
+`mast-privileged` for `datapower-operator`).
+  * `datapower-reader` and `linux-reader`: `mast groups revoke -n GROUP -s
+mast-viewer`. They keep their set.
+
+  Before you revoke a role from a group, keep independent access for the
+  people who need it. A revoke removes that binding only. Whatever else
+  grants the same commands goes on granting them: a retained set, a saved
+  wildcard, the stock `admin` set on another group, an old wildcard that
+  you put back, and the other groups of the same person. A person whose
+  only access was the binding loses it. Run `mast permissions effective -u
+  USER` before and after, for a person of each group that you change, and
+  grant a set of your own first if the person must keep a right.
+
+  A way back to the old grants is not always a way back to the old
+  access on this version. A set of the old `datapower-operator` has the
+  wildcard on DataPower, so it covers the four new commands. A set of the
+  old `admin` has the wildcard on core, so it covers the new core
+  commands. Use the old rules with the commands named, as the narrowed
+  sets do, if you want neither.
+
 * **A set with the name of a role is renamed.** Before the roles, an
 admin could make a set called `mast-admin` or any other role name. The
 upgrade keeps such a set as it was, with its rules and its groups, under
@@ -365,7 +477,7 @@ role, and `core.group.grant` with the scope and the plugins.
 use `Manifest.templates` and `SetTemplate`. Each command should say its
 `access`; `mast plugins check` warns about one that does not.
 
-### 4.0.0-rc4
+### 4.0.0-rc4: other changes
 
 * CI publishes line and branch coverage reports for core, DataPower and
   Linux. The contributing guide shows how to make the same reports locally.
@@ -491,8 +603,12 @@ not add them for you.
 targets that they do not control to it.** A target that the user may
 not see is "not found"; one that they see but may not change is
 refused.
-* **Needs your attention: run `mast linux install-helper` again on every
-Linux host.** This MAST refuses a root helper older than version 3: every
+* **Needs your attention: install the root helper again on every Linux
+host that has one from a build between rc3 and rc4.** rc3 had no root
+helper (it had three Linux commands, none of which change a host), so
+a host that rc3 managed has none: install it with `mast linux
+install-helper` before the commands that change a host. This MAST
+refuses a root helper older than version 3: every
 command that needs the helper fails on that host until you do. One
 command updates a fleet: `mast linux install-helper -a FLEET -c
 admin:PASSWORD --user USER`. `check-credentials` says `outdated`, and the
@@ -536,7 +652,7 @@ list.
 * `check-credentials` says `installed (N)`, `update available (N < M)` or
 `outdated (N, needs M)` in its helper column.
 
-* `mast jobs upgrade-db` brings the tables of core to revision `0017`, and
+* `mast jobs upgrade-db` brings the tables of core to revision `0018`, and
 adds the tables of the host index and of the appliance index. Going back
 from `0014` disables the users of single sign-on.
 * **`datapower restore-normal-backup` restores several domains in one

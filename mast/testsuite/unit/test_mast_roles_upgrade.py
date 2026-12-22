@@ -82,6 +82,9 @@ GROUPS = sa.table("user_groups", sa.column("id"), sa.column("name"),
                   sa.column("description"))
 LINKS = sa.table("group_permission_sets", sa.column("group_id"),
                  sa.column("set_id"))
+PLUGIN_GROUPS = sa.table(
+    "plugin_groups", sa.column("name"), sa.column("provider"),
+    sa.column("made_at", sa.DateTime(True)))
 MEMBERS = sa.table("group_members", sa.column("group_id"),
                    sa.column("user_id"))
 MAPS = sa.table("sso_group_maps", sa.column("id"), sa.column("provider_group"),
@@ -107,7 +110,7 @@ class UpgradeCase(SchemaCase):
         fast_hashes(self)
         self.write = bool(os.environ.get("MAST_WRITE_UPGRADE_GAINS"))
 
-    def build(self, drop=(), edit=True, custom=False, approvers=False):
+    def build(self, drop=(), edit=False, custom=False, approvers=False):
         """Make the home at 0017: the targets and the users first, at the
         newest revision, then the permissions of the old revision."""
         for name, kind in TARGETS:
@@ -171,8 +174,15 @@ class UpgradeCase(SchemaCase):
                         user: [g for g in found if g in groups]
                         for user, found in self.PEOPLE.items()}}
         with engine.begin() as connection:
-            for table in (MEMBERS, LINKS, MAPS, GROUPS, SETS):
+            for table in (MEMBERS, LINKS, MAPS, GROUPS, SETS, PLUGIN_GROUPS):
                 connection.execute(table.delete())
+            # The record of each group that a plugin made, as the plugins
+            # made it with the group and its set
+            for name in plugin:
+                if name not in drop:
+                    connection.execute(PLUGIN_GROUPS.insert().values(
+                        name=name, provider=name.split("-")[0],
+                        made_at=now))
             for name, (description, rules, by) in sets.items():
                 connection.execute(SETS.insert().values(
                     name=name, description=description, rules=rules,
@@ -421,7 +431,7 @@ class TestUpgradeToRoles(UpgradeCase):
                 self.assertEqual(found.groups, (name,))
 
     def test_a_set_that_an_admin_changed_stays_as_it_is(self):
-        self.run_upgrade()
+        self.run_upgrade(edit=True)
         found = permissions.get_set("datapower-reader")
         self.assertEqual(found.groups, ("datapower-reader",))
         self.assertIn("mast/datapower/del-file",
@@ -434,6 +444,9 @@ class TestUpgradeToRoles(UpgradeCase):
         self.assertFalse(permissions.decide(
             "u-datapower-reader", "w", "mast/datapower/del-file",
             "dp3").allowed)
+        # The group is not shown to be made by MAST: it gets no role
+        self.assertEqual(permissions.get_group("datapower-reader").sets,
+                         ("datapower-reader",))
 
     def test_a_custom_set_with_the_name_of_a_role_is_not_the_role(self):
         self.run_upgrade(custom=True)
@@ -509,9 +522,11 @@ class TestUpgradeToRoles(UpgradeCase):
         by_group = {e.object: e for e in found}
         # 12 groups of MAST, the new group, but not the groups of the
         # admin
+        # and the narrowing of the kept set of the Linux reader
         self.assertEqual(
             sorted(by_group),
-            sorted("group:" + g for g in list(OLD_GROUPS) + ["privileged"]))
+            sorted(["group:" + g for g in list(OLD_GROUPS) + ["privileged"]]
+                   + ["permission-set:linux-reader"]))
         self.assertEqual(by_group["group:datapower-reader"].detail["kept"],
                          ["datapower-reader"])
         self.assertEqual(by_group["group:datapower-reader"].detail["bound"],
@@ -570,32 +585,3 @@ class TestUpgradeToRoles(UpgradeCase):
         before = len(audit.find(limit=10000))
         self.assertEqual(schemas.upgrade(self.engine), {})
         self.assertEqual(len(audit.find(limit=10000)), before)
-
-    def test_the_downgrade_keeps_the_renamed_custom_set(self):
-        self.run_upgrade(custom=True)
-        permissions.list_sets()
-        db.configure(None)
-        downgrade_core("0017", self.plain())
-        with self.plain().connect() as connection:
-            names = {row[0] for row in connection.execute(
-                sa.select(SETS.c.name))}
-            linked = connection.execute(
-                sa.select(sa.func.count()).select_from(LINKS.join(
-                    SETS, SETS.c.id == LINKS.c.set_id)).where(
-                    SETS.c.name == "mast-admin-custom-2")).scalar()
-        self.assertIn("mast-admin-custom-2", names)
-        self.assertNotIn("mast-admin", names)
-        self.assertEqual(linked, 1)
-
-    def test_the_downgrade_puts_the_old_sets_of_core_back(self):
-        self.run_upgrade()
-        permissions.list_sets()
-        db.configure(None)
-        downgrade_core("0017", self.plain())
-        with self.plain().connect() as connection:
-            names = {row[0] for row in connection.execute(
-                sa.select(SETS.c.name))}
-            tables = sa.inspect(connection).get_table_names()
-        self.assertTrue({"viewer", "operator", "admin", "auditor"} <= names)
-        self.assertFalse({n for n in names if n.startswith("mast-")})
-        self.assertIn("plugin_groups", tables)

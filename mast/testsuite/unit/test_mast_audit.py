@@ -373,7 +373,8 @@ class TestTheUpgradeTo0010(AuditCase):
 
     def test_the_events_from_before_start_the_chain(self):
         from mast.jobs import schemas
-        schemas.downgrade(db.engine(), "0009")
+        from mast.testsuite.unit.test_mast_schemas import downgrade_core
+        downgrade_core("0009", db.engine())
         self.addCleanup(schemas.upgrade, db.engine())
         with db.engine().begin() as connection:
             for action, name in (("credential.create", "c1"),
@@ -395,7 +396,7 @@ class TestTheUpgradeTo0010(AuditCase):
         audit.record("core.user.add", "user:x")
         self.assertEqual(audit.verify(), audit.Verification(True, 3))
         # And the way back
-        schemas.downgrade(db.engine(), "0009")
+        downgrade_core("0009", db.engine())
         with db.engine().connect() as connection:
             self.assertEqual(
                 [r[0] for r in connection.execute(text(

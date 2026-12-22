@@ -173,7 +173,8 @@ class TestTheAuditorGroup(SqliteCase):
     def test_an_auditor_of_ones_own_is_kept(self):
         from mast.jobs import schemas
         db.engine()
-        schemas.downgrade(db.engine(), "0010")
+        from mast.testsuite.unit.test_mast_schemas import downgrade_core
+        downgrade_core("0010", db.engine())
         self.addCleanup(schemas.upgrade, db.engine())
         # As revision 0010 has it: the code of MAST needs the newest
         # tables, so the group is made with SQL

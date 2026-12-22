@@ -24,17 +24,47 @@ it had, which was no command of a plugin), and the new group
 | datapower-operator, linux-operator | `mast-operator` and `mast-privileged` for the plugin |
 | linux-files, linux-accounts, linux-packages, linux-network | `mast-viewer` for linux, and the old set stays, as a set of the admin's own |
 
-A set whose rules are those that MAST made is replaced by the role. A set
-that differs was changed by an admin: it stays attached, as it was, so
-that nobody loses what the admin gave. A group of a plugin with no
-member (and no single sign-on mapping) is removed. Each changed group is
-an event `core.roles.migrate` of the audit trail. The roles get the
-commands of the plugins when MAST first reads the permissions
+A set is replaced by the role only if MAST made it and nobody saved it
+since: `updated_by` is still the marker of MAST or of the plugin (any save
+by an admin puts their name there, also of the same rules or of the
+description alone), and its rules are those that MAST made, in this
+release or in 4.0.0-rc1 to rc3 (`_RELEASED`). The marker is read first.
+A set that an admin saved stays attached, as it was.
+
+A group gets a role by its name only if the database shows that MAST made
+it: for a group of a plugin, the row of the plugin in `plugin_groups`, the
+set of its name attached, and the marker of MAST on that set; for the
+core groups, the set of their name attached with the marker of MAST.
+Any other group is left as it is, and the upgrade prints its name. The
+database cannot tell a group that MAST made from one that an admin
+deleted and made again with the same name and the set of that name
+attached, nor an admin's group that took a name that the plugin had in
+its records and holds the set that the plugin made. A group of a plugin
+with no member (and no single sign-on mapping) is removed only if it has
+nothing but its own untouched set and its description is still the text
+that the plugin gave it (an admin who changed the text kept the group). Each changed group is an event
+`core.roles.migrate` of the audit trail. The roles get the commands of
+the plugins when MAST first reads the permissions
 (`mast.permissions.sync_roles`).
 
-The downgrade changes the tables back and puts the old sets of core
-back as they were seeded; it is for development homes: the groups of the
-plugins are not made again."""
+A stock set of a plugin with a wildcard that MAST made (datapower-operator,
+linux-reader, linux-operator) is narrowed to the commands that the builds up
+to rc3 had, wherever it stays attached: to the group of its name or to any
+other group that an admin gave it to. The wildcard would give those groups
+every command that later builds add (the Linux reader would read files,
+logs and backups). New commands come with the roles. A set that an admin
+saved is not narrowed.
+
+An `auditor` group is converted only if it has the set `auditor` and the
+set `viewer`, both as MAST made them. The role of the auditor has the
+viewer in it, so a group where an admin took the viewer set off, or saved it
+with fewer rules, would get back what the admin took away: it is left as it
+is, and the upgrade prints its name for review.
+
+There is no way back in place. The downgrade refuses (`mast.jobs.schemas`
+does before it changes anything, and so does this function): restore the
+database, the configuration and the packages from the backup that you
+made before the upgrade."""
 import hashlib
 import importlib.util
 import json
@@ -229,6 +259,77 @@ OLD_PLUGIN_GROUPS = {
         [("mast-viewer", "linux")]),
 }
 
+# The stock sets that the released builds (4.0.0-rc1 to rc3) made, with
+# what revisions 0009 to 0017 did to them on the way (taken from homes of
+# those builds, upgraded to revision 0017). They are not the frozen sets
+# above, which are those of later builds.
+_RELEASED = {
+    "viewer": [
+        {"path": "mast/core/list-jobs", "allow": ["r", "x"]},
+        {"path": "mast/core/show-job", "allow": ["r", "x"]},
+        {"path": "mast/core/follow-job", "allow": ["r", "x"]},
+        {"path": "mast/core/list-workers", "allow": ["r", "x"]},
+        {"path": "mast/core/list-schedules", "allow": ["r", "x"]},
+        {"path": "mast/core/list-targets", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/core/show-target", "allow": ["r", "x"]},
+        {"path": "mast/core/list-fleets", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/core/list-plugins", "allow": ["r", "x"]},
+        {"path": "mast/core/list-kinds", "allow": ["r", "x"]},
+        {"path": "mast/core/crypto-posture", "allow": ["r", "x"]},
+        {"path": "mast/core/crypto-rules", "allow": ["r", "x"]},
+        {"path": "mast/core/crypto-exceptions", "allow": ["r", "x"]},
+        {"path": "mast/core/crypto-export", "allow": ["r", "x"]},
+        {"path": "mast/core/list-status", "allow": ["r", "x"]},
+        {"path": "mast/core/show-status", "allow": ["r", "x"]},
+        {"path": "mast/core/status-history", "allow": ["r", "x"]},
+        {"path": "mast/core/export-status", "allow": ["r", "x"]},
+        {"path": "mast/core/list-monitoring", "allow": ["r", "x"]},
+        {"path": "mast/core/read-status", "allow": ["r"], "scope": ALL},
+        {"path": "mast/core/crypto-inventory", "allow": ["r"], "scope": ALL},
+        {"path": "mast/core/crypto-probe", "allow": ["r"], "scope": ALL},
+        {"path": "mast/targets/*", "allow": ["r"]},
+        {"path": "mast/fleets/*", "allow": ["r"]}],
+    "datapower-operator": [
+        {"path": "mast/datapower/*", "allow": ["r", "w", "x"], "scope": ALL}],
+    "datapower-reader": [
+        {"path": "mast/datapower/cert-audit", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/cert-file-audit", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/check-connectivity", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/check-credentials", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/collect-crypto", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/collect-status", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/copy-directory", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/display-ethernet-interface", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/display-routing-table", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/export", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/fetch-logs", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/get-config", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/get-encrypted-filesystem", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/get-error-reports", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/get-file", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/get-filestore", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/get-status", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/get-temporary-filesystem", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/list-checkpoints", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/list-domains", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/list-groups", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/list-host-aliases", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/list-objects", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/list-probes", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/list-rbm-fallback", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/list-secondary-addresses", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/list-static-hosts", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/list-static-routes", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/list-users", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/normal-backup", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/object-audit", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/tcp-connection-test", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/test-connectivity", "allow": ["r", "x"], "scope": ALL},
+        {"path": "mast/datapower/xor", "allow": ["r", "x"], "scope": ALL}],
+    "linux-reader": [
+        {"path": "mast/linux/*", "allow": ["r", "x"], "scope": ALL}],
+}
+
 
 def _normal(rules):
     """The rules of a set in a form that compares: the order of the rules
@@ -311,12 +412,6 @@ def _attached(connection, group_id):
         .where(_links.c.group_id == group_id))}
 
 
-def _unedited(connection, set_id, frozen):
-    row = connection.execute(sa.select(_sets.c.rules).where(
-        _sets.c.id == set_id)).first()
-    return row is not None and _normal(row[0]) == _normal(frozen)
-
-
 def _audit(connection, group, **detail):
     _audit_target(connection, "group:" + group, **detail)
 
@@ -376,12 +471,80 @@ def _old_descriptions():
     return found
 
 
+def _marker(name):
+    """What `updated_by` says of a stock set that nobody saved since MAST
+    made it."""
+    return "mast" if name in CORE_SET_NAMES else \
+        "plugin:" + name.split("-")[0]
+
+
+CORE_SET_NAMES = ("viewer", "operator", "admin", "auditor")
+
+_plugin_rows = sa.table(
+    "plugin_groups", sa.column("name", sa.String),
+    sa.column("provider", sa.String), sa.column("made_at", UTCDateTime),
+    sa.column("description", sa.Text),
+    sa.column("kept_by_admin", sa.Boolean))
+
+
+# The text that the plugins gave their groups in the builds up to rc3
+_GROUP_TEXT = {
+    "datapower-operator": "Run every DataPower command, also those that "
+    "change the appliances, on every appliance.",
+    "datapower-reader": "Run the DataPower commands that only read, on "
+    "every appliance. Some of them read secrets: get-file, normal-backup "
+    "and export download files and configuration.",
+    "linux-reader": "Run the Linux commands (they all only read), on "
+    "every host."}
+
+
+def _description_changed(connection, group, group_id):
+    """True if an admin changed the description of the group: it is not
+    the text that the plugin recorded for it, nor one that the builds up
+    to rc3 gave it, or the plugin recorded that an admin kept it."""
+    row = connection.execute(sa.select(
+        _plugin_rows.c.description, _plugin_rows.c.kept_by_admin).where(
+        _plugin_rows.c.name == group)).first()
+    now = connection.execute(sa.select(_groups.c.description).where(
+        _groups.c.id == group_id)).scalar()
+    if row is not None and row[1]:
+        return True
+    known = {text for text in (row[0] if row else None,
+                               _GROUP_TEXT.get(group)) if text}
+    return bool(known) and now not in known
+
+
+def _say(group, text):
+    print("mast jobs upgrade-db: group {} {}".format(group, text))
+
+
+def _drop_set(connection, set_id):
+    connection.execute(_sets.delete().where(_sets.c.id == set_id))
+
+
+def _pristine(connection, set_id, name, frozen):
+    """True if the set is the one that MAST made and nobody saved since:
+    `updated_by` is still the marker of MAST or of the plugin (any save
+    by an admin, also of the same rules or of the description alone, puts
+    their name there), and the rules are those of a later build
+    (`frozen`) or of a released build (`_RELEASED`). The marker is read
+    first: rules that look the same prove nothing."""
+    row = connection.execute(sa.select(
+        _sets.c.rules, _sets.c.updated_by).where(
+        _sets.c.id == set_id)).first()
+    if row is None or row[1] != _marker(name):
+        return False
+    found = _normal(row[0])
+    return found == _normal(frozen) or (
+        name in _RELEASED and found == _normal(_RELEASED[name]))
+
+
 def _describe(connection, group, group_id, role):
     """A stock group that still has its old description gets that of its
     role: the old text of the operator said that a plugin needs a set."""
-    if connection.execute(sa.select(_groups.c.description).where(
-            _groups.c.id == group_id)).scalar() == _old_descriptions().get(
-            group):
+    old = connection.execute(sa.select(_groups.c.description).where(
+        _groups.c.id == group_id)).scalar()
+    if old == _old_descriptions().get(group):
         connection.execute(_groups.update().where(
             _groups.c.id == group_id).values(description=ROLES[role][0]))
 
@@ -405,30 +568,64 @@ def _privileged(connection, role):
             "" if number == 2 else "-{}".format(number - 1))
 
 
+def _detach(connection, group, group_id, set_name, set_id):
+    connection.execute(_links.delete().where(
+        _links.c.group_id == group_id, _links.c.set_id == set_id))
+
+
 def _core_groups(connection, role_ids, old):
     for group, (role, providers) in CORE_GROUPS.items():
-        group_id = _id(connection, _groups, group)
         if group == "privileged":
             # The name is new in this revision: a group that has it is
             # the admin's own (a team that approves changes), and does
             # not get the role. The managed group has a free name
             group, group_id = _privileged(connection, role)
-        elif group_id is None:
-            # An admin removed it: not made again
-            continue
+        else:
+            group_id = _id(connection, _groups, group)
+            if group_id is None:
+                # An admin removed it: not made again
+                continue
+            made = _attached(connection, group_id).get(group)
+            if made is None or connection.execute(sa.select(
+                    _sets.c.updated_by).where(
+                    _sets.c.id == made)).scalar() != _marker(group):
+                # MAST made the group with the set of its name, and the
+                # marker of MAST is on it. Without them, an admin took
+                # the set off or saved it, or made the group: it gets no
+                # role by its name alone
+                _say(group, "is left as it is: its own set is not "
+                     "attached, or an admin saved it. Grant it a role "
+                     "with mast groups grant if you want it to have one.")
+                _audit(connection, group, skipped="not shown to be made "
+                       "by MAST")
+                continue
         attached = _attached(connection, group_id)
+        if group == "auditor" and not all(
+                name in attached and _pristine(
+                    connection, attached[name], name, old[name])
+                for name in ("auditor", "viewer")):
+            # The role of the auditor has the viewer in it. If an admin
+            # took the set viewer off, or saved it (with fewer rules), or
+            # saved the set auditor, the role would give back what the
+            # admin took away: the group is not converted
+            _say(group, "does not get mast-auditor: the set viewer is not "
+                 "attached to it as MAST made it, or an admin saved one of "
+                 "its two sets, and the role has the viewer in it. It "
+                 "keeps its sets. Review it, and grant mast-auditor with "
+                 "mast groups grant if you want it to have the role.")
+            _audit(connection, group, skipped="ambiguous: the viewer set "
+                   "is missing or saved, or the auditor set was saved")
+            continue
         detached, kept = [], []
         for name, rules in old.items():
             if group == name or (group == "auditor" and name == "viewer"):
                 if name in attached:
-                    if _unedited(connection, attached[name], rules):
+                    if _pristine(connection, attached[name], name, rules):
+                        _detach(connection, group, group_id, name,
+                                attached[name])
                         detached.append(name)
                     else:
                         kept.append(name)
-        for name in detached:
-            connection.execute(_links.delete().where(
-                _links.c.group_id == group_id,
-                _links.c.set_id == attached[name]))
         _link(connection, group_id, role_ids[role], providers)
         _describe(connection, group, group_id, role)
         _audit(connection, group, bound=[{
@@ -441,30 +638,50 @@ def _plugin_groups(connection, role_ids):
         group_id = _id(connection, _groups, group)
         if group_id is None:
             continue
+        attached = _attached(connection, group_id)
+        made = connection.execute(sa.select(sa.func.count()).select_from(
+            _plugin_rows).where(_plugin_rows.c.name == group)).scalar()
+        by = connection.execute(sa.select(_sets.c.updated_by).where(
+            _sets.c.id == attached[group])).scalar() \
+            if group in attached else None
+        if not made or by != _marker(group):
+            # A plugin makes a group together with the set of its name.
+            # Its record of the name is also made when an admin had the
+            # name already: that alone shows nothing. The group, the set
+            # of its name attached and the marker of the plugin on it
+            # together do. Else the group is left as it is
+            _say(group, "is left as it is: the database does not show "
+                 "that MAST made it with its own set, or an admin saved "
+                 "the set. Grant it a role with mast groups grant if you "
+                 "want it to have one.")
+            _audit(connection, group, skipped="not shown to be made by "
+                   "MAST")
+            continue
         members = connection.execute(sa.select(sa.func.count()).select_from(
             _members).where(_members.c.group_id == group_id)).scalar()
         mapped = connection.execute(sa.select(sa.func.count()).select_from(
             _maps).where(_maps.c.group_id == group_id)).scalar()
-        attached = _attached(connection, group_id)
-        if not members and not mapped:
-            connection.execute(_links.delete().where(
-                _links.c.group_id == group_id))
+        own = _pristine(connection, attached[group], group, rules)
+        edited = _description_changed(connection, group, group_id)
+        if (edited and not members and not mapped and own
+                and set(attached) == {group}):
+            _say(group, "has a description that an admin changed: it is "
+                 "not removed, also if nobody is in it.")
+        if (not members and not mapped and own and not edited
+                and set(attached) == {group}):
+            _detach(connection, group, group_id, group, attached[group])
             connection.execute(_groups.delete().where(
                 _groups.c.id == group_id))
-            _audit(connection, group, removed=True,
-                   detached=sorted(attached))
+            _audit(connection, group, removed=True, detached=[group])
             continue
         detached, kept = [], []
         for name, set_id in sorted(attached.items()):
-            # The old set of the group goes if MAST made it and the role
-            # replaces it. It stays if an admin changed it, and if the
-            # role does not have what it gives (linux-files and the
-            # others). Any other set stays
-            if name == group and group not in _STAYS and _unedited(
-                    connection, set_id, rules):
-                connection.execute(_links.delete().where(
-                    _links.c.group_id == group_id,
-                    _links.c.set_id == set_id))
+            # The old set of the group goes if MAST made it, nobody saved
+            # it since, and the role replaces it. It stays if an admin
+            # saved it, and if the role does not have what it gives
+            # (linux-files and the others). Any other set stays
+            if name == group and group not in _STAYS and own:
+                _detach(connection, group, group_id, name, set_id)
                 detached.append(name)
             else:
                 kept.append(name)
@@ -474,8 +691,8 @@ def _plugin_groups(connection, role_ids):
                 _links.c.group_id == group_id,
                 _links.c.set_id == role_ids[role])).first()
             have = list(row[0]) if row and row[0] is not None else []
-            _link(connection, group_id, role_ids[role],
-                  sorted(set(have) | {provider}))
+            found = sorted(set(have) | {provider})
+            _link(connection, group_id, role_ids[role], found)
             bound.append({"set": role, "providers": [provider]})
         _audit(connection, group, bound=bound, detached=detached, kept=kept)
 
@@ -488,21 +705,101 @@ _STAYS = ("datapower-reader", "linux-reader", "linux-files",
           "linux-accounts", "linux-packages", "linux-network")
 
 
+# The commands that the stock sets with a wildcard had in the builds up to
+# rc3 (the wildcard would give the commands that later builds add, and a
+# set can be attached to any group): {set: (provider, commands)}
+_DP_OLD = (
+    "add-domain", "add-group", "add-host-alias", "add-password-map-alias",
+    "add-rbm-fallback", "add-secondary-address", "add-static-host",
+    "add-static-route", "add-user", "cert-audit", "cert-file-audit",
+    "change-password", "check-connectivity", "check-credentials", "clean-up",
+    "collect-crypto", "collect-status", "copy-directory", "copy-file",
+    "create-dir", "del-domain", "del-file", "del-group", "del-host-alias",
+    "del-password-map-alias", "del-rbm-fallback", "del-secondary-address",
+    "del-static-host", "del-static-route", "del-user", "deploy",
+    "disable-domain", "display-ethernet-interface", "display-routing-table",
+    "enable-domain", "export", "export-certs", "fetch-logs",
+    "firmware-upgrade", "flush-aaa-cache", "flush-arp-cache",
+    "flush-dns-cache", "flush-document-cache", "flush-ldap-pool-cache",
+    "flush-nd-cache", "flush-nss-cache", "flush-pdp-cache",
+    "flush-rbm-cache", "flush-stylesheet-cache", "force-change-password",
+    "generate-error-report", "get-config", "get-encrypted-filesystem",
+    "get-error-reports", "get-file", "get-filestore", "get-pmr-info",
+    "get-status", "get-temporary-filesystem", "import", "list-checkpoints",
+    "list-domains", "list-groups", "list-host-aliases", "list-objects",
+    "list-probes", "list-rbm-fallback", "list-secondary-addresses",
+    "list-static-hosts", "list-static-routes", "list-users", "normal-backup",
+    "object-audit", "postdeploy", "predeploy", "quiesce-appliance",
+    "quiesce-domain", "quiesce-service", "reboot-appliance",
+    "reload-appliance", "remove-checkpoint", "restart-domain",
+    "restore-normal-backup", "restore-secure-backup", "rollback-checkpoint",
+    "save", "secure-backup", "set-checkpoint", "set-file",
+    "shutdown-appliance", "ssh", "tcp-connection-test", "terminal",
+    "test-connectivity", "unquiesce-appliance", "unquiesce-domain",
+    "unquiesce-service", "xor")
+_NARROW = {
+    "datapower-operator": ("datapower", _DP_OLD),
+    "linux-reader": ("linux", ("check-credentials", "collect-crypto",
+                               "get-status")),
+    "linux-operator": ("linux", ("check-credentials", "collect-crypto",
+                                 "get-status"))}
+
+
+def _narrow(connection, set_id, name):
+    """Replace the wildcard of a stock set that MAST made by the commands
+    that the builds up to rc3 had. The marker stays."""
+    rules = connection.execute(sa.select(_sets.c.rules).where(
+        _sets.c.id == set_id)).scalar()
+    if isinstance(rules, str):
+        rules = json.loads(rules)
+    provider, commands = _NARROW[name]
+    found = []
+    for rule in rules:
+        if rule["path"] == "mast/{}/*".format(provider):
+            for command in commands:
+                found.append(dict(rule, path="mast/{}/{}".format(
+                    provider, command)))
+        else:
+            found.append(rule)
+    connection.execute(_sets.update().where(_sets.c.id == set_id).values(
+        rules=found, updated_at=datetime.now(timezone.utc)))
+    _audit_target(connection, "permission-set:" + name,
+                  narrowed=list(commands))
+
+
+def _narrow_attached(connection):
+    """Narrow each stock set with a wildcard that is still attached to a
+    group, whichever group it is: the group of its name (which keeps it),
+    or another that an admin gave it to. A set that an admin saved is not
+    narrowed. A set that nobody has is dropped later."""
+    for name in _NARROW:
+        set_id = _id(connection, _sets, name)
+        if set_id is None:
+            continue
+        used = connection.execute(sa.select(sa.func.count()).select_from(
+            _links).where(_links.c.set_id == set_id)).scalar()
+        if used and _pristine(connection, set_id, name,
+                              OLD_PLUGIN_GROUPS[name][0]):
+            _narrow(connection, set_id, name)
+
+
 def _tidy(connection):
     """Remove the old sets of the plugins that nobody has any more and
-    that nobody changed, and make the others the admin's own."""
+    that nobody saved, and make the others the admin's own."""
     for group, (rules, _) in OLD_PLUGIN_GROUPS.items():
         set_id = _id(connection, _sets, group)
         if set_id is None:
             continue
         used = connection.execute(sa.select(sa.func.count()).select_from(
             _links).where(_links.c.set_id == set_id)).scalar()
-        if not used and _unedited(connection, set_id, rules):
-            connection.execute(_sets.delete().where(_sets.c.id == set_id))
-        else:
+        if not used and _pristine(connection, set_id, group, rules):
+            _drop_set(connection, set_id)
+            continue
+        by = connection.execute(sa.select(_sets.c.updated_by).where(
+            _sets.c.id == set_id)).scalar()
+        if by.startswith("plugin:"):
             connection.execute(_sets.update().where(
-                _sets.c.id == set_id, _sets.c.updated_by.like("plugin:%"))
-                .values(updated_by="mast"))
+                _sets.c.id == set_id).values(updated_by="mast"))
 
 
 def upgrade():
@@ -516,6 +813,7 @@ def upgrade():
     role_ids = _roles(connection)
     _core_groups(connection, role_ids, _old_core())
     _plugin_groups(connection, role_ids)
+    _narrow_attached(connection)
     _tidy(connection)
     # The old sets of core that nobody has any more are gone with the
     # groups that had them
@@ -525,50 +823,19 @@ def upgrade():
             continue
         used = connection.execute(sa.select(sa.func.count()).select_from(
             _links).where(_links.c.set_id == set_id)).scalar()
-        if not used and _unedited(connection, set_id, rules):
-            connection.execute(_sets.delete().where(_sets.c.id == set_id))
+        if not used and _pristine(connection, set_id, name, rules):
+            _drop_set(connection, set_id)
     op.drop_table("plugin_groups")
 
 
 def downgrade():
-    connection = op.get_bind()
-    op.create_table(
-        "plugin_groups",
-        sa.Column("name", sa.String(64), primary_key=True),
-        sa.Column("provider", sa.String(64), nullable=False),
-        sa.Column("made_at", UTCDateTime, nullable=False),
-        sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("kept_by_admin", sa.Boolean(), nullable=False,
-                  server_default=sa.false()))
-    # The roles go, with what they were bound to; the old sets of core
-    # come back as they were seeded, and the groups have them
-    managed = [row.id for row in connection.execute(sa.select(_sets.c.id)
-               .where(_sets.c.managed == True))]  # noqa: E712
-    if managed:
-        connection.execute(_links.delete().where(
-            _links.c.set_id.in_(managed)))
-        connection.execute(_sets.delete().where(_sets.c.id.in_(managed)))
-    now = datetime.now(timezone.utc)
-    seed = _earlier("0001_core").SEED
-    old = {name: (seed[name][0], seed[name][1])
-           for name in ("viewer", "operator", "admin")}
-    old["auditor"] = (_earlier("0011_auditor").DESCRIPTION,
-                      _earlier("0011_auditor").RULES)
-    for name, (description, rules) in old.items():
-        if _id(connection, _sets, name) is None:
-            connection.execute(_sets.insert().values(
-                name=name, description=description, rules=rules,
-                updated_by="mast", updated_at=now, managed=False))
-        group_id = _id(connection, _groups, name)
-        if group_id is None:
-            continue
-        for set_name in (("viewer", "auditor") if name == "auditor"
-                         else (name,)):
-            set_id = _id(connection, _sets, set_name)
-            if set_id is not None:
-                _link(connection, group_id, set_id)
-    with op.batch_alter_table("group_permission_sets") as batch:
-        batch.drop_column("providers")
-        batch.drop_column("scope")
-    with op.batch_alter_table("permission_sets") as batch:
-        batch.drop_column("managed")
+    """Refuse, before any change: the upgrade took sets and links away
+    that nothing records, and the old release cannot read the tables."""
+    raise RuntimeError(REFUSAL)
+
+
+REFUSAL = (
+    "MAST does not go back across revision 0018 of core (the roles) in "
+    "place. Restore the database, the configuration (etc/local) and the "
+    "packages of the older MAST from the backup that you made before the "
+    "upgrade.")

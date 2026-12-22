@@ -300,6 +300,12 @@ def downgrade_db(params: DowngradeDb):
     if current == params.revision:
         return Text("The tables of {} are at revision {} already.".format(
             params.owner, current))
+    if params.owner == "core":
+        from mast.jobs import schemas
+        refused = schemas.way_back_refused(current, params.revision)
+        if refused:
+            print("mast jobs: {}".format(refused), file=sys.stderr)
+            sys.exit(1)
     if not params.yes:
         return Text(
             "The tables of {} are at revision {}. With --yes, this takes "

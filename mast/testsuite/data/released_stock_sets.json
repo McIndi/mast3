@@ -1,0 +1,338 @@
+{
+ "at_0017": {
+  "admin": [
+   {"allow": ["r", "w", "x"], "path": "mast/core/*", "scope": {"all": true}},
+   {"allow": ["r", "w", "x"], "path": "mast/credentials/*", "scope": {"all": true}},
+   {"allow": ["r", "w", "x"], "path": "mast/targets/*", "scope": {"all": true}},
+   {"allow": ["r", "w", "x"], "path": "mast/fleets/*", "scope": {"all": true}},
+   {"allow": ["x"], "path": "mast/users/*"}
+  ],
+  "datapower-operator": [
+   {"allow": ["r", "w", "x"], "path": "mast/datapower/*", "scope": {"all": true}}
+  ],
+  "datapower-reader": [
+   {"allow": ["r", "x"], "path": "mast/datapower/cert-audit", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/cert-file-audit", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/check-connectivity", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/check-credentials", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/collect-crypto", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/collect-status", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/copy-directory", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/display-ethernet-interface", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/display-routing-table", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/export", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/fetch-logs", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/get-config", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/get-encrypted-filesystem", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/get-error-reports", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/get-file", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/get-filestore", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/get-status", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/get-temporary-filesystem", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/list-checkpoints", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/list-domains", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/list-groups", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/list-host-aliases", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/list-objects", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/list-probes", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/list-rbm-fallback", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/list-secondary-addresses", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/list-static-hosts", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/list-static-routes", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/list-users", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/normal-backup", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/object-audit", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/tcp-connection-test", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/test-connectivity", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/datapower/xor", "scope": {"all": true}}
+  ],
+  "linux-reader": [
+   {"allow": ["r", "x"], "path": "mast/linux/*", "scope": {"all": true}}
+  ],
+  "operator": [
+   {"allow": ["x"], "path": "mast/core/cancel-own-job"},
+   {"allow": ["x"], "path": "mast/core/crypto-inventory", "scope": {"all": true}},
+   {"allow": ["x"], "path": "mast/core/crypto-probe", "scope": {"all": true}}
+  ],
+  "viewer": [
+   {"allow": ["r", "x"], "path": "mast/core/list-jobs"},
+   {"allow": ["r", "x"], "path": "mast/core/show-job"},
+   {"allow": ["r", "x"], "path": "mast/core/follow-job"},
+   {"allow": ["r", "x"], "path": "mast/core/list-workers"},
+   {"allow": ["r", "x"], "path": "mast/core/list-schedules"},
+   {"allow": ["r", "x"], "path": "mast/core/list-targets", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/core/show-target"},
+   {"allow": ["r", "x"], "path": "mast/core/list-fleets", "scope": {"all": true}},
+   {"allow": ["r", "x"], "path": "mast/core/list-plugins"},
+   {"allow": ["r", "x"], "path": "mast/core/list-kinds"},
+   {"allow": ["r", "x"], "path": "mast/core/crypto-posture"},
+   {"allow": ["r", "x"], "path": "mast/core/crypto-rules"},
+   {"allow": ["r", "x"], "path": "mast/core/crypto-exceptions"},
+   {"allow": ["r", "x"], "path": "mast/core/crypto-export"},
+   {"allow": ["r", "x"], "path": "mast/core/list-status"},
+   {"allow": ["r", "x"], "path": "mast/core/show-status"},
+   {"allow": ["r", "x"], "path": "mast/core/status-history"},
+   {"allow": ["r", "x"], "path": "mast/core/export-status"},
+   {"allow": ["r", "x"], "path": "mast/core/list-monitoring"},
+   {"allow": ["r"], "path": "mast/core/read-status", "scope": {"all": true}},
+   {"allow": ["r"], "path": "mast/core/crypto-inventory", "scope": {"all": true}},
+   {"allow": ["r"], "path": "mast/core/crypto-probe", "scope": {"all": true}},
+   {"allow": ["r"], "path": "mast/targets/*"},
+   {"allow": ["r"], "path": "mast/fleets/*"}
+  ]
+ },
+ "rc1": {
+  "core_revision": "0007",
+  "groups": {
+   "admin": "Manage the identities, the permissions, the targets, the fleets, the credentials, the schedules and the jobs of core, read every job, and schedule work that runs as any user.",
+   "datapower-operator": "Run every DataPower command, also those that change the appliances, on every appliance.",
+   "datapower-reader": "Run the DataPower commands that only read, on every appliance. Some of them read secrets: get-file, normal-backup and export download files and configuration.",
+   "linux-reader": "Run the Linux commands (they all only read), on every host.",
+   "operator": "Cancel the jobs that one submitted, and take the crypto inventory and probe the TLS of every target. Running the commands of a plugin needs a set that names them.",
+   "viewer": "Read the non-secret operational views of core: the jobs, the workers, the schedules, the targets and fleets, the plugins and the crypto posture."
+  },
+  "links": [
+   ["admin", "admin"],
+   ["datapower-operator", "datapower-operator"],
+   ["datapower-reader", "datapower-reader"],
+   ["linux-reader", "linux-reader"],
+   ["operator", "operator"],
+   ["viewer", "viewer"]
+  ],
+  "plugin_groups": [
+   ["datapower-operator", "datapower"],
+   ["datapower-reader", "datapower"],
+   ["linux-reader", "linux"]
+  ],
+  "sets": {
+   "admin": {
+    "description": "Manage the identities, the permissions, the targets, the fleets, the credentials, the schedules and the jobs of core, read every job, and schedule work that runs as any user.",
+    "rules": [
+     {"allow": ["r", "w", "x"], "path": "mast/core/*", "scope": {"all": true}},
+     {"allow": ["r", "w", "x"], "path": "mast/credentials/*", "scope": {"all": true}},
+     {"allow": ["r", "w", "x"], "path": "mast/targets/*", "scope": {"all": true}},
+     {"allow": ["r", "w", "x"], "path": "mast/fleets/*", "scope": {"all": true}},
+     {"allow": ["x"], "path": "mast/users/*"}
+    ],
+    "updated_by": "mast"
+   },
+   "datapower-operator": {
+    "description": "Run every DataPower command, also those that change the appliances, on every appliance.",
+    "rules": [
+     {"allow": ["r", "w", "x"], "path": "mast/datapower/*", "scope": {"all": true}}
+    ],
+    "updated_by": "plugin:datapower"
+   },
+   "datapower-reader": {
+    "description": "Run the DataPower commands that only read, on every appliance. Some of them read secrets: get-file, normal-backup and export download files and configuration.",
+    "rules": [
+     {"allow": ["r", "x"], "path": "mast/datapower/cert-audit", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/cert-file-audit", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/check-connectivity", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/check-credentials", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/collect-crypto", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/collect-status", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/copy-directory", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/display-ethernet-interface", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/display-routing-table", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/export", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/fetch-logs", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-config", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-encrypted-filesystem", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-error-reports", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-file", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-filestore", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-status", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-temporary-filesystem", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-checkpoints", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-domains", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-groups", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-host-aliases", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-objects", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-probes", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-rbm-fallback", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-secondary-addresses", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-static-hosts", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-static-routes", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-users", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/normal-backup", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/object-audit", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/tcp-connection-test", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/test-connectivity", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/xor", "scope": {"all": true}}
+    ],
+    "updated_by": "plugin:datapower"
+   },
+   "linux-reader": {
+    "description": "Run the Linux commands (they all only read), on every host.",
+    "rules": [
+     {"allow": ["r", "x"], "path": "mast/linux/*", "scope": {"all": true}}
+    ],
+    "updated_by": "plugin:linux"
+   },
+   "operator": {
+    "description": "Cancel the jobs that one submitted, and take the crypto inventory and probe the TLS of every target. Running the commands of a plugin needs a set that names them.",
+    "rules": [
+     {"allow": ["x"], "path": "mast/core/cancel-own-job"},
+     {"allow": ["x"], "path": "mast/core/crypto-inventory", "scope": {"all": true}},
+     {"allow": ["x"], "path": "mast/core/crypto-probe", "scope": {"all": true}}
+    ],
+    "updated_by": "mast"
+   },
+   "viewer": {
+    "description": "Read the non-secret operational views of core: the jobs, the workers, the schedules, the targets and fleets, the plugins and the crypto posture.",
+    "rules": [
+     {"allow": ["r", "x"], "path": "mast/core/list-jobs"},
+     {"allow": ["r", "x"], "path": "mast/core/show-job"},
+     {"allow": ["r", "x"], "path": "mast/core/follow-job"},
+     {"allow": ["r", "x"], "path": "mast/core/list-workers"},
+     {"allow": ["r", "x"], "path": "mast/core/list-schedules"},
+     {"allow": ["r", "x"], "path": "mast/core/list-targets"},
+     {"allow": ["r", "x"], "path": "mast/core/show-target"},
+     {"allow": ["r", "x"], "path": "mast/core/list-fleets"},
+     {"allow": ["r", "x"], "path": "mast/core/list-plugins"},
+     {"allow": ["r", "x"], "path": "mast/core/list-kinds"},
+     {"allow": ["r", "x"], "path": "mast/core/crypto-posture"},
+     {"allow": ["r", "x"], "path": "mast/core/crypto-rules"},
+     {"allow": ["r", "x"], "path": "mast/core/crypto-exceptions"},
+     {"allow": ["r", "x"], "path": "mast/core/crypto-export"},
+     {"allow": ["r"], "path": "mast/core/crypto-inventory", "scope": {"all": true}},
+     {"allow": ["r"], "path": "mast/core/crypto-probe", "scope": {"all": true}},
+     {"allow": ["r"], "path": "mast/targets/*"},
+     {"allow": ["r"], "path": "mast/fleets/*"}
+    ],
+    "updated_by": "mast"
+   }
+  }
+ },
+ "rc3": {
+  "core_revision": "0008",
+  "groups": {
+   "admin": "Manage the identities, the permissions, the targets, the fleets, the credentials, the schedules and the jobs of core, read every job, and schedule work that runs as any user.",
+   "datapower-operator": "Run every DataPower command, also those that change the appliances, on every appliance.",
+   "datapower-reader": "Run the DataPower commands that only read, on every appliance. Some of them read secrets: get-file, normal-backup and export download files and configuration.",
+   "linux-reader": "Run the Linux commands (they all only read), on every host.",
+   "operator": "Cancel the jobs that one submitted, and take the crypto inventory and probe the TLS of every target. Running the commands of a plugin needs a set that names them.",
+   "viewer": "Read the non-secret operational views of core: the jobs, the workers, the schedules, the targets and fleets, the plugins and the crypto posture."
+  },
+  "links": [
+   ["admin", "admin"],
+   ["datapower-operator", "datapower-operator"],
+   ["datapower-reader", "datapower-reader"],
+   ["linux-reader", "linux-reader"],
+   ["operator", "operator"],
+   ["viewer", "viewer"]
+  ],
+  "plugin_groups": [
+   ["datapower-operator", "datapower"],
+   ["datapower-reader", "datapower"],
+   ["linux-reader", "linux"]
+  ],
+  "sets": {
+   "admin": {
+    "description": "Manage the identities, the permissions, the targets, the fleets, the credentials, the schedules and the jobs of core, read every job, and schedule work that runs as any user.",
+    "rules": [
+     {"allow": ["r", "w", "x"], "path": "mast/core/*", "scope": {"all": true}},
+     {"allow": ["r", "w", "x"], "path": "mast/credentials/*", "scope": {"all": true}},
+     {"allow": ["r", "w", "x"], "path": "mast/targets/*", "scope": {"all": true}},
+     {"allow": ["r", "w", "x"], "path": "mast/fleets/*", "scope": {"all": true}},
+     {"allow": ["x"], "path": "mast/users/*"}
+    ],
+    "updated_by": "mast"
+   },
+   "datapower-operator": {
+    "description": "Run every DataPower command, also those that change the appliances, on every appliance.",
+    "rules": [
+     {"allow": ["r", "w", "x"], "path": "mast/datapower/*", "scope": {"all": true}}
+    ],
+    "updated_by": "plugin:datapower"
+   },
+   "datapower-reader": {
+    "description": "Run the DataPower commands that only read, on every appliance. Some of them read secrets: get-file, normal-backup and export download files and configuration.",
+    "rules": [
+     {"allow": ["r", "x"], "path": "mast/datapower/cert-audit", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/cert-file-audit", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/check-connectivity", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/check-credentials", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/collect-crypto", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/collect-status", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/copy-directory", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/display-ethernet-interface", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/display-routing-table", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/export", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/fetch-logs", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-config", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-encrypted-filesystem", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-error-reports", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-file", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-filestore", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-status", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/get-temporary-filesystem", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-checkpoints", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-domains", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-groups", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-host-aliases", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-objects", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-probes", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-rbm-fallback", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-secondary-addresses", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-static-hosts", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-static-routes", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/list-users", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/normal-backup", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/object-audit", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/tcp-connection-test", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/test-connectivity", "scope": {"all": true}},
+     {"allow": ["r", "x"], "path": "mast/datapower/xor", "scope": {"all": true}}
+    ],
+    "updated_by": "plugin:datapower"
+   },
+   "linux-reader": {
+    "description": "Run the Linux commands (they all only read), on every host.",
+    "rules": [
+     {"allow": ["r", "x"], "path": "mast/linux/*", "scope": {"all": true}}
+    ],
+    "updated_by": "plugin:linux"
+   },
+   "operator": {
+    "description": "Cancel the jobs that one submitted, and take the crypto inventory and probe the TLS of every target. Running the commands of a plugin needs a set that names them.",
+    "rules": [
+     {"allow": ["x"], "path": "mast/core/cancel-own-job"},
+     {"allow": ["x"], "path": "mast/core/crypto-inventory", "scope": {"all": true}},
+     {"allow": ["x"], "path": "mast/core/crypto-probe", "scope": {"all": true}}
+    ],
+    "updated_by": "mast"
+   },
+   "viewer": {
+    "description": "Read the non-secret operational views of core: the jobs, the workers, the schedules, the targets and fleets, the plugins and the crypto posture.",
+    "rules": [
+     {"allow": ["r", "x"], "path": "mast/core/list-jobs"},
+     {"allow": ["r", "x"], "path": "mast/core/show-job"},
+     {"allow": ["r", "x"], "path": "mast/core/follow-job"},
+     {"allow": ["r", "x"], "path": "mast/core/list-workers"},
+     {"allow": ["r", "x"], "path": "mast/core/list-schedules"},
+     {"allow": ["r", "x"], "path": "mast/core/list-targets"},
+     {"allow": ["r", "x"], "path": "mast/core/show-target"},
+     {"allow": ["r", "x"], "path": "mast/core/list-fleets"},
+     {"allow": ["r", "x"], "path": "mast/core/list-plugins"},
+     {"allow": ["r", "x"], "path": "mast/core/list-kinds"},
+     {"allow": ["r", "x"], "path": "mast/core/crypto-posture"},
+     {"allow": ["r", "x"], "path": "mast/core/crypto-rules"},
+     {"allow": ["r", "x"], "path": "mast/core/crypto-exceptions"},
+     {"allow": ["r", "x"], "path": "mast/core/crypto-export"},
+     {"allow": ["r", "x"], "path": "mast/core/list-status"},
+     {"allow": ["r", "x"], "path": "mast/core/show-status"},
+     {"allow": ["r", "x"], "path": "mast/core/status-history"},
+     {"allow": ["r", "x"], "path": "mast/core/export-status"},
+     {"allow": ["r", "x"], "path": "mast/core/list-monitoring"},
+     {"allow": ["r"], "path": "mast/core/read-status", "scope": {"all": true}},
+     {"allow": ["r"], "path": "mast/core/crypto-inventory", "scope": {"all": true}},
+     {"allow": ["r"], "path": "mast/core/crypto-probe", "scope": {"all": true}},
+     {"allow": ["r"], "path": "mast/targets/*"},
+     {"allow": ["r"], "path": "mast/fleets/*"}
+    ],
+    "updated_by": "mast"
+   }
+  }
+ }
+}

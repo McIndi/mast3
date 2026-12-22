@@ -195,6 +195,7 @@ _TIERS = {
             "TestTheRoles": "component",
         },
         "test_mast_roles_upgrade": "component",
+        "test_mast_roles_upgrade_released": "component",
         "test_mast_schemas": "component",
         "test_mast_selftest": "component",
         "test_mast_setup": "component",
