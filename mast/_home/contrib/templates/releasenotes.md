@@ -482,11 +482,6 @@ use `Manifest.templates` and `SetTemplate`. Each command should say its
 * CI publishes line and branch coverage reports for core, DataPower and
   Linux. The contributing guide shows how to make the same reports locally.
 
-* The nightly and manual resilience workflow exercises workers during
-  database outages, runs the full hostile input suite, and records the
-  results of a sustained load test. Its artifacts include the chaos seed
-  for repeating the generated workload.
-
 * Run the fast unit tests with `uv run pytest -m unit` and the component
   tests with `uv run pytest -m component`. `uv run pytest` runs both.
   The contributing guide also lists the command for slow installer tests.
