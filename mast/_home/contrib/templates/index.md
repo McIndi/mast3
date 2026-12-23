@@ -16,7 +16,7 @@ Map](./CLIMigration.html).
 # Help
 
 Report a bug or ask for a feature on the [GitHub
-repository](https://github.com/McIndi/mast3). For support with a response
+repository](https://github.com/McIndi/mast). For support with a response
 time, custom development or the operation of your appliances, write to
 [support@mcindi.com](mailto:support@mcindi.com). IBM documents the
 appliances themselves in the [IBM DataPower Gateway

@@ -16,7 +16,7 @@ MAST has run in large financial services and healthcare DataPower estates for ov
 
 ## Quick start
 
-1. Download the installer for Linux, Windows or macOS from the [releases](https://github.com/McIndi/mast3/releases), and unzip it where MAST should live. It has its own Python and needs no internet access. Container images and Python package installation are covered in the [Installation Guide](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/installation.md).
+1. Download the installer for Linux, Windows or macOS from the [releases](https://github.com/McIndi/mast/releases), and unzip it where MAST should live. It has its own Python and needs no internet access. Container images and Python package installation are covered in the [Installation Guide](https://github.com/McIndi/mast/blob/main/mast/_home/contrib/templates/installation.md).
 2. In that folder, make a certificate for the web UI and the first admin, and log in (on Windows, `mast.bat` and `mast-python.bat`):
 
    ```shell
@@ -49,29 +49,29 @@ All the documentation of MAST is in its guides. A running MAST serves them under
 
 | Guide | For |
 |---|---|
-| [Installation Guide](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/installation.md) | Installing MAST, the first run, and upgrading from 3.x |
-| [Getting Started Guide](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/getting-started.md) | The first targets and commands |
-| [Operator's Guide](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/operations.md) | Running MAST for a team |
-| [Plugin Author's Guide](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/plugins.md) | Writing a plugin for a new kind of target |
-| [Contributor's Guide](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/contributing.md) | Changing, building and testing MAST |
-| [Release Notes](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/releasenotes.md) | What changed, and what needs your attention |
-| [Road Map](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/roadmap.md) | The next steps, and the known issues |
-| [Licensing](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/licensing.md) | What the license means in practice |
+| [Installation Guide](https://github.com/McIndi/mast/blob/main/mast/_home/contrib/templates/installation.md) | Installing MAST, the first run, and upgrading from 3.x |
+| [Getting Started Guide](https://github.com/McIndi/mast/blob/main/mast/_home/contrib/templates/getting-started.md) | The first targets and commands |
+| [Operator's Guide](https://github.com/McIndi/mast/blob/main/mast/_home/contrib/templates/operations.md) | Running MAST for a team |
+| [Plugin Author's Guide](https://github.com/McIndi/mast/blob/main/mast/_home/contrib/templates/plugins.md) | Writing a plugin for a new kind of target |
+| [Contributor's Guide](https://github.com/McIndi/mast/blob/main/mast/_home/contrib/templates/contributing.md) | Changing, building and testing MAST |
+| [Release Notes](https://github.com/McIndi/mast/blob/main/mast/_home/contrib/templates/releasenotes.md) | What changed, and what needs your attention |
+| [Road Map](https://github.com/McIndi/mast/blob/main/mast/_home/contrib/templates/roadmap.md) | The next steps, and the known issues |
+| [Licensing](https://github.com/McIndi/mast/blob/main/mast/_home/contrib/templates/licensing.md) | What the license means in practice |
 
-Report a bug or ask for a feature on the [issue tracker](https://github.com/McIndi/mast3/issues).
+Report a bug or ask for a feature on the [issue tracker](https://github.com/McIndi/mast/issues).
 
 ## Development
 
 You need [uv](https://docs.astral.sh/uv/) and git:
 
 ```shell
-git clone https://github.com/McIndi/mast3
-cd mast3
+git clone https://github.com/McIndi/mast
+cd mast
 uv sync
 uv run pytest
 ```
 
-The [Contributor's Guide](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/contributing.md) has the rest: the development home, the installer, the tests and the releases.
+The [Contributor's Guide](https://github.com/McIndi/mast/blob/main/mast/_home/contrib/templates/contributing.md) has the rest: the development home, the installer, the tests and the releases.
 
 ## Commercial support
 
@@ -79,6 +79,6 @@ McIndi offers commercial support, commercial licensing, and DataPower engineerin
 
 ## License
 
-MAST 4.0.0 and later: the Business Source License 1.1 (`BUSL-1.1`), with an Additional Use Grant. See [LICENSE](https://github.com/McIndi/mast3/blob/main/LICENSE), and [Licensing](https://github.com/McIndi/mast3/blob/main/mast/_home/contrib/templates/licensing.md) for what it means in practice. The DataPower and Linux plugins have the same license, in their own `LICENSE` files. You may write and distribute plugins of your own under the license of your choice.
+MAST 4.0.0 and later: the Business Source License 1.1 (`BUSL-1.1`), with an Additional Use Grant. See [LICENSE](https://github.com/McIndi/mast/blob/main/LICENSE), and [Licensing](https://github.com/McIndi/mast/blob/main/mast/_home/contrib/templates/licensing.md) for what it means in practice. The DataPower and Linux plugins have the same license, in their own `LICENSE` files. You may write and distribute plugins of your own under the license of your choice.
 
 MAST 3.x (the branch `version_3`): GPLv3. McIndi gives best-effort security fixes for 3.x for issues reported before January 1, 2029.

@@ -360,7 +360,7 @@ jobs:
           path: audit
       # Each installer gets an attestation of where it was built (SLSA
       # provenance), and one that the SBOM lists its packages. Check one
-      # with: gh attestation verify FILE -R OWNER/mast3
+      # with: gh attestation verify FILE -R OWNER/mast
       - name: Attest where the installers were built
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:

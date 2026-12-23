@@ -576,7 +576,7 @@ folder, so the tests never write to a home that is in use. Import it
 first, in `conftest.py`.
 
 The conformance plugin of core's tests, `mast/testsuite/conformance` in
-the [repository](https://github.com/McIndi/mast3), uses every part of
+the [repository](https://github.com/McIndi/mast), uses every part of
 the plugin API with devices that are not real. Read it as a complete
 example.
 
