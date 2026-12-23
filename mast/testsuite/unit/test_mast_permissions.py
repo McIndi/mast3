@@ -384,7 +384,8 @@ class TestTheUpgradeTo0009(PermissionsCase):
     def test_the_lists_stay_as_they_were(self):
         from mast.jobs import schemas
         from sqlalchemy import text
-        schemas.downgrade(db.engine(), "0008")
+        from mast.testsuite.unit.test_mast_schemas import downgrade_core
+        downgrade_core("0008", db.engine())
         self.addCleanup(schemas.upgrade, db.engine())
         old = [
             ("viewer-like", [_rule("list-targets", allow="rx"),

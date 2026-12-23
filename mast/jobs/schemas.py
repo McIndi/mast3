@@ -368,6 +368,21 @@ def upgrade(target):
                           if before.get(owner) != revision})
 
 
+def way_back_refused(current, revision):
+    """The refusal (text) if core at revision `current` may not go back to
+    `revision`, else `None`: the roles of revision 0018 have no way back."""
+    there = _number(current or "")
+    if there is not None and there >= 18 and (
+            _number(revision) is None or _number(revision) < 18):
+        return (
+            "MAST does not go back across revision 0018 of core (the "
+            "roles) in place: the upgrade took sets and links from "
+            "groups, and nothing records them. Restore the database, the "
+            "configuration (etc/local) and the packages of the older MAST "
+            "from the backup that you made before the upgrade.")
+    return None
+
+
 def downgrade(target, revision, owner=CORE):
     """
     _function_: `mast.jobs.schemas.downgrade(target, revision,
@@ -375,12 +390,18 @@ def downgrade(target, revision, owner=CORE):
 
     Take the tables of `owner` back to `revision`. The tables and
     columns of the newer revisions are dropped, with what they hold.
+    Core is not taken below revision 0018, which made the roles: there is
+    no way back in place, and this is refused before anything changes.
     Core is not taken below a revision that an installed plugin needs:
     `Migrations.core` is what the head of the plugin needs, so a plugin
     that is taken back below its head first no longer stops it.
     """
     if owner == CORE:
         current = revisions(target)
+        refused = way_back_refused(current.get(CORE), revision)
+        if refused:
+            # Before anything changes, in core or in a plugin
+            raise SchemaError(refused)
         for name, found in plugin_migrations().items():
             there = _number(current.get(name) or "")
             if there is not None and there < _number(found.head):
