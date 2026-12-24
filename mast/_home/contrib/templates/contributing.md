@@ -551,6 +551,30 @@ fails. Keep the data and configuration at absolute paths outside the
 temporary MAST home. Coverage records data when supported processes
 receive SIGTERM. A process killed with SIGKILL cannot save data.
 
+## Resilience tests
+
+The resilience workflow runs nightly and on demand in GitHub Actions.
+Its SQLite and PostgreSQL jobs run the worker chaos and sustained load
+tests. The load test checks completion, exclusive ownership of targets and
+single execution. Its report records throughput, queue latency and worker
+memory for comparison across runs.
+
+Run the SQLite tests and the full hostile input suite from a Linux checkout.
+
+    MAST_CHAOS=1 uv run pytest -s -k 'not Postgres' mast/testsuite/chaos
+    MAST_FUZZ=full uv run pytest mast/testsuite/unit/test_mast_web_hostile_input.py
+
+For PostgreSQL, set `MAST_TEST_JOBS_DB_URL` to a disposable database
+and `MAST_CHAOS_PG_CONTAINER` to its running container. Select
+`-k Postgres` instead. The outage test pauses and unpauses that container.
+Set `MAST_TEST_CONTAINER_RUNTIME=docker` when using Docker.
+
+To repeat the generated inputs, set `MAST_CHAOS_SEED` to the integer in
+the run's `seed.txt`. Worker scheduling can differ between runs.
+Actions keeps the seed, JUnit results, worker logs, job events, and load
+measurements. Set `MAST_CHAOS_ARTIFACT_DIR` to an absolute directory to
+keep the worker logs and measurements from a local run.
+
 ## Integration tests
 
 The integration tests start a real IBM DataPower Gateway in a container, with podman or docker, and run MAST against it. IBM publishes "limited" images for non-production use. The image does not start until you accept the IBM license, so you must set a variable to run these tests:

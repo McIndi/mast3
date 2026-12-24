@@ -20,21 +20,29 @@ or takes the database away, and the queue must keep its promises
 The jobs are `conformance.hold`, which writes when it starts and ends
 with each device in a file that the test reads.
 
-They take minutes and are not in the testpaths. Run them with
+The bounded load test uses the same workers and device log. It waits
+for every job to succeed with no duplicate or overlapping use.
+
+These tests take minutes. Run them with
 
     MAST_CHAOS=1 uv run pytest mast/testsuite/chaos
 
 and set MAST_TEST_JOBS_DB_URL to run them against PostgreSQL too. To
 take PostgreSQL away, the test pauses its container:
 MAST_CHAOS_PG_CONTAINER names it (podman or docker, see
-MAST_TEST_CONTAINER_RUNTIME).
+MAST_TEST_CONTAINER_RUNTIME). MAST_CHAOS_SEED reuses the random inputs,
+and MAST_CHAOS_ARTIFACT_DIR names a directory for the test logs.
 """
 import collections
+import json
 import os
+from pathlib import Path
 import random
+import secrets
 import shutil
 import signal
 import sqlite3
+import statistics
 import subprocess
 import sys
 import time
@@ -42,10 +50,15 @@ import unittest
 
 from mast import jobs
 from mast.config import MAST_HOME
-from mast.testsuite.unit.test_mast_jobs import (
-    POSTGRES_URL, PostgresMixin, SqliteCase, wait_for)
+from mast.jobs import queue
+from mast.testsuite.unit.test_mast_jobs import PostgresMixin, SqliteCase, wait_for
 
 CHAOS = os.environ.get("MAST_CHAOS") == "1"
+SEED = None
+if CHAOS:
+    supplied = os.environ.get("MAST_CHAOS_SEED")
+    SEED = int(supplied) if supplied else secrets.randbits(64)
+    print("MAST_CHAOS_SEED={}".format(SEED), flush=True)
 PG_CONTAINER = os.environ.get("MAST_CHAOS_PG_CONTAINER")
 RUNTIME = os.environ.get("MAST_TEST_CONTAINER_RUNTIME", "podman")
 
@@ -56,7 +69,7 @@ lease_seconds = {}
 recheck_seconds = 1
 cancel_poll_seconds = 0.2
 schedules = false
-""".format(LEASE_SECONDS)
+"""
 
 
 def _read_log(path):
@@ -80,11 +93,13 @@ def _read_log(path):
 
 
 @unittest.skipUnless(CHAOS, "chaos tests: set MAST_CHAOS=1")
+@unittest.skipUnless(os.name == "posix", "the chaos tests send POSIX signals")
 class WorkersCase(SqliteCase):
     """The workers of each test run in the test home with a short
     lease (JOBS_CONF)."""
 
     known_targets = ()
+    lease_seconds = LEASE_SECONDS
 
     def setUp(self):
         super().setUp()
@@ -98,18 +113,58 @@ class WorkersCase(SqliteCase):
         else:
             self.addCleanup(os.remove, conf)
         with open(conf, "w", encoding="utf-8") as fout:
-            fout.write(JOBS_CONF)
-        self.log = os.path.join(self.tmp, "hold.log")
+            fout.write(JOBS_CONF.format(self.lease_seconds))
+        self.artifacts = Path(os.environ.get("MAST_CHAOS_ARTIFACT_DIR", self.tmp))
+        self.artifacts /= "{}.{}".format(type(self).__name__, self._testMethodName)
+        self.artifacts.mkdir(parents=True, exist_ok=True)
+        self.log = self.artifacts / "hold.log"
+        self.submitted = []
+        self.workload = []
+        self.job_events = {}
         self.workers = []
         self.killed = set()
+        self.addCleanup(self.save_artifacts)
         self.addCleanup(self.stop_workers)
-        self.random = random.Random(os.environ.get("MAST_CHAOS_SEED"))
+        self.random = random.Random(SEED)
+
+    def write_json(self, name, value):
+        (self.artifacts / name).write_text(
+            json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+    def save_workload(self):
+        self.write_json("workload.json", {
+            "seed": SEED,
+            "jobs": self.workload,
+            "worker_pids": [process.pid for process in self.workers],
+            "killed_pids": sorted(self.killed),
+        })
+
+    def save_artifacts(self):
+        self.save_workload()
+        path = self.artifacts / "job-events.jsonl"
+        with path.open("w", encoding="utf-8") as log:
+            for job_id in self.submitted:
+                try:
+                    job = jobs.get(job_id).model_dump(mode="json", exclude={"params"})
+                    events = [event.model_dump(mode="json")
+                              for event in self.events_for(job_id)]
+                    entry = {"job": job, "events": events}
+                except Exception as error:
+                    entry = {"job_id": job_id, "read_error": str(error)}
+                log.write(json.dumps(entry) + "\n")
+
+    def events_for(self, job_id):
+        if job_id not in self.job_events:
+            self.job_events[job_id] = jobs.events(job_id)
+        return self.job_events[job_id]
 
     def spawn(self):
-        env = dict(os.environ, MAST_JOBS_DB_URL=self.url)
-        process = subprocess.Popen(
-            [sys.executable, "-m", "mast", "worker", "-p", "0.05", "-c", "2"],
-            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        env = dict(os.environ, MAST_JOBS_DB_URL=self.url, PYTHONUNBUFFERED="1")
+        path = self.artifacts / "worker-{}.log".format(len(self.workers) + 1)
+        with path.open("wb") as log:
+            process = subprocess.Popen(
+                [sys.executable, "-m", "mast", "worker", "-p", "0.05", "-c", "2"],
+                env=env, stdout=log, stderr=subprocess.STDOUT)
         self.workers.append(process)
         return process
 
@@ -125,20 +180,26 @@ class WorkersCase(SqliteCase):
         for process in self.workers:
             if process.poll() is None:
                 process.send_signal(signal.SIGTERM)
+        deadline = time.monotonic() + 30
         for process in self.workers:
             try:
-                process.wait(30)
+                process.wait(max(0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
                 process.kill()
+                process.wait(10)
 
     def submit_jobs(self, count):
         submitted = []
         for _ in range(count):
             devices = self.random.sample(DEVICES, self.random.choice((1, 2)))
-            submitted.append(jobs.submit("conformance.hold", {
-                "appliances": devices,
-                "seconds": self.random.uniform(0.1, 0.4),
-                "log": self.log}))
+            seconds = self.random.uniform(0.1, 0.4)
+            job_id = jobs.submit("conformance.hold", {
+                "appliances": devices, "seconds": seconds, "log": str(self.log)})
+            submitted.append(job_id)
+            self.submitted.append(job_id)
+            self.workload.append({
+                "job_id": job_id, "targets": devices, "hold_seconds": seconds})
+        self.save_workload()
         return submitted
 
     def settled(self, submitted):
@@ -239,10 +300,11 @@ class DatabaseAway(WorkersCase):
         no worker can read or write it."""
         path = self.url[len("sqlite:///"):]
         connection = sqlite3.connect(path, timeout=30)
-        connection.execute("BEGIN EXCLUSIVE")
-        time.sleep(seconds)
-        connection.rollback()
-        connection.close()
+        try:
+            connection.execute("BEGIN EXCLUSIVE")
+            time.sleep(seconds)
+        finally:
+            connection.close()
 
     def test_the_workers_survive_while_the_database_is_away(self):
         submitted = self.submit_jobs(30)
@@ -266,8 +328,85 @@ class DatabaseAwayPostgres(PostgresMixin, DatabaseAway):
 
     def take_database_away(self, seconds):
         """Pause the container of PostgreSQL: connections hang."""
-        subprocess.run([RUNTIME, "pause", PG_CONTAINER], check=True)
         try:
+            subprocess.run([RUNTIME, "pause", PG_CONTAINER], check=True, timeout=30)
             time.sleep(seconds)
         finally:
-            subprocess.run([RUNTIME, "unpause", PG_CONTAINER], check=True)
+            subprocess.run([RUNTIME, "unpause", PG_CONTAINER], check=True, timeout=30)
+
+
+def _worker_memory(workers):
+    """_function_: `mast.testsuite.chaos.test_chaos_workers._worker_memory(workers)`
+
+    Read the combined resident memory of the workers on Linux.
+    """
+    samples = []
+    for worker in workers:
+        path = Path("/proc") / str(worker.pid) / "status"
+        try:
+            status = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            continue
+        for line in status.splitlines():
+            if line.startswith("VmRSS:"):
+                samples.append(int(line.split()[1]) * 1024)
+                break
+    return sum(samples) if samples else None
+
+
+class SustainedLoad(WorkersCase):
+    lease_seconds = 30
+
+    def check_ownership(self, infos):
+        by_target = collections.defaultdict(list)
+        for job in infos:
+            events = [event for event in self.events_for(job.id) if event.kind == "state"]
+            started = [event.id for event in events
+                       if event.message.startswith(jobs.RUNNING + " on ")]
+            ended = [event.id for event in events if event.message == jobs.SUCCEEDED]
+            self.assertEqual(len(started), 1, job.id)
+            self.assertEqual(len(ended), 1, job.id)
+            for name in job.params["appliances"]:
+                by_target[name].append((started[0], ended[0], job.id))
+        for name, claims in by_target.items():
+            claims.sort()
+            for (_, ended, previous), (started, _, following) in zip(claims, claims[1:]):
+                self.assertLess(ended, started, (name, previous, following))
+
+    def test_overlapping_jobs_finish_once(self):
+        count = 120
+        workers = [self.spawn() for _ in range(4)]
+        self.assertTrue(wait_for(lambda: len(jobs.workers()) == len(workers), 60))
+        started = time.monotonic()
+        submitted = self.submit_jobs(count)
+        deadline = started + 240
+        peak_memory = _worker_memory(workers)
+        while queue.count_jobs(status=jobs.FINISHED) < count:
+            memory = _worker_memory(workers)
+            if memory is not None:
+                peak_memory = max(peak_memory or 0, memory)
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.2)
+        elapsed = time.monotonic() - started
+        infos = jobs.list_jobs(limit=count)
+        completed = sum(job.finished for job in infos)
+        delays = [(job.started_at - job.created_at).total_seconds()
+                  for job in infos if job.started_at is not None]
+        self.write_json("load.json", {
+            "submitted": count, "completed": completed, "elapsed_seconds": elapsed,
+            "jobs_per_second": completed / elapsed,
+            "median_queue_seconds": statistics.median(delays) if delays else None,
+            "p95_queue_seconds": (
+                statistics.quantiles(delays, n=100, method="inclusive")[94]
+                if len(delays) > 1 else None),
+            "peak_worker_rss_bytes": peak_memory,
+        })
+        self.assertEqual(completed, count, collections.Counter(job.status for job in infos))
+        self.check(submitted, may_be_lost=False)
+        self.check_ownership(infos)
+        self.assertGreater(len({job.worker_id.rsplit("/", 1)[0] for job in infos}), 1)
+
+
+class SustainedLoadPostgres(PostgresMixin, SustainedLoad):
+    pass
