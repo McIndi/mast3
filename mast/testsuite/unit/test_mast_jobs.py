@@ -1016,20 +1016,21 @@ class TestRunner(JobsCase):
         self.assertIn("KeyboardInterrupt", info.error)
 
     def test_heartbeats_keep_a_long_job(self):
-        # The job runs for twice its lease. A heartbeat comes every half
-        # second, so a stall of the machine of up to a second is fine.
-        job_id = submit("dp1", seconds=3.0)
-        jobs.claim("w1", lease_seconds=1.5)
+        # The job runs for twice its lease. A heartbeat comes every
+        # second, so a stall of the machine of up to two seconds is fine
+        # (a busy runner of GitHub stalled for more than one second).
+        job_id = submit("dp1", seconds=6.0)
+        jobs.claim("w1", lease_seconds=3.0)
         reaped = []
 
         def reap_soon():
-            time.sleep(2.2)
+            time.sleep(4.4)
             reaped.extend(jobs.reap())
 
         thread = threading.Thread(target=reap_soon)
         thread.start()
         self.assertEqual(
-            jobs.run_job(job_id, "w1", lease_seconds=1.5), jobs.SUCCEEDED)
+            jobs.run_job(job_id, "w1", lease_seconds=3.0), jobs.SUCCEEDED)
         thread.join()
         self.assertEqual(reaped, [])
 
