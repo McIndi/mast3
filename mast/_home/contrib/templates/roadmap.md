@@ -11,7 +11,7 @@ steps, in order, and the known issues of this version. We give no
 dates. Each step lists what it depends on, and the order can change
 when we learn more. Please check back for updates, and tell us what
 you need on the
-[issue tracker](https://github.com/McIndi/mast3/issues).
+[issue tracker](https://github.com/McIndi/mast/issues).
 
 # Direction
 
@@ -69,7 +69,7 @@ pages and its data?
 * How should plugins be tested, packaged, shared and upgraded?
 
 Tell us on the
-[issue tracker](https://github.com/McIndi/mast3/issues). We will
+[issue tracker](https://github.com/McIndi/mast/issues). We will
 publish the design for comments before 5.0, and 4.x keeps Plugin API 1
 until then, so you will have notice and time to move your plugins.
 

@@ -40,7 +40,7 @@ from the MAST server.
 # Installing MAST
 
 Download the installer for your platform from the
-[releases](https://github.com/McIndi/mast3/releases).
+[releases](https://github.com/McIndi/mast/releases).
 The easiest way to install MAST is to place the installation zip file
 in the directory you want your MAST installation and extract it. That directory is
 `$MAST_HOME`. Put your own configuration in `$MAST_HOME/etc/local`: a file there
@@ -112,8 +112,11 @@ software bill of materials, signed by GitHub. Check one with the GitHub
 CLI before you install it:
 
     :::bash
-    gh attestation verify MAST-VERSION_py3.15.2_linux.zip -R McIndi/mast3
-    gh attestation verify oci://ghcr.io/mcindi/mast:VERSION -R McIndi/mast3
+    gh attestation verify MAST-VERSION_py3.15.2_linux.zip -R McIndi/mast
+    gh attestation verify oci://ghcr.io/mcindi/mast:VERSION -R McIndi/mast
+
+Releases v4.0.0-rc1 to v4.0.0-rc4 were signed under the old name. Check them
+with `-R McIndi/mast3`.
 
 `SHA256SUMS` in the release has the checksum of each file.
 

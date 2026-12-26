@@ -41,7 +41,7 @@ licensing. Commercial support is separate.
 
 * Development
     * The MAST development team is continually seeking improved speed, functionality, feature extensions, and welcomes input and requests from clients and the community.
-    * Fixes are available from the [GitHub repository](https://github.com/McIndi/mast3) as soon as they are merged, and each release has installers on its [GitHub release page](https://github.com/McIndi/mast3/releases).
+    * Fixes are available from the [GitHub repository](https://github.com/McIndi/mast) as soon as they are merged, and each release has installers on its [GitHub release page](https://github.com/McIndi/mast/releases).
 * The web GUI serves the documentation of the installed version, with no internet access, and `mast-python contrib/gendocs.py` writes it to files.
 * Contract Services
     * Service level options

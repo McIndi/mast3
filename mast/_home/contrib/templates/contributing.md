@@ -9,12 +9,12 @@
 This guide is for the people who change MAST: how we work, how MAST is
 put together, how to add a command, and how to test, document and
 release a change. The work is done in the
-[mast3 repository](https://github.com/McIndi/mast3).
+[mast repository](https://github.com/McIndi/mast).
 
 # How we work
 
 1. Every change starts with an issue in the
-[mast3 repository](https://github.com/McIndi/mast3/issues).
+[mast repository](https://github.com/McIndi/mast/issues).
 2. The issue is where the problem and the possible solutions are
 discussed.
 3. A pull request is normally not considered until its issue is at
@@ -40,8 +40,8 @@ You need [uv](https://docs.astral.sh/uv/) and git. uv installs the
 Python that MAST needs.
 
     :::bash
-    git clone https://github.com/McIndi/mast3
-    cd mast3
+    git clone https://github.com/McIndi/mast
+    cd mast
     uv sync
     uv run pytest
 

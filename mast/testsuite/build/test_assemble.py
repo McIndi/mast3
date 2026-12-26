@@ -55,15 +55,15 @@ class TestCheckBundle(FakeRepoTestCase):
         dist_info = self.site / "mast-3.14.10.dist-info"
         dist_info.mkdir()
         (dist_info / "direct_url.json").write_text(json.dumps({
-            "url": "file:///home/me/mast3", "dir_info": {"editable": True}}))
-        self.assertFails("an editable install of file:///home/me/mast3")
+            "url": "file:///home/me/mast", "dir_info": {"editable": True}}))
+        self.assertFails("an editable install of file:///home/me/mast")
 
     def test_install_from_a_folder_fails(self):
         dist_info = self.site / "mast-3.14.10.dist-info"
         dist_info.mkdir()
         (dist_info / "direct_url.json").write_text(json.dumps({
-            "url": "file:///home/me/mast3", "dir_info": {}}))
-        self.assertFails("installed from the folder file:///home/me/mast3")
+            "url": "file:///home/me/mast", "dir_info": {}}))
+        self.assertFails("installed from the folder file:///home/me/mast")
 
     def test_pth_outside_fails(self):
         (self.site / "outside.pth").write_text(str(self.repo) + "\n")

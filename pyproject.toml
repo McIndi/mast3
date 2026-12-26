@@ -125,7 +125,7 @@ mcindi-mast-datapower = { workspace = true }
 mcindi-mast-linux = { workspace = true }
 
 [project.urls]
-Homepage = "https://github.com/McIndi/mast3"
+Homepage = "https://github.com/McIndi/mast"
 
 # The one command of MAST, `mast` (see mast/main.py). The installer has
 # its own launcher of the same name.
