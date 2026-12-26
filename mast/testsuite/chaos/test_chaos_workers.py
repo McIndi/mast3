@@ -14,8 +14,10 @@ or takes the database away, and the queue must keep its promises
 
 * Each job ends: it succeeded, or it was lost because its worker died.
 * No job runs twice, and no two jobs hold one device at the same time.
-* The jobs that no killed worker held all succeed, and the workers that
-  were not killed are still running when the database comes back.
+* The jobs that no killed worker held succeed, but for a job that a
+  worker that was not killed could not keep for a whole lease: that
+  worker reports it as lost and stops it. The workers that were not
+  killed are still running when the database comes back.
 
 The jobs are `conformance.hold`, which writes when it starts and ends
 with each device in a file that the test reads.
